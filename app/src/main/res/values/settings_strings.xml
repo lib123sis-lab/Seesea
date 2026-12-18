@@ -1,0 +1,7 @@
+<resources>
+    <string name="settings_global_options_summary">Input method switching, shortcuts, and global behavior</string>
+    <string name="mascot_theme">Character theme</string>
+    <string name="mascot_penguin">Nan Kanhai · Adélie Penguin</string>
+    <string name="glass_enabled">Liquid Glass finish</string>
+    <string name="glass_enabled_summary">Soft translucency and layered rounding; opaque surfaces are used in power save mode or below Android 12</string>
+</resources>

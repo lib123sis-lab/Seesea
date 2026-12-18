@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/seesea_row_outer_inset"
+    android:layout_marginEnd="@dimen/seesea_row_outer_inset"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/seesea_row_inner_inset"
+    android:paddingEnd="@dimen/seesea_row_inner_inset"
+    android:paddingTop="@dimen/seesea_rhythm_half"
+    android:paddingBottom="@dimen/seesea_rhythm_half">
+
+    <TextView
+        android:id="@+id/segment_qwerty"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/seesea_touch_target"
+        android:layout_weight="1"
+        android:background="@drawable/seesea_segment_item"
+        android:gravity="center"
+        android:text="@string/settings_keyboard_layout_qwerty"
+        android:textColor="@color/seesea_segment_text"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/segment_qwertz"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/seesea_touch_target"
+        android:layout_weight="1"
+        android:background="@drawable/seesea_segment_item"
+        android:gravity="center"
+        android:text="@string/settings_keyboard_layout_qwertz"
+        android:textColor="@color/seesea_segment_text"
+        android:textSize="13sp" />
+</LinearLayout>

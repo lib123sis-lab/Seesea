@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Build-type aliases are also generated for the separate instrumentation APK. -->
+<resources>
+    <item name="ic_launcher_debug" type="mipmap">@android:drawable/ic_menu_edit</item>
+    <item name="ic_launcher_round_debug" type="mipmap">@android:drawable/ic_menu_edit</item>
+    <!-- resValue("mipmap", "app_icon", "@drawable/app_icon_full") 也被复制进仪器 APK，
+         但被测 app 的 drawable-nodpi/app_icon_full.webp 不会跟着来，链接会报
+         resource drawable/app_icon_full not found。测试 APK 从不显示应用图标，给个占位即可。 -->
+    <item name="app_icon_full" type="drawable">@android:drawable/ic_menu_edit</item>
+    <string name="app_name_debug">Fcitx instrumentation tests</string>
+</resources>

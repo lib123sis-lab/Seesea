@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 圆轨开关的「关」态旋钮：卡片色圆 + 灰色叉。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <size android:width="22dp" android:height="22dp" />
+            <solid android:color="?attr/colorSurfaceContainer" />
+        </shape>
+    </item>
+    <item
+        android:width="11dp"
+        android:height="11dp"
+        android:gravity="center"
+        android:drawable="@drawable/seesea_ic_close_10" />
+</layer-list>

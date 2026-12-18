@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- G8：系统「设置 → 自动填充服务」里显示的名称。 -->
+    <string name="autofill_service_label">手机号与邮箱自动填充</string>
+</resources>

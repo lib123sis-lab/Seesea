@@ -1,0 +1,14 @@
+{
+  "upstreamCommit": "1bae691968e002ea937b6fa8ec04dfc3360d3de1",
+  "applyAfter": "patches/t9/libime-nine-key.patch",
+  "patch": "libime-1.1.12-active-pack-exact-dedup.patch",
+  "patchSha256": "450592a836a2d465b81185d5ddacd1583d29ae8d11eb9398a18a898ff9fc086d",
+  "files": [
+    {
+      "path": "src/libime/pinyin/pinyindictionary.cpp",
+      "beforeSha256": "98ff8c66ae69aa6f83686c0638373cb8230fc5cfa27226ebde30bf5f490b8b93",
+      "afterSha256": "9c0d9241a16c9b51a67f17dd1fd569c94f71e99c55b3f76b969510374c1d30f0"
+    }
+  ],
+  "scope": "Active packs with equal flags, word, encoded pronunciation and raw cost only; retains different costs. No dictionary file or personal data rewrites."
+}

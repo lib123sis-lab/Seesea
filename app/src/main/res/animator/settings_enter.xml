@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared by navigation and the opaque full-screen theme editor. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:ordering="together">
+    <objectAnimator
+        android:propertyName="translationY"
+        android:valueFrom="14dp"
+        android:valueTo="0dp"
+        android:valueType="floatType"
+        android:duration="@integer/m3_sys_motion_duration_medium4"
+        android:interpolator="@interpolator/settings_settle" />
+    <objectAnimator
+        android:propertyName="alpha"
+        android:valueFrom="0.82"
+        android:valueTo="1"
+        android:valueType="floatType"
+        android:duration="@integer/m3_sys_motion_duration_medium4"
+        android:interpolator="@interpolator/settings_settle" />
+</set>

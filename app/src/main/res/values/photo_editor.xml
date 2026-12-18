@@ -1,0 +1,8 @@
+<resources>
+    <string name="photo_hint">Move the frame or pinch to zoom. The keyboard shows the area inside.</string>
+    <string name="photo_change">Change photo</string>
+    <string name="photo_next">Preview keyboard</string>
+    <string name="photo_new">Create from photo</string>
+    <string name="candidate_photo_title">Bar background</string>
+    <string name="candidate_photo_hint">Drag the photo into the frame. Pinch to zoom or double-tap to reset.</string>
+</resources>

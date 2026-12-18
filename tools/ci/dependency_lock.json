@@ -1,0 +1,281 @@
+{
+  "lockVersion": 1,
+  "generatedBy": "tools/ci/dependency_audit.mjs",
+  "dependencies": [
+    {
+      "alias": "androidx-activity",
+      "coordinate": "androidx.activity:activity-ktx",
+      "version": "1.10.1"
+    },
+    {
+      "alias": "androidx-appcompat",
+      "coordinate": "androidx.appcompat:appcompat",
+      "version": "1.7.1"
+    },
+    {
+      "alias": "androidx-autofill",
+      "coordinate": "androidx.autofill:autofill",
+      "version": "1.3.0"
+    },
+    {
+      "alias": "androidx-benchmark-macro",
+      "coordinate": "androidx.benchmark:benchmark-macro-junit4",
+      "version": "1.5.0"
+    },
+    {
+      "alias": "androidx-constraintlayout",
+      "coordinate": "androidx.constraintlayout:constraintlayout",
+      "version": "2.2.1"
+    },
+    {
+      "alias": "androidx-coordinatorlayout",
+      "coordinate": "androidx.coordinatorlayout:coordinatorlayout",
+      "version": "1.3.0"
+    },
+    {
+      "alias": "androidx-core-ktx",
+      "coordinate": "androidx.core:core-ktx",
+      "version": "1.16.0"
+    },
+    {
+      "alias": "dynamicAnimation",
+      "coordinate": "androidx.dynamicanimation:dynamicanimation",
+      "version": "1.1.0"
+    },
+    {
+      "alias": "exifinterface",
+      "coordinate": "androidx.exifinterface:exifinterface",
+      "version": "1.3.7"
+    },
+    {
+      "alias": "androidx-lifecycle-common",
+      "coordinate": "androidx.lifecycle:lifecycle-common-java8",
+      "version": "2.9.4"
+    },
+    {
+      "alias": "androidx-lifecycle-livedata",
+      "coordinate": "androidx.lifecycle:lifecycle-livedata-ktx",
+      "version": "2.9.4"
+    },
+    {
+      "alias": "androidx-lifecycle-runtime",
+      "coordinate": "androidx.lifecycle:lifecycle-runtime-ktx",
+      "version": "2.9.4"
+    },
+    {
+      "alias": "androidx-lifecycle-testing",
+      "coordinate": "androidx.lifecycle:lifecycle-runtime-testing",
+      "version": "2.9.4"
+    },
+    {
+      "alias": "androidx-lifecycle-service",
+      "coordinate": "androidx.lifecycle:lifecycle-service",
+      "version": "2.9.4"
+    },
+    {
+      "alias": "androidx-lifecycle-viewmodel",
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-ktx",
+      "version": "2.9.4"
+    },
+    {
+      "alias": "androidx-navigation-fragment",
+      "coordinate": "androidx.navigation:navigation-fragment-ktx",
+      "version": "2.9.5"
+    },
+    {
+      "alias": "androidx-navigation-ui",
+      "coordinate": "androidx.navigation:navigation-ui-ktx",
+      "version": "2.9.5"
+    },
+    {
+      "alias": "androidx-paging",
+      "coordinate": "androidx.paging:paging-runtime-ktx",
+      "version": "3.3.6"
+    },
+    {
+      "alias": "androidx-preference",
+      "coordinate": "androidx.preference:preference-ktx",
+      "version": "1.2.1"
+    },
+    {
+      "alias": "androidx-profileinstaller",
+      "coordinate": "androidx.profileinstaller:profileinstaller",
+      "version": "1.4.1"
+    },
+    {
+      "alias": "androidx-recyclerview",
+      "coordinate": "androidx.recyclerview:recyclerview",
+      "version": "1.4.0"
+    },
+    {
+      "alias": "androidx-room-compiler",
+      "coordinate": "androidx.room:room-compiler",
+      "version": "2.8.3"
+    },
+    {
+      "alias": "androidx-room-ktx",
+      "coordinate": "androidx.room:room-ktx",
+      "version": "2.8.3"
+    },
+    {
+      "alias": "androidx-room-paging",
+      "coordinate": "androidx.room:room-paging",
+      "version": "2.8.3"
+    },
+    {
+      "alias": "androidx-room-runtime",
+      "coordinate": "androidx.room:room-runtime",
+      "version": "2.8.3"
+    },
+    {
+      "alias": "androidx-startup",
+      "coordinate": "androidx.startup:startup-runtime",
+      "version": "1.2.0"
+    },
+    {
+      "alias": "androidx-test-rules",
+      "coordinate": "androidx.test:rules",
+      "version": "1.7.0"
+    },
+    {
+      "alias": "androidx-test-runner",
+      "coordinate": "androidx.test:runner",
+      "version": "1.7.0"
+    },
+    {
+      "alias": "androidx-viewpager2",
+      "coordinate": "androidx.viewpager2:viewpager2",
+      "version": "1.1.0"
+    },
+    {
+      "alias": "android-desugarJDKLibs",
+      "coordinate": "com.android.tools:desugar_jdk_libs",
+      "version": "2.1.5"
+    },
+    {
+      "alias": "android-gradlePlugin",
+      "coordinate": "com.android.tools.build:gradle",
+      "version": "8.13.0"
+    },
+    {
+      "alias": "flexbox",
+      "coordinate": "com.google.android.flexbox:flexbox",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "material",
+      "coordinate": "com.google.android.material:material",
+      "version": "1.13.0"
+    },
+    {
+      "alias": "ksp",
+      "coordinate": "com.google.devtools.ksp:symbol-processing-api",
+      "version": "2.2.21-2.0.4"
+    },
+    {
+      "alias": "timber",
+      "coordinate": "com.jakewharton.timber:timber",
+      "version": "5.0.1"
+    },
+    {
+      "alias": "splitties-bitflags",
+      "coordinate": "com.louiscad.splitties:splitties-bitflags",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "splitties-dimensions",
+      "coordinate": "com.louiscad.splitties:splitties-dimensions",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "splitties-resources",
+      "coordinate": "com.louiscad.splitties:splitties-resources",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "splitties-views-dsl",
+      "coordinate": "com.louiscad.splitties:splitties-views-dsl",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "splitties-views-dsl-appcompat",
+      "coordinate": "com.louiscad.splitties:splitties-views-dsl-appcompat",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "splitties-views-dsl-constraintlayout",
+      "coordinate": "com.louiscad.splitties:splitties-views-dsl-constraintlayout",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "splitties-views-dsl-coordinatorlayout",
+      "coordinate": "com.louiscad.splitties:splitties-views-dsl-coordinatorlayout",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "splitties-views-dsl-recyclerview",
+      "coordinate": "com.louiscad.splitties:splitties-views-dsl-recyclerview",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "splitties-views-recyclerview",
+      "coordinate": "com.louiscad.splitties:splitties-views-recyclerview",
+      "version": "3.0.0"
+    },
+    {
+      "alias": "aboutlibraries-core",
+      "coordinate": "com.mikepenz:aboutlibraries-core",
+      "version": "12.2.4"
+    },
+    {
+      "alias": "aboutlibraries-plugin",
+      "coordinate": "com.mikepenz.aboutlibraries.plugin:aboutlibraries-plugin",
+      "version": "12.2.4"
+    },
+    {
+      "alias": "kotlinpoet-ksp",
+      "coordinate": "com.squareup:kotlinpoet-ksp",
+      "version": "2.2.0"
+    },
+    {
+      "alias": "imagecropper",
+      "coordinate": "com.vanniktech:android-image-cropper",
+      "version": "4.6.0"
+    },
+    {
+      "alias": "arrow-core",
+      "coordinate": "io.arrow-kt:arrow-core",
+      "version": "2.1.2"
+    },
+    {
+      "alias": "arrow-functions",
+      "coordinate": "io.arrow-kt:arrow-functions",
+      "version": "2.1.2"
+    },
+    {
+      "alias": "junit",
+      "coordinate": "junit:junit",
+      "version": "4.13.2"
+    },
+    {
+      "alias": "kotlin-gradlePlugin",
+      "coordinate": "org.jetbrains.kotlin:kotlin-gradle-plugin",
+      "version": "2.2.21"
+    },
+    {
+      "alias": "kotlinx-coroutines",
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+      "version": "1.10.2"
+    },
+    {
+      "alias": "kotlinx-serialization-json",
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-serialization-json",
+      "version": "1.8.1"
+    },
+    {
+      "alias": "dependency",
+      "coordinate": "org.mechdancer:dependency",
+      "version": "0.1.2"
+    }
+  ]
+}

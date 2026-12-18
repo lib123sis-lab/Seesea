@@ -1,0 +1,13 @@
+<resources>
+    <string name="keyboard_font_family">Appearance font</string>
+    <string name="keyboard_font_default">System default</string>
+    <string name="keyboard_font_sans">Sans serif</string>
+    <string name="keyboard_font_serif">Serif</string>
+    <string name="keyboard_font_monospace">Monospace</string>
+    <string name="keyboard_font_wenkai">LXGW WenKai</string>
+    <string name="keyboard_font_noto_serif">Noto Serif CJK SC</string>
+    <string name="keyboard_font_imported">Imported font</string>
+    <string name="keyboard_font_import">Import font</string>
+    <string name="keyboard_font_import_failed">Could not import the font. Choose a valid TTF or OTF file under 32 MB.</string>
+    <string name="keyboard_font_ofl">SIL Open Font License 1.1</string>
+</resources>

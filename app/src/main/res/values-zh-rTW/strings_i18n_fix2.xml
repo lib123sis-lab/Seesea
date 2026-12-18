@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Crash records / behavior diagnostics -->
+
+    <string name="i18n_fix2_pinned_load_failed_title">讀取不到本機學習記錄</string>
+    <string name="i18n_fix2_pinned_unpin_message">取消後這條糾正仍會按普通學習結果參與判斷，之後可能被新的學習擠出。已經輸入的文字不會改變。</string>
+    <string name="i18n_fix2_pinned_unpin_positive">取消固定</string>
+    <string name="i18n_fix2_pinned_unpinned">已取消固定。</string>
+    <string name="i18n_fix2_pinned_unpin_failed">沒能取消固定，請稍後再試。</string>
+
+    <!-- Modular backup -->
+    <string name="i18n_fix2_backup_session_expired">備份工作階段已失效，請重新匯出</string>
+    <string name="i18n_fix2_backup_preparing">正在儲存輸入設定並準備備份…</string>
+    <string name="i18n_fix2_backup_prepare_failed">無法產生備份：%1$s</string>
+    <string name="i18n_fix2_backup_writing">正在寫入備份檔案…</string>
+    <string name="i18n_fix2_backup_open_failed">無法開啟儲存位置</string>
+    <string name="i18n_fix2_backup_saved">備份已儲存</string>
+    <string name="i18n_fix2_backup_export_failed">匯出失敗，目標檔案可能不完整。原有資料未修改：%1$s</string>
+    <string name="i18n_fix2_backup_retry">請重試</string>
+
+    <!-- English input diagnostics -->
+
+    <string name="i18n_fix2_spacing_empty">請在下方逐字輸入 codex、work 或 hello world。</string>
+    <string name="i18n_fix2_spacing_fullwidth">偵測到全形 ASCII 或全形空格。應檢查全形轉換及實際英文提交路徑；這不是單純的字體字距。</string>
+    <string name="i18n_fix2_spacing_extra_spaces">字母之間實際存在 U+0020 空格。需修正提交或自動空格邏輯，調整字體間距無效。</string>
+    <string name="i18n_fix2_spacing_test_ok">該測試文字的字元內容正確。如果看起來被拉開，應繼續檢查輸入框或系統字體的視覺字距。</string>
+    <string name="i18n_fix2_spacing_ascii_ok">輸入的是半形 ASCII 字元。請對照編碼與預期文字；詞與詞之間的 U+0020 可能是正常空格。</string>
+    <string name="i18n_fix2_spacing_other">存在非 ASCII 字元。請查看具體編碼點，區分中文、其他 Unicode 和實際插入的空格。</string>
+
+    <!-- Custom phrases -->
+
+    <!-- Misc system UI -->
+    <string name="i18n_fix2_clear_all">清空全部</string>
+</resources>

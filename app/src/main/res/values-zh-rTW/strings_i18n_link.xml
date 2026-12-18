@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="i18n_link_cancel">取消</string>
+    <string name="i18n_link_device_name_title">本機裝置名稱</string>
+    <string name="i18n_link_device_name_message">附近裝置會看到這個名稱。</string>
+    <string name="i18n_link_save">儲存</string>
+    <string name="i18n_link_choose_receiver">選擇接收裝置</string>
+    <string name="i18n_link_transfer_recent">最近傳輸</string>
+    <string name="i18n_link_history_done">已完成 · %1$s</string>
+    <string name="i18n_link_history_failed">失敗 · %1$s</string>
+    <string name="i18n_link_history_cancelled">已取消 · %1$s</string>
+    <string name="i18n_link_save_failed">無法儲存，請重試</string>
+    <string name="i18n_link_restore_failed_format">此備份由較新版本建立，請先更新應用程式後再匯入。</string>
+    <string name="i18n_link_restore_failed_key">此備份無法在本機解密；請在建立它的裝置上還原，或重新匯出備份。</string>
+    <string name="i18n_link_restore_failed_corrupt">備份檔案已損壞或不完整，請重新複製後再試。</string>
+    <string name="i18n_link_device_name_empty">裝置名稱不能為空。</string>
+    <string name="i18n_link_device_name_too_long">裝置名稱最多 %1$d 個字元。</string>
+    <string name="i18n_link_device_name_invalid">裝置名稱含有不可用的字元。</string>
+    <string name="i18n_link_send_started">正在傳送…</string>
+    <string name="i18n_link_send_done">已傳送 %1$d 個檔案</string>
+    <string name="i18n_link_send_partial">已傳送 %1$d 個，失敗 %2$d 個</string>
+    <string name="i18n_link_transfer_failure_title">傳輸失敗</string>
+    <string name="i18n_link_failure_fingerprint">接收裝置的憑證指紋與探索紀錄不同。請重新搜尋並選擇裝置後再傳送。</string>
+    <string name="i18n_link_failure_certificate">接收裝置拒絕了用戶端憑證，或要求用戶端提供憑證。請重新連線後再試。</string>
+    <string name="i18n_link_failure_size">檔案超過接收裝置的傳輸大小限制。</string>
+    <string name="i18n_link_failure_tls">無法建立加密連線。請重新選擇接收裝置後再試。</string>
+    <string name="i18n_link_failure_unreachable">無法連線至接收裝置。請檢查對方的網路連線後再試。</string>
+    <string name="i18n_link_send_no_files">無法讀取所選檔案</string>
+    <string name="i18n_link_send_rejected">對方拒絕了這些檔案</string>
+    <string name="i18n_link_clipboard_sent">剪貼簿已傳送</string>
+    <string name="i18n_link_clipboard_received">已收到剪貼簿</string>
+    <string name="i18n_link_received_files_title">已接收檔案</string>
+    <string name="i18n_link_received_files_single">%1$s</string>
+    <string name="i18n_link_received_files_count">已接收 %1$d 個檔案</string>
+    <string name="i18n_link_received_files_total">共 %1$d 個</string>
+    <string name="i18n_link_received_channel">接收檔案</string>
+    <string name="i18n_link_received_channel_description">附近裝置傳送檔案時的提醒</string>
+    <string name="i18n_link_received_open_failed">無法開啟檔案位置，檔案已儲存到 %1$s</string>
+    <string name="i18n_link_received_files_permission_denied">通知權限未授予，已接收的檔案仍儲存在本機。</string>
+    <string name="i18n_link_send_progress">正在傳送第 %1$d/%2$d 個檔案</string>
+    <string name="i18n_link_reselect_file">無法讀取檔案，請重新選擇。</string>
+</resources>

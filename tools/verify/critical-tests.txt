@@ -1,0 +1,5 @@
+# Source and mandatory test suite, separated by a tab. Paths are relative to repository root.
+app/src/main/java/org/fcitx/fcitx5/android/data/localsend/LocalSendProtocol.kt	app/src/test/java/org/fcitx/fcitx5/android/data/localsend/LocalSendProtocolTest.kt
+app/src/main/java/org/fcitx/fcitx5/android/data/ranking/UserCandidateRanker.kt	app/src/test/java/org/fcitx/fcitx5/android/ranking/UserCandidateRankerTest.kt
+app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyAll.kt	app/src/test/java/org/fcitx/fcitx5/android/input/candidates/NineKeyAllTest.kt
+app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeySegmenter.kt	app/src/test/java/org/fcitx/fcitx5/android/input/candidates/NineKeySegmenterTest.kt

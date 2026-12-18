@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_mode_pinyin_26">拼音（二十六鍵）</string>
+    <string name="settings_language_mode_pinyin_9">拼音（九鍵）</string>
+    <string name="settings_language_mode_handwriting">拼音（手寫）</string>
+    <string name="settings_language_mode_english">英語</string>
+
+    <string name="settings_language_mode_desc_pinyin_26">簡體中文 · 全鍵盤拼音</string>
+    <string name="settings_language_mode_desc_pinyin_9">簡體中文 · T9 九宮格</string>
+    <string name="settings_language_mode_current">目前使用</string>
+    <string name="settings_language_mode_handwriting_on">簡體中文 · 區內連寫 · 已開啟</string>
+    <string name="settings_language_mode_handwriting_off">簡體中文 · 區內連寫 · 未開啟，點按開啟</string>
+    <string name="settings_language_mode_english_on">英文 · QWERTY · 已啟用</string>
+    <string name="settings_language_mode_english_off">英文 · QWERTY · 未啟用，點按啟用</string>
+
+    <string name="settings_language_mode_move_up">上移</string>
+    <string name="settings_language_mode_move_down">下移</string>
+    <string name="settings_language_mode_remove">移除</string>
+    <string name="settings_language_mode_remove_message">「%1$s」將不再出現在鍵盤上。</string>
+</resources>

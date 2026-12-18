@@ -1,0 +1,72 @@
+{
+  "format": "SLX1",
+  "version": "1.1",
+  "sourceRows": {
+    "daily-vocabulary": 586,
+    "personal-vocabulary": 1004,
+    "common-readings": 3283,
+    "hotwords": 454,
+    "verified-vocabulary": 2956,
+    "music-vocabulary": 5466
+  },
+  "overlayTiers": {
+    "A": 284,
+    "B": 3006,
+    "C": 303,
+    "D": 7767,
+    "E": 2236
+  },
+  "overlayDuplicates": 153,
+  "uniqueOverlay": 13596,
+  "aliases": [
+    [
+      "233354",
+      [
+        "阿德利",
+        "a'de'li"
+      ]
+    ],
+    [
+      "426946645426",
+      [
+        "高行健",
+        "gao'xing'jian"
+      ]
+    ],
+    [
+      "49559397",
+      [
+        "关于莉莉周的一切",
+        "guan'yu'li'li'zhou'de'yi'qie"
+      ]
+    ],
+    [
+      "5328539",
+      [
+        "可不可以",
+        "ke'bu'ke'yi"
+      ]
+    ]
+  ],
+  "rejected": [],
+  "compactRows": 9340,
+  "originalRows": 219379,
+  "originalUnique": 219375,
+  "keys": 149324,
+  "fullRows": 222491,
+  "bytes": 5106704,
+  "inputs": {
+    "usr/share/fcitx5/pinyin/t9-full.txt": "e96dd918c6b5bfa92ebf8d1c34d4250e95ee5ca1bce1a71f582b4158a3fbd2ec",
+    "ranking/jieba-pos.tsv": "a7954c568a5b3df3a3115f8a20b287db18b1e6dcfbcffcac68c24427e54854ba",
+    "dictionaries/daily-vocabulary.tsv": "80d412c51f4f678acd54b9475084f68c7dc71816d3ae2356a40eed7762bc80a6",
+    "dictionaries/personal-vocabulary.tsv": "5615b15fbe448fa7da8a803cf64a91e2c689f58e53eedf4011a8d329ac9923e3",
+    "dictionaries/common-readings.tsv": "1228863b56a8303fb53bc29874025ce2a9eb524700bd04246dd782c62c688234",
+    "dictionaries/hotwords.tsv": "418f40ad55568f2bd3a777ab0871cc02a8e1a742f091ea167a311acbbfdc98a7",
+    "dictionaries/verified-vocabulary.tsv": "e097c3b883e063010fb351c061461c95731f41f6dfdfb6b33d3b4ee08522b616",
+    "dictionaries/music-vocabulary.tsv": "a97678b36e7bab6437dd8a9f7944eafb81f8a5557cdf046ebd318a5bec56417d"
+  },
+  "outputs": {
+    "full.slx": "bc87c069597ee997935973aabf1d734967100e77510a8f30c4cc977cd3bda6f4",
+    "readings.tsv": "c65e5f66d6a1906d1b9da4ad49a6c56028e858f78bb39f41417ad3fddf1f85da"
+  }
+}

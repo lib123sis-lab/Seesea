@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_misc_theme_dialog_title">選擇主題</string>
+    <string name="i18n_misc_theme_done">完成</string>
+    <string name="i18n_misc_theme_more">更多主題設定</string>
+    <string name="i18n_misc_night_cycle">目前外觀為%1$s。點按切換至%2$s，長按選擇外觀。</string>
+    <string name="i18n_misc_theme_appearance">主題外觀</string>
+    <string name="i18n_misc_theme_appearance_desc">主題外觀，跟隨系統、淺色或深色</string>
+    <string name="i18n_misc_theme_hint">點按主題即時預覽；原主題保留既有配色。</string>
+    <string name="i18n_misc_theme_selected">%1$s，已選擇</string>
+    <string name="i18n_misc_theme_preview">%1$s，點按預覽</string>
+    <string-array name="i18n_misc_appearance_options">
+        <item>跟隨系統</item>
+        <item>淺色</item>
+        <item>深色</item>
+    </string-array>
+    <string-array name="i18n_misc_theme_labels">
+        <item>南看海</item>
+        <item>原主題</item>
+    </string-array>
+    <string name="i18n_misc_entry_clipboard">剪貼簿</string>
+    <string name="i18n_misc_entry_handwriting">手寫</string>
+    <string name="i18n_misc_entry_calculator">計算機</string>
+    <string name="i18n_misc_entry_voice">語音</string>
+    <string name="i18n_misc_toolbar_manage">工具列管理</string>
+</resources>

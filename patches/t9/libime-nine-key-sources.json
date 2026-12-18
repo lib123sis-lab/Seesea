@@ -1,0 +1,42 @@
+[
+  {
+    "path": "src/libime/core/segmentgraph.cpp",
+    "baseSha256": "d5c74c0aaac0424303a9f4839884b6bc54f74c8e2b425fd71b8debdb6516e674",
+    "postSha256": "34411df25426d1963001b392ebd966ad60b7c7183677b3c25ee22ae930eb56d8"
+  },
+  {
+    "path": "src/libime/pinyin/pinyincontext.h",
+    "baseSha256": "b26af65ca484cad67a530298d42de772450b348f70da6cc4970ea7ddca42d330",
+    "postSha256": "2691b219447eb06832e5680a0c168942baf2a9dcf057f70cc986797ba0da8fee"
+  },
+  {
+    "path": "src/libime/pinyin/pinyincontext.cpp",
+    "baseSha256": "76f5dd266bd21325730a0e69fd78c6e989e144a721c270ec39ad9957fdd05d7e",
+    "postSha256": "a3a85fa3d3ede9336ad40a71bb724f7ddc656b3007727803b0e53b316789d2a2"
+  },
+  {
+    "path": "src/libime/pinyin/pinyinencoder.h",
+    "baseSha256": "4369424c1daa800b87392ee501a4e33eef85dbf6fa564be9489b97f05781a35b",
+    "postSha256": "6cb2901ce0a2b9d80623d89b40dfa998bf7d1ff039244edf18ce90f36cc03825"
+  },
+  {
+    "path": "src/libime/pinyin/pinyinencoder.cpp",
+    "baseSha256": "f1fe0f3aff9aa2090061aabaa2d8df97ac3bda64cb6087e9b2e3757f4d6c1191",
+    "postSha256": "f265b8ec12333a557de97851890ea5b257d4f269929122d03a96ae2d134dcf1a"
+  },
+  {
+    "path": "src/libime/pinyin/pinyinmatchstate.h",
+    "baseSha256": "175476bb996f715bbe892da5bcf2a17317c4a893f8f20e6e0ad84dc5b36db94f",
+    "postSha256": "7a44d8edd44d8a2a527c734cff5e00a149bf4e465f85d468e8571076d823d6cb"
+  },
+  {
+    "path": "src/libime/pinyin/pinyinmatchstate.cpp",
+    "baseSha256": "96f77a73a5323ad9720de9b437117f380dc4b91b01001baa5920f785b26f7d22",
+    "postSha256": "542e25317d032052ef460bd0d1b618d6ae163232485ab551a202ef0cf24848dc"
+  },
+  {
+    "path": "src/libime/pinyin/pinyindictionary.cpp",
+    "baseSha256": "eed5cfa83a2d01188504e82ab458e2e2f28a459f54ad6651b386cb1e3d57d7b4",
+    "postSha256": "98ff8c66ae69aa6f83686c0638373cb8230fc5cfa27226ebde30bf5f490b8b93"
+  }
+]

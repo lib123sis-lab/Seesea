@@ -1,0 +1,62 @@
+"""Check an assembled Seesea APK against the current tree. Does not sign or publish."""
+import argparse
+import hashlib
+from pathlib import Path
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+ASSETS = ROOT / "app/src/main/assets"
+LOCAL = ROOT / "app/local-support/assets/support"
+VOICE = ROOT / "app/build/generated/bundledVoice/assets/voice/bilingual"
+
+
+def digest(stream):
+    with stream:
+        return hashlib.file_digest(stream, "sha256").digest()
+
+
+def check(apk):
+    with zipfile.ZipFile(apk) as archive:
+        names = set(archive.namelist())
+        if len(names) != len(archive.infolist()):
+            raise ValueError("Ambiguous ZIP entries")
+        libraries = sorted(p for p in names if p.startswith("lib/arm64-v8a/") and p.endswith(".so"))
+        if len(libraries) < 30:
+            raise ValueError("Missing ARM64 libraries")
+        for name in libraries:
+            with archive.open(name) as stream:
+                head = stream.read(20)
+            if head[:6] != b"\x7fELF\x02\x01" or head[18:20] != b"\xb7\0":
+                raise ValueError(name)
+        paths = {p: ASSETS / p for p in [
+            "lexicon/manifest.json", "lexicon/readings.tsv", "lexicon/full.slx",
+            "translation/Hy-MT2-1.8B-1.25Bit.gguf", "handwriting/rec.onnx",
+        ]}
+        paths["theme/credits.txt"] = ASSETS / "theme/credits.txt"
+        for group in ("scenery", "landmark"):
+            folder = ASSETS / "theme" / group
+            files = {path.relative_to(ASSETS).as_posix(): path for path in folder.rglob("*") if path.is_file()}
+            packaged = {name.removeprefix("assets/") for name in names if name.startswith(f"assets/theme/{group}/")}
+            if not files or set(files) != packaged:
+                raise ValueError(f"Theme inventory mismatch in {group}: {set(files) ^ packaged}")
+            paths.update(files)
+        for name in ["tokens.txt", "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx"]:
+            paths["voice/bilingual/" + name] = VOICE / name
+        expected = {"wechat.png", "alipay.jpg", "wechat.png.uri", "alipay.jpg.uri"} if LOCAL.exists() else set()
+        actual = {p.removeprefix("assets/support/") for p in names if p.startswith("assets/support/")}
+        if actual != expected:
+            raise ValueError("Unexpected or incomplete support files")
+        for name in expected:
+            paths["support/" + name] = LOCAL / name
+        for name, path in paths.items():
+            if path.stat().st_size == 0 or digest(path.open("rb")) != digest(archive.open("assets/" + name)):
+                raise ValueError(name)
+        print(f"ARM64 ELF files: {len(libraries)}, verified assets: {len(paths)}, local support files: {len(actual)}")
+        print(f"{apk.stat().st_size} bytes  SHA256 {digest(apk.open('rb')).hex()}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk", type=Path)
+    check(parser.parse_args().apk)

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "sogou-extended",
+      "entries": 607317
+    },
+    {
+      "id": "sogou-festival",
+      "entries": 44
+    },
+    {
+      "id": "sogou-finance",
+      "entries": 418
+    },
+    {
+      "id": "thuocl-cn",
+      "entries": 155881
+    },
+    {
+      "id": "music-cn",
+      "entries": 5466
+    },
+    {
+      "id": "professional-cn",
+      "entries": 1004
+    },
+    {
+      "id": "dialect-cn",
+      "entries": 731
+    },
+    {
+      "id": "roco-world",
+      "entries": null
+    },
+    {
+      "id": "pns",
+      "entries": null
+    }
+  ]
+}

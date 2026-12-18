@@ -1,0 +1,18 @@
+{
+  "upstream": "https://github.com/fcitx/fcitx5-chinese-addons",
+  "commit": "d231148df40903a25d9c0cba89b0c48ade934289",
+  "files": {
+    "im/pinyin/pinyin.h": {
+      "beforeSha256": "d1368f0768f30d8a6fa7a27a6973bffb8cf77b72e04784217729db743b4a433a",
+      "afterSha256": "68ac018c9143c6317827564f8a7e128f8b3ada1506c261cc2f9b7202f18960b7"
+    },
+    "im/pinyin/pinyin.cpp": {
+      "beforeSha256": "66ef6b1fe881ca4e96dbff06f4b9ababee8e5e909c889a8069698a2ffc5360af",
+      "afterSha256": "65d7877f580b46664c378a86067950436d42a5666dfad8dc885bfbc68e5597f8"
+    },
+    "im/pinyin/CMakeLists.txt": {
+      "beforeSha256": "2a897ef415cd859e67d41d194f4606479c0ed723977dbd1379cf153180275264",
+      "afterSha256": "1dbc4f568e9d3a6e672607b73f4de85549a0c0bf9c8a56b9e566524dd7166fdb"
+    }
+  }
+}

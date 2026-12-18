@@ -1,0 +1,11 @@
+--- a/im/pinyin/pinyin.cpp
++++ b/im/pinyin/pinyin.cpp
+@@ -939,7 +939,7 @@
+ 
+             // use candidateString before it is moved.
+             const std::vector<std::string> *symbols = nullptr;
+-            if (*config_.symbolsEnabled && !readingFilter) {
++            if (*config_.symbolsEnabled) {
+                 symbols = symbols_.lookup(candidateString);
+             }
+             candidateList->append<PinyinCandidateWord>(

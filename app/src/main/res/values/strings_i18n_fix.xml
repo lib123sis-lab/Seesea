@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_im_pinyin_desc">Pinyin (26-key, 9-key, handwriting)</string>
+    <string name="i18n_im_english">English</string>
+</resources>

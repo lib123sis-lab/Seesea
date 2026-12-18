@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_master">多端互聯</string>
+    <string name="home_nearby_summary">跨裝置互傳剪貼簿內容與檔案</string>
+    <string name="nearby_master_off">多端互聯已關閉，已停止探索及收發。</string>
+</resources>

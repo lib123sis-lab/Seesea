@@ -1,0 +1,58 @@
+--- a/src/libime/pinyin/pinyindictionary.h
++++ b/src/libime/pinyin/pinyindictionary.h
+@@ -82,6 +82,10 @@
+     // Unlike legacy lookupWord, returns the typed floating-point cost.
+     std::optional<float> lookupWordCost(size_t idx, std::string_view fullPinyin,
+                                        std::string_view hanzi) const;
++    // Positive domain prior supplied by enabled external dictionaries only.
++    // Used once for a composed whole phrase, never a learned/user-dict cost.
++    float enabledPhrasePrior(std::string_view fullPinyin,
++                             std::string_view hanzi) const;
+ 
+     // Availability, not decoded candidate-provider identity. FullMatch-only
+     // dictionaries can provide a dependency only for a whole-sentence item.
+--- a/src/libime/pinyin/pinyindictionary.cpp
++++ b/src/libime/pinyin/pinyindictionary.cpp
+@@ -969,6 +969,18 @@
+     return source->exactMatchSearch(key.data(), key.size());
+ }
+ 
++float PinyinDictionary::enabledPhrasePrior(std::string_view fullPinyin,
++                                          std::string_view hanzi) const {
++    FCITX_D();
++    float result = 0;
++    for (size_t idx = UserDict + 1; idx < dictSize(); ++idx) {
++        if (d->flags_[idx].test(PinyinDictFlag::Disabled)) continue;
++        if (auto value = lookupWordCost(idx, fullPinyin, hanzi))
++            result = std::max(result, *value);
++    }
++    return result;
++}
++
+ bool PinyinDictionary::hasEnabledNonUserWord(std::string_view fullPinyin,
+                                              std::string_view hanzi,
+                                              bool wholeSentence) const {
+--- a/src/libime/pinyin/pinyincontext.cpp
++++ b/src/libime/pinyin/pinyincontext.cpp
+@@ -729,6 +729,21 @@
+                 d->candidates_.end());
+         }
+ 
++        // N-best sentences share the same EOS-inclusive scoring. A phrase
++        // decoded as several words otherwise loses its external whole-phrase
++        // prior. Apply that prior once; single-word paths already include it.
++        if (selectedLength() == 0) {
++            for (size_t i = 0; i < beginSize; ++i) {
++                auto &candidate = d->candidates_[i];
++                if (candidate.size() > 1) {
++                    const auto prior = d->ime_->dict()->enabledPhrasePrior(
++                        candidateFullPinyin(candidate), candidate.toString());
++                    if (prior > 0) candidate.adjustScore(prior);
++                }
++            }
++            std::stable_sort(d->candidates_.begin(), d->candidates_.begin() + beginSize,
++                [](const SentenceResult &a, const SentenceResult &b) { return a.score() > b.score(); });
++        }
+         d->candidatesToCursorNeedUpdate_ = true;
+     }
+ 

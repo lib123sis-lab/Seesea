@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 圆轨开关的「开」态旋钮：对比色圆 + 角色强调色对勾（矢量当子项，不能用 <bitmap>）。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <size android:width="22dp" android:height="22dp" />
+            <solid android:color="?attr/colorOnPrimary" />
+        </shape>
+    </item>
+    <item
+        android:width="12dp"
+        android:height="12dp"
+        android:gravity="center"
+        android:drawable="@drawable/seesea_ic_check_10" />
+</layer-list>

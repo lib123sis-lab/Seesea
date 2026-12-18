@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "upstreamAndroidCommit": "d7e5df6ec2e6f1346684093253e8add918af3226",
+  "libimeCommit": "1bae691968e002ea937b6fa8ec04dfc3360d3de1",
+  "license": "LGPL-2.1-or-later",
+  "patch": "libime-1.1.12-learning-plan.patch",
+  "patchSha256": "95a5d4102d7ee8372b3abe15fb5c58ae367120fd098bc01bbf30e9f41a358e81",
+  "files": [
+    {
+      "path": "src/libime/pinyin/pinyincontext.h",
+      "beforeSha256": "b2eb8348adbbf9a21dff6b92bf8c88807cdea154aad228b5e8b72e737d256857",
+      "afterSha256": "b26af65ca484cad67a530298d42de772450b348f70da6cc4970ea7ddca42d330"
+    },
+    {
+      "path": "src/libime/pinyin/pinyincontext.cpp",
+      "beforeSha256": "d5ad7e9c9058847fa8a58480e514269c2b49dbf3669fa7969689e13419818305",
+      "afterSha256": "801f1b5a3bc951c9abd2fc1cdde9db58aa968a60bcf6832656d22eb5b30c47da"
+    },
+    {
+      "path": "src/libime/pinyin/pinyindictionary.h",
+      "beforeSha256": "d421d813a3ccb4ca7a6900d91de47fe31e2ba12aa43e85757fea4ef24ff070fa",
+      "afterSha256": "de94f758abbe5ae80b1f162a2b381f0c4c2e73dedea4339d69f67aaa0c8c5677"
+    },
+    {
+      "path": "src/libime/pinyin/pinyindictionary.cpp",
+      "beforeSha256": "cec6c8741f6fccb2fa25f29cbc3f01b3f6a69298ed2ab0ef963af40155a8739c",
+      "afterSha256": "eed5cfa83a2d01188504e82ab458e2e2f28a459f54ad6651b386cb1e3d57d7b4"
+    }
+  ],
+  "existingContextLayoutModified": false,
+  "existingLearnImplementationModified": false,
+  "androidRuntimeVerified": false,
+  "integratedIntoApk": false,
+  "application": "verify all beforeSha256 values first; GNU patch -p1; verify all afterSha256 values; git apply requires --unidiff-zero",
+  "notes": "Tie-break build is NOT packaged: the rebuilt libIMEPinyin.so (604,864 bytes, 6c493d53...) does not export PinyinContext::useNineKey, so the pinyin addon fails to dlopen (cannot locate symbol _ZNK6libime13PinyinContext10useNineKeyEv) and the keyboard ends up empty. Also the 24 SIGSEGV crashes were traced to Fcitx.currentIme -> inputMethodStatus (prebuilt libnative-lib.so, null entry/engine), which Java now avoids entirely. Re-enable only after the rebuild exports every symbol libpinyin.so imports."
+}

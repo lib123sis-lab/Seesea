@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<resources>
+    <string name="i18n_license_title">Open source licenses</string>
+    <string name="i18n_license_intro">Components bundled with this app. Tap an entry to read its license text.</string>
+    <string name="i18n_license_about_title">Open source licenses (models and data)</string>
+    <string name="i18n_license_about_summary">sherpa-onnx, PaddleOCR, Tegaki, pinyin-data, LocalSend and fcitx5-android</string>
+    <string name="i18n_license_sherpa_title">sherpa-onnx (runtime and models)</string>
+    <string name="i18n_license_sherpa_summary">Apache-2.0 · speech recognition runtime and streaming zipformer models</string>
+    <string name="i18n_license_sherpa_note">Model files: int8 streaming zipformer, downloaded on demand into the app private storage. Model distribution: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models</string>
+    <string name="i18n_license_paddle_title">PaddleOCR PP-OCRv5 rec</string>
+    <string name="i18n_license_paddle_summary">Apache-2.0 · printed-text recognizer used by handwriting candidates</string>
+    <string name="i18n_license_paddle_note">Source: https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx (revision ed152b8b495f84de93cda5709d768548a9127622).</string>
+    <string name="i18n_license_tegaki_title">Tegaki handwriting-zh_CN</string>
+    <string name="i18n_license_tegaki_summary">LGPL-2.1 · ordered-stroke model shipped as a replaceable data file</string>
+    <string name="i18n_license_tegaki_note">The model is a replaceable data file at assets/handwriting/handwriting-zh_CN.model. Upstream package, hashes and license references are listed in assets/handwriting/SOURCES.txt; the full LGPL-2.1 text is shown above. Source: https://deb.debian.org/debian/pool/main/t/tegaki-zinnia-simplified-chinese/</string>
+    <string name="i18n_license_pinyin_title">pinyin-data</string>
+    <string name="i18n_license_pinyin_summary">MIT · pinyin readings for handwriting characters</string>
+    <string name="i18n_license_pinyin_note">Source: https://github.com/mozillazg/pinyin-data</string>
+    <string name="i18n_license_localsend_title">LocalSend protocol</string>
+    <string name="i18n_license_localsend_summary">MIT · protocol reimplemented in this app, no upstream code bundled</string>
+    <string name="i18n_license_localsend_note">This app implements the LocalSend v2 protocol itself; no LocalSend source code is bundled. Project and license: https://github.com/localsend/localsend</string>
+    <string name="i18n_license_fcitx_title">fcitx5-android and this fork</string>
+    <string name="i18n_license_fcitx_summary">GPL-3.0 · input method framework and engines</string>
+    <string name="i18n_license_fcitx_note">This is a private fork of fcitx5-android; the full GPL-3.0 text is shown above. Upstream: https://github.com/fcitx5-android/fcitx5-android</string>
+    <string name="i18n_license_open_url">Open in browser</string>
+    <string name="i18n_license_close">Close</string>
+    <string name="i18n_license_missing">License text not found. Use the link above.</string>
+    <string name="i18n_license_rime_title">Rime-ice lexicon</string>
+    <string name="i18n_license_rime_summary">Chinese input lexicon · GPL-3.0 · on-demand download</string>
+    <string name="i18n_license_rime_note">The input lexicon merges the base and ext tables from iDvel/rime-ice; word frequencies are calibrated with jieba (MIT). The corresponding source is available at the URL above; the GPL-3.0 text follows.</string>
+
+
+</resources>

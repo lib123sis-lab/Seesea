@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep navigation owned by FragmentManager. Only the incoming page draws during a pop. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:ordering="together">
+    <objectAnimator
+        android:propertyName="translationY"
+        android:valueFrom="-6dp"
+        android:valueTo="0dp"
+        android:valueType="floatType"
+        android:duration="280"
+        android:interpolator="@interpolator/settings_settle" />
+    <objectAnimator
+        android:propertyName="alpha"
+        android:valueFrom="0.90"
+        android:valueTo="1"
+        android:valueType="floatType"
+        android:duration="210"
+        android:interpolator="@interpolator/settings_settle" />
+</set>

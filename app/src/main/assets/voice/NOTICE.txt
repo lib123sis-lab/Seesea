@@ -1,0 +1,16 @@
+Seesea offline ASR
+
+Speech recognition engine: sherpa-onnx, k2-fsa / Next-gen Kaldi contributors.
+https://github.com/k2-fsa/sherpa-onnx
+
+Bundled model: csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20
+https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/tree/98590b7ed6443e77b714204da2757d75e1a642f4
+Apache License 2.0 (see LICENSE-APACHE-2.0.txt).
+Local names in voice/bilingual/ map to upstream files:
+encoder.int8.onnx -> encoder-epoch-99-avg-1.int8.onnx
+decoder.int8.onnx -> decoder-epoch-99-avg-1.int8.onnx
+joiner.int8.onnx -> joiner-epoch-99-avg-1.int8.onnx
+tokens.txt -> tokens.txt
+
+Voice activity detection: Silero VAD, see licenses/MIT-silero-vad.txt.
+https://github.com/snakers4/silero-vad

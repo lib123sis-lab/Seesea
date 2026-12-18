@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自适应图标前景（§18 定稿）：整图缩进 108dp 画布的 66dp 安全区，圆形遮罩切不到键帽边角。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="66dp" android:height="66dp" android:gravity="center">
+        <bitmap android:src="@drawable/ic_seesea_foreground_art" android:gravity="fill" />
+    </item>
+</layer-list>

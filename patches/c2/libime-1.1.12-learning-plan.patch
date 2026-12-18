@@ -1,0 +1,182 @@
+--- a/src/libime/pinyin/pinyincontext.cpp
++++ b/src/libime/pinyin/pinyincontext.cpp
+@@ -678,8 +678,36 @@
+                 }
+             }
+         }
+-        std::sort(d->candidates_.begin() + beginSize, d->candidates_.end(),
+-                  std::greater<>());
++        // Ties are common, so text order used to hide the user's own habits.
++        // Keep score order, let history decide inside a tie, then fall back to
++        // text. Never add a score bonus: one positive weight breaks every tie.
++        const auto *languageModel = d->ime_ ? d->ime_->model() : nullptr;
++        const auto byScoreThenText = [](const SentenceResult &a,
++                                        const SentenceResult &b) {
++            if (a.score() != b.score()) {
++                return a.score() > b.score();
++            }
++            return a.toString() < b.toString();
++        };
++        if (languageModel) {
++            auto &history = languageModel->history();
++            std::sort(d->candidates_.begin() + beginSize, d->candidates_.end(),
++                      [&history](const SentenceResult &a,
++                                 const SentenceResult &b) {
++                          if (a.score() != b.score()) {
++                              return a.score() > b.score();
++                          }
++                          const bool knownA = !history.isUnknown(a.toString());
++                          const bool knownB = !history.isUnknown(b.toString());
++                          if (knownA != knownB) {
++                              return knownA;
++                          }
++                          return a.toString() < b.toString();
++                      });
++        } else {
++            std::sort(d->candidates_.begin() + beginSize, d->candidates_.end(),
++                      byScoreThenText);
++        }
+         if (const auto limit = d->ime_->wordCandidateLimit()) {
+             size_t count = 0;
+             auto &candidatesSet = d->candidatesSet_;
+@@ -962,6 +990,74 @@
+     return pinyin;
+ }
+ 
++PinyinLearningPlan PinyinContext::learningPlan() const {
++    FCITX_D();
++    PinyinLearningPlan plan;
++    if (!selected()) return plan;
++    // Retain lexical availability only for provably user-only pairs.
++    // Presence in UserDict does NOT prove the decoded provider. A duplicate
++    // in an enabled system/download dictionary must not resurrect user cost.
++    for (const auto &group : d->selected_) {
++        for (const auto &item : group) {
++            if (item.type_ != SelectedPinyinType::Separator &&
++                (item.type_ == SelectedPinyinType::Custom || item.encodedPinyin_.empty()))
++                plan.automaticCorrectionEligible = false;
++            if (item.type_ == SelectedPinyinType::Separator ||
++                item.encodedPinyin_.empty() || item.encodedPinyin_.size() % 2) continue;
++            const auto pinyin = PinyinEncoder::decodeFullPinyin(item.encodedPinyin_);
++            const auto cost = d->ime_->dict()->lookupWordCost(
++                PinyinDictionary::UserDict, pinyin, item.word_.word());
++            if (cost && !d->ime_->dict()->hasEnabledNonUserWord(
++                    pinyin, item.word_.word(), item.word_.word() == sentence()))
++                plan.dictionaryReferences.push_back({pinyin, item.word_.word(), *cost});
++        }
++    }
++    bool eligible = !d->selected_.empty() &&
++        !(d->selected_.size() == 1 && d->selected_[0].size() == 1);
++    bool hasCustom = false;
++    bool allSingle = true;
++    size_t syllables = 0;
++    for (const auto &group : d->selected_) {
++        allSingle = allSingle && (group.empty() ||
++            (group.size() == 1 && (group[0].type_ == SelectedPinyinType::Separator ||
++                                  group[0].encodedPinyin_.size() == 2)));
++        for (const auto &item : group) {
++            if (item.type_ == SelectedPinyinType::Separator) continue;
++            hasCustom = hasCustom || item.type_ == SelectedPinyinType::Custom;
++            if (item.encodedPinyin_.empty() || item.encodedPinyin_.size() % 2)
++                eligible = false;
++            syllables += item.encodedPinyin_.size() / 2;
++        }
++    }
++    if (!allSingle && !hasCustom && syllables > 4) eligible = false;
++    if (eligible) {
++        for (const auto &group : d->selected_) {
++            for (const auto &item : group) {
++                if (item.type_ == SelectedPinyinType::Separator) continue;
++                plan.dictionaryWord += item.word_.word();
++                if (!plan.dictionaryPinyin.empty()) plan.dictionaryPinyin += '\'';
++                plan.dictionaryPinyin += PinyinEncoder::decodeFullPinyin(item.encodedPinyin_);
++            }
++        }
++        plan.dictionaryCost = hasCustom ? -1 : 0;
++        plan.historyOnlyIfDictionaryExisted = hasCustom;
++        plan.historyWords = {sentence()};
++        return plan;
++    }
++    for (const auto &group : d->selected_) {
++        for (const auto &item : group) {
++            if (item.type_ == SelectedPinyinType::Separator) continue;
++            // Exactly the existing learn() non-pinyin exclusion, all or none.
++            if (item.encodedPinyin_.empty()) {
++                plan.historyWords.clear();
++                return plan; // Keep selected user-pair dependencies, but no history mutation.
++            }
++            plan.historyWords.push_back(item.word_.word());
++        }
++    }
++    return plan;
++}
++
+ void PinyinContext::learn() {
+     FCITX_D();
+     if (!selected()) {
+--- a/src/libime/pinyin/pinyincontext.h
++++ b/src/libime/pinyin/pinyincontext.h
+@@ -26,0 +27,20 @@
++// A read-only, versioned learning plan. No PinyinContext object layout or
++// existing virtual method changes. Re-evaluate dictionary presence on replay.
++struct PinyinLearningDictionaryReference {
++    std::string pinyin;
++    std::string word;
++    float cost;
++};
++
++struct PinyinLearningPlan {
++    std::vector<std::string> historyWords;
++    std::string dictionaryPinyin;
++    std::string dictionaryWord;
++    float dictionaryCost = 0;
++    bool historyOnlyIfDictionaryExisted = false;
++    // False for custom/extra/non-pinyin selections; normal model learning is
++    // preserved, but automatic correction must not withdraw protected sources.
++    bool automaticCorrectionEligible = true;
++    std::vector<PinyinLearningDictionaryReference> dictionaryReferences;
++};
++
+@@ -124,0 +145,3 @@
++
++    /// Read validated selection intent without changing history or dictionary.
++    PinyinLearningPlan learningPlan() const;
+--- a/src/libime/pinyin/pinyindictionary.cpp
++++ b/src/libime/pinyin/pinyindictionary.cpp
+@@ -932,0 +933,24 @@
++std::optional<float>
++PinyinDictionary::lookupWordCost(size_t idx, std::string_view fullPinyin,
++                                std::string_view hanzi) const {
++    auto key = PinyinEncoder::encodeFullPinyinWithFlags(fullPinyin, PinyinFuzzyFlag::VE_UE);
++    key.push_back(pinyinHanziSep);
++    key.insert(key.end(), hanzi.begin(), hanzi.end());
++    const auto *source = trie(idx);
++    const auto raw = source->exactMatchSearchRaw(key.data(), key.size());
++    if (!PinyinTrie::isValidRaw(raw)) return std::nullopt;
++    return source->exactMatchSearch(key.data(), key.size());
++}
++
++bool PinyinDictionary::hasEnabledNonUserWord(std::string_view fullPinyin,
++                                             std::string_view hanzi,
++                                             bool wholeSentence) const {
++    FCITX_D();
++    for (size_t idx = 0; idx < dictSize(); ++idx) {
++        if (idx == UserDict || d->flags_[idx].test(PinyinDictFlag::Disabled) ||
++            (!wholeSentence && d->flags_[idx].test(PinyinDictFlag::FullMatch))) continue;
++        if (lookupWordCost(idx, fullPinyin, hanzi)) return true;
++    }
++    return false;
++}
++
+--- a/src/libime/pinyin/pinyindictionary.h
++++ b/src/libime/pinyin/pinyindictionary.h
+@@ -81,0 +82,9 @@
++    // Unlike legacy lookupWord, returns the typed floating-point cost.
++    std::optional<float> lookupWordCost(size_t idx, std::string_view fullPinyin,
++                                       std::string_view hanzi) const;
++
++    // Availability, not decoded candidate-provider identity. FullMatch-only
++    // dictionaries can provide a dependency only for a whole-sentence item.
++    bool hasEnabledNonUserWord(std::string_view fullPinyin,
++                               std::string_view hanzi, bool wholeSentence) const;
++

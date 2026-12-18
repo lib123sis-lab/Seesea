@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.ui.main.settings
+
+import android.content.Context
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import androidx.appcompat.widget.AppCompatCheckBox
+import androidx.core.view.ViewCompat
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.translation.HyPrompt
+
+internal class PillLanguageOrder(private val names: List<String>, active: List<Int>) :
+    RecyclerView.Adapter<PillLanguageOrder.Row>() {
+    private val selected = active.toMutableList()
+    private val all = HyPrompt.languages
+    private fun rows() = selected + all.indices.filterNot { it in selected }
+    fun tags() = selected.mapTo(linkedSetOf()) { all[it] }
+    fun reset() {
+        selected.clear()
+        selected.addAll(HyPrompt.defaults.map { all.indexOf(it) })
+        notifyDataSetChanged()
+    }
+    fun move(from: Int, to: Int): Boolean {
+        if (from !in selected.indices || to !in selected.indices || from == to) return false
+        selected.add(to, selected.removeAt(from))
+        notifyItemMoved(from, to)
+        return true
+    }
+    private val helper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+        ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0
+    ) {
+        override fun isLongPressDragEnabled() = false
+        override fun getDragDirs(rv: RecyclerView, holder: RecyclerView.ViewHolder) =
+            if (holder.bindingAdapterPosition in selected.indices) super.getDragDirs(rv, holder) else 0
+        override fun onMove(rv: RecyclerView, source: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder) =
+            move(source.bindingAdapterPosition, target.bindingAdapterPosition)
+        override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) = Unit
+    })
+    fun view(ctx: Context) = RecyclerView(ctx).apply {
+        layoutManager = LinearLayoutManager(ctx)
+        adapter = this@PillLanguageOrder
+        helper.attachToRecyclerView(this)
+    }
+    class Row(ctx: Context) : RecyclerView.ViewHolder(LinearLayout(ctx)) {
+        val check = AppCompatCheckBox(ctx)
+        val handle = ImageView(ctx)
+        init {
+            val size = (48 * ctx.resources.displayMetrics.density).toInt()
+            (itemView as LinearLayout).apply {
+                layoutParams = RecyclerView.LayoutParams(-1, -2)
+                gravity = Gravity.CENTER_VERTICAL
+                check.minHeight = size
+                addView(check, LinearLayout.LayoutParams(0, -2, 1f))
+                handle.apply {
+                    setImageResource(R.drawable.ic_seesea_more_vert)
+                    setColorFilter(check.currentTextColor)
+                    isFocusable = true
+                    scaleType = ImageView.ScaleType.CENTER
+                }
+                addView(handle, size, size)
+            }
+        }
+    }
+    override fun getItemCount() = all.size
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Row(parent.context).also { row ->
+        row.handle.setOnTouchListener { handle, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && row.bindingAdapterPosition in selected.indices) {
+                handle.parent.requestDisallowInterceptTouchEvent(true)
+                helper.startDrag(row)
+            }
+            false
+        }
+        for ((label, delta) in listOf(R.string.hy_up to -1, R.string.hy_down to 1)) {
+            ViewCompat.addAccessibilityAction(row.handle, parent.context.getString(label)) { _, _ ->
+                val at = row.bindingAdapterPosition
+                move(at, at + delta)
+            }
+        }
+    }
+    override fun onBindViewHolder(row: Row, position: Int) {
+        val id = rows()[position]
+        row.check.apply {
+            text = names[id]
+            setOnCheckedChangeListener(null)
+            isChecked = id in selected
+            setOnCheckedChangeListener { _, yes ->
+                if (yes) selected.add(id) else selected.remove(id)
+                notifyDataSetChanged()
+            }
+        }
+        row.handle.visibility = if (id in selected) View.VISIBLE else View.INVISIBLE
+        row.handle.contentDescription = names[id] + " · " + row.handle.context.getString(R.string.settings_drag_sort)
+    }
+}

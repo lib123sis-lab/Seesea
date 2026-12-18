@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_a11y_backspace">Backspace</string>
+    <string name="key_a11y_switch_mode">Switch input mode</string>
+    <string name="key_a11y_shift_off">Shift, off</string>
+    <string name="key_a11y_shift_once">Shift, next letter uppercase</string>
+    <string name="key_a11y_shift_locked">Caps lock, on</string>
+    <string name="key_a11y_return">Enter</string>
+    <string name="key_a11y_go">Go</string>
+    <string name="key_a11y_search">Search</string>
+    <string name="key_a11y_send">Send</string>
+    <string name="key_a11y_next">Next</string>
+    <string name="key_a11y_done">Done</string>
+    <string name="key_a11y_previous">Previous</string>
+</resources>

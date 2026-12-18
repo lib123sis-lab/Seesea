@@ -1,0 +1,140 @@
+--- a/im/pinyin/pinyin.h
++++ b/im/pinyin/pinyin.h
+@@ -367,6 +367,8 @@
+     // Reading choice belongs to this numeric composition, not global ranking.
+     std::string nineReading_, nineReadingQuery_;
+     size_t nineReadingSelected_ = 0;
++    // Ephemeral last committed word, cleared on reset/focus/mode/cursor changes.
++    std::string previousCommit_;
+     bool lastIsPunc_ = false;
+ 
+     PinyinMode mode_ = PinyinMode::Normal;
+--- a/im/pinyin/pinyin.cpp
++++ b/im/pinyin/pinyin.cpp
+@@ -81,6 +81,7 @@
+ #include <libime/pinyin/shuangpinprofile.h>
+ #include <list>
+ #include <memory>
++#include <numeric>
+ #include <optional>
+ #include <ostream>
+ #include <quickphrase_public.h>
+@@ -480,6 +481,62 @@
+     std::string pinyin_;
+ };
+ 
++// Longest known Chinese suffix of the most recent native commit. No host text
++// is fetched or persisted. Punctuation/Latin endings break this local context.
++static std::string committedContext(const std::string &text,
++                                    libime::UserLanguageModel *model) {
++    std::vector<std::string_view> chars;
++    for (auto view : utf8::MakeUTF8StringViewRange(text)) chars.push_back(view);
++    const auto size = chars.size();
++    for (size_t length = std::min<size_t>(8, size); length; --length) {
++        bool chinese = true;
++        for (size_t i = size - length; i < size; ++i) {
++            auto chr = utf8::getChar(chars[i]);
++            if (chr < 0x4e00 || chr > 0x9fff) { chinese = false; break; }
++        }
++        if (!chinese) continue;
++        const std::string_view word(chars[size-length].data(),
++            text.data() + text.size() - chars[size-length].data());
++        if (model->index(word) != model->unknown()) return std::string(word);
++    }
++    return {};
++}
++
++static std::vector<size_t> contextualOrder(const libime::PinyinContext &context,
++    const std::vector<libime::SentenceResult> &candidates, const std::string &prefix) {
++    std::vector<size_t> order(candidates.size());
++    std::iota(order.begin(), order.end(), 0);
++    if (prefix.empty() || context.selectedLength() || context.cursor() != context.size()) return order;
++    auto *model = context.ime()->model();
++    // UserLanguageModel states retain a WordNode pointer; this node must stay
++    // alive throughout rescoring. Never seed a state from a temporary node.
++    libime::WordNode prefixNode(prefix, model->index(prefix));
++    libime::WordNode endNode("", model->endSentence());
++    libime::State seed, next;
++    model->score(model->nullState(), prefixNode, seed);
++    std::vector<size_t> slots, full;
++    std::vector<float> scores(candidates.size());
++    for (size_t i = 0; i < candidates.size(); ++i) {
++        const auto &path = candidates[i].sentence();
++        if (path.empty() || !path.back()->to() || path.back()->to()->index() != context.size()) continue;
++        auto state = seed;
++        float score = 0;
++        for (const auto *node : path) {
++            if (node->word().empty()) continue;
++            score += model->score(state, *node, next) + node->cost();
++            state = next;
++        }
++        // N-best sentences include EOS, ordinary word candidates do not.
++        // Rescore both consistently instead of comparing their raw scores.
++        score += model->score(state, endNode, next);
++        if (!std::isfinite(score)) return order;
++        slots.push_back(i); full.push_back(i); scores[i] = score;
++    }
++    std::stable_sort(full.begin(), full.end(), [&](size_t a, size_t b) { return scores[a] > scores[b]; });
++    for (size_t i = 0; i < slots.size(); ++i) order[slots[i]] = full[i];
++    return order;
++}
++
+ class NineKeyReadingCandidate final : public CandidateWord {
+ public:
+     NineKeyReadingCandidate(PinyinEngine *engine, InputContext *owner, std::string query,
+@@ -534,6 +591,8 @@
+             fcitx::android::correction::NativeCommitReceiptScope commit(receipt,inputContext->uuid().data());
+             inputContext->commitString(sentence);
+         }
++        state->previousCommit_ = inputContext->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive)
++            ? std::string() : committedContext(sentence, context.ime()->model());
+         inputContext->updatePreedit();
+         inputContext->updateUserInterface(UserInterfaceComponent::InputPanel);
+         if (*config_.predictionEnabled) {
+@@ -836,16 +895,24 @@
+             state->nineReadingQuery_.clear();
+         }
+         const bool readingFilter = !state->nineReading_.empty();
++        const auto ordered = contextualOrder(context, candidates,
++            inputContext->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive)
++                ? std::string() : state->previousCommit_);
+         if (readingFilter) {
+             extraCandidates.clear();
+             customCandidateSet.clear();
+-            auto pinyin = context.selectedSentence() + context.candidateFullPinyin(candidates[matching.front()]);
++        }
++        const auto first = std::find_if(ordered.begin(), ordered.end(), [&](size_t idx) {
++            return !readingFilter || std::binary_search(matching.begin(), matching.end(), idx);
++        });
++        if (context.useNineKey() && first != ordered.end() && (readingFilter || *first != 0)) {
++            auto pinyin = context.selectedSentence() + context.candidateFullPinyin(candidates[*first]);
+             Text preview(pinyin, TextFormatFlag::Underline);
+             preview.setCursor(pinyin.size());
+             if (!inputPanel.clientPreedit().empty()) inputPanel.setClientPreedit(preview);
+             inputPanel.setPreedit(Text(pinyin));
+         }
+-        for (size_t idx = 0, end = candidates.size(); idx < end; idx++) {
++        for (size_t idx : ordered) {
+             if (readingFilter && !std::binary_search(matching.begin(), matching.end(), idx)) continue;
+             const auto &candidate = candidates[idx];
+             auto candidateString = candidate.toString();
+@@ -2190,6 +2257,11 @@
+                    << event.isRelease();
+     auto *inputContext = event.inputContext();
+     auto *state = inputContext->propertyFor(&factory_);
++    if (state->context_.empty() && !event.isRelease() &&
++        !event.key().isLAZ() && !event.key().isUAZ() &&
++        !(state->context_.useNineKey() && event.key().sym() >= FcitxKey_2 && event.key().sym() <= FcitxKey_9)) {
++        state->previousCommit_.clear();
++    }
+ 
+     // An external alphabet keyboard can resume ordinary pinyin after a numeric
+     // selection. A live numeric composition is never reset by this transition.
+@@ -2549,6 +2621,7 @@
+     auto *state = inputContext->propertyFor(&factory_);
+     state->nineReading_.clear();
+     state->nineReadingQuery_.clear();
++    state->previousCommit_.clear();
+     resetStroke(inputContext);
+     resetForgetCandidate(inputContext);
+     state->mode_ = PinyinMode::Normal;

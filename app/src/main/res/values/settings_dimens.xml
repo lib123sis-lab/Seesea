@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Seesea settings geometry (M-10 / master §07).
+
+  The page list itself keeps the legacy 12dp list padding in
+  PaddingPreferenceFragment; every preference row carries a 4dp layout inset so the
+  visual card edge lands on 16dp.  Content uses a 12dp inner inset, which keeps the
+  title/control baseline at 28dp (the same optical position as the preview mock)
+  while the card moves out to the requested 16dp page margin.
+
+  Vertical rhythm is 8dp between cards, 1dp between joined rows, and section
+  headers breathe 8dp+8dp above the following group.
+-->
+<resources>
+    <!-- Page-level horizontal margin for card containers. -->
+    <dimen name="seesea_page_margin">16dp</dimen>
+    <!-- Inset applied by each row layout on top of the 12dp RecyclerView padding. -->
+    <dimen name="seesea_row_outer_inset">4dp</dimen>
+    <!-- Inner horizontal padding of a preference row. -->
+    <dimen name="seesea_row_inner_inset">12dp</dimen>
+    <!-- 8dp beat used between groups, inside the status/header cards and around widgets. -->
+    <dimen name="seesea_rhythm">8dp</dimen>
+    <dimen name="seesea_rhythm_half">4dp</dimen>
+    <!-- Group card corner: the shared card painter uses the 24dp outer radius; joined
+         rows meet with the 4dp inner corner owned by SettingsPreferenceCorners. -->
+    <dimen name="seesea_card_radius">24dp</dimen>
+    <!-- Base row heights from master §07. The 56dp tier is title-only; title + summary
+         settles on the 76dp tier once the 12dp text inset is applied. 64dp is the
+         intermediate tier used by compact summaries and inline controls. Summaries are
+         single-line so a wrapped description can never grow a row past the 76dp tier. -->
+    <dimen name="seesea_row_single">56dp</dimen>
+    <dimen name="seesea_row_compact">64dp</dimen>
+    <dimen name="seesea_row_tall">76dp</dimen>
+    <!-- Vertical inset around the title/summary block inside a row. -->
+    <dimen name="seesea_row_vertical_inset">12dp</dimen>
+    <!-- M-11b / §07: one trailing slot shared by the arrow, switch and single-choice
+         marker. The slot is 48dp wide and 48dp tall, so it fits inside the 56dp tier
+         instead of adding a vertical tier of its own. -->
+    <dimen name="seesea_widget_slot">48dp</dimen>
+    <!-- M-11 / §07: minimum hit target for every trailing control (switch, selector, arrow). -->
+    <dimen name="seesea_touch_target">@dimen/seesea_widget_slot</dimen>
+</resources>

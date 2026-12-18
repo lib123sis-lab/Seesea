@@ -1,0 +1,91 @@
+{
+  "width": 1536,
+  "height": 1024,
+  "sha256": "e457fc215bdd5e3b6047c23d32aae0a6fe7f51da0b2c1e70745db132eca1c1e8",
+  "frames": [
+    {
+      "pose": "standing",
+      "rect": [
+        37,
+        26,
+        378,
+        512
+      ]
+    },
+    {
+      "pose": "blink",
+      "rect": [
+        421,
+        26,
+        761,
+        512
+      ]
+    },
+    {
+      "pose": "waving",
+      "rect": [
+        785,
+        21,
+        1134,
+        512
+      ]
+    },
+    {
+      "pose": "typing",
+      "rect": [
+        1152,
+        0,
+        1536,
+        512
+      ]
+    },
+    {
+      "pose": "writing",
+      "rect": [
+        0,
+        512,
+        384,
+        1024
+      ]
+    },
+    {
+      "pose": "translation",
+      "rect": [
+        384,
+        512,
+        768,
+        1024
+      ]
+    },
+    {
+      "pose": "headphones",
+      "rect": [
+        768,
+        512,
+        1152,
+        1024
+      ]
+    },
+    {
+      "pose": "sleeping",
+      "rect": [
+        1155,
+        749,
+        1528,
+        959
+      ]
+    }
+  ],
+  "generation": "Original standing, blink, waving and sleeping poses. Six approved imagegen accessories, 2026-12-16.",
+  "props": {
+    "scarf": "Ice-blue scarf",
+    "computer": "Wave engraving",
+    "notebook": "Coastline journal",
+    "reading": "Polar star chart",
+    "translation": "Bilingual phrasebook",
+    "calculator": "Ivory calculator",
+    "headphones": "Blue padded headphones"
+  },
+  "authorization": "南看海 · 鲤白拥有著作权的美术与动作设计 · © 鲤白 · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+  "accessorySourceSha256": "b29e0cf9e3ef32d1dfa524fec563a9b7820697d966a98153ca74c11b8ff3d99e"
+}

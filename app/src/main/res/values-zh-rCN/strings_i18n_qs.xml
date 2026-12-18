@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<resources>
+    <string name="i18n_qs_clipboard_sync_label">附近设备</string>
+    <string name="i18n_qs_voice_label">语音输入</string>
+    <string name="i18n_qs_voice_subtitle">打开语音输入设置</string>
+</resources>

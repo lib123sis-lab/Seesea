@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path name="pinned-images" path="clipboard-pinned/images/" />
+    <files-path name="sync-images" path="clipboard-sync/images/" />
+    <!-- Sticker artwork copied out of assets so the picker can hand it to the editor. -->
+    <cache-path name="picker-emoji" path="picker-emoji/" />
+    <cache-path name="diagnostics" path="diagnostics/" />
+    <!-- Received files when MediaStore refuses the public Downloads insert. -->
+    <external-files-path name="sync-downloads" path="Download/" />
+</paths>

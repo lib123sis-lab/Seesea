@@ -1,0 +1,128 @@
+{
+  "format": "WTM1",
+  "version": 1,
+  "flags": 1,
+  "vocab": 60000,
+  "contexts": {
+    "source": "word-bigram.bin edges",
+    "whitelisted": 227449,
+    "kept": 170444
+  },
+  "entries": 614480,
+  "tokens": 41661861,
+  "corpus": {
+    "file": "../corpus/zhwiki.jsonl",
+    "bytesRead": 268435457,
+    "bytesBudget": 268435456,
+    "lines": 131364,
+    "truncated": true
+  },
+  "vocabulary": {
+    "file": "app/src/main/assets/ranking/word-bigram.bin",
+    "words": 60000,
+    "note": "ids are shared with word-bigram.bin so the decoder can mix both tables"
+  },
+  "pruning": {
+    "minContextCount": 5,
+    "minTrigramCount": 2,
+    "maxSuccessors": 16,
+    "budgetMb": 39,
+    "maxTrigramKeys": 5000000
+  },
+  "bytes": 6404368,
+  "sha256": "6c568291be07e7eb562693d2d23443c2c661039f90b525944eadc95bf40b6195",
+  "samples": [
+    {
+      "context": "一之",
+      "next": "濑",
+      "count": 73,
+      "contextCount": 210,
+      "score": -0.459
+    },
+    {
+      "context": "一哩",
+      "next": "冠军赛",
+      "count": 84,
+      "contextCount": 592,
+      "score": -0.848
+    },
+    {
+      "context": "一哩",
+      "next": "赛",
+      "count": 196,
+      "contextCount": 592,
+      "score": -0.48
+    },
+    {
+      "context": "一哩",
+      "next": "锦标",
+      "count": 159,
+      "contextCount": 592,
+      "score": -0.571
+    },
+    {
+      "context": "一垒",
+      "next": "安打",
+      "count": 144,
+      "contextCount": 423,
+      "score": -0.468
+    },
+    {
+      "context": "一垒",
+      "next": "手",
+      "count": 175,
+      "contextCount": 423,
+      "score": -0.383
+    },
+    {
+      "context": "一属",
+      "next": "化石",
+      "count": 72,
+      "contextCount": 562,
+      "score": -0.892
+    },
+    {
+      "context": "一属",
+      "next": "生存",
+      "count": 144,
+      "contextCount": 562,
+      "score": -0.591
+    },
+    {
+      "context": "一年",
+      "next": "月",
+      "count": 85,
+      "contextCount": 201,
+      "score": -0.374
+    },
+    {
+      "context": "一街",
+      "next": "庄",
+      "count": 831,
+      "contextCount": 878,
+      "score": -0.024
+    },
+    {
+      "context": "一丁目",
+      "next": "至",
+      "count": 53,
+      "contextCount": 320,
+      "score": -0.781
+    },
+    {
+      "context": "一世于",
+      "next": "年",
+      "count": 110,
+      "contextCount": 132,
+      "score": -0.079
+    }
+  ],
+  "builtAt": "2026-11-28T16:41:54.110Z",
+  "builtInMs": 64595,
+  "notes": [
+    "scores are quantised log10 P(c | a,b) (i16, score*1000)",
+    "words are byte-sorted (UTF-8) so the reader can binary search without a string heap",
+    "contexts are sorted ascending by (a<<32)|b; successors are sorted by id inside a context",
+    "entries were pruned by global count until the byte budget was reached"
+  ]
+}

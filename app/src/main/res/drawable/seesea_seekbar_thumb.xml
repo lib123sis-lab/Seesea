@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M-12 / §07: seek bar knob state map: disabled > pressed > resting. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:drawable="@drawable/seesea_seekbar_thumb_disabled" />
+    <item android:state_pressed="true" android:drawable="@drawable/seesea_seekbar_thumb_pressed" />
+    <item android:drawable="@drawable/seesea_seekbar_thumb_base" />
+</selector>

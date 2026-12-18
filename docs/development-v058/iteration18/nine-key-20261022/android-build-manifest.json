@@ -1,0 +1,44 @@
+{
+  "sourceCheckpoint": "4f86f7981f77dc90bce8715105552f4a05adfe88 plus uncommitted T9 changes",
+  "upstreamLibime": "1bae691968e002ea937b6fa8ec04dfc3360d3de1",
+  "upstreamChineseAddons": "d231148df40903a25d9c0cba89b0c48ade934289",
+  "patchOrder": "Existing C2 and stable-score-ties patches, then patches/t9; exact post-patch verification via verify_sources.py",
+  "libraries": {
+    "abi": "arm64-v8a",
+    "androidApi": 23,
+    "ndk": "28.0.13004108",
+    "stl": "c++_shared",
+    "libraries": [
+      {
+        "name": "libIMECore.so",
+        "sha256": "0f5b315c1af0304bd383ac4cc253c84f8cc36e15fb0e2435c595209aed20a3ab",
+        "bytes": 1274768,
+        "missingOldGlobalFunctions": [],
+        "newGlobalFunctions": []
+      },
+      {
+        "name": "libIMEPinyin.so",
+        "sha256": "eae27eab4a241f9e04bfc9a8f5a467b16488a22e6f8a4b007b9438e7c79f12a6",
+        "bytes": 611680,
+        "missingOldGlobalFunctions": [],
+        "newGlobalFunctions": [
+          "_ZN6libime13PinyinContext13setUseNineKeyEb",
+          "_ZN6libime13PinyinEncoder16parseUserNineKeyENSt6__ndk112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEE",
+          "_ZN6libime13PinyinEncoder32nineKeyToSyllablesWithFuzzyFlagsENSt6__ndk117basic_string_viewIcNS1_11char_traitsIcEEEEb",
+          "_ZNK6libime13PinyinContext10useNineKeyEv",
+          "_ZNK6libime16PinyinMatchState10useNineKeyEv"
+        ]
+      },
+      {
+        "name": "libpinyin.so",
+        "sha256": "89a12501ebdf0613bca6018889e8f5dc302d9b1f919ee6809e5c0153d31f5717",
+        "bytes": 716456,
+        "missingOldGlobalFunctions": [],
+        "newGlobalFunctions": []
+      }
+    ],
+    "limitation": "ELF exported function name compatibility only, not Android execution or ABI layout proof"
+  },
+  "noNewApk": true,
+  "androidExecution": false
+}

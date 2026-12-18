@@ -1,0 +1,9 @@
+<resources>
+    <color name="settings_background">#F2F5FA</color>
+    <color name="settings_text">#1B1B1F</color>
+    <color name="settings_secondary">#5A5C66</color>
+    <color name="settings_accent">#2563EB</color>
+    <color name="settings_header">#FFFFFF</color>
+    <color name="settings_accent_soft">#DCE2FA</color>
+    <color name="settings_outline">#C9CEDA</color>
+</resources>

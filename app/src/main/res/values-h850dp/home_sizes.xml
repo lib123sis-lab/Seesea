@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="home_banner_height">128dp</dimen>
+    <dimen name="home_wordmark_size">40sp</dimen>
+    <dimen name="home_row_height">53dp</dimen>
+</resources>

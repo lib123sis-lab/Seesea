@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M-12b / §07: seek bar knob (resting). The preview uses a compact vertical
+     bar with a narrow card-colored outline rather than a circular knob. Both layers
+     declare an explicit size so SeekBar can measure the thumb reliably. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="10dp"
+        android:height="32dp"
+        android:gravity="center">
+        <shape android:shape="rectangle">
+            <size android:width="10dp" android:height="32dp" />
+            <corners android:radius="5dp" />
+            <solid android:color="?attr/colorSurfaceContainer" />
+        </shape>
+    </item>
+    <item
+        android:width="4dp"
+        android:height="26dp"
+        android:gravity="center">
+        <shape android:shape="rectangle">
+            <size android:width="4dp" android:height="26dp" />
+            <corners android:radius="2dp" />
+            <solid android:color="?attr/colorPrimary" />
+        </shape>
+    </item>
+</layer-list>

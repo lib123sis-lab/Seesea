@@ -1,0 +1,14 @@
+<resources>
+    <string name="support_developer">Support the developer</string>
+    <string name="support_heading">Support Seesea</string>
+    <string name="support_intro">If Seesea makes typing easier, you can help fund its development. Every feature stays free for everyone.</string>
+    <string name="support_thanks">Thank you for helping Seesea grow.</string>
+    <string name="support_wechat">WeChat Pay</string>
+    <string name="support_alipay">Alipay</string>
+    <string name="support_save">Save QR code</string>
+    <string name="support_saved">QR code saved.</string>
+    <string name="support_error">Could not save. Try a different location.</string>
+    <string name="support_hint">Hold the code to try opening %1$s, or save it and scan from your gallery. Check the recipient before paying.</string>
+    <string name="support_fallback">Could not open directly. Save the code and scan it from your gallery in %1$s.</string>
+    <string name="support_qr">%1$s QR code</string>
+</resources>

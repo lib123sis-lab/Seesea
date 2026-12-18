@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "resources": [],
+  "excluded": "Core Chinese and user-owned files.",
+  "bundled": true
+}

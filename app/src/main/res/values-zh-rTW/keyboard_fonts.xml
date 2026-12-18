@@ -1,0 +1,13 @@
+<resources>
+    <string name="keyboard_font_family">外觀字型</string>
+    <string name="keyboard_font_default">系統預設</string>
+    <string name="keyboard_font_sans">無襯線</string>
+    <string name="keyboard_font_serif">襯線</string>
+    <string name="keyboard_font_monospace">等寬</string>
+    <string name="keyboard_font_wenkai">霞鶩文楷</string>
+    <string name="keyboard_font_noto_serif">思源宋體（Noto Serif CJK SC）</string>
+    <string name="keyboard_font_imported">已匯入字型</string>
+    <string name="keyboard_font_import">匯入字型</string>
+    <string name="keyboard_font_import_failed">無法匯入字型。請選擇有效且不超過 32 MB 的 TTF 或 OTF 檔案。</string>
+    <string name="keyboard_font_ofl">SIL Open Font License 1.1</string>
+</resources>

@@ -1,0 +1,104 @@
+# 26-key ranking golden set — acceptance fixture for tools/ranking/eval-26key.mjs
+# Format: input<TAB>previousText<TAB>expectedTop1<TAB>expectedTop3
+#   previousText: `-` = no committed context
+#   expectedTop1:  `-` = the input must produce no candidate at all
+#   expectedTop3:  comma separated, position sensitive; `-` = no top-3 assertion;
+#                  a `!word` entry means "must not appear in the top 3"
+#
+# The lexicon behind these expectations is the deterministic frequency fixture in
+# eval-26key.mjs; a real ranker is wired later and is expected to satisfy the same
+# top-1/top-2 answers with real word frequencies.
+
+# --- full pinyin: the word people actually want is candidate 1 -----------------
+hangzhou	-	杭州	杭州
+zhongguo	-	中国	中国,中国电信
+weixin	-	微信	微信,威信
+zhongyu	-	终于	终于,忠于
+beijing	-	北京	北京,背景
+shanghai	-	上海	上海,伤害
+shenzhen	-	深圳	深圳
+guangzhou	-	广州	广州
+chengdu	-	成都	成都
+wuhan	-	武汉	武汉
+xian	-	西安	西安,先
+nanjing	-	南京	南京
+tianjin	-	天津	天津
+chongqing	-	重庆	重庆
+hangtian	-	航天	航天
+dianhua	-	电话	电话
+pengyou	-	朋友	朋友,朋友圈
+xuexi	-	学习	学习
+gongzuo	-	工作	工作
+shengri	-	生日	生日
+
+# --- prefix: a shorter code keeps the long-word answer in slot 1 ---------------
+hangzh	-	杭州	杭州
+zhongg	-	中国	中国,中国电信
+weix	-	微信	微信,威信
+zhongy	-	终于	终于,忠于
+beij	-	北京	北京,背景
+shenzh	-	深圳	深圳
+chengd	-	成都	成都
+tianq	-	天启	天启,天气,田七
+
+# --- initials (abbreviation): the spelled-out word wins ------------------------
+zg	-	中国	中国
+wx	-	微信	微信,威信
+zy	-	终于	终于,忠于
+hsxqw	-	黑色星期五	黑色星期五
+yyds	-	永远的神	永远的神
+xswl	-	笑死我了	笑死我了
+xdm	-	兄弟们	兄弟们
+pyq	-	朋友圈	朋友圈
+dbq	-	对不起	对不起
+nsdd	-	你说得对	你说得对
+
+# --- homophones: the everyday word outranks the rare reading -------------------
+houxuan	-	候选	候选,后续
+xuanze	-	选择	选择
+qianze	-	谴责	谴责
+
+# --- latin: the raw string passes through --------------------------------------
+hello	-	hello	hello
+world	-	world	world
+ok	-	ok	ok
+email	-	email	email
+python	-	python	python
+github	-	github	github
+
+# --- emoji: exact key, but the emoji sits at slot 2 (v0.5.7 feedback) -----------
+xs	-	笑死	笑死,🤣,消失
+xk	-	小康	小康,😂
+hehe	-	呵呵	呵呵,😄
+hh	-	呵呵	呵呵,😄
+
+# --- spelling correction: typo on the home row still resolves ------------------
+hangzou	-	杭州	杭州
+weixni	-	微信	微信,威信
+zhongguoo	-	中国	中国
+beijign	-	北京	北京,背景
+shanghia	-	上海	上海,伤害
+zhongyuo	-	终于	终于,忠于
+
+# --- rare characters: gated out of the top 3 unless explicitly enabled ---------
+hong	-	红	红,虹,宏,!吽
+yao	-	要	要,摇,腰,!爻
+da	-	大	大,打,达,!龘
+bing	-	并	并,病,冰,!靐
+
+# --- sentence continuation: the committed context changes the first slot -------
+tianqi	今天	天气不错	天气不错,天启,天气
+tianqi	明天	天气预报	天气预报,天启,天气
+tianqi	-	天启	天启,天气,田七
+
+# --- remainder after an overlap with the committed word ------------------------
+guorenmin	中国	人民	人民
+xintongzhi	微信	通知	通知,同志
+
+# --- boundaries ---------------------------------------------------------------
+HANGZHOU	-	杭州	杭州
+  hangzhou  	-	杭州	杭州
+zzzz	-	-	-
+a	-	啊	啊
+qu	-	去	去
+hui	-	会	会

@@ -1,0 +1,10 @@
+{
+  "width": 1205,
+  "height": 1305,
+  "subject_rect": [199, 36, 1025, 1268],
+  "sha256": "a5782616bbf23c571adf84905b902a5320ec6dee18186e402082b4f23affba3f",
+  "based_on": "theme/adelie/settings-penguin.png",
+  "reference_sha256": "43a2caaed6c823b62330653470cc1f4f61e6e67cd94fbe90927c36f79c3d09d4",
+  "generation": "Built-in imagegen edit; original Adelie penguin identity retained; 2026-10-13",
+  "use": "南看海 · 鲤白拥有著作权的美术与动作设计 · © 鲤白 · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"
+}

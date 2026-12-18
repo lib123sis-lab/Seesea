@@ -1,0 +1,154 @@
+[
+  {
+    "path": "lib/fcitx5/src/main/cpp/fcitx5",
+    "url": "https://github.com/fcitx/fcitx5.git",
+    "commit": "8bdc4ec023d8d3d33b8882b5938511d00a0b0b94",
+    "archive": "fcitx-fcitx5-8bdc4ec023d8d3d33b8882b5938511d00a0b0b94.tar.gz",
+    "sha256": "b65a0e850d5175f60336dde5a9f581487df307cbfb83fb3ac4df60e80e76efb1",
+    "files": 902
+  },
+  {
+    "path": "lib/fcitx5/src/main/cpp/prebuilt",
+    "url": "https://github.com/fcitx5-android/prebuilt.git",
+    "commit": "2936527dfd5209ee3d96fc25e6d1b1fb0673669a",
+    "archive": "fcitx5-android-prebuilt-2936527dfd5209ee3d96fc25e6d1b1fb0673669a.tar.gz",
+    "sha256": "26252efbdabde6d79aa3c28c89ef7f983c3eceba4d03ad40b542013eef7aa1a6",
+    "files": 14310
+  },
+  {
+    "path": "lib/fcitx5-lua/src/main/cpp/fcitx5-lua",
+    "url": "https://github.com/fcitx/fcitx5-lua.git",
+    "commit": "b2f2a5583895d93a69d64f537f2e9fb5f226c939",
+    "archive": "fcitx-fcitx5-lua-b2f2a5583895d93a69d64f537f2e9fb5f226c939.tar.gz",
+    "sha256": "ceab65fb973c55647bf7617342bb135a8ae0e8b8d0e3d477e876ffc4ae872d4d",
+    "files": 53
+  },
+  {
+    "path": "lib/libime/src/main/cpp/libime",
+    "url": "https://github.com/fcitx/libime.git",
+    "commit": "1bae691968e002ea937b6fa8ec04dfc3360d3de1",
+    "archive": "fcitx-libime-1bae691968e002ea937b6fa8ec04dfc3360d3de1.tar.gz",
+    "sha256": "017bffa39940d538f16eb7464f2899640eb871632c102fc9be06823d80aa1789",
+    "files": 123
+  },
+  {
+    "path": "lib/fcitx5-chinese-addons/src/main/cpp/fcitx5-chinese-addons",
+    "url": "https://github.com/fcitx/fcitx5-chinese-addons.git",
+    "commit": "d231148df40903a25d9c0cba89b0c48ade934289",
+    "archive": "fcitx-fcitx5-chinese-addons-d231148df40903a25d9c0cba89b0c48ade934289.tar.gz",
+    "sha256": "caf85ce985ee8a6d12634055203545949194fe16cafb0acbfd016c60909238a4",
+    "files": 241
+  },
+  {
+    "path": "plugin/anthy/src/main/cpp/anthy-cmake",
+    "url": "https://github.com/fcitx5-android/anthy-cmake.git",
+    "commit": "81208da0760f0820123c984a76879f5c8b14273f",
+    "archive": "fcitx5-android-anthy-cmake-81208da0760f0820123c984a76879f5c8b14273f.tar.gz",
+    "sha256": "c9af31f84183ec140b61889af99f12558a882bd4b89675a05b7596246191e763",
+    "files": 8
+  },
+  {
+    "path": "plugin/anthy/src/main/cpp/fcitx5-anthy",
+    "url": "https://github.com/fcitx/fcitx5-anthy.git",
+    "commit": "b86260bdb8a3c9d0ed5a950976a734ad4a77d904",
+    "archive": "fcitx-fcitx5-anthy-b86260bdb8a3c9d0ed5a950976a734ad4a77d904.tar.gz",
+    "sha256": "b5ec3c9e5fd986c186fbea107c5cd23d6c44b1f143468aaee60700abe8f41bcd",
+    "files": 91
+  },
+  {
+    "path": "plugin/unikey/src/main/cpp/fcitx5-unikey",
+    "url": "https://github.com/fcitx/fcitx5-unikey.git",
+    "commit": "e5662d38785c904064de46330c0c6d73afbda7d0",
+    "archive": "fcitx-fcitx5-unikey-e5662d38785c904064de46330c0c6d73afbda7d0.tar.gz",
+    "sha256": "c071ba8da5fed75c2e49a8f3dd23803fc3a6be4f9fdcea7449e47045caffd23a",
+    "files": 89
+  },
+  {
+    "path": "plugin/rime/src/main/cpp/fcitx5-rime",
+    "url": "https://github.com/fcitx/fcitx5-rime.git",
+    "commit": "52b21180baf59f3f890229d9a6d4e1d81be37ecb",
+    "archive": "fcitx-fcitx5-rime-52b21180baf59f3f890229d9a6d4e1d81be37ecb.tar.gz",
+    "sha256": "3bf0b047e5f5fd3a18197493ad97b20bd9c08e9fe53cd43808fa88fff1f575b5",
+    "files": 58
+  },
+  {
+    "path": "plugin/rime/src/main/cpp/rime-prelude",
+    "url": "https://github.com/rime/rime-prelude.git",
+    "commit": "3c602fdb0dcca7825103e281efc50ef7580f99ec",
+    "archive": "rime-rime-prelude-3c602fdb0dcca7825103e281efc50ef7580f99ec.tar.gz",
+    "sha256": "6aea8ad089595d2f9b8458e4804d70262c9ff693f75f843d3ffd1f66a24b65e9",
+    "files": 7
+  },
+  {
+    "path": "plugin/rime/src/main/cpp/rime-essay",
+    "url": "https://github.com/rime/rime-essay.git",
+    "commit": "943c7bff037c163a80c452bd7ac80cd2b01975e6",
+    "archive": "rime-rime-essay-943c7bff037c163a80c452bd7ac80cd2b01975e6.tar.gz",
+    "sha256": "0cbe5c49f24fc9e1eb7822b255fb9aebf026f324bbe4f8c298e34e217efe133c",
+    "files": 5
+  },
+  {
+    "path": "plugin/rime/src/main/cpp/rime-luna-pinyin",
+    "url": "https://github.com/rime/rime-luna-pinyin.git",
+    "commit": "46acf03142c12b5aeed7002675046bf7255eed35",
+    "archive": "rime-rime-luna-pinyin-46acf03142c12b5aeed7002675046bf7255eed35.tar.gz",
+    "sha256": "9877e5c0ac1de0688763f5607948685f7ef4dbbbc4b7f1d57c8ca2a586cc6be6",
+    "files": 10
+  },
+  {
+    "path": "plugin/rime/src/main/cpp/rime-stroke",
+    "url": "https://github.com/rime/rime-stroke.git",
+    "commit": "3a4b0f4013e2b4c14b1e80c92b1d4723eb65f39c",
+    "archive": "rime-rime-stroke-3a4b0f4013e2b4c14b1e80c92b1d4723eb65f39c.tar.gz",
+    "sha256": "14995408f49a8389bbcc50b8865ec8d1d90c26517cdb33f69b4a69b8a5d2ddb8",
+    "files": 7
+  },
+  {
+    "path": "plugin/hangul/src/main/cpp/fcitx5-hangul",
+    "url": "https://github.com/fcitx/fcitx5-hangul.git",
+    "commit": "cc59c0a95aba6349f5b0c753965ccaab3795ccd4",
+    "archive": "fcitx-fcitx5-hangul-cc59c0a95aba6349f5b0c753965ccaab3795ccd4.tar.gz",
+    "sha256": "fb675be4e86bb41111d50dd920cb8beeaf96d2074c5cbb21a5121ef05a58e783",
+    "files": 53
+  },
+  {
+    "path": "plugin/chewing/src/main/cpp/fcitx5-chewing",
+    "url": "https://github.com/fcitx/fcitx5-chewing.git",
+    "commit": "26b8c5fa67852763ee24a466bcf6cd53d6c5b20a",
+    "archive": "fcitx-fcitx5-chewing-26b8c5fa67852763ee24a466bcf6cd53d6c5b20a.tar.gz",
+    "sha256": "bdf42dcbdc23a6e89b4bc0b116984479b3cd9683757ff319839efe786fd3d162",
+    "files": 40
+  },
+  {
+    "path": "plugin/sayura/src/main/cpp/fcitx5-sayura",
+    "url": "https://github.com/fcitx/fcitx5-sayura.git",
+    "commit": "4cfb7ec0f54ac6680840fd1f4ec3a60cab21aad8",
+    "archive": "fcitx-fcitx5-sayura-4cfb7ec0f54ac6680840fd1f4ec3a60cab21aad8.tar.gz",
+    "sha256": "7f8ce8d7760b9604530537fb6f2331e99f6546bdda22de9c3672d5afea762a28",
+    "files": 36
+  },
+  {
+    "path": "plugin/jyutping/src/main/cpp/libime-jyutping",
+    "url": "https://github.com/fcitx/libime-jyutping.git",
+    "commit": "8e3e80217bc09d0c93e44652d6d768fb3be2b69d",
+    "archive": "fcitx-libime-jyutping-8e3e80217bc09d0c93e44652d6d768fb3be2b69d.tar.gz",
+    "sha256": "dc8ac6bb72bc94b54148aa1a77c41bef247f2bf561a9ee6dd789eeb2bbfbec1b",
+    "files": 55
+  },
+  {
+    "path": "plugin/clipboard-filter/ClearURLsRules",
+    "url": "https://github.com/ClearURLs/Rules.git",
+    "commit": "9317c06bf56ae3b447f56c14dc2e03a68ab53dee",
+    "archive": "ClearURLs-Rules-9317c06bf56ae3b447f56c14dc2e03a68ab53dee.tar.gz",
+    "sha256": "2d8bdb58793bc7935345590fa4e4456b314afa2258483b7d1d51a061e5a415a0",
+    "files": 16
+  },
+  {
+    "path": "plugin/thai/src/main/cpp/fcitx5-libthai",
+    "url": "https://github.com/fcitx/fcitx5-libthai",
+    "commit": "334b2a972245eaa412cd5c6c7c52c6edf7fd520f",
+    "archive": "fcitx-fcitx5-libthai-334b2a972245eaa412cd5c6c7c52c6edf7fd520f.tar.gz",
+    "sha256": "6907558076184e8d2ad7e0655d1a8734256c952764c15f67c7215027165b4314",
+    "files": 30
+  }
+]

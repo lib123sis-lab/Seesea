@@ -1,0 +1,124 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+
+package org.fcitx.fcitx5.android.input.toolbar
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 工具栏/更多面板的归属逻辑。
+ *
+ * 这层之前没有单测，于是「同一个工具在两个面板各出现一次」和「拖到另一个面板没反应」
+ * 两个问题同时存在了整版。这里用纯函数把两段顺序的解析与搬移钉死。
+ */
+class ToolbarLayoutTest {
+
+    @Test
+    fun mainOrderIncludesTranslationByDefault() {
+        // 用户指定：主栏默认 主题 / 剪切板 / 翻译 / 九-26，语音默认收进更多面板（6ced883f9）。
+        assertEquals(
+            listOf("penguin", "clipboard", "translation", "layout"),
+            ToolbarLayout.mainOrder(emptyList())
+        )
+        assertTrue("voice", "voice" in ToolbarLayout.gridOrder(emptyList(), emptyList()))
+    }
+
+    @Test
+    fun mainOrderKeepsUserOrderAndDropsUnknownOrDuplicateIds() {
+        val saved = listOf("voice", "penguin", "more", "voice", "handwriting", "layout")
+        assertEquals(listOf("voice", "penguin", "layout"), ToolbarLayout.mainOrder(saved))
+    }
+
+    @Test
+    fun gridOrderNeverRepeatsWhatTheMainToolbarAlreadyShows() {
+        val main = listOf("penguin", "clipboard", "layout", "voice")
+        val grid = ToolbarLayout.gridOrder(
+            listOf("calculator", "clipboard", "link", "manager"),
+            main
+        )
+        assertEquals(listOf("calculator", "link", "manager"), grid)
+        assertTrue(main.none { it in grid })
+    }
+
+    @Test
+    fun gridOrderAlwaysEndsWithTheManagerEvenAfterMovingToolsAround() {
+        val grid = ToolbarLayout.gridOrder(listOf("manager", "calculator"), emptyList())
+        assertEquals("manager", grid.last())
+        assertEquals(listOf("calculator", "manager"), grid)
+    }
+
+    @Test
+    fun defaultGridDoesNotContainAnythingTheDefaultMainShows() {
+        val main = ToolbarLayout.mainOrder(emptyList())
+        val grid = ToolbarLayout.gridOrder(emptyList(), main)
+        assertTrue(main.none { it in grid })
+        assertEquals(ToolbarLayout.MANAGER_ID, grid.last())
+    }
+
+    @Test
+    fun movingAToolAcrossPanelsRemovesItFromTheOldPanel() {
+        val main = listOf("penguin", "clipboard", "layout", "voice")
+        val grid = listOf("calculator", "link", "manager")
+        val (newMain, newGrid) = ToolbarLayout.moveAcross(main, grid, "calculator", "order", 1)
+        assertEquals(listOf("penguin", "calculator", "clipboard", "layout", "voice"), newMain.asList())
+        assertEquals(listOf("link", "manager"), newGrid.asList())
+        // 不得同时出现在两段里，否则又回到「重复显示」。
+        assertFalse(newMain.any { it in newGrid.asList() })
+    }
+
+    @Test
+    fun movingIntoTheMorePanelIsTheMirrorImage() {
+        val main = listOf("penguin", "clipboard", "layout", "voice")
+        val grid = listOf("calculator", "link", "manager")
+        // index 是目标段里的插入位置：1 表示插在 calculator 之后、link 之前。
+        val (newMain, newGrid) = ToolbarLayout.moveAcross(main, grid, "voice", "grid-order", 1)
+        assertEquals(listOf("penguin", "clipboard", "layout"), newMain.asList())
+        assertEquals(listOf("calculator", "voice", "link", "manager"), newGrid.asList())
+    }
+
+    @Test
+    fun movingAnUnknownIdChangesNothing() {
+        val main = listOf("penguin")
+        val grid = listOf("calculator", "manager")
+        val (newMain, newGrid) = ToolbarLayout.moveAcross(main, grid, "inputmethod", "order", 0)
+        assertEquals(main, newMain.asList())
+        assertEquals(grid, newGrid.asList())
+    }
+
+    @Test
+    fun visibleAlwaysEndsWithMoreAndHonoursHidden() {
+        val visible = ToolbarLayout.visible(setOf("clipboard"), listOf("penguin", "clipboard", "layout", "voice"))
+        assertEquals(listOf("penguin", "layout", "voice", "more"), visible)
+    }
+
+    @Test
+    fun visibleDropsIdsThatHaveNoToolbarButton() {
+        // handwriting 只在更多面板里有固定条目，没有候选栏按钮。
+        val visible = ToolbarLayout.visible(emptySet(), listOf("penguin", "handwriting"))
+        assertEquals(listOf("penguin", "more"), visible)
+    }
+
+    @Test
+    fun legacyOrderGainsTheLayoutButton() {
+        // 老用户的 order 里没有 layout（该按钮后加），不补就没法切到九键。
+        val main = ToolbarLayout.mainOrder(listOf("penguin", "clipboard", "link", "calculator"))
+        assertEquals(listOf("penguin", "layout", "clipboard", "link", "calculator"), main)
+    }
+
+    @Test
+    fun legacyOrderWithoutPenguinStillGetsTheLayoutButton() {
+        val main = ToolbarLayout.mainOrder(listOf("clipboard"))
+        assertEquals(listOf("clipboard", "layout"), main)
+    }
+
+    @Test
+    fun hiddenLayoutIsStillRespectedByVisible() {
+        val visible = ToolbarLayout.visible(setOf("layout"), ToolbarLayout.mainOrder(listOf("penguin")))
+        assertEquals(listOf("penguin", "more"), visible)
+    }
+
+}

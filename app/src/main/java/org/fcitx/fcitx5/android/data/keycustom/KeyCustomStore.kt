@@ -1,0 +1,25 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ * SPDX-FileCopyrightText: 2026 小企鹅输入法 contributors
+ */
+
+package org.fcitx.fcitx5.android.data.keycustom
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** [KeyCustomSpec] 的持久化：一个独立 prefs，键盘每次创建时读取。 */
+object KeyCustomStore {
+
+    private const val PREFS = "key_customizations"
+    private const val KEY_TABLE = "entries"
+
+    internal fun preferences(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun load(context: Context): List<KeyCustomSpec> =
+        KeyCustomSpecs.parseTable(preferences(context).getString(KEY_TABLE, "").orEmpty())
+
+    fun save(context: Context, specs: List<KeyCustomSpec>) {
+        preferences(context).edit().putString(KEY_TABLE, KeyCustomSpecs.format(specs)).apply()
+    }
+}

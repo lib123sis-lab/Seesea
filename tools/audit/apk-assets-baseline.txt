@@ -1,0 +1,12 @@
+# Accepted APK assets budget baseline, consumed by :app:checkApkBudget.
+# The gate allows at most +2 MiB of compressed assets versus this value.
+# When a change intentionally grows assets, update this file together with the
+# "本版实测" table in docs/development-v058/apk-budget-20261124.md.
+assetsCompressedBytes=93827218
+apkBytes=139568698
+recordedAt=2026-11-25
+note=clean debug repackage after S2 second freeze; descriptor root updated to 47a8691a7098a90a (abbrev content fix, bytes unchanged); assets grew by design: rime nine-key full table is binary t9a v3 (25,029,269 B, near-incompressible), t9-all.txt removed, descriptor files=518
+apkBytesRelease=121978236
+assetsCompressedBytesRelease=92158676
+recordedAtRelease=2026-11-25
+noteRelease=release (HEAD d739de7f8) minified build, unsigned; R8 is always on for release via app-convention; measured via detached worktree with local-maven BlurView copied in; mainline WIP not included, remeasure after merge

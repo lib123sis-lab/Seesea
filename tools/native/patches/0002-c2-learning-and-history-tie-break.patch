@@ -1,0 +1,419 @@
+--- a/src/libime/core/decoder.cpp
++++ b/src/libime/core/decoder.cpp
+@@ -45,10 +45,34 @@
+     std::shared_ptr<NBestNode> next_;
+ };
+ 
++// Stable semantic tie keys: equal-score paths must not depend on allocation,
++// pointer-hashed graph traversal or priority_queue insertion order. This only
++// breaks exact float ties; it does not change model probabilities or costs.
++static bool stableLatticeLess(const LatticeNode &left,const LatticeNode &right) {
++    const LatticeNode *a=&left,*b=&right;
++    while(a && b) {
++        const auto key=[](const LatticeNode *n){return std::tuple(n->word(),
++            n->from()?n->from()->index():std::numeric_limits<std::size_t>::max(),
++            n->to()?n->to()->index():std::numeric_limits<std::size_t>::max(),n->cost());};
++        auto ka=key(a),kb=key(b);
++        if(ka!=kb)return ka<kb;
++        a=a->prev();b=b->prev();
++    }
++    return !a && b;
++}
++static bool stableNBestLess(const NBestNode *a,const NBestNode *b) {
++    while(a && b) {
++        if(stableLatticeLess(*a->node_,*b->node_))return true;
++        if(stableLatticeLess(*b->node_,*a->node_))return false;
++        a=a->next_.get();b=b->next_.get();
++    }
++    return !a && b;
++}
++
+ template <typename T>
+ struct NBestNodeLess {
+     bool operator()(const T &lhs, const T &rhs) const {
+-        return lhs->fn_ < rhs->fn_;
++        return lhs->fn_!=rhs->fn_ ? lhs->fn_<rhs->fn_ : stableNBestLess(rhs.get(),lhs.get());
+     }
+ };
+ 
+@@ -211,7 +235,7 @@
+                 for (auto &parent : searchFrom | std::views::take(searchSize)) {
+                     auto score = parent.score() +
+                                  model_->score(parent.state(), node, state);
+-                    if (score > maxScore) {
++                    if (score > maxScore || (score == maxScore && maxNode && stableLatticeLess(parent,*maxNode))) {
+                         maxScore = score;
+                         maxNode = &parent;
+                         maxState = state;
+@@ -233,7 +257,7 @@
+         if (q->needSort(graph, graphNode)) {
+             latticeNodes.sort(
+                 [](const LatticeNode &lhs, const LatticeNode &rhs) {
+-                    return lhs.score() > rhs.score();
++                    return lhs.score()!=rhs.score()?lhs.score()>rhs.score():stableLatticeLess(lhs,rhs);
+                 });
+         }
+         return true;
+--- a/src/libime/pinyin/pinyincontext.h
++++ b/src/libime/pinyin/pinyincontext.h
+@@ -24,6 +24,26 @@
+ class PinyinContextPrivate;
+ enum class PinyinPreeditMode;
+ 
++// A read-only, versioned learning plan. No PinyinContext object layout or
++// existing virtual method changes. Re-evaluate dictionary presence on replay.
++struct PinyinLearningDictionaryReference {
++    std::string pinyin;
++    std::string word;
++    float cost;
++};
++
++struct PinyinLearningPlan {
++    std::vector<std::string> historyWords;
++    std::string dictionaryPinyin;
++    std::string dictionaryWord;
++    float dictionaryCost = 0;
++    bool historyOnlyIfDictionaryExisted = false;
++    // False for custom/extra/non-pinyin selections; normal model learning is
++    // preserved, but automatic correction must not withdraw protected sources.
++    bool automaticCorrectionEligible = true;
++    std::vector<PinyinLearningDictionaryReference> dictionaryReferences;
++};
++
+ class LIBIMEPINYIN_EXPORT PinyinContext : public InputBuffer {
+ public:
+     PinyinContext(PinyinIME *ime);
+@@ -127,6 +147,9 @@
+     /// Add the selected part to history if selected() == true.
+     void learn();
+ 
++    /// Read validated selection intent without changing history or dictionary.
++    PinyinLearningPlan learningPlan() const;
++
+     /// Return the position of last pinyin. E.g. 你h|ao, return the offset
+     /// before h.
+     int pinyinBeforeCursor() const;
+--- a/src/libime/pinyin/pinyincontext.cpp
++++ b/src/libime/pinyin/pinyincontext.cpp
+@@ -14,6 +14,7 @@
+ #include <stdexcept>
+ #include <string>
+ #include <string_view>
++#include <unordered_map>
+ #include <unordered_set>
+ #include <utility>
+ #include <vector>
+@@ -698,15 +699,38 @@
+                 }
+             }
+         }
+-        std::sort(d->candidates_.begin() + beginSize, d->candidates_.end(),
+-                  std::greater<>());
++        // Ties are common; let the user's own history decide inside a tie, then text.
++        // Never add a score bonus: any positive weight breaks every tie at once.
++        const auto *tieModel = d->ime_ ? d->ime_->model() : nullptr;
++        if (tieModel) {
++            auto &tieHistory = tieModel->history();
++            std::sort(d->candidates_.begin() + beginSize, d->candidates_.end(),
++                      [&tieHistory](const SentenceResult &a,const SentenceResult &b) {
++                          if (a.score()!=b.score()) return a.score()>b.score();
++                          const bool knownA = !tieHistory.isUnknown(a.toString());
++                          const bool knownB = !tieHistory.isUnknown(b.toString());
++                          if (knownA!=knownB) return knownA;
++                          return a.toString()<b.toString();
++                      });
++        } else {
++            std::sort(d->candidates_.begin() + beginSize, d->candidates_.end(),
++                      [](const SentenceResult &a,const SentenceResult &b) {
++                          return a.score()!=b.score()?a.score()>b.score():a.toString()<b.toString();
++                      });
++        }
+         if (const auto limit = d->ime_->wordCandidateLimit()) {
+-            size_t count = 0;
++            size_t count = 0, extraCount = 0;
++            const auto rawInput = userInput();
++            const bool initialsOnly = !d->nineKey_ && !selectedLength() && rawInput.size() >= 3 &&
++                std::all_of(rawInput.begin(), rawInput.end(), [](char c) {
++                    return c >= 'a' && c <= 'z' && std::string_view("aeiouv").find(c) == std::string_view::npos;
++                });
++            std::unordered_map<std::string, size_t> extraReadings;
+             auto &candidatesSet = d->candidatesSet_;
+             d->candidates_.erase(
+                 std::remove_if(
+                     d->candidates_.begin() + beginSize, d->candidates_.end(),
+-                    [&count, limit,
++                    [this, d, &graph, &count, &extraCount, &extraReadings, initialsOnly, limit,
+                      &candidatesSet](const SentenceResult &candidate) {
+                         const bool isSinglePinyinWord =
+                             candidate.sentence().size() == 1 &&
+@@ -717,6 +741,27 @@
+                                     .size() == 2;
+                         if (!isSinglePinyinWord) {
+                             if (count >= limit) {
++                                // Numeric keys are ambiguous: preserve a small, bounded
++                                // tail of complete candidates for each first reading.
++                                // Keep native indices and existing high-ranked items intact.
++                                const auto &path = candidate.sentence();
++                                if (d->nineKey_ && extraCount < 48 && !path.empty() &&
++                                    path.back()->to() && path.back()->to()->index() == graph.size()) {
++                                    auto reading = candidateFullPinyin(candidate);
++                                    const auto separator = reading.find(char(39));
++                                    if (separator != std::string::npos) reading.resize(separator);
++                                    if (!reading.empty() && extraReadings[reading] < 4) {
++                                        ++extraReadings[reading]; ++extraCount;
++                                        return false;
++                                    }
++                                }
++                                // Initial-only abbreviations often have many full matches.
++                                // Keep a bounded tail without changing any leading positions.
++                                if (initialsOnly && extraCount < 48 && !path.empty() &&
++                                    path.back()->to() && path.back()->to()->index() == graph.size()) {
++                                    ++extraCount;
++                                    return false;
++                                }
+                                 candidatesSet.erase(candidate.toString());
+                                 return true;
+                             }
+@@ -727,6 +772,21 @@
+                 d->candidates_.end());
+         }
+ 
++        // N-best sentences share the same EOS-inclusive scoring. A phrase
++        // decoded as several words otherwise loses its external whole-phrase
++        // prior. Apply that prior once; single-word paths already include it.
++        if (selectedLength() == 0) {
++            for (size_t i = 0; i < beginSize; ++i) {
++                auto &candidate = d->candidates_[i];
++                if (candidate.size() > 1) {
++                    const auto prior = d->ime_->dict()->enabledPhrasePrior(
++                        candidateFullPinyin(candidate), candidate.toString());
++                    if (prior > 0) candidate.adjustScore(prior);
++                }
++            }
++            std::stable_sort(d->candidates_.begin(), d->candidates_.begin() + beginSize,
++                [](const SentenceResult &a, const SentenceResult &b) { return a.score() > b.score(); });
++        }
+         d->candidatesToCursorNeedUpdate_ = true;
+     }
+ 
+@@ -770,11 +830,11 @@
+ }
+ 
+ std::string PinyinContext::preedit() const {
+-    return preedit(ime()->preeditMode());
++    return preedit(useNineKey() ? PinyinPreeditMode::Pinyin : ime()->preeditMode());
+ }
+ 
+ std::pair<std::string, size_t> PinyinContext::preeditWithCursor() const {
+-    return preeditWithCursor(ime()->preeditMode());
++    return preeditWithCursor(useNineKey() ? PinyinPreeditMode::Pinyin : ime()->preeditMode());
+ }
+ 
+ std::string PinyinContext::preedit(PinyinPreeditMode mode) const {
+@@ -789,9 +849,24 @@
+     if (d->nineKey_) {
+         const auto input = userInput();
+         const auto position = std::clamp(cursor(), len, size());
+-        const auto displayCursor = ss.size() + position - len;
+-        ss.append(input, len, std::string::npos);
+-        return {ss, displayCursor};
++        if (mode == PinyinPreeditMode::RawText) {
++            const auto displayCursor = ss.size() + position - len;
++            ss.append(input, len, std::string::npos);
++            return {ss, displayCursor};
++        }
++        // Show the actual best decoder path, not a separate digit-to-letter guess.
++        const auto predicted = d->candidates_.empty() ? std::string("...") : candidateFullPinyin(0);
++        const auto selectedBytes = ss.size();
++        ss += predicted;
++        if (position == input.size()) return {ss, ss.size()};
++        size_t count = 0;
++        for (size_t i = len; i < position; ++i) if (input[i] != '\'') ++count;
++        size_t displayOffset = 0;
++        while (displayOffset < predicted.size() && count) {
++            if (predicted[displayOffset] != '\'') --count;
++            ++displayOffset;
++        }
++        return {ss, selectedBytes + displayOffset};
+     }
+     auto c = cursor();
+     size_t actualCursor = ss.size();
+@@ -989,6 +1064,74 @@
+     return pinyin;
+ }
+ 
++PinyinLearningPlan PinyinContext::learningPlan() const {
++    FCITX_D();
++    PinyinLearningPlan plan;
++    if (!selected()) return plan;
++    // Retain lexical availability only for provably user-only pairs.
++    // Presence in UserDict does NOT prove the decoded provider. A duplicate
++    // in an enabled system/download dictionary must not resurrect user cost.
++    for (const auto &group : d->selected_) {
++        for (const auto &item : group) {
++            if (item.type_ != SelectedPinyinType::Separator &&
++                (item.type_ == SelectedPinyinType::Custom || item.encodedPinyin_.empty()))
++                plan.automaticCorrectionEligible = false;
++            if (item.type_ == SelectedPinyinType::Separator ||
++                item.encodedPinyin_.empty() || item.encodedPinyin_.size() % 2) continue;
++            const auto pinyin = PinyinEncoder::decodeFullPinyin(item.encodedPinyin_);
++            const auto cost = d->ime_->dict()->lookupWordCost(
++                PinyinDictionary::UserDict, pinyin, item.word_.word());
++            if (cost && !d->ime_->dict()->hasEnabledNonUserWord(
++                    pinyin, item.word_.word(), item.word_.word() == sentence()))
++                plan.dictionaryReferences.push_back({pinyin, item.word_.word(), *cost});
++        }
++    }
++    bool eligible = !d->selected_.empty() &&
++        !(d->selected_.size() == 1 && d->selected_[0].size() == 1);
++    bool hasCustom = false;
++    bool allSingle = true;
++    size_t syllables = 0;
++    for (const auto &group : d->selected_) {
++        allSingle = allSingle && (group.empty() ||
++            (group.size() == 1 && (group[0].type_ == SelectedPinyinType::Separator ||
++                                  group[0].encodedPinyin_.size() == 2)));
++        for (const auto &item : group) {
++            if (item.type_ == SelectedPinyinType::Separator) continue;
++            hasCustom = hasCustom || item.type_ == SelectedPinyinType::Custom;
++            if (item.encodedPinyin_.empty() || item.encodedPinyin_.size() % 2)
++                eligible = false;
++            syllables += item.encodedPinyin_.size() / 2;
++        }
++    }
++    if (!allSingle && !hasCustom && syllables > 4) eligible = false;
++    if (eligible) {
++        for (const auto &group : d->selected_) {
++            for (const auto &item : group) {
++                if (item.type_ == SelectedPinyinType::Separator) continue;
++                plan.dictionaryWord += item.word_.word();
++                if (!plan.dictionaryPinyin.empty()) plan.dictionaryPinyin += '\'';
++                plan.dictionaryPinyin += PinyinEncoder::decodeFullPinyin(item.encodedPinyin_);
++            }
++        }
++        plan.dictionaryCost = hasCustom ? -1 : 0;
++        plan.historyOnlyIfDictionaryExisted = hasCustom;
++        plan.historyWords = {sentence()};
++        return plan;
++    }
++    for (const auto &group : d->selected_) {
++        for (const auto &item : group) {
++            if (item.type_ == SelectedPinyinType::Separator) continue;
++            // Exactly the existing learn() non-pinyin exclusion, all or none.
++            if (item.encodedPinyin_.empty()) {
++                plan.historyWords.clear();
++                return plan; // Keep selected user-pair dependencies, but no history mutation.
++            }
++            plan.historyWords.push_back(item.word_.word());
++        }
++    }
++    return plan;
++}
++
+ void PinyinContext::learn() {
+     FCITX_D();
+     if (!selected()) {
+--- a/src/libime/pinyin/pinyindictionary.h
++++ b/src/libime/pinyin/pinyindictionary.h
+@@ -79,6 +79,19 @@
+     std::optional<float> lookupWord(size_t idx, std::string_view fullPinyin,
+                                     std::string_view hanzi) const;
+ 
++    // Unlike legacy lookupWord, returns the typed floating-point cost.
++    std::optional<float> lookupWordCost(size_t idx, std::string_view fullPinyin,
++                                       std::string_view hanzi) const;
++    // Positive phrase prior from the base and enabled external dictionaries.
++    // Used once for a composed whole phrase, never a learned/user-dict cost.
++    float enabledPhrasePrior(std::string_view fullPinyin,
++                             std::string_view hanzi) const;
++
++    // Availability, not decoded candidate-provider identity. FullMatch-only
++    // dictionaries can provide a dependency only for a whole-sentence item.
++    bool hasEnabledNonUserWord(std::string_view fullPinyin,
++                               std::string_view hanzi, bool wholeSentence) const;
++
+     void setFlags(size_t idx, PinyinDictFlags flags);
+ 
+     /**
+--- a/src/libime/pinyin/pinyindictionary.cpp
++++ b/src/libime/pinyin/pinyindictionary.cpp
+@@ -517,12 +517,32 @@
+     const bool matchLongWord =
+         (path.path_.back() == &context.graph_.end() && matchLongWordEnabled);
+ 
+-    auto foundOneWord = [&path, &prevNode, &matched, &context](
++    std::vector<const PinyinTrie *> earlierTries;
++    for (size_t i=0;i<q->dictSize() && q->trie(i)!=path.trie();++i) {
++        if (flags_[i]==path.flags_ && !q->trie(i)->empty())
++            earlierTries.push_back(q->trie(i));
++    }
++    auto foundOneWord = [&path, &prevNode, &matched, &context, q, &earlierTries](
+                             std::string_view encodedPinyin, WordNode &word,
+                             float cost, bool isCorrection) {
+-        context.callback_(path.path_, word, cost,
+-                          std::make_unique<PinyinLatticeNodePrivate>(
+-                              encodedPinyin, isCorrection));
++        bool duplicate=false;
++        if (!earlierTries.empty()) {
++            std::string key(encodedPinyin);
++            key.push_back(pinyinHanziSep);
++            key.append(word.word());
++            const auto value=path.trie()->exactMatchSearch(key);
++            for (const auto *earlier:earlierTries) {
++                // Custom negative-cost user entries do not participate in long matches.
++                if (earlier==q->trie(PinyinDictionary::UserDict) && value<0 &&
++                    encodedPinyin.size()/2>path.size()) continue;
++                if (earlier->exactMatchSearch(key)==value) { duplicate=true; break; }
++            }
++        }
++        if (!duplicate) {
++            context.callback_(path.path_, word, cost,
++                              std::make_unique<PinyinLatticeNodePrivate>(
++                                  encodedPinyin, isCorrection));
++        }
+         if (path.size() == 1 &&
+             path.path_[path.path_.size() - 2] == &prevNode) {
+             matched = true;
+@@ -937,6 +957,42 @@
+     return std::nullopt;
+ }
+ 
++std::optional<float>
++PinyinDictionary::lookupWordCost(size_t idx, std::string_view fullPinyin,
++                                std::string_view hanzi) const {
++    auto key = PinyinEncoder::encodeFullPinyinWithFlags(fullPinyin, PinyinFuzzyFlag::VE_UE);
++    key.push_back(pinyinHanziSep);
++    key.insert(key.end(), hanzi.begin(), hanzi.end());
++    const auto *source = trie(idx);
++    const auto raw = source->exactMatchSearchRaw(key.data(), key.size());
++    if (!PinyinTrie::isValidRaw(raw)) return std::nullopt;
++    return source->exactMatchSearch(key.data(), key.size());
++}
++
++float PinyinDictionary::enabledPhrasePrior(std::string_view fullPinyin,
++                                          std::string_view hanzi) const {
++    FCITX_D();
++    float result = 0;
++    for (size_t idx = 0; idx < dictSize(); ++idx) {
++        if (idx == UserDict || d->flags_[idx].test(PinyinDictFlag::Disabled)) continue;
++        if (auto value = lookupWordCost(idx, fullPinyin, hanzi))
++            result = std::max(result, *value);
++    }
++    return result;
++}
++
++bool PinyinDictionary::hasEnabledNonUserWord(std::string_view fullPinyin,
++                                             std::string_view hanzi,
++                                             bool wholeSentence) const {
++    FCITX_D();
++    for (size_t idx = 0; idx < dictSize(); ++idx) {
++        if (idx == UserDict || d->flags_[idx].test(PinyinDictFlag::Disabled) ||
++            (!wholeSentence && d->flags_[idx].test(PinyinDictFlag::FullMatch))) continue;
++        if (lookupWordCost(idx, fullPinyin, hanzi)) return true;
++    }
++    return false;
++}
++
+ bool PinyinDictionary::removeWord(size_t idx, std::string_view fullPinyin,
+                                   std::string_view hanzi) {
+     auto result = PinyinEncoder::encodeFullPinyinWithFlags(

@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="i18n_link_cancel">Cancel</string>
+    <string name="i18n_link_device_name_title">Device name</string>
+    <string name="i18n_link_device_name_message">Nearby devices see this name.</string>
+    <string name="i18n_link_save">Save</string>
+    <string name="i18n_link_choose_receiver">Choose receiving device</string>
+    <string name="i18n_link_transfer_recent">Recent transfers</string>
+    <string name="i18n_link_history_done">Done · %1$s</string>
+    <string name="i18n_link_history_failed">Failed · %1$s</string>
+    <string name="i18n_link_history_cancelled">Cancelled · %1$s</string>
+    <string name="i18n_link_save_failed">Could not save. Try again.</string>
+    <string name="i18n_link_restore_failed_format">This backup was made by a newer version. Update the app, then import it again.</string>
+    <string name="i18n_link_restore_failed_key">This backup cannot be decrypted on this device. Restore it on the device that created it, or export a fresh backup.</string>
+    <string name="i18n_link_restore_failed_corrupt">The backup file is damaged or incomplete. Copy it again and retry.</string>
+    <string name="i18n_link_device_name_empty">Device name cannot be empty.</string>
+    <string name="i18n_link_device_name_too_long">Device name must be at most %1$d characters.</string>
+    <string name="i18n_link_device_name_invalid">Device name contains characters that cannot be used.</string>
+    <string name="i18n_link_send_started">Sending…</string>
+    <string name="i18n_link_send_done">Sent %1$d file(s)</string>
+    <string name="i18n_link_send_partial">Sent %1$d, failed %2$d</string>
+    <string name="i18n_link_transfer_failure_title">Transfer failed</string>
+    <string name="i18n_link_failure_fingerprint">The receiving device’s certificate fingerprint has changed. Rediscover the device before sending again.</string>
+    <string name="i18n_link_failure_certificate">The receiving device rejected the client certificate or requires one. Reconnect with the device before retrying.</string>
+    <string name="i18n_link_failure_size">The file exceeds the receiving device’s transfer limit.</string>
+    <string name="i18n_link_failure_tls">A secure connection could not be established. Select the receiving device again and retry.</string>
+    <string name="i18n_link_failure_unreachable">The receiving device could not be reached. Check its network connection and try again.</string>
+    <string name="i18n_link_send_no_files">could not read the selected files</string>
+    <string name="i18n_link_send_rejected">the device refused the files</string>
+    <string name="i18n_link_clipboard_sent">Clipboard sent</string>
+    <string name="i18n_link_clipboard_received">Clipboard received</string>
+    <string name="i18n_link_received_files_title">Files received</string>
+    <string name="i18n_link_received_files_single">%1$s</string>
+    <string name="i18n_link_received_files_count">Received %1$d files</string>
+    <string name="i18n_link_received_files_total">%1$d in total</string>
+    <string name="i18n_link_received_channel">Received files</string>
+    <string name="i18n_link_received_channel_description">Alerts when nearby devices finish sending files</string>
+    <string name="i18n_link_received_open_failed">Could not open the file location. Files are saved in %1$s</string>
+    <string name="i18n_link_received_files_permission_denied">Notifications are disabled. The received files are still saved on this device.</string>
+    <string name="i18n_link_send_progress">Sending file %1$d of %2$d</string>
+    <string name="i18n_link_reselect_file">Could not read the file. Select it again.</string>
+</resources>

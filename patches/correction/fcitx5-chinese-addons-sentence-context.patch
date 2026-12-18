@@ -1,0 +1,77 @@
+--- a/im/pinyin/pinyin.cpp
++++ b/im/pinyin/pinyin.cpp
+@@ -6,6 +6,9 @@
+  */
+ 
+ #include "pinyin.h"
++#include "correction/sentence_decoder_api.h"
++#include <cmath>
++#include <cstring>
+ 
+ // Use relative path so we don't need import export target.
+ // We want to keep cloudpinyin logic but don't call it.
+@@ -97,6 +100,50 @@
+ #endif
+ 
+ namespace fcitx {
++namespace { thread_local libime::PinyinIME *sentenceDecoderIME = nullptr; }
++extern "C" __attribute__((visibility("default"))) int
++fcitx_android_sentence_candidates_v1(uint32_t version, const char *query,
++    uint32_t queryBytes, FcitxAndroidSentenceResultV1 *result, uint32_t resultBytes) {
++    const bool alternatives = version == FCITX_ANDROID_SENTENCE_ALTERNATIVES;
++    if ((!alternatives && version != FCITX_ANDROID_SENTENCE_STANDARD) ||
++        !query || !queryBytes || queryBytes > 256 ||
++        (alternatives && (queryBytes < 10 || queryBytes > 48)) ||
++        !result || resultBytes < sizeof(*result)) return -1;
++    for (uint32_t i=0; i<queryBytes; ++i)
++        if ((query[i]<'a' || query[i]>'z') && query[i]!='\'') return -1;
++    if (!sentenceDecoderIME) return 0;
++    try {
++        std::memset(result, 0, sizeof(*result));
++        libime::PinyinContext context(sentenceDecoderIME);
++        context.setMaxSentenceLength(0);
++        if (alternatives && !context.setLookupNBest(3)) {
++            return 0;
++        }
++        if (!context.type(std::string(query, queryBytes))) return -1;
++        auto withoutSeparators = [](std::string reading) {
++            reading.erase(std::remove(reading.begin(), reading.end(), '\''), reading.end());
++            return reading;
++        };
++        const auto expected = alternatives ? withoutSeparators(std::string(query, queryBytes)) : std::string{};
++        for (const auto &candidate : context.candidates()) {
++            if (result->count == 8) break;
++            if (candidate.sentence().empty() ||
++                candidate.sentence().back()->to()->index() != queryBytes) continue;
++            if (alternatives && withoutSeparators(context.candidateFullPinyin(candidate)) != expected) continue;
++            const auto word = candidate.toString();
++            if (word.empty() || word.size() > 96 || !std::isfinite(candidate.score()) ||
++                std::any_of(word.begin(), word.end(), [](unsigned char c){ return c<128; })) continue;
++            bool duplicate=false;
++            for(uint32_t i=0;i<result->count;++i) if(word==result->words[i]) duplicate=true;
++            if(duplicate) continue;
++            std::memcpy(result->words[result->count], word.data(), word.size());
++            result->scores[result->count]=candidate.score();
++            ++result->count;
++        }
++        return 1;
++    } catch (...) { return 0; }
++}
++
+ 
+ PinyinNineKeyAction::PinyinNineKeyAction(PinyinEngine *engine) : engine_(engine) {
+     setCheckable(true);
+@@ -974,9 +1021,10 @@
+         deferredPreload_.reset();
+         return true;
+     });
+-}
+-
+-PinyinEngine::~PinyinEngine() { c2_.reset(); }
++    sentenceDecoderIME = ime_.get();
++}
++
++PinyinEngine::~PinyinEngine() { if(sentenceDecoderIME == ime_.get()) sentenceDecoderIME = nullptr; c2_.reset(); }
+ 
+ bool PinyinEngine::c2Idle() {
+     return instance_->inputContextManager().foreach([this](InputContext *ic){

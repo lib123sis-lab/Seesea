@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_transfer_rate">" · %1$s/s · 剩餘 %2$s"</string>
+    <string name="clip_batch">多選</string>
+    <string name="clip_batch_too_long">文字過長，請減少選取的項目。</string>
+</resources>

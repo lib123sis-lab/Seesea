@@ -1,0 +1,289 @@
+--- a/src/libime/core/segmentgraph.cpp
++++ b/src/libime/core/segmentgraph.cpp
+@@ -67,9 +67,13 @@
+         q;
+ 
+     q.emplace(&start(), &graph.start());
++    std::unordered_set<const SegmentGraphNode *> visited;
+     while (!q.empty()) {
+         auto [old, now] = q.top();
+         q.pop();
++        // The same boundary pair can be reached by many segmentations. All
++        // comparisons depend only on that pair, not the path that reached it.
++        if (!visited.insert(old).second) continue;
+         do {
+             assert(old->index() == now->index());
+             if (old->nextSize() != now->nextSize()) {
+--- a/src/libime/pinyin/pinyincontext.h
++++ b/src/libime/pinyin/pinyincontext.h
+@@ -51,6 +51,10 @@
+ 
+     void setUseShuangpin(bool sp);
+     bool useShuangpin() const;
++
++    // Mode changes refuse nonempty input instead of committing or discarding it.
++    bool setUseNineKey(bool enabled);
++    bool useNineKey() const;
+ 
+     void erase(size_t from, size_t to) override;
+     void setCursor(size_t pos) override;
+--- a/src/libime/pinyin/pinyincontext.cpp
++++ b/src/libime/pinyin/pinyincontext.cpp
+@@ -69,6 +69,7 @@
+     std::vector<std::vector<SelectedPinyin>> selected_;
+ 
+     bool sp_ = false;
++    bool nineKey_ = false;
+     int maxSentenceLength_ = -1;
+     PinyinIME *ime_;
+     SegmentGraph segs_;
+@@ -317,10 +318,22 @@
+ 
+ void PinyinContext::setUseShuangpin(bool sp) {
+     FCITX_D();
++    if (sp && d->nineKey_) return;
+     d->sp_ = sp;
+     d->matchState_.clear();
+ }
+ 
++bool PinyinContext::setUseNineKey(bool enabled) {
++    FCITX_D();
++    if (d->nineKey_ == enabled) return true;
++    if (!empty() || (enabled && d->sp_)) return false;
++    d->nineKey_ = enabled;
++    d->matchState_.clear();
++    return true;
++}
++
++bool PinyinContext::useNineKey() const { FCITX_D(); return d->nineKey_; }
++
+ bool PinyinContext::useShuangpin() const {
+     FCITX_D();
+     return d->sp_;
+@@ -339,6 +352,11 @@
+ 
+ bool PinyinContext::typeImpl(const char *s, size_t length) {
+     FCITX_D();
++    if (d->nineKey_) {
++        if (length > 96 || size() > 96 - length) return false;
++        for (size_t i = 0; i < length; ++i)
++            if ((s[i] < '2' || s[i] > '9') && s[i] != '\'') return false;
++    }
+     if (d->maxSentenceLength_ > 0 && !d->candidates_.empty()) {
+         auto size = 0;
+         for (const auto &s : d->candidates_[0].sentence()) {
+@@ -569,7 +587,9 @@
+             }
+         }
+         SegmentGraph newGraph;
+-        if (auto spProfile = d->matchState_.shuangpinProfile()) {
++        if (d->nineKey_) {
++            newGraph = PinyinEncoder::parseUserNineKey(userInput().substr(start));
++        } else if (auto spProfile = d->matchState_.shuangpinProfile()) {
+             newGraph = PinyinEncoder::parseUserShuangpin(
+                 userInput().substr(start), *spProfile, d->ime_->fuzzyFlags());
+         } else {
+@@ -768,6 +788,13 @@
+     FCITX_D();
+     std::string ss = selectedSentence();
+     const auto len = selectedLength();
++    if (d->nineKey_) {
++        const auto input = userInput();
++        const auto position = std::clamp(cursor(), len, size());
++        const auto displayCursor = ss.size() + position - len;
++        ss.append(input, len, std::string::npos);
++        return {ss, displayCursor};
++    }
+     auto c = cursor();
+     size_t actualCursor = ss.size();
+     // should not happen
+--- a/src/libime/pinyin/pinyinencoder.h
++++ b/src/libime/pinyin/pinyinencoder.h
+@@ -218,6 +218,11 @@
+ 
+ class LIBIMEPINYIN_EXPORT PinyinEncoder {
+ public:
++    // Numeric syllable lattice: bounded input, complete inner syllables, tail prediction.
++    static SegmentGraph parseUserNineKey(std::string digits);
++    static MatchedPinyinSyllablesWithFuzzyFlags
++    nineKeyToSyllablesWithFuzzyFlags(std::string_view digits, bool allowPrefix);
++
+     static SegmentGraph parseUserPinyin(std::string pinyin,
+                                         PinyinFuzzyFlags flags);
+     static SegmentGraph parseUserPinyin(std::string pinyin,
+--- a/src/libime/pinyin/pinyinencoder.cpp
++++ b/src/libime/pinyin/pinyinencoder.cpp
+@@ -31,8 +31,102 @@
+ #include "pinyindata.h"
+ #include "pinyindata_p.h"
+ #include "shuangpinprofile.h"
++#include <stdexcept>
+ 
+ namespace libime {
++
++namespace {
++struct NineKeyEntry {
++    PinyinInitial initial;
++    PinyinFinal final;
++    bool partial;
++};
++using NineKeyMap = std::unordered_map<std::string, std::vector<NineKeyEntry>>;
++const NineKeyMap &nineKeyMap() {
++    static const NineKeyMap table = [] {
++        NineKeyMap result;
++        for (const auto &entry : getPinyinMapV2()) {
++            if (entry.flags() != PinyinFuzzyFlag::None) continue;
++            std::string digits;
++            for (char letter : entry.pinyin()) {
++                digits += "22233344455566677778889999"[letter - 'a'];
++            }
++            for (size_t length = 1; length <= digits.size(); ++length) {
++                auto &values = result[digits.substr(0, length)];
++                const bool partial = length != digits.size();
++                auto existing = std::find_if(values.begin(), values.end(), [&](const auto &value) {
++                    return value.initial == entry.initial() && value.final == entry.final();
++                });
++                if (existing == values.end()) values.push_back({entry.initial(), entry.final(), partial});
++                else existing->partial = existing->partial && partial;
++            }
++        }
++        return result;
++    }();
++    return table;
++}
++bool hasNineKey(std::string_view digits, bool allowPrefix) {
++    const auto &table = nineKeyMap();
++    const auto found = table.find(std::string(digits));
++    return found != table.end() && std::any_of(found->second.begin(), found->second.end(),
++        [allowPrefix](const auto &entry) { return allowPrefix || !entry.partial; });
++}
++} // namespace
++
++MatchedPinyinSyllablesWithFuzzyFlags
++PinyinEncoder::nineKeyToSyllablesWithFuzzyFlags(std::string_view digits, bool allowPrefix) {
++    MatchedPinyinSyllablesWithFuzzyFlags result;
++    const auto &table = nineKeyMap();
++    const auto found = table.find(std::string(digits));
++    if (found == table.end()) return result;
++    for (const auto &entry : found->second) {
++        if (entry.partial && !allowPrefix) continue;
++        auto initial = std::find_if(result.begin(), result.end(), [&](const auto &value) {
++            return value.first == entry.initial;
++        });
++        if (initial == result.end()) {
++            result.emplace_back(entry.initial, decltype(result)::value_type::second_type{});
++            initial = std::prev(result.end());
++        }
++        initial->second.emplace_back(entry.final, entry.partial ? PinyinFuzzyFlag::PartialFinal : PinyinFuzzyFlag::None);
++    }
++    return result;
++}
++
++SegmentGraph PinyinEncoder::parseUserNineKey(std::string digits) {
++    if (digits.size() > 96) throw std::invalid_argument("nine-key input exceeds 96 characters");
++    for (char digit : digits)
++        if ((digit < '2' || digit > '9') && digit != '\'') throw std::invalid_argument("invalid nine-key input");
++    SegmentGraph graph(std::move(digits));
++    const auto n = graph.size();
++    std::vector<std::vector<size_t>> next(n);
++    std::vector<bool> reachesEnd(n + 1, false), reachable(n + 1, false);
++    reachesEnd[n] = true;
++    // Backward viability removes dead ends before graph construction. Every emitted
++    // node lies on a complete path, as required by SegmentGraph::distanceToEnd.
++    for (size_t i = n; i-- > 0;) {
++        if (graph.data()[i] == '\'') {
++            if (reachesEnd[i + 1]) next[i].push_back(i + 1);
++        } else {
++            for (size_t j = i + 1; j <= n && j <= i + 6; ++j) {
++                if (graph.data()[j - 1] == '\'') break;
++                if (reachesEnd[j] && hasNineKey(graph.segment(i, j), j == n)) next[i].push_back(j);
++            }
++        }
++        reachesEnd[i] = !next[i].empty();
++    }
++    if (n && !reachesEnd[0]) {
++        // Preserve an unrecognized raw input as one invalid tail, never invent a
++        // Chinese spelling or add invalid intermediate syllable edges.
++        graph.addNext(0, n);
++        return graph;
++    }
++    reachable[0] = true;
++    for (size_t i = 0; i < n; ++i) if (reachable[i]) {
++        for (size_t j : next[i]) { graph.addNext(i, j); reachable[j] = true; }
++    }
++    return graph;
++}
+ 
+ static const std::string emptyString;
+ 
+--- a/src/libime/pinyin/pinyinmatchstate.h
++++ b/src/libime/pinyin/pinyinmatchstate.h
+@@ -39,6 +39,7 @@
+     void discardDictionary(size_t idx);
+ 
+     PinyinFuzzyFlags fuzzyFlags() const;
++    bool useNineKey() const;
+     std::shared_ptr<const ShuangpinProfile> shuangpinProfile() const;
+     std::shared_ptr<const PinyinCorrectionProfile> correctionProfile() const;
+     size_t partialLongWordLimit() const;
+--- a/src/libime/pinyin/pinyinmatchstate.cpp
++++ b/src/libime/pinyin/pinyinmatchstate.cpp
+@@ -46,6 +46,8 @@
+     }
+ }
+ 
++bool PinyinMatchState::useNineKey() const { FCITX_D(); return d->context_->useNineKey(); }
++
+ PinyinFuzzyFlags PinyinMatchState::fuzzyFlags() const {
+     FCITX_D();
+     return d->context_->ime()->fuzzyFlags();
+--- a/src/libime/pinyin/pinyindictionary.cpp
++++ b/src/libime/pinyin/pinyindictionary.cpp
+@@ -299,7 +299,7 @@
+           matchedPathsMap_(&matchState->d_func()->matchedPaths_),
+           nodeCacheMap_(&matchState->d_func()->nodeCacheMap_),
+           matchCacheMap_(&matchState->d_func()->matchCacheMap_),
+-          flags_(matchState->fuzzyFlags()),
++          flags_(matchState->fuzzyFlags()), nineKey_(matchState->useNineKey()),
+           spProfile_(matchState->shuangpinProfile()),
+           correctionProfile_(matchState->correctionProfile()),
+           partialLongWordLimit_(matchState->partialLongWordLimit()) {}
+@@ -322,6 +322,7 @@
+     PinyinTrieNodeCache *nodeCacheMap_ = nullptr;
+     PinyinMatchResultCache *matchCacheMap_ = nullptr;
+     PinyinFuzzyFlags flags_{PinyinFuzzyFlag::None};
++    bool nineKey_ = false;
+     std::shared_ptr<const ShuangpinProfile> spProfile_;
+     std::shared_ptr<const PinyinCorrectionProfile> correctionProfile_;
+     size_t partialLongWordLimit_ = 0;
+@@ -605,8 +606,9 @@
+         return;
+     }
+ 
+-    const auto syls =
+-        context.spProfile_
++    const auto syls = context.nineKey_
++        ? PinyinEncoder::nineKeyToSyllablesWithFuzzyFlags(pinyin, &currentNode == &graph.end())
++        : context.spProfile_
+             ? PinyinEncoder::shuangpinToSyllablesWithFuzzyFlags(
+                   pinyin, *context.spProfile_, context.flags_)
+             : PinyinEncoder::stringToSyllablesWithFuzzyFlags(
+@@ -716,6 +718,7 @@
+ 
+     const auto &start = graph.start();
+     q.push(&start);
++    std::unordered_set<const SegmentGraphNode *> visited;
+ 
+     // The match is done with a bfs.
+     // E.g
+@@ -727,6 +730,10 @@
+     while (!q.empty()) {
+         const auto *currentNode = q.top();
+         q.pop();
++        // A DAG node can be enqueued once per complete segmentation path.
++        // Matching was already cached, but expanding cached nodes again made
++        // the queue exponential. Visit each boundary once, in index order.
++        if (!visited.insert(currentNode).second) continue;
+ 
+         // Push successors into the queue.
+         for (const auto &node : currentNode->nexts()) {

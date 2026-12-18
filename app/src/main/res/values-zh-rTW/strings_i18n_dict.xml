@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared -->
+    <string name="i18n_dict_cancel">取消</string>
+    <string name="i18n_dict_close">關閉</string>
+    <string name="i18n_dict_continue">繼續</string>
+    <string name="i18n_dict_search">搜尋</string>
+    <string name="i18n_dict_back">返回</string>
+    <string name="i18n_dict_save">儲存</string>
+    <string name="i18n_dict_previous">上一頁</string>
+    <string name="i18n_dict_next">下一頁</string>
+    <string name="i18n_dict_add_entry">增加詞條</string>
+    <string name="i18n_dict_list_separator">、</string>
+
+    <!-- Download failures -->
+    <string name="i18n_dict_err_security">連線或儲存被系統拒絕。請確認輸入法已安裝包含網路權限的新版，並檢查儲存空間；無需手動授予 INTERNET 執行階段權限。</string>
+    <string name="i18n_dict_err_host">找不到詞庫伺服器。請檢查目前網路或 DNS，並在連網後重試。</string>
+    <string name="i18n_dict_err_timeout">下載連線逾時。網路恢復後可重新下載，未通過校驗的檔案不會被安裝。</string>
+    <string name="i18n_dict_err_connect">無法連線詞庫伺服器。請檢查 Wi-Fi、行動網路或代理，再重試。</string>
+    <string name="i18n_dict_err_ssl">安全連線校驗失敗。請檢查裝置時間或網路環境；應用程式不會略過 HTTPS 憑證校驗。</string>
+    <string name="i18n_dict_err_permission">網路連線被拒絕。請檢查安裝包是否宣告 INTERNET 權限，並在更新後重試。</string>
+    <string name="i18n_dict_err_file_missing">詞庫檔案暫時無法存取。請稍後重試，原有詞庫不會被覆寫。</string>
+    <string name="i18n_dict_err_http_403">詞庫伺服器拒絕下載（HTTP 403）。可稍後重試或檢查資源來源。</string>
+    <string name="i18n_dict_err_http_404">詞庫資源已無法使用（HTTP 404）。需要更新可信下載清單。</string>
+    <string name="i18n_dict_err_http_429">下載請求過於頻繁（HTTP 429）。請稍後再試。</string>
+    <string name="i18n_dict_err_http_5xx">詞庫伺服器暫時無法使用（HTTP %1$d）。請稍後重試。</string>
+    <string name="i18n_dict_err_http">詞庫伺服器傳回 HTTP %1$d。請檢查網路或稍後重試。</string>
+    <string name="i18n_dict_err_checksum">詞庫檔案校驗失敗，已阻止安裝不完整或不符合可信清單的檔案。請重新下載。</string>
+    <string name="i18n_dict_err_storage">裝置儲存空間不足或下載快取無法寫入。請騰出空間後重試。</string>
+    <string name="i18n_dict_err_generic">詞庫下載或安裝未成功，請檢查網路、儲存空間與伺服器狀態後重試。原有詞庫保持不變。</string>
+
+    <!-- Bulk dialog -->
+
+    <!-- Dictionary resources -->
+    <string name="i18n_dict_retry_download">重試下載</string>
+
+    <!-- Dictionary entries -->
+    <string name="i18n_dict_search_hint">搜尋詞語或拼音</string>
+    <string name="i18n_dict_reading">正在讀取詞庫…</string>
+    <string name="i18n_dict_pinyin">拼音：%1$s</string>
+    <string name="i18n_dict_delete_entry">刪除此詞條</string>
+    <string name="i18n_dict_entries_title">詞庫詞條</string>
+    <string name="i18n_dict_personal_copy_note">修改將儲存為個人版本，原下載詞庫停用；更新不會覆寫個人修改</string>
+    <string name="i18n_dict_no_matches">沒有符合的詞條</string>
+    <string name="i18n_dict_page_status">第 %1$d–%2$d 條 · 點擊詞條可刪除</string>
+    <string name="i18n_dict_word">詞語</string>
+    <string name="i18n_dict_pinyin_hint">拼音，例如 ke bu ke yi</string>
+    <string name="i18n_dict_save_personal_title">儲存為個人詞庫？</string>
+    <string name="i18n_dict_save_personal_message">保留原下載包和更新紀錄，將本次修改儲存為可備份的個人版本。原包停用；原本已停用的詞庫不會自動啟用。</string>
+    <string name="i18n_dict_save_personal">儲存個人版本</string>
+
+    <!-- Built-in vs downloadable dictionaries -->
+    <string name="i18n_dict_builtin_modern">霧凇拼音</string>
+
+    <!-- Dictionary categories -->
+
+    <!-- Pinyin dictionary list -->
+    <string name="i18n_dict_name_modern">現代漢語通用詞庫</string>
+    <string name="i18n_dict_name_daily">日常詞庫</string>
+    <string name="i18n_dict_name_thuocl">THUOCL 中文試用詞庫（機器注音）</string>
+    <string name="i18n_dict_name_music">音樂詞庫</string>
+    <string name="i18n_dict_name_professional">個人專業詞庫</string>
+    <string name="i18n_dict_name_hotwords">熱詞</string>
+    <string name="i18n_dict_import_partial">已匯入 %1$d 個詞庫；以下詞庫未匯入，已有資料保留：\n%2$s</string>
+    <string name="i18n_dict_conversion_imported">%1$s：已匯入 %2$d 條</string>
+    <string name="i18n_dict_conversion_duplicates">；合併重複 %1$d 條</string>
+    <string name="i18n_dict_conversion_omitted">；目前引擎未支援 %1$d 條，未匯入</string>
+    <string name="i18n_dict_conversion_examples">。例如：%1$s</string>
+    <string name="i18n_dict_conversion_title">細胞詞庫匯入結果</string>
+    <string name="i18n_dict_conversion_suffix">\n\n原始檔案未修改。可進入詞庫查看或編輯已匯入詞條。</string>
+    <string name="i18n_dict_delete_personal_error">無法刪除個人詞庫，原檔案已保留</string>
+
+    <!-- Game dictionary packs -->
+        <string name="i18n_dict_restore_incomplete">詞庫還原未完成</string>
+    <string name="i18n_dict_name_personal">個人詞庫</string>
+    <string name="i18n_dict_name_chaizi">拆字詞庫</string>
+    <string name="i18n_dict_name_dialect">方言詞庫</string>
+    <string name="i18n_dict_name_sogou_festival">搜狗·節日</string>
+    <string name="i18n_dict_name_sogou_finance">搜狗·金融</string>
+    <string name="i18n_dict_name_sogou_extended">搜狗·擴充</string>
+    <string name="i18n_dict_name_roco">洛克王國：世界</string>
+    <string name="i18n_dict_name_pns">戰雙帕彌什</string>
+    <string name="i18n_dict_name_zhwiki">中文維基百科專名</string>
+    <string name="i18n_dict_name_zhwikisource">中文維基文庫擴充</string>
+    <string name="i18n_dict_name_zhwiktionary">中文維基詞典擴充</string>
+</resources>

@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+package org.fcitx.fcitx5.android.input.toolbar;
+import java.util.*;
+/**
+ * 工具栏与「更多」面板的唯一数据模型。
+ *
+ * 每个工具只属于一个面板（main / grid），归属由两边的顺序表决定；两个面板各有一个不可搬走
+ * 的按钮（主工具栏的 [MORE_ID]、更多面板的 [MANAGER_ID]），其余工具都能互相搬。
+ * 顺序解析与跨面板搬移都在这里用纯函数实现，[ToolbarPreferences] 只负责读写偏好，
+ * 这样「谁在哪个面板」可以脱离 Context 单测。
+ */
+public final class ToolbarLayout {
+ /**
+  * 可搬动的工具 id。只收真正有工具栏按钮的工具：手写没有候选栏按钮，它在更多面板里是固定条目，
+  * 所以不放进这里，避免搬过去后渲染不出来。
+  */
+ public static final List<String> TOOLS=Collections.unmodifiableList(Arrays.asList(
+   "penguin","layout","clipboard","translation","voice","calculator","link"));
+ public static final String MORE_ID="more";
+ public static final String MANAGER_ID="manager";
+ /** 主工具栏默认顺序（用户指定：主题、剪切板、翻译、九/26；语音默认收进更多面板）。 */
+ public static final List<String> MAIN_DEFAULT=Collections.unmodifiableList(Arrays.asList(
+   "penguin","clipboard","translation","layout"));
+ /** 更多面板默认顺序：主工具栏没占用的工具 + 工具栏管理。 */
+ public static final List<String> GRID_DEFAULT=Collections.unmodifiableList(Arrays.asList(
+   "calculator","link","voice",MANAGER_ID));
+ public static String actionId(String icon,String name) {
+  if(icon.startsWith("fcitx-punc"))return "fullpunctuation";
+  if(icon.startsWith("fcitx-remind"))return "prediction";
+  if(icon.startsWith("fcitx-fullwidth"))return "fullwidth";
+  String natural=icon.replaceFirst("-(inactive|active)$", "");
+  return "native:"+natural+":"+name;
+ }
+ /** saved 里可见的排在前面，available 里剩下的按 available 顺序补齐。 */
+ public static List<String> ordered(List<String> saved,List<String> available) {
+  LinkedHashSet<String> result=new LinkedHashSet<>();
+  for(String id:saved)if(available.contains(id))result.add(id);
+  result.addAll(available);return new ArrayList<>(result);
+ }
+ public static List<String> move(List<String> order,int from,int to) {
+  if(from<0||from>=order.size()||to<0||to>=order.size())throw new IndexOutOfBoundsException();
+  List<String> result=new ArrayList<>(order);
+  result.add(to,result.remove(from));
+  return result;
+ }
+ /** 主工具栏顺序：只留已知工具；空表（首次使用或重置后）回落到默认四项。 */
+ public static List<String> mainOrder(List<String> saved) {
+  List<String> out=new ArrayList<>();
+  for(String id:saved)if(TOOLS.contains(id)&&!out.contains(id))out.add(id);
+  if(out.isEmpty())return new ArrayList<>(MAIN_DEFAULT);
+  // 升级兼容：老用户的 order 里没有九/26 切换按钮（它是后加的），而工具栏是切布局的唯一入口，
+  // 缺失就等于「进不去九键」。这里把它补进第二位（主题之后），已有顺序其余部分不动。
+  if(!out.contains("layout")&&TOOLS.contains("layout"))out.add(Math.min(1,out.size()),"layout");
+  return out;
+ }
+ /**
+  * 更多面板顺序：不出现主工具栏已占用的工具（两个面板不允许重复），管理器固定收尾。
+  * 首次使用或重置后回落到 [GRID_DEFAULT] 去掉主工具栏占用项。
+  */
+ public static List<String> gridOrder(List<String> saved,List<String> main) {
+  List<String> out=new ArrayList<>();
+  for(String id:saved){
+   boolean known=TOOLS.contains(id)||MANAGER_ID.equals(id);
+   if(known&&!main.contains(id)&&!out.contains(id))out.add(id);
+  }
+  if(out.isEmpty())for(String id:GRID_DEFAULT)if(!main.contains(id))out.add(id);
+  out.remove(MANAGER_ID);
+  out.add(MANAGER_ID);
+  return out;
+ }
+ /** 主工具栏最终绘制顺序：只留已知工具与未隐藏项，末尾补固定的 more。 */
+ public static List<String> visible(Set<String> hidden,List<String> order) {
+  List<String> out=new ArrayList<>();
+  for(String id:new LinkedHashSet<>(order))if(TOOLS.contains(id)&&!hidden.contains(id))out.add(id);
+  out.add(MORE_ID);
+  return out;
+ }
+ /**
+  * 跨面板搬移：把 [id] 从两段里摘掉，再插进目标段的 [index] 位置。
+  * 返回 {@code [main, grid]} 两段新顺序；只在目标段里出现，因此不会造成重复。
+  */
+ public static String[][] moveAcross(List<String> main,List<String> grid,String id,String targetKey,int index) {
+  List<String> m=new ArrayList<>(main);
+  List<String> g=new ArrayList<>(grid);
+  m.remove(id);
+  g.remove(id);
+  if(!TOOLS.contains(id))return new String[][]{m.toArray(new String[0]),g.toArray(new String[0])};
+  List<String> target="grid-order".equals(targetKey)?g:m;
+  target.add(Math.max(0,Math.min(index,target.size())),id);
+  return new String[][]{m.toArray(new String[0]),g.toArray(new String[0])};
+ }
+}

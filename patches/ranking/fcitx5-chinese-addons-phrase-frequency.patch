@@ -1,0 +1,11 @@
+--- a/im/pinyin/pinyin.cpp
++++ b/im/pinyin/pinyin.cpp
+@@ -529,6 +529,8 @@
+         // N-best sentences include EOS, ordinary word candidates do not.
+         // Rescore both consistently instead of comparing their raw scores.
+         score += model->score(state, endNode, next);
++        if (path.size() > 1)
++            score += context.ime()->dict()->enabledPhrasePrior(context.candidateFullPinyin(candidates[i]), candidates[i].toString());
+         if (!std::isfinite(score)) return order;
+         slots.push_back(i); full.push_back(i); scores[i] = score;
+     }

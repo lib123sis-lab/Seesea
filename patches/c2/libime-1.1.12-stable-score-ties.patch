@@ -1,0 +1,43 @@
+--- a/src/libime/core/decoder.cpp
++++ b/src/libime/core/decoder.cpp
+@@ -47,0 +48,24 @@
++// Stable semantic tie keys: equal-score paths must not depend on allocation,
++// pointer-hashed graph traversal or priority_queue insertion order. This only
++// breaks exact float ties; it does not change model probabilities or costs.
++static bool stableLatticeLess(const LatticeNode &left,const LatticeNode &right) {
++    const LatticeNode *a=&left,*b=&right;
++    while(a && b) {
++        const auto key=[](const LatticeNode *n){return std::tuple(n->word(),
++            n->from()?n->from()->index():std::numeric_limits<std::size_t>::max(),
++            n->to()?n->to()->index():std::numeric_limits<std::size_t>::max(),n->cost());};
++        auto ka=key(a),kb=key(b);
++        if(ka!=kb)return ka<kb;
++        a=a->prev();b=b->prev();
++    }
++    return !a && b;
++}
++static bool stableNBestLess(const NBestNode *a,const NBestNode *b) {
++    while(a && b) {
++        if(stableLatticeLess(*a->node_,*b->node_))return true;
++        if(stableLatticeLess(*b->node_,*a->node_))return false;
++        a=a->next_.get();b=b->next_.get();
++    }
++    return !a && b;
++}
++
+@@ -51 +75 @@
+-        return lhs->fn_ < rhs->fn_;
++        return lhs->fn_!=rhs->fn_ ? lhs->fn_<rhs->fn_ : stableNBestLess(rhs.get(),lhs.get());
+@@ -214 +238 @@
+-                    if (score > maxScore) {
++                    if (score > maxScore || (score == maxScore && maxNode && stableLatticeLess(parent,*maxNode))) {
+@@ -236 +260 @@
+-                    return lhs.score() > rhs.score();
++                    return lhs.score()!=rhs.score()?lhs.score()>rhs.score():stableLatticeLess(lhs,rhs);
+--- a/src/libime/pinyin/pinyincontext.cpp
++++ b/src/libime/pinyin/pinyincontext.cpp
+@@ -682 +682,3 @@
+-                  std::greater<>());
++                  [](const SentenceResult &a,const SentenceResult &b) {
++                      return a.score()!=b.score()?a.score()>b.score():a.toString()<b.toString();
++                  });

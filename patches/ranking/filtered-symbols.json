@@ -1,0 +1,17 @@
+{
+  "applyAfter": "patches/ranking/fcitx5-chinese-addons-phrase-frequency.patch",
+  "patch": "fcitx5-chinese-addons-filtered-symbols.patch",
+  "patchSha256": "44e78ae672162250f275af3a9f0c1f4bb007ed2605f1c6f3336781cc76ee1dee",
+  "files": [
+    {
+      "path": "im/pinyin/pinyin.cpp",
+      "beforeSha256": "e67f9123bd8fe858a53c351bb6d5fcee3ebbb6bfb205aac784960fe183e88dcc",
+      "afterSha256": "de42f543080a151fe97b90ed6792847d8aa78b495bb67baefc62337fbf335324"
+    }
+  ],
+  "library": {
+    "path": "app/src/main/jniLibs/arm64-v8a/libpinyin.so",
+    "bytes": 756736,
+    "sha256": "7b6c2fb0f00e9b900170ecc3f728a1ce3b6201f1487310f60f616be1c083eb5a"
+  }
+}

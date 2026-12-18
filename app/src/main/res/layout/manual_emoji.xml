@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto" android:orientation="vertical"
+    android:layout_marginStart="@dimen/seesea_row_outer_inset"
+    android:layout_marginEnd="@dimen/seesea_row_outer_inset"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:paddingStart="@dimen/seesea_row_inner_inset"
+    android:paddingEnd="@dimen/seesea_row_inner_inset"
+    android:paddingTop="16dp" android:paddingBottom="16dp">
+    <TextView android:id="@+id/manual_glyphs" android:gravity="center" android:paddingVertical="16dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/emoji_size" android:textColor="?attr/colorPrimary" />
+    <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/manual_sizes"
+        app:singleSelection="true" app:selectionRequired="true"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <com.google.android.material.button.MaterialButton android:id="@+id/manual_small"
+            style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:text="@string/manual_small" android:paddingHorizontal="2dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/manual_standard"
+            style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:text="@string/manual_standard" android:paddingHorizontal="2dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/manual_large"
+            style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:text="@string/manual_large" android:paddingHorizontal="2dp" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+</LinearLayout>

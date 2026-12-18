@@ -1,0 +1,52 @@
+<resources>
+    <style name="Theme.FcitxPenguinLight" parent="Theme.FcitxSettingsTheme">
+        <item name="android:colorBackground">#E5F3F7</item>
+        <item name="colorSurface">#E5F3F7</item>
+        <item name="colorSurfaceContainerLow">#FBFEFF</item>
+        <item name="colorSurfaceContainer">#FBFEFF</item>
+        <item name="colorSurfaceContainerHigh">#CDE6EE</item>
+        <item name="colorSurfaceVariant">#CDE6EE</item>
+        <item name="colorOnSurface">#163544</item>
+        <item name="colorOnSurfaceVariant">#385968</item>
+        <item name="colorPrimary">#176E8C</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#C0E9ED</item>
+        <item name="colorOnPrimaryContainer">#163544</item>
+        <item name="colorSecondary">#176E8C</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#C0E9ED</item>
+        <item name="colorOnSecondaryContainer">#163544</item>
+        <item name="colorTertiary">#176E8C</item>
+        <item name="colorOnTertiary">#FFFFFF</item>
+        <item name="colorOutline">#385968</item>
+        <item name="colorOutlineVariant">#CDE6EE</item>
+        <item name="colorAccent">#176E8C</item>
+        <item name="colorControlNormal">#385968</item>
+        <item name="android:colorControlNormal">#385968</item>
+    </style>
+    <style name="Theme.FcitxPenguinDark" parent="Theme.FcitxSettingsTheme">
+        <item name="android:colorBackground">#172A33</item>
+        <item name="colorSurface">#172A33</item>
+        <item name="colorSurfaceContainerLow">#213943</item>
+        <item name="colorSurfaceContainer">#213943</item>
+        <item name="colorSurfaceContainerHigh">#2E4853</item>
+        <item name="colorSurfaceVariant">#2E4853</item>
+        <item name="colorOnSurface">#E2F3F6</item>
+        <item name="colorOnSurfaceVariant">#B4D2D8</item>
+        <item name="colorPrimary">#91D3E9</item>
+        <item name="colorOnPrimary">#073442</item>
+        <item name="colorPrimaryContainer">#2B5660</item>
+        <item name="colorOnPrimaryContainer">#E2F3F6</item>
+        <item name="colorSecondary">#91D3E9</item>
+        <item name="colorOnSecondary">#073442</item>
+        <item name="colorSecondaryContainer">#2B5660</item>
+        <item name="colorOnSecondaryContainer">#E2F3F6</item>
+        <item name="colorTertiary">#91D3E9</item>
+        <item name="colorOnTertiary">#073442</item>
+        <item name="colorOutline">#B4D2D8</item>
+        <item name="colorOutlineVariant">#2E4853</item>
+        <item name="colorAccent">#91D3E9</item>
+        <item name="colorControlNormal">#B4D2D8</item>
+        <item name="android:colorControlNormal">#B4D2D8</item>
+    </style>
+</resources>

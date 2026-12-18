@@ -1,0 +1,8 @@
+<resources>
+    <string name="photo_hint">拖曳選框，雙指縮放圖片。框內就是鍵盤背景。</string>
+    <string name="photo_change">更換圖片</string>
+    <string name="photo_next">預覽鍵盤</string>
+    <string name="photo_new">用照片製作主題</string>
+    <string name="candidate_photo_title">候選列背景</string>
+    <string name="candidate_photo_hint">拖曳圖片，將想顯示的部分放入框內。雙指縮放，輕點兩下重設。</string>
+</resources>

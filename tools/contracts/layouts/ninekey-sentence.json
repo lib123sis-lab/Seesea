@@ -1,0 +1,120 @@
+{
+  "name": "NineKeySentence",
+  "rows": [
+    {
+      "keys": [
+        {
+          "width": 0.33333334,
+          "variant": "Alternative",
+          "press": "SymAction:BackSpace",
+          "repeat": "SymAction:BackSpace",
+          "longPress": "ClearAllTextAction",
+          "imageViewId": "button_backspace"
+        },
+        {
+          "label": "ABC",
+          "width": 0.33333334,
+          "press": "NineKeyAction:2",
+          "popupKeyboard": "abc"
+        },
+        {
+          "label": "DEF",
+          "width": 0.33333334,
+          "press": "NineKeyAction:3",
+          "popupKeyboard": "def"
+        }
+      ]
+    },
+    {
+      "keys": [
+        {
+          "label": "GHI",
+          "width": 0.33333334,
+          "press": "NineKeyAction:4",
+          "popupKeyboard": "ghi"
+        },
+        {
+          "label": "JKL",
+          "width": 0.33333334,
+          "press": "NineKeyAction:5",
+          "popupKeyboard": "jkl"
+        },
+        {
+          "label": "MNO",
+          "width": 0.33333334,
+          "press": "NineKeyAction:6",
+          "popupKeyboard": "mno"
+        }
+      ]
+    },
+    {
+      "keys": [
+        {
+          "label": "PQRS",
+          "width": 0.33333334,
+          "press": "NineKeyAction:7",
+          "popupKeyboard": "pqrs"
+        },
+        {
+          "label": "TUV",
+          "width": 0.33333334,
+          "press": "NineKeyAction:8",
+          "popupKeyboard": "tuv"
+        },
+        {
+          "label": "WXYZ",
+          "width": 0.33333334,
+          "press": "NineKeyAction:9",
+          "popupKeyboard": "wxyz"
+        }
+      ]
+    },
+    {
+      "keys": [
+        {
+          "label": "?123",
+          "width": 0.15,
+          "variant": "Alternative",
+          "press": "LayoutSwitchAction:"
+        },
+        {
+          "label": ",",
+          "width": 0.1,
+          "variant": "Alternative",
+          "press": "FcitxKeyAction:,",
+          "popupPreview": ",",
+          "popupMenu": ["剪贴板", "表情", "语音"]
+        },
+        {
+          "width": 0.1,
+          "variant": "AltForeground",
+          "press": "LangSwitchAction",
+          "longPress": "LangSwitchLongAction",
+          "imageViewId": "button_lang"
+        },
+        {
+          "label": " ",
+          "width": 0.0,
+          "press": "SymAction:space",
+          "longPress": "SpaceLongPressAction",
+          "imageViewId": "button_space"
+        },
+        {
+          "label": ".",
+          "width": 0.1,
+          "variant": "Alternative",
+          "press": "FcitxKeyAction:.",
+          "popupPreview": ".",
+          "popupKeyboard": "."
+        },
+        {
+          "width": 0.15,
+          "variant": "Accent",
+          "press": "SymAction:Return",
+          "longPress": "SendAction",
+          "imageViewId": "button_return"
+        }
+      ]
+    }
+  ]
+}

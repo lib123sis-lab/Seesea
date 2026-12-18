@@ -1,0 +1,27 @@
+<resources>
+    <string name="manual_recent">最近複製</string>
+    <string name="manual_recent_hint">查看或釘選內容</string>
+    <string name="manual_local_clipboard">本機剪貼簿</string>
+    <string name="manual_suggest">在鍵盤上提示最近複製的內容</string>
+    <string name="manual_hours">%1$d 小時</string>
+    <string name="manual_expiry">到期自動清除，已釘選的內容除外。</string>
+    <string name="manual_pin">釘選</string>
+    <string name="manual_unpin">取消釘選</string>
+    <string name="manual_small">小</string>
+    <string name="manual_standard">標準</string>
+    <string name="manual_large">大</string>
+    <string name="manual_voice_try">試試語音輸入</string>
+    <string name="manual_voice_intro">說普通話或英語，錄音由本機處理。</string>
+    <string name="manual_punctuation">自動加入標點</string>
+    <string name="manual_voice_enable">啟用語音輸入</string>
+    <string name="manual_language">辨識語言</string>
+    <string name="manual_voice_hint">點按 Seesea 鍵盤的麥克風試說一句。關閉後不儲存試用文字。</string>
+    <string-array name="manual_skin_tones">
+        <item>預設</item>
+        <item>淺膚色</item>
+        <item>中等淺膚色</item>
+        <item>中等膚色</item>
+        <item>中等深膚色</item>
+        <item>深膚色</item>
+    </string-array>
+</resources>

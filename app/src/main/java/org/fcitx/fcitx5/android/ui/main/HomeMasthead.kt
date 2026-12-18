@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.ui.main
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.doOnLayout
+import androidx.lifecycle.lifecycleScope
+import androidx.preference.PreferenceCategory
+import androidx.preference.PreferenceViewHolder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeFeatureArt
+import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import java.io.File
+
+/** A non-interactive, scrollable heading. Only the active photograph is decoded. */
+internal class HomeMasthead(context: Context, private val host: MainFragment) : PreferenceCategory(context) {
+    init {
+        layoutResource = R.layout.home_masthead
+        isIconSpaceReserved = false
+        setShouldDisableView(false)
+    }
+
+    private var loading: Job? = null
+    private var current: Bitmap? = null
+    private var source: String? = null
+
+    override fun onBindViewHolder(holder: PreferenceViewHolder) {
+        super.onBindViewHolder(holder)
+        val root = holder.itemView
+        val theme = ThemeManager.activeTheme
+        val character = ThemeManager.isCharacter(theme)
+        val builtin = theme as? Theme.Builtin
+        val file = (theme as? Theme.Custom)?.backgroundImage?.croppedFilePath
+        val asset = builtin?.backgroundAsset
+        val photo = asset != null || file != null
+        val space = asset != null && ThemeManager.UniverseThemes.any { it.name == theme.name }
+        val wideSpace = space && (theme.name == "Halley" || ThemeManager.ZodiacThemes.any { it.name == theme.name })
+        val surface = context.getColor(R.color.settings_background)
+        val accent = SettingsPalette.menuAccent(context)
+        val backdrop = if (space) Color.BLACK else surface
+        val white = space || theme.name in setOf("Everest", "Sanxia", "Hutiaoxia") ||
+            ColorUtils.calculateLuminance(surface) < .4
+        val ink = if (white) Color.WHITE else context.getColor(R.color.settings_text)
+        val shade = if (white && ColorUtils.calculateLuminance(backdrop) > .4) Color.BLACK else backdrop
+        root.findViewById<TextView>(R.id.home_wordmark).setTextColor(ink)
+        val scrim = root.findViewById<View>(R.id.home_title_scrim)
+        val horizontal = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(
+            ColorUtils.setAlphaComponent(shade, 240), ColorUtils.setAlphaComponent(shade, 211),
+            ColorUtils.setAlphaComponent(shade, 175), ColorUtils.setAlphaComponent(shade, 48),
+            ColorUtils.setAlphaComponent(shade, 0)
+        ))
+        val fade = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(
+            ColorUtils.setAlphaComponent(surface, 0), ColorUtils.setAlphaComponent(surface, 0),
+            ColorUtils.setAlphaComponent(surface, 0), ColorUtils.setAlphaComponent(surface, 0),
+            ColorUtils.setAlphaComponent(surface, 28), ColorUtils.setAlphaComponent(surface, 126),
+            ColorUtils.setAlphaComponent(surface, 225), surface
+        ))
+        scrim.background = LayerDrawable(arrayOf(horizontal, fade))
+        root.background = when {
+            space -> GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.BLACK, ColorUtils.blendARGB(Color.BLACK, accent, .35f)))
+            !builtin?.gradientColors.isNullOrEmpty() -> builtin!!.backgroundDrawable()
+            else -> GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(surface, ColorUtils.blendARGB(surface, accent, .35f)))
+        }
+        val image = root.findViewById<ImageView>(R.id.home_photo)
+        loading?.cancel()
+        val identity = asset ?: file ?: theme.name
+        if (source != identity) {
+            current = null
+            image.setImageDrawable(null)
+            source = identity
+        }
+        if (!photo && !character) return
+        image.doOnLayout {
+            val width = image.width
+            val height = image.height
+            if (width <= 0 || height <= 0 || host.view == null) return@doOnLayout
+            loading = host.viewLifecycleOwner.lifecycleScope.launch {
+                val bitmap = current ?: withContext(Dispatchers.IO) {
+                    if (character) ThemeFeatureArt.load(context.resources, theme.name)
+                    else if (wideSpace && asset != null)
+                        org.fcitx.fcitx5.android.data.theme.ThemeSceneryBackdrop.previewBitmap(asset)
+                    else load(asset, file, width.coerceAtMost(1280))
+                } ?: return@launch
+                current = bitmap
+                val crop = HomeLayout.crop(theme.name)
+                val scale = if (character) {
+                    minOf(width * .42f / bitmap.width, height * 1.6f / bitmap.height)
+                } else if (wideSpace) {
+                    maxOf(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
+                } else if (space) {
+                    minOf(width * (if (theme.name == "Saturn") .72f else .88f) / bitmap.width,
+                        height * (if (theme.name == "Saturn") 1.1f else 2.35f) / bitmap.height)
+                } else {
+                    maxOf(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height) * crop.zoom
+                }
+                val x = when {
+                    character -> width * .74f - bitmap.width * scale / 2
+                    wideSpace -> (width - bitmap.width * scale) / 2
+                    space -> maxOf(width * .36f, width * .78f - bitmap.width * scale / 2)
+                    else -> (width - bitmap.width * scale) * crop.x
+                }
+                val y = when {
+                    character -> height * .035f
+                    wideSpace -> (height - bitmap.height * scale) / 2
+                    !space -> (height - bitmap.height * scale) * crop.y
+                    theme.name == "Saturn" -> (height - bitmap.height * scale) * .45f
+                    else -> 0f
+                }
+                image.setImageBitmap(bitmap)
+                image.imageMatrix = Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(x, y)
+                }
+            }
+        }
+    }
+
+    private fun load(asset: String?, path: String?, target: Int): Bitmap? {
+        fun stream() = if (asset != null) context.assets.open(asset) else File(requireNotNull(path)).inputStream()
+        return try {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            stream().use { BitmapFactory.decodeStream(it, null, options) }
+            options.inSampleSize = HomeLayout.sample(options.outWidth, options.outHeight, target)
+            options.inJustDecodeBounds = false
+            stream().use { BitmapFactory.decodeStream(it, null, options) }
+        } catch (_: java.io.IOException) {
+            null // A custom background may have been removed while this page was opening.
+        }
+    }
+}

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_settings_auto_export_title">自动导出</string>
+    <string name="i18n_settings_auto_export_enabled">自动导出</string>
+    <string name="i18n_settings_auto_export_path">保存到 %1$s</string>
+    <string name="i18n_settings_auto_export_location">保存位置</string>
+    <string name="i18n_settings_auto_export_location_default_summary">默认保存目录：%1$s</string>
+    <string name="i18n_settings_auto_export_location_hint">可自定义保存位置</string>
+    <string name="i18n_settings_auto_export_location_custom_summary">自定义目录：%1$s</string>
+    <string name="i18n_settings_auto_export_location_reset">恢复默认保存位置</string>
+    <string name="i18n_settings_auto_export_location_permission_failed">无法保留所选目录的访问权限</string>
+    <string name="i18n_settings_auto_export_location_write_failed">无法将备份写入所选目录</string>
+    <string name="i18n_settings_auto_export_period">频率</string>
+    <string name="i18n_settings_auto_export_period_daily">每天</string>
+    <string name="i18n_settings_auto_export_period_weekly">每周</string>
+    <string name="i18n_settings_auto_export_period_monthly">每月</string>
+    <string name="i18n_settings_auto_export_retention">保留时长</string>
+    <string name="i18n_settings_auto_export_days">%1$d 天</string>
+    <string name="i18n_settings_learning_import_confirm_title">导入学习记录？</string>
+    <string name="i18n_settings_learning_import_confirm_message">此备份由旧版本生成，仅包含学习记录。合并会保留现有记录，同一词取较大次数；覆盖会清除本机全部学习记录。</string>
+    <string name="i18n_settings_learning_import_merge">合并</string>
+    <string name="i18n_settings_learning_import_overwrite">覆盖</string>
+    <string name="i18n_settings_learning_import_done">已应用 %1$d 条学习记录</string>
+    <string name="i18n_settings_learning_import_failed">无法导入学习记录</string>
+    <string name="i18n_rime_config_preedit_mode">预编辑模式</string>
+    <string name="i18n_rime_config_preedit_mode_hidden">不显示</string>
+    <string name="i18n_rime_config_preedit_mode_composing">编辑中文本</string>
+    <string name="i18n_rime_config_preedit_mode_commit">提交预览</string>
+    <string name="i18n_rime_config_shared_state">共享输入状态</string>
+    <string name="i18n_rime_config_shared_state_follow">跟随全局选项</string>
+    <string name="i18n_rime_config_shared_state_all">全部</string>
+    <string name="i18n_rime_config_shared_state_program">程序</string>
+    <string name="i18n_rime_config_shared_state_no">否</string>
+    <string name="i18n_rime_config_switch_action">切换输入法时的行为</string>
+    <string name="i18n_rime_config_switch_clear">清空</string>
+    <string name="i18n_rime_config_switch_raw">提交原始输入</string>
+    <string name="i18n_rime_config_switch_composing">提交编辑中文本</string>
+    <string name="i18n_rime_config_switch_commit">提交预览</string>
+    <string name="i18n_rime_config_cursor_beginning">预编辑光标固定在开头</string>
+    <string name="i18n_rime_config_cursor_beginning_summary">将嵌入式预编辑文本的光标固定在开头</string>
+    <string name="i18n_rime_config_user_data_dir">用户数据目录</string>
+    <string name="i18n_rime_config_deploy">重新部署</string>
+    <string name="i18n_rime_config_synchronize">同步</string>
+    <string name="i18n_rime_config_latin_mode_name">使用方案定义的英文模式名称</string>
+    <!-- 输入统计：数据管理 → 输入统计，随上方「导出/导入」一起备份与恢复 -->
+</resources>

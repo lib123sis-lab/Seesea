@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="setup_bg_start">#FFEAF6FA</color>
+    <color name="setup_bg_mid">#FFCDE6EE</color>
+    <color name="setup_bg_end">#FFFBFEFF</color>
+</resources>

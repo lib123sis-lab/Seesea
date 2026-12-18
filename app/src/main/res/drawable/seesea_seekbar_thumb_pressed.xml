@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M-12b / §07: pressed seek bar knob. Keep the bar silhouette and add a
+     visible accent halo so the drag target is obvious without changing size. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="16dp"
+        android:height="36dp"
+        android:gravity="center">
+        <shape android:shape="rectangle">
+            <size android:width="16dp" android:height="36dp" />
+            <corners android:radius="8dp" />
+            <solid android:color="?attr/colorPrimaryContainer" />
+        </shape>
+    </item>
+    <item
+        android:width="6dp"
+        android:height="30dp"
+        android:gravity="center">
+        <shape android:shape="rectangle">
+            <size android:width="6dp" android:height="30dp" />
+            <corners android:radius="3dp" />
+            <solid android:color="?attr/colorPrimary" />
+        </shape>
+    </item>
+</layer-list>

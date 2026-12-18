@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M-10 / §07 section header: neutral 14sp secondary label, no separator underline.
+  The 8dp top margin + 8dp top padding keep the section on the 8dp beat; the 4dp
+  bottom padding plus the next row's 4dp offset gives the same optical gap as the
+  preview.
+-->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/seesea_row_outer_inset"
+    android:layout_marginEnd="@dimen/seesea_row_outer_inset"
+    android:layout_marginTop="@dimen/seesea_rhythm"
+    android:paddingStart="0dp"
+    android:paddingEnd="0dp"
+    android:paddingTop="@dimen/seesea_rhythm"
+    android:paddingBottom="@dimen/seesea_rhythm_half"
+    android:background="@android:color/transparent"
+    android:textAllCaps="false"
+    android:textColor="@color/settings_secondary"
+    android:textSize="14sp" />

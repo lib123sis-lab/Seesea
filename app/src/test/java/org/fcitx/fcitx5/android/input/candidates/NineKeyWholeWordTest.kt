@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.input.candidates
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class NineKeyWholeWordTest {
+    @Test fun exactWholeWordBeatsHomophonesAndPartialChips() {
+        val raw = listOf("煤油", "美油", "美优", "没有", "内有")
+        val ranked = NineKeyWholeWord.promote(raw, listOf("没有"))
+        assertEquals(listOf("没有", "煤油", "美油", "美优", "内有"), ranked)
+        assertEquals(listOf("没有", "没", "有", "煤油", "美油", "美优", "内有"),
+            NineKeyWholeWord.merge(ranked.first(), listOf("没", "有"), ranked))
+    }
+
+    @Test fun rankPreservesExistingTieBreaksAndFilteredWords() {
+        val raw = listOf("内有", "没油", "没有")
+        assertEquals("没油", NineKeyWholeWord.promote(raw, listOf("没有", "没油")).first())
+        assertSame(raw, NineKeyWholeWord.promote(raw, listOf("美优")))
+        assertEquals(listOf("内有", "煤油", "没油", "没有"),
+            NineKeyWholeWord.merge("内有", listOf("煤油", "没油"), raw))
+        assertEquals(listOf("煤油", "内有", "没油", "没有"),
+            NineKeyWholeWord.merge("美优", listOf("煤油"), raw))
+    }
+
+    @Test fun explicitlyChosenReadingWinsOverCanonicalPolyphone() {
+        val bucket = listOf("朝阳" to "chao'yang", "朝阳" to "zhao'yang", "招养" to "zhao'yang")
+        assertEquals(mapOf("朝阳" to "chao'yang"),
+            NineKeyWholeWord.matchingReadings(bucket, listOf("chao", "yang"), "cy"))
+        assertEquals(2, NineKeyWholeWord.matchingReadings(bucket, null, "zy").size)
+        assertTrue(NineKeyWholeWord.matchingReadings(bucket, listOf("zhao", "yan"), "zy").isEmpty())
+    }
+
+    @Test fun preservesSyllableBoundariesOnExplicitChoice() {
+        val bucket = listOf("西安" to "xi'an", "先" to "xian")
+        assertEquals(mapOf("西安" to "xi'an"),
+            NineKeyWholeWord.matchingReadings(bucket, listOf("xi", "an"), "xian"))
+        assertEquals(mapOf("先" to "xian"),
+            NineKeyWholeWord.matchingReadings(bucket, listOf("xian"), "xian"))
+    }
+}

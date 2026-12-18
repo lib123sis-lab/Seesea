@@ -1,0 +1,8 @@
+{
+    "schema": {
+        "formatVersion": 1,
+        "capacityPerKey": 40,
+        "wordMaxLen": 10,
+        "curatedCount": 390
+    }
+}

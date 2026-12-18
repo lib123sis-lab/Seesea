@@ -1,0 +1,20 @@
+--- a/im/pinyin/pinyin.cpp
++++ b/im/pinyin/pinyin.cpp
+@@ -152,7 +152,7 @@
+     const auto *entry = engine_->instance()->inputMethodEntry(inputContext);
+     auto *state = inputContext->propertyFor(&engine_->factory());
+     if (entry && entry->uniqueName() == "pinyin" &&
+-        !inputContext->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive) &&
++        !inputContext->capabilityFlags().testAny(CapabilityFlag::Password) &&
+         state->mode_ == PinyinMode::Normal &&
+         state->context_.setUseNineKey(!state->context_.useNineKey())) {
+         state->predictWords_.reset();
+@@ -2133,7 +2133,7 @@
+         !event.key().hasModifier() && event.key().sym() >= FcitxKey_2 &&
+         event.key().sym() <= FcitxKey_9) {
+         if (event.isRelease() || inputContext->capabilityFlags().testAny(
+-                                     CapabilityFlag::PasswordOrSensitive)) {
++                                     CapabilityFlag::Password)) {
+             return;
+         }
+         event.filterAndAccept();

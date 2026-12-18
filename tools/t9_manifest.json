@@ -1,0 +1,12 @@
+{
+  "inputs": {
+    "private-inputs/modern-cn.txt": "d63d207af67444f66d4010fc845ecbe93fb81a957fef386d73b0dff616d788d8",
+    "private-inputs/sogou-all.txt": "3e7b3dfa245a0121184f2d0c634474cc9386bccbe25007f1bf576706ade41280",
+    "private-inputs/official-hotwords.txt": "a4b7a84cf7d978e1cbcd2ae9900bc42f4c3d42d7284abd7f0dd9a72ee3b2199e",
+    "tools/t9_curated.tsv": "c71fd9b053a7f79a42b2cb23b8042465060a51c2f4383871187516274059bb94"
+  },
+  "outputs": {
+    "app/src/main/assets/usr/share/fcitx5/pinyin/t9-index.txt": "381105e445322ed2d50e2d2106015935a067577ca12854df87c2bbc3195d4d8c",
+    "app/src/main/assets/usr/share/fcitx5/pinyin/t9-full.txt": "4391286f257fd26aab5e3109e471165cfbf8588ce76282562aeaab536b2bcc3b"
+  }
+}

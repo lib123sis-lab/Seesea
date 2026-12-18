@@ -1,0 +1,12 @@
+{
+  "releaseEntries": 876022,
+  "coreEntries": 300136,
+  "duplicatesWithCore": 232730,
+  "previousOnlyPreserved": 26,
+  "supplementalEntries": 643318,
+  "supplementalBytes": 13361850,
+  "sha256": "f614261d0016f7091d3d749fb4b89cb5fd7bac6aa00a33df85cbc23fcece7b61",
+  "releaseSha256": "3c64e59f108e1c8ed36b737246294eab787ea55230d477521037756591941733",
+  "coreSha256": "2a3d0ae1f66567b9b61c7f348da090394374a7140ed7a601b12a6fca5ee575cc",
+  "previousSha256": "2a93e7f2269af859f7c3515f399f6de1482ee931a965fec65ec625df91732272"
+}

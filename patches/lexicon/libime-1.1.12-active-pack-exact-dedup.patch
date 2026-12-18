@@ -1,0 +1,39 @@
+--- a/src/libime/pinyin/pinyindictionary.cpp
++++ b/src/libime/pinyin/pinyindictionary.cpp
+@@ -517,12 +517,32 @@
+     const bool matchLongWord =
+         (path.path_.back() == &context.graph_.end() && matchLongWordEnabled);
+ 
+-    auto foundOneWord = [&path, &prevNode, &matched, &context](
++    std::vector<const PinyinTrie *> earlierTries;
++    for (size_t i=0;i<q->dictSize() && q->trie(i)!=path.trie();++i) {
++        if (flags_[i]==path.flags_ && !q->trie(i)->empty())
++            earlierTries.push_back(q->trie(i));
++    }
++    auto foundOneWord = [&path, &prevNode, &matched, &context, q, &earlierTries](
+                             std::string_view encodedPinyin, WordNode &word,
+                             float cost, bool isCorrection) {
+-        context.callback_(path.path_, word, cost,
+-                          std::make_unique<PinyinLatticeNodePrivate>(
+-                              encodedPinyin, isCorrection));
++        bool duplicate=false;
++        if (!earlierTries.empty()) {
++            std::string key(encodedPinyin);
++            key.push_back(pinyinHanziSep);
++            key.append(word.word());
++            const auto value=path.trie()->exactMatchSearch(key);
++            for (const auto *earlier:earlierTries) {
++                // Custom negative-cost user entries do not participate in long matches.
++                if (earlier==q->trie(PinyinDictionary::UserDict) && value<0 &&
++                    encodedPinyin.size()/2>path.size()) continue;
++                if (earlier->exactMatchSearch(key)==value) { duplicate=true; break; }
++            }
++        }
++        if (!duplicate) {
++            context.callback_(path.path_, word, cost,
++                              std::make_unique<PinyinLatticeNodePrivate>(
++                                  encodedPinyin, isCorrection));
++        }
+         if (path.size() == 1 &&
+             path.path_[path.path_.size() - 2] == &prevNode) {
+             matched = true;

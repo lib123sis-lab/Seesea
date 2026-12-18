@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.input.candidates
+
+import java.io.File
+import org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon
+import org.junit.Assert.*
+import org.junit.Test
+
+class SeeseaLexiconTest {
+    @Test fun shippedReadingsPreferCompletePhrasesToWeakSplices() {
+        val source = File(root, "readings.tsv").useLines { SeeseaLexicon.parse(it) }
+        val priorities = File("src/main/assets/ninekey/initials-priority.txt").readLines()
+        val table = CommonReadings.build(source.rows.asSequence(), priorities, source.scores)
+        val hits = table.lookup("5394", true)
+        assertEquals("可以", hits.exact.first())
+        assertEquals("可以", table.restoreEvidence(listOf("可真好", "可以"), hits).first())
+        for ((code, expected) in listOf("zgkxy" to "中国科学院", "dshzs" to "到时候再说", "wbzd" to "我不知道")) {
+            val match = table.lookup(code, true)
+            assertEquals(expected, match.priorityInitials.first())
+            assertTrue(expected in match.abbreviated)
+        }
+    }
+
+    @Test fun fourCharacterFullReadingsSurviveUnrelatedNativeHeads() {
+        val source = File(root, "readings.tsv").useLines { SeeseaLexicon.parse(it) }
+        val table = CommonReadings.build(source.rows.asSequence(), frequencies = source.scores)
+        var checked = 0
+        val noise = listOf("无关拼接", "无关", "拼接")
+        for (row in source.rows) {
+            val (word, spelling) = row.split('\t')
+            if (word.length != 4 || spelling.count { it == '\'' } != 3) continue
+            val code = spelling.replace("'", "")
+            val full = table.lookup(code, false)
+            assertTrue("$word ($code)", word in full.exact)
+            assertTrue(word in full.merge(noise, false).take(5))
+            val digits = NineKeyCandidateRules.encodeDigits(code)
+            val numeric = table.lookup(digits, false)
+            assertTrue("$word ($digits)", word in numeric.exact)
+            assertTrue(word in numeric.merge(noise, false).take(5))
+            assertEquals(noise.first(), full.merge(noise, true).first())
+            checked++
+        }
+        assertTrue(checked > 2800)
+    }
+
+    private val root = File("src/main/assets/lexicon")
+    @Test fun packedRowsAndKeysRoundTrip() {
+        val packed = File(root, "full.slx").inputStream().use { PackedReadings.read(it) }
+        assertTrue(packed.words.size > 219000)
+        var previous = ""
+        val seen = mutableSetOf<String>()
+        for (i in packed.keys.indices) {
+            val key = packed.keys[i]
+            assertTrue(key > previous)
+            assertEquals(0, packed.compare(i, key))
+            assertTrue(packed.compare(i, previous) > 0)
+            assertEquals(0, packed.compare(i, key.take(2), true))
+            previous = key
+            seen.clear()
+            for (row in packed.offsets[i] until packed.offsets[i+1]) {
+                val word = packed.words[row]
+                val py = packed.readings[row]
+                assertTrue(word.isNotEmpty() && py.isNotEmpty())
+                assertEquals(word.hashCode(), packed.wordHash(row))
+                assertTrue(packed.sameWord(row, row))
+                assertTrue(seen.add("$word:$py"))
+            }
+        }
+    }
+    @Test fun packedLookupMatchesEveryOriginalSpellingAndLegacyAlias() {
+        val packed = File(root, "full.slx").inputStream().use { PackedReadings.read(it) }
+        val table = NineKeyFull.fromPacked(packed, emptyMap())
+        val src = File("src/main/assets/usr/share/fcitx5/pinyin/t9-full.txt")
+        val old = src.useLines { NineKeyFull.parse(it) }
+        assertTrue(table.approximateBytes() * 2 < old.approximateBytes())
+        assertTrue(table.warmPinyinIndex() >= old.warmPinyinIndex())
+        println("SLX1 retained estimate excluding reverse slots: old=${old.approximateBytes()} new=${table.approximateBytes()}")
+        src.forEachLine { line ->
+            if ('=' in line) {
+                val code = line.substringBefore('=')
+                val hits = table.exactEntries(code)
+                assertTrue(code, hits.containsAll(old.exactEntries(code)))
+            }
+        }
+        for (i in 0 until table.wordCount) {
+            val word = table.wordAt(i)
+            assertNotNull(word, table.pinyinOf(word))
+        }
+        assertTrue("满意" in table.spelledWords("manyi", 32))
+    }
+
+    @Test fun invalidHeaderTruncatedOrCorruptNeverPublishes() {
+        val bytes = File(root, "full.slx").readBytes()
+        for (data in listOf(bytes.copyOf(12), bytes.copyOf(bytes.size - 1), bytes.clone().apply { this[32]++ })) {
+            assertTrue(runCatching { PackedReadings.read(data.inputStream()) }.isFailure)
+        }
+    }
+    @Test fun commonRowsKeepVariantsAndDailyShortcuts() {
+        val source = File(root, "readings.tsv").useLines { SeeseaLexicon.parse(it) }
+        assertTrue("先别着急" in source.daily["9295"].orEmpty())
+        val table = CommonReadings.build(source.rows.asSequence(), frequencies = source.scores)
+        for ((code, word) in listOf("manyi" to "满意", "xianbzj" to "先别着急", "9426295" to "先别着急")) {
+            assertTrue("$word $code", word in table.lookup(code, false).words)
+        }
+    }
+    @Test fun frequencyCannotDisplaceAnExistingHeadOrRepeatCandidates() {
+        val scores = mapOf("二" to 1, "三" to 10)
+        assertEquals(listOf("一","三","二"), SharedCandidateOrder.exact(listOf("一","二","三"),scores))
+        assertEquals(listOf("一","三","二"), SharedCandidateOrder.supplement(listOf("一"),listOf("二","三","一","二"),scores))
+    }
+}

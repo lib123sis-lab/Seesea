@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.data.theme
+
+import android.content.Context
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+
+/** Capture the mutable runtime palette and preferences once, before queued rendering. */
+internal data class KeyboardAppearance(
+    val theme: Theme,
+    val style: KeycapStyle,
+    val border: Boolean,
+    val radius: Float
+) {
+    companion object {
+        fun capture(context: Context, palette: Theme, border: Boolean, draft: KeycapStyle? = null): KeyboardAppearance {
+            val source = if (palette is Theme.Runtime) palette.source else palette
+            return KeyboardAppearance(source, draft ?: KeycapStyle.read(context, source.name),
+                border, ThemeManager.prefs.keyRadius.getValue().toFloat())
+        }
+    }
+
+    fun backdrop(context: Context, photo: Drawable? = null, allowMotion: Boolean = false): Drawable =
+        theme.render(context, border, photo, allowMotion)
+
+    private fun Theme.render(context: Context, keyBorder: Boolean, photo: Drawable?, allowMotion: Boolean): Drawable {
+        // Old scenery presets may have stored photo effects. Never apply those to a solid deck.
+        if (this is Theme.Builtin && backgroundAsset != null && style.sceneryPhoto &&
+            SceneryPhoto.supported(this)) {
+            return SceneryPhoto(backgroundDrawable(keyBorder), name, backgroundAsset, style,
+                allowMotion && style.waterMotion && SceneryPhoto.hasWater(name))
+        }
+        if (this is Theme.Builtin && backgroundAsset != null && CelestialBackdrop.enabled(this, style, allowMotion)) {
+            return CelestialBackdrop(style.toned(backgroundDrawable(keyBorder)), name, backgroundAsset)
+        }
+        if (this !is Theme.Custom || backgroundImage == null) return style.toned(backgroundDrawable(keyBorder))
+        val brightness = backgroundImage.brightness * style.brightness / 100
+        val source = photo ?: backgroundDrawable(keyBorder)
+        val still = style.copy(brightness = brightness).backdrop(context, source)
+        if (!allowMotion || !style.photoMotion || source !is BitmapDrawable) return still
+        if (!backgroundImage.videoLoop) return PhotoDrift(still)
+        return VideoPoster(still, backgroundImage, style.copy(brightness = brightness), keyTextColor)
+    }
+}

@@ -1,0 +1,18 @@
+{
+  "applyAfter": "patches/ranking/libime-1.1.12-builtin-daily.patch",
+  "patch": "libime-nine-reading-tail.patch",
+  "patchSha256": "86402f2b79f306738e8b8b7298a30ee6536f0b367ba0b62ecdd8b7d4bc7fd96c",
+  "files": [
+    {
+      "path": "src/libime/pinyin/pinyincontext.cpp",
+      "beforeSha256": "01b1c42b535c540b9ee245e87502f342c0ffc440c572eca85a7157b762d6703f",
+      "afterSha256": "ceeddf6065394e0b9378acde064d2267829044d833f2e17024d468db3c6e154c"
+    }
+  ],
+  "library": {
+    "path": "app/src/main/jniLibs/arm64-v8a/libIMEPinyin.so",
+    "bytes": 623328,
+    "sha256": "daa1c034c93ce782e540e34b0e5597dd42d6d11a336c1a6797e79a3d2eb9ace7"
+  },
+  "scope": "Bounded extra complete candidates for nine-key readings and initial-only abbreviations."
+}

@@ -1,0 +1,27 @@
+<resources>
+    <string name="manual_recent">Recently copied</string>
+    <string name="manual_recent_hint">View or pin items</string>
+    <string name="manual_local_clipboard">Local clipboard</string>
+    <string name="manual_suggest">Suggest recently copied content on the keyboard</string>
+    <string name="manual_hours">%1$d h</string>
+    <string name="manual_expiry">Pinned items do not expire.</string>
+    <string name="manual_pin">Pin</string>
+    <string name="manual_unpin">Unpin</string>
+    <string name="manual_small">Small</string>
+    <string name="manual_standard">Standard</string>
+    <string name="manual_large">Large</string>
+    <string name="manual_voice_try">Try voice typing</string>
+    <string name="manual_voice_intro">Speak Mandarin or English. Audio is processed on this device.</string>
+    <string name="manual_punctuation">Automatic punctuation</string>
+    <string name="manual_voice_enable">Enable voice typing</string>
+    <string name="manual_language">Recognition languages</string>
+    <string name="manual_voice_hint">Tap the microphone on the Seesea keyboard. Closing this dialog discards your test text.</string>
+    <string-array name="manual_skin_tones">
+        <item>Default</item>
+        <item>Light</item>
+        <item>Medium light</item>
+        <item>Medium</item>
+        <item>Medium dark</item>
+        <item>Dark</item>
+    </string-array>
+</resources>

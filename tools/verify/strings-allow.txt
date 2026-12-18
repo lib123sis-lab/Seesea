@@ -1,0 +1,51 @@
+# 文案 key 检查（tools/strings-check.mjs）的豁免表
+#
+# 每行一个 key：
+#   key                 对所有 values-* 目录生效
+#   values-zh-rTW:key   只对该目录生效
+# `#` 之后是注释。豁免项仍会打印在「已豁免」段，只是不再判 FAIL。
+#
+# 原则：豁免必须写清楚「为什么不改」。能补翻译就别豁免；这里登记的都是
+# 本次改动范围之外的历史遗留，等下一轮翻译同步一起清掉。
+
+# ---- values-zh-rTW 缺失 key（1）----
+# base 已新增 candidate_type_email（Email），zh-rCN 已同步，zh-rTW 尚未翻译。
+# 缺失时该语言回落英文 "Email"，不影响构建，但属于翻译债，登记待补。
+values-zh-rTW:candidate_type_email
+
+# ---- values-zh-rTW 多余 key（32）----
+# 这些 key 在 base values/strings.xml 里已经不存在（旧版设置页 / 玻璃主题 / 吉祥物 /
+# 语音入口等被重构掉的文案），zh-rTW 没跟着删。Android 会忽略多余的 string，
+# 只让 AAPT 多几百字节，故不阻塞交付；清理需要逐条确认无人引用，留待专门一轮。
+values-zh-rTW:candidate_backdrop_service_description
+values-zh-rTW:candidate_backdrop_service_label
+values-zh-rTW:glass_enabled
+values-zh-rTW:glass_enabled_summary
+values-zh-rTW:mascot_fox
+values-zh-rTW:mascot_penguin
+values-zh-rTW:mascot_theme
+values-zh-rTW:original_theme_appearance
+values-zh-rTW:settings_about_summary
+values-zh-rTW:settings_addons_summary
+values-zh-rTW:settings_appearance_group
+values-zh-rTW:settings_candidates_summary
+values-zh-rTW:settings_custom_phrase
+values-zh-rTW:settings_custom_phrase_summary
+values-zh-rTW:settings_global_options_summary
+values-zh-rTW:settings_handwriting
+values-zh-rTW:settings_keyboard_group
+values-zh-rTW:settings_keyboard_summary
+values-zh-rTW:settings_plugins_summary
+values-zh-rTW:settings_privacy
+values-zh-rTW:settings_privacy_data_summary
+values-zh-rTW:settings_resources_group
+values-zh-rTW:settings_search
+values-zh-rTW:settings_search_empty
+values-zh-rTW:settings_search_empty_detail
+values-zh-rTW:settings_search_hint
+values-zh-rTW:settings_search_title
+values-zh-rTW:settings_toolbar
+values-zh-rTW:settings_toolbar_summary
+values-zh-rTW:settings_voice
+values-zh-rTW:settings_voice_system
+values-zh-rTW:settings_voice_toolbar

@@ -1,0 +1,90 @@
+--- a/src/libime/pinyin/pinyincontext.h
++++ b/src/libime/pinyin/pinyincontext.h
+@@ -58,6 +58,10 @@
+ 
+     void erase(size_t from, size_t to) override;
+     void setCursor(size_t pos) override;
++
++    /// Override n-best for this empty context only (0 uses the engine default).
++    bool setLookupNBest(size_t count);
++    bool usesExactLookup() const;
+ 
+     int maxSentenceLength() const;
+     void setMaxSentenceLength(int length);
+--- a/src/libime/pinyin/pinyincontext.cpp
++++ b/src/libime/pinyin/pinyincontext.cpp
+@@ -72,6 +72,7 @@
+     bool sp_ = false;
+     bool nineKey_ = false;
+     int maxSentenceLength_ = -1;
++    size_t lookupNBest_ = 0;
+     PinyinIME *ime_;
+     SegmentGraph segs_;
+     Lattice lattice_;
+@@ -340,6 +341,20 @@
+     return d->sp_;
+ }
+ 
++bool PinyinContext::setLookupNBest(size_t count) {
++    FCITX_D();
++    if (!empty() || count > 8) {
++        return false;
++    }
++    d->lookupNBest_ = count;
++    return true;
++}
++
++bool PinyinContext::usesExactLookup() const {
++    FCITX_D();
++    return d->lookupNBest_ != 0;
++}
++
+ void PinyinContext::setMaxSentenceLength(int length) {
+     FCITX_D();
+     d->maxSentenceLength_ = length;
+@@ -595,8 +610,9 @@
+                 userInput().substr(start), *spProfile, d->ime_->fuzzyFlags());
+         } else {
+             newGraph = PinyinEncoder::parseUserPinyin(
+-                userInput().substr(start), d->ime_->correctionProfile().get(),
+-                d->ime_->fuzzyFlags());
++                userInput().substr(start),
++                usesExactLookup() ? nullptr : d->ime_->correctionProfile().get(),
++                d->matchState_.fuzzyFlags());
+         }
+         d->segs_.merge(
+             newGraph,
+@@ -606,8 +622,11 @@
+             });
+         auto &graph = d->segs_;
+ 
+-        d->ime_->decoder()->decode(d->lattice_, d->segs_, d->ime_->nbest(),
+-                                   state, d->ime_->maxDistance(),
++        const auto nBest = d->lookupNBest_ ? d->lookupNBest_ : d->ime_->nbest();
++        const auto maxDistance = d->lookupNBest_ ? std::max(3.0F, d->ime_->maxDistance())
++                                                 : d->ime_->maxDistance();
++        d->ime_->decoder()->decode(d->lattice_, d->segs_, nBest,
++                                   state, maxDistance,
+                                    d->ime_->minPath(), d->ime_->beamSize(),
+                                    d->ime_->frameSize(), &d->matchState_);
+ 
+--- a/src/libime/pinyin/pinyinmatchstate.cpp
++++ b/src/libime/pinyin/pinyinmatchstate.cpp
+@@ -50,7 +50,7 @@
+ 
+ PinyinFuzzyFlags PinyinMatchState::fuzzyFlags() const {
+     FCITX_D();
+-    return d->context_->ime()->fuzzyFlags();
++    return d->context_->usesExactLookup() ? PinyinFuzzyFlags{} : d->context_->ime()->fuzzyFlags();
+ }
+ 
+ std::shared_ptr<const ShuangpinProfile>
+@@ -65,7 +65,7 @@
+ std::shared_ptr<const PinyinCorrectionProfile>
+ PinyinMatchState::correctionProfile() const {
+     FCITX_D();
+-    if (d->context_->ime()->fuzzyFlags().test(PinyinFuzzyFlag::Correction)) {
++    if (fuzzyFlags().test(PinyinFuzzyFlag::Correction)) {
+         return d->context_->ime()->correctionProfile();
+     }
+     return {};

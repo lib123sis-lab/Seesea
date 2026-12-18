@@ -1,0 +1,7 @@
+<resources>
+    <string name="settings_global_options_summary">输入法切换、快捷键与全局行为</string>
+    <string name="mascot_theme">角色主题</string>
+    <string name="mascot_penguin">南看海 · 阿德利企鹅</string>
+    <string name="glass_enabled">Liquid Glass 玻璃质感</string>
+    <string name="glass_enabled_summary">柔和透光与圆角层次；省电模式或 Android 12 以下使用不透明表面</string>
+</resources>

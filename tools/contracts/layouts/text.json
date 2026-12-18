@@ -1,0 +1,105 @@
+{
+  "name": "Text",
+  "rows": [
+    {
+      "keys": [
+        {"label": "Q", "alt": "1", "width": 0.1, "press": "FcitxKeyAction:Q", "swipe": "FcitxKeyAction:1", "popupKeyboard": "Q", "popupAltPreview": "1"},
+        {"label": "W", "alt": "2", "width": 0.1, "press": "FcitxKeyAction:W", "swipe": "FcitxKeyAction:2", "popupKeyboard": "W", "popupAltPreview": "2"},
+        {"label": "E", "alt": "3", "width": 0.1, "press": "FcitxKeyAction:E", "swipe": "FcitxKeyAction:3", "popupKeyboard": "E", "popupAltPreview": "3"},
+        {"label": "R", "alt": "4", "width": 0.1, "press": "FcitxKeyAction:R", "swipe": "FcitxKeyAction:4", "popupKeyboard": "R", "popupAltPreview": "4"},
+        {"label": "T", "alt": "5", "width": 0.1, "press": "FcitxKeyAction:T", "swipe": "FcitxKeyAction:5", "popupKeyboard": "T", "popupAltPreview": "5"},
+        {"label": "Y", "alt": "6", "width": 0.1, "press": "FcitxKeyAction:Y", "swipe": "FcitxKeyAction:6", "popupKeyboard": "Y", "popupAltPreview": "6"},
+        {"label": "U", "alt": "7", "width": 0.1, "press": "FcitxKeyAction:U", "swipe": "FcitxKeyAction:7", "popupKeyboard": "U", "popupAltPreview": "7"},
+        {"label": "I", "alt": "8", "width": 0.1, "press": "FcitxKeyAction:I", "swipe": "FcitxKeyAction:8", "popupKeyboard": "I", "popupAltPreview": "8"},
+        {"label": "O", "alt": "9", "width": 0.1, "press": "FcitxKeyAction:O", "swipe": "FcitxKeyAction:9", "popupKeyboard": "O", "popupAltPreview": "9"},
+        {"label": "P", "alt": "0", "width": 0.1, "press": "FcitxKeyAction:P", "swipe": "FcitxKeyAction:0", "popupKeyboard": "P", "popupAltPreview": "0"}
+      ]
+    },
+    {
+      "keys": [
+        {"label": "A", "alt": "@", "width": 0.1, "press": "FcitxKeyAction:A", "swipe": "FcitxKeyAction:@", "popupKeyboard": "A", "popupAltPreview": "@"},
+        {"label": "S", "alt": "*", "width": 0.1, "press": "FcitxKeyAction:S", "swipe": "FcitxKeyAction:*", "popupKeyboard": "S", "popupAltPreview": "*"},
+        {"label": "D", "alt": "+", "width": 0.1, "press": "FcitxKeyAction:D", "swipe": "FcitxKeyAction:+", "popupKeyboard": "D", "popupAltPreview": "+"},
+        {"label": "F", "alt": "-", "width": 0.1, "press": "FcitxKeyAction:F", "swipe": "FcitxKeyAction:-", "popupKeyboard": "F", "popupAltPreview": "-"},
+        {"label": "G", "alt": "=", "width": 0.1, "press": "FcitxKeyAction:G", "swipe": "FcitxKeyAction:=", "popupKeyboard": "G", "popupAltPreview": "="},
+        {"label": "H", "alt": "/", "width": 0.1, "press": "FcitxKeyAction:H", "swipe": "FcitxKeyAction:/", "popupKeyboard": "H", "popupAltPreview": "/"},
+        {"label": "J", "alt": "#", "width": 0.1, "press": "FcitxKeyAction:J", "swipe": "FcitxKeyAction:#", "popupKeyboard": "J", "popupAltPreview": "#"},
+        {"label": "K", "alt": "(", "width": 0.1, "press": "FcitxKeyAction:K", "swipe": "FcitxKeyAction:(", "popupKeyboard": "K", "popupAltPreview": "("},
+        {"label": "L", "alt": ")", "width": 0.1, "press": "FcitxKeyAction:L", "swipe": "FcitxKeyAction:)", "popupKeyboard": "L", "popupAltPreview": ")"}
+      ]
+    },
+    {
+      "keys": [
+        {
+          "width": 0.15,
+          "variant": "Alternative",
+          "press": "CapsAction:false",
+          "longPress": "CapsAction:true",
+          "doubleTap": "CapsAction:true",
+          "imageViewId": "button_caps"
+        },
+        {"label": "Z", "alt": "'", "width": 0.1, "press": "FcitxKeyAction:Z", "swipe": "FcitxKeyAction:'", "popupKeyboard": "Z", "popupAltPreview": "'"},
+        {"label": "X", "alt": ":", "width": 0.1, "press": "FcitxKeyAction:X", "swipe": "FcitxKeyAction::", "popupKeyboard": "X", "popupAltPreview": ":"},
+        {"label": "C", "alt": "\"", "width": 0.1, "press": "FcitxKeyAction:C", "swipe": "FcitxKeyAction:\"", "popupKeyboard": "C", "popupAltPreview": "\""},
+        {"label": "V", "alt": "?", "width": 0.1, "press": "FcitxKeyAction:V", "swipe": "FcitxKeyAction:?", "popupKeyboard": "V", "popupAltPreview": "?"},
+        {"label": "B", "alt": "!", "width": 0.1, "press": "FcitxKeyAction:B", "swipe": "FcitxKeyAction:!", "popupKeyboard": "B", "popupAltPreview": "!"},
+        {"label": "N", "alt": "~", "width": 0.1, "press": "FcitxKeyAction:N", "swipe": "FcitxKeyAction:~", "popupKeyboard": "N", "popupAltPreview": "~"},
+        {"label": "M", "alt": "\\", "width": 0.1, "press": "FcitxKeyAction:M", "swipe": "FcitxKeyAction:\\", "popupKeyboard": "M", "popupAltPreview": "\\"},
+        {
+          "width": 0.15,
+          "variant": "Alternative",
+          "press": "SymAction:BackSpace",
+          "repeat": "SymAction:BackSpace",
+          "imageViewId": "button_backspace"
+        }
+      ]
+    },
+    {
+      "keys": [
+        {
+          "label": "?123",
+          "width": 0.15,
+          "variant": "Alternative",
+          "press": "LayoutSwitchAction:"
+        },
+        {
+          "label": ",",
+          "width": 0.1,
+          "variant": "Alternative",
+          "press": "FcitxKeyAction:,",
+          "popupPreview": ",",
+          "longPress": "PickerSwitchAction:Emoji"
+        },
+        {
+          "width": 0.1,
+          "variant": "AltForeground",
+          "press": "LangSwitchAction",
+          "longPress": "LangSwitchLongAction",
+          "imageViewId": "button_lang"
+        },
+        {
+          "label": " ",
+          "width": 0.0,
+          "press": "SymAction:space",
+          "longPress": "SpaceLongPressAction",
+          "imageViewId": "button_space"
+        },
+        {
+          "label": ".",
+          "width": 0.1,
+          "variant": "Alternative",
+          "press": "FcitxKeyAction:.",
+          "popupPreview": ".",
+          "popupKeyboard": "."
+        },
+        {
+          "width": 0.15,
+          "variant": "Accent",
+          "press": "SymAction:Return",
+          "longPress": "SendAction",
+          "imageViewId": "button_return"
+        }
+      ]
+    }
+  ]
+}

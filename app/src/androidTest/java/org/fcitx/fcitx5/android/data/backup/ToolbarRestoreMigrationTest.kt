@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.data.backup
+
+import android.content.Context
+import androidx.test.platform.app.InstrumentationRegistry
+import org.fcitx.fcitx5.android.data.theme.IsolatedCandidateTestContext
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Real target-UID preferences and restore transaction, isolated from the user's toolbar. */
+class ToolbarRestoreMigrationTest {
+    @Test fun restoredLayoutSurvivesFirstToolbarRead() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = IsolatedCandidateTestContext(instrumentation.targetContext)
+        try {
+            instrumentation.runOnMainSync {
+                val values = mapOf<String, Any>(
+                    "order" to "[\"voice\",\"clipboard\",\"layout\"]",
+                    "grid-order" to "[\"penguin\",\"calculator\",\"link\",\"manager\"]",
+                    "hidden" to setOf("voice"),
+                    "grid-hidden" to setOf("calculator"),
+                    "autoAfterCommit" to false,
+                )
+                val prefs = context.getSharedPreferences("input-toolbar", Context.MODE_PRIVATE)
+                assertFalse(prefs.contains("layout-v2"))
+                val count = AndroidToolbarSettingsRestore.apply(
+                    context, AndroidToolbarSettingsRestore.Plan(mapOf("input-toolbar" to values))
+                )
+                assertEquals(values.size, count)
+                assertEquals(listOf("voice", "clipboard", "layout"), ToolbarPreferences.mainOrder(context))
+                assertEquals(listOf("penguin", "calculator", "link", "manager"), ToolbarPreferences.gridOrder(context))
+                assertEquals(setOf("voice"), ToolbarPreferences.hidden(context))
+                assertEquals(setOf("calculator"), ToolbarPreferences.gridHidden(context))
+                assertFalse(ToolbarPreferences.autoAfterCommit(context))
+                assertTrue(prefs.getBoolean("layout-v2", false))
+                assertTrue(prefs.getBoolean("hy-tool", false))
+                assertTrue("translation" in ToolbarPreferences.visibleGrid(context, listOf("translation")))
+                assertEquals(listOf("voice", "clipboard", "layout"), ToolbarPreferences.mainOrder(context))
+            }
+        } finally {
+            context.close()
+        }
+    }
+
+    @Test fun restoringOnlyAutoAfterCommitDoesNotSkipLegacyMigration() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = IsolatedCandidateTestContext(instrumentation.targetContext)
+        try {
+            instrumentation.runOnMainSync {
+                val prefs = context.getSharedPreferences("input-toolbar", Context.MODE_PRIVATE)
+                prefs.edit().putString("order", "[\"voice\"]").commit()
+                assertEquals(1, AndroidToolbarSettingsRestore.apply(context,
+                    AndroidToolbarSettingsRestore.Plan(mapOf("input-toolbar" to mapOf("autoAfterCommit" to false)))))
+                assertFalse(prefs.contains("layout-v2"))
+                assertEquals(ToolbarLayout.MAIN_DEFAULT, ToolbarPreferences.mainOrder(context))
+                assertFalse(ToolbarPreferences.autoAfterCommit(context))
+            }
+        } finally {
+            context.close()
+        }
+    }
+
+    @Test fun restoringLegacyVisibilityDoesNotAlterCurrentToolbarOrFillMissingKeys() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = IsolatedCandidateTestContext(instrumentation.targetContext)
+        try {
+            instrumentation.runOnMainSync {
+                val current = context.getSharedPreferences("input-toolbar", Context.MODE_PRIVATE)
+                val legacy = context.getSharedPreferences("toolbar-visibility-v1", Context.MODE_PRIVATE)
+                assertTrue(current.edit().putString("order", "[\"voice\"]").commit())
+                assertTrue(legacy.edit().putBoolean("Calculator", true).commit())
+                val values = mapOf<String, Any>("Penguin" to false, "Clipboard" to true, "Voice" to false)
+                assertEquals(values.size, AndroidToolbarSettingsRestore.apply(context,
+                    AndroidToolbarSettingsRestore.Plan(mapOf("toolbar-visibility-v1" to values))))
+                assertEquals(mapOf("Calculator" to true, "Penguin" to false, "Clipboard" to true, "Voice" to false), legacy.all)
+                assertEquals("[\"voice\"]", current.getString("order", null))
+                assertFalse(current.contains("layout-v2"))
+            }
+        } finally {
+            context.close()
+        }
+    }
+}

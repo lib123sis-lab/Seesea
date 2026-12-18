@@ -1,0 +1,167 @@
+--- a/im/pinyin/pinyin.h
++++ b/im/pinyin/pinyin.h
+@@ -346,6 +346,16 @@
+ class CandidateList;
+ class PinyinEngine;
+ 
++// Checked state belongs to the actual input context, not a global UI flag.
++class PinyinNineKeyAction final : public SimpleAction {
++public:
++    explicit PinyinNineKeyAction(PinyinEngine *engine);
++    bool isChecked(InputContext *inputContext) const override;
++    void activate(InputContext *inputContext) override;
++private:
++    PinyinEngine *engine_;
++};
++
+ enum class PinyinMode { Normal, StrokeFilter, ForgetCandidate, Punctuation };
+ 
+ class PinyinState : public InputContextProperty {
+@@ -489,6 +499,7 @@
+     KeyList numpadSelectionKeys_;
+     FactoryFor<PinyinState> factory_;
+     SimpleAction predictionAction_;
++    PinyinNineKeyAction nineKeyAction_{this};
+     libime::PinyinPrediction prediction_;
+     std::unique_ptr<EventSource> deferEvent_;
+     std::unique_ptr<EventSource> deferredPreload_;
+--- a/im/pinyin/pinyin.cpp
++++ b/im/pinyin/pinyin.cpp
+@@ -98,12 +98,48 @@
+ 
+ namespace fcitx {
+ 
++PinyinNineKeyAction::PinyinNineKeyAction(PinyinEngine *engine) : engine_(engine) {
++    setCheckable(true);
++    setShortText(_("Nine-key Pinyin"));
++    setLongText(_("Switch the current empty pinyin composition to nine-key input"));
++    setIcon("input-keyboard");
++}
++
++bool PinyinNineKeyAction::isChecked(InputContext *inputContext) const {
++    return inputContext &&
++           inputContext->propertyFor(&engine_->factory())->context_.useNineKey();
++}
++
++void PinyinNineKeyAction::activate(InputContext *inputContext) {
++    if (!inputContext) {
++        return;
++    }
++    const auto *entry = engine_->instance()->inputMethodEntry(inputContext);
++    auto *state = inputContext->propertyFor(&engine_->factory());
++    if (entry && entry->uniqueName() == "pinyin" &&
++        !inputContext->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive) &&
++        state->mode_ == PinyinMode::Normal &&
++        state->context_.setUseNineKey(!state->context_.useNineKey())) {
++        state->predictWords_.reset();
++        engine_->updateUI(inputContext);
++    }
++    // A rejected request still exposes the authoritative state for UI ack.
++    update(inputContext);
++}
++
+ namespace {
+ 
+ FCITX_DEFINE_LOG_CATEGORY(pinyin, "pinyin");
+ 
+ #define PINYIN_DEBUG() FCITX_LOGC(pinyin, Debug)
+ #define PINYIN_ERROR() FCITX_LOGC(pinyin, Error)
++
++void showNineKeyInputRejected(InputContext *inputContext) {
++    // Preserve both the active query and its candidate list on atomic rejection.
++    inputContext->inputPanel().setAuxUp(Text(_(
++        "Nine-key input limit or unsupported key. Confirm a candidate or edit the current composition first.")));
++    inputContext->updateUserInterface(UserInterfaceComponent::InputPanel);
++}
+ 
+ bool consumePrefix(std::string_view &view, std::string_view prefix) {
+     if (stringutils::startsWith(view, prefix)) {
+@@ -791,6 +827,8 @@
+         });
+     instance_->userInterfaceManager().registerAction("pinyin-prediction",
+                                                      &predictionAction_);
++    instance_->userInterfaceManager().registerAction("pinyin-nine-key",
++                                                     &nineKeyAction_);
+     event_ = instance_->watchEvent(
+         EventType::InputContextKeyEvent, EventWatcherPhase::PreInputMethod,
+         [this](Event &event) {
+@@ -1154,8 +1192,15 @@
+     }
+     inputContext->statusArea().addAction(StatusGroup::InputMethod,
+                                          &predictionAction_);
++    inputContext->statusArea().addAction(StatusGroup::InputMethod,
++                                         &nineKeyAction_);
+     auto *state = inputContext->propertyFor(&factory_);
++    if (entry.uniqueName() == "shuangpin" &&
++        !state->context_.setUseNineKey(false)) {
++        return; // Never discard an unexpected live composition to change mode.
++    }
+     state->context_.setUseShuangpin(entry.uniqueName() == "shuangpin");
++    nineKeyAction_.update(inputContext);
+ }
+ 
+ void PinyinEngine::deactivate(const fcitx::InputMethodEntry &entry,
+@@ -1280,6 +1325,12 @@
+ 
+ bool PinyinEngine::handle2nd3rdSelection(KeyEvent &event) {
+     auto *inputContext = event.inputContext();
++    auto *numericState = inputContext->propertyFor(&factory_);
++    if (numericState->context_.useNineKey() && event.isVirtual() &&
++        !event.key().hasModifier() && event.key().sym() >= FcitxKey_2 &&
++        event.key().sym() <= FcitxKey_9) {
++        return false; // The pre-input-method hook must not select on T9 digits.
++    }
+     auto candidateList = inputContext->inputPanel().candidateList();
+     if (!candidateList) {
+         return false;
+@@ -1922,6 +1973,40 @@
+                    << event.isRelease();
+     auto *inputContext = event.inputContext();
+     auto *state = inputContext->propertyFor(&factory_);
++
++    // An external alphabet keyboard can resume ordinary pinyin after a numeric
++    // selection. A live numeric composition is never reset by this transition.
++    if (state->context_.useNineKey() && state->context_.empty() &&
++        !event.isVirtual() && !event.isRelease() && !event.key().hasModifier() &&
++        (event.key().isLAZ() || event.key().isUAZ())) {
++        if (state->context_.setUseNineKey(false)) {
++            nineKeyAction_.update(inputContext);
++        }
++    }
++
++    // Numeric composition precedes candidate shortcuts, punctuation, quickphrase
++    // and prediction dispatch. Physical digits keep their existing selection path.
++    if (state->context_.useNineKey() && event.isVirtual() &&
++        !event.key().hasModifier() && event.key().sym() >= FcitxKey_2 &&
++        event.key().sym() <= FcitxKey_9) {
++        if (event.isRelease() || inputContext->capabilityFlags().testAny(
++                                     CapabilityFlag::PasswordOrSensitive)) {
++            return;
++        }
++        event.filterAndAccept();
++        if (state->mode_ != PinyinMode::Normal) {
++            showNineKeyInputRejected(inputContext);
++            return;
++        }
++        resetPredict(inputContext);
++        state->lastIsPunc_ = false;
++        if (state->context_.type(std::string(1, static_cast<char>(event.key().sym())))) {
++            updateUI(inputContext);
++        } else {
++            showNineKeyInputRejected(inputContext);
++        }
++        return;
++    }
+ 
+     std::shared_future<uint32_t> keyChr =
+         std::async(std::launch::deferred, [sym = event.key().sym()] {
+@@ -2062,6 +2147,9 @@
+         }
+         event.filterAndAccept();
+         if (!state->context_.type(keyStr.get())) {
++            if (state->context_.useNineKey()) {
++                showNineKeyInputRejected(inputContext);
++            }
+             return;
+         }
+     } else if (!state->context_.empty()) {

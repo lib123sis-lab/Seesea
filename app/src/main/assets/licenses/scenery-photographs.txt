@@ -1,0 +1,28 @@
+Seesea scenery photographs
+
+Xiyagou — Windmemories
+CC BY-SA 4.0   https://creativecommons.org/licenses/by-sa/4.0/
+https://commons.wikimedia.org/wiki/File:20260726_Xiyagou_Cliff_Road_Tunnels.jpg
+
+The keyboard background versions are resized and encoded in WebP.
+Additional photographs and credits are listed in theme/credits.txt.
+
+Solar disk, SDO/AIA 304 Å, 2026-12-13 15:48:30 UT
+Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams
+https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0304.jpg
+SHA-256 4d6972d34eba09f43b38c02046432da53e0d4e798c1f069b5bbf86a1bf4020d8
+
+Earth, Apollo 17, AS17-148-22727, NASA/Apollo 17 crew
+https://www.nasa.gov/image-article/apollo-17-blue-marble/
+https://images-assets.nasa.gov/image/as17-148-22727/as17-148-22727~medium.jpg
+SHA-256 a68408d781f529434e210cf261c43fb529754659e300bbc9385a71441ecc0a83
+
+Moon Phase and Libration, 2024, frame 0600
+NASA's Scientific Visualization Studio, Ernie Wright, LRO
+https://svs.gsfc.nasa.gov/5187/
+https://svs.gsfc.nasa.gov/vis/a000000/a005100/a005187/frames/730x730_1x1_30p/moon.0600.jpg
+SHA-256 61c55a73434f3c3f67b8cf17a1c49e0b8aa1a350af8df83b723b30d35a55bb08
+
+NASA Images and Media Usage Guidelines
+https://www.nasa.gov/nasa-brand-center/images-and-media/
+No NASA endorsement is implied.

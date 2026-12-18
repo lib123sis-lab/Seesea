@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M-12b / §07: the preview track is continuous (no tick marks). Keep the
+     style hook but draw nothing so the slider matches the baseline silhouette. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="1dp" android:height="1dp" />
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+</selector>

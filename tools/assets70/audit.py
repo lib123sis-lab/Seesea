@@ -1,0 +1,96 @@
+"""Freeze source assets and compare shipped bytes without exporting local support data."""
+import argparse
+import hashlib
+import json
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+ASSETS = ROOT / "app/src/main/assets"
+LOCK = ROOT / "docs/assets70/assets.json"
+PINS = {
+    "translation/Hy-MT2-1.8B-1.25Bit.gguf": "27b50a028f454891d3a38368bd8e3517f2c5d17c8196c881361f40dc095b7601",
+    "handwriting/rec.onnx": "da72dc72ca4dc220df0dfde68c1dedc31c58d3e76a25871122e5056227d50092",
+    "voice/bilingual/encoder.int8.onnx": "8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b",
+    "voice/bilingual/decoder.int8.onnx": "1a70c593d71e53f023f5f55b0b4cfff5055abb786ee3992e5f63dc2e273cc4fa",
+    "voice/bilingual/joiner.int8.onnx": "1ed689c5ed19dbaa725d9d191bb4822b5f4855a39e1ffd28cbc1f340d25b2ee0",
+    "voice/bilingual/tokens.txt": "a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3",
+}
+REQUIRED = {
+    "licenses/MIT-jieba.txt", "licenses/ranking-sources.txt", "voice/NOTICE.txt",
+    "voice/LICENSE-APACHE-2.0.txt", "licenses/MIT-silero-vad.txt",
+    "licenses/OFL-Noto-Serif-CJK.txt", "licenses/OFL-LXGW-WenKai.txt", "fonts/SOURCES.txt",
+    "translation/Hy-MT2-LICENSE.txt", "translation/SEESEA-NOTICE.txt",
+    "handwriting/SOURCES.txt", "handwriting/PADDLE-LICENSE-APACHE-2.0.txt",
+    "handwriting/TEGAKI-LICENSE-LGPL-2.1.txt", "handwriting/ZINNIA-LICENSE-BSD.txt",
+    "dictionaries/LICENSE-GPL-3.0.txt", "dictionaries/SOURCES.md", "theme/credits.txt",
+    "translation/Hy-MT2-1.8B-1.25Bit.gguf", "lexicon/full.slx",
+}
+
+
+def digest(stream):
+    value = hashlib.sha256()
+    for index, chunk in enumerate(iter(lambda: stream.read(1024 * 1024), b"")):
+        if not index and chunk.startswith(b"version https://git-lfs.github.com/spec/"):
+            raise ValueError("Git LFS pointer encountered, restore asset bytes before verification")
+        value.update(chunk)
+    return value.hexdigest()
+
+
+def inventory():
+    files = {}
+    for path in ASSETS.rglob("*"):
+        if path.is_file():
+            with path.open("rb") as stream:
+                files[path.relative_to(ASSETS).as_posix()] = digest(stream)
+    with zipfile.ZipFile(ASSETS / "voice/model-bilingual.zip") as archive:
+        for name in archive.namelist():
+            with archive.open(name) as stream:
+                files["voice/bilingual/" + name] = digest(stream)
+    expected = dict(PINS)
+    manifest = json.loads((ASSETS / "lexicon/manifest.json").read_text("utf-8"))
+    expected.update(manifest["inputs"])
+    expected.update({"lexicon/" + k: v for k, v in manifest["outputs"].items()})
+    catalog = json.loads((ASSETS / "handwriting/model-catalogue.json").read_text("utf-8"))
+    expected.update({"handwriting/" + row["name"]: row["sha256"] for row in catalog["files"]})
+    compare(files, expected)
+    if REQUIRED - files.keys():
+        raise ValueError(sorted(REQUIRED - files.keys()))
+    return files
+
+
+def compare(actual, expected):
+    differences = [k for k in expected if actual.get(k) != expected[k]]
+    if differences:
+        raise ValueError("Missing or changed: " + ", ".join(sorted(differences)))
+
+
+def verify_apk(path, files):
+    with zipfile.ZipFile(path) as apk:
+        names = [n[7:] for n in apk.namelist() if n.startswith("assets/") and not n.endswith("/")]
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate asset name")
+        actual = {}
+        for name in set(names) & files.keys():
+            with apk.open("assets/" + name) as stream:
+                actual[name] = digest(stream)
+        required = REQUIRED | set(PINS) | {k for k in files if k.startswith(("theme/landmark/", "theme/scenery/"))}
+        compare(actual, {k: files[k] for k in required | actual.keys()})
+        print(f"APK matching assets: {len(actual)}, additional generated/local/dependency assets: {len(names)-len(actual)}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--write-lock", action="store_true")
+    parser.add_argument("--apk", type=Path)
+    args = parser.parse_args()
+    current = inventory()
+    if args.apk:
+        verify_apk(args.apk, current)
+    if args.write_lock:
+        LOCK.write_bytes((json.dumps(current, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode())
+    else:
+        previous = json.loads(LOCK.read_text("utf-8"))
+        compare(current, previous)
+        compare(previous, current)
+    print(f"Verified {len(current)} source and extracted assets")

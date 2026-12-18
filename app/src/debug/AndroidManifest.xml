@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug-only probe: load a sherpa-onnx model without touching the voice UI so a native
+             crash can be reproduced from adb and captured in logcat. -->
+        <activity
+            android:name=".probe.VoiceModelProbeActivity"
+            android:exported="true"
+            android:label="Voice model probe" />
+    </application>
+</manifest>

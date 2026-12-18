@@ -1,0 +1,24 @@
+--- a/src/libime/pinyin/pinyindictionary.h
++++ b/src/libime/pinyin/pinyindictionary.h
+@@ -82,7 +82,7 @@
+     // Unlike legacy lookupWord, returns the typed floating-point cost.
+     std::optional<float> lookupWordCost(size_t idx, std::string_view fullPinyin,
+                                        std::string_view hanzi) const;
+-    // Positive domain prior supplied by enabled external dictionaries only.
++    // Positive phrase prior from the base and enabled external dictionaries.
+     // Used once for a composed whole phrase, never a learned/user-dict cost.
+     float enabledPhrasePrior(std::string_view fullPinyin,
+                              std::string_view hanzi) const;
+--- a/src/libime/pinyin/pinyindictionary.cpp
++++ b/src/libime/pinyin/pinyindictionary.cpp
+@@ -973,8 +973,8 @@
+                                           std::string_view hanzi) const {
+     FCITX_D();
+     float result = 0;
+-    for (size_t idx = UserDict + 1; idx < dictSize(); ++idx) {
+-        if (d->flags_[idx].test(PinyinDictFlag::Disabled)) continue;
++    for (size_t idx = 0; idx < dictSize(); ++idx) {
++        if (idx == UserDict || d->flags_[idx].test(PinyinDictFlag::Disabled)) continue;
+         if (auto value = lookupWordCost(idx, fullPinyin, hanzi))
+             result = std::max(result, *value);
+     }

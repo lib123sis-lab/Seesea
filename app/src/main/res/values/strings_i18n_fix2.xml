@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Crash records / behavior diagnostics -->
+
+    <string name="i18n_fix2_pinned_load_failed_title">Cannot read local learning records</string>
+    <string name="i18n_fix2_pinned_unpin_message">After unpinning, this correction still participates as an ordinary learning result and may later be pushed out by new learning. Text already typed does not change.</string>
+    <string name="i18n_fix2_pinned_unpin_positive">Unpin</string>
+    <string name="i18n_fix2_pinned_unpinned">Unpinned.</string>
+    <string name="i18n_fix2_pinned_unpin_failed">Could not unpin. Try again later.</string>
+
+    <!-- Modular backup -->
+    <string name="i18n_fix2_backup_session_expired">Backup session expired. Export again.</string>
+    <string name="i18n_fix2_backup_preparing">Saving input configuration and preparing the backup…</string>
+    <string name="i18n_fix2_backup_prepare_failed">Could not create the backup: %1$s</string>
+    <string name="i18n_fix2_backup_writing">Writing the backup file…</string>
+    <string name="i18n_fix2_backup_open_failed">Could not open the save location</string>
+    <string name="i18n_fix2_backup_saved">Backup saved</string>
+    <string name="i18n_fix2_backup_export_failed">Export failed; the target file may be incomplete. Existing data was not modified: %1$s</string>
+    <string name="i18n_fix2_backup_retry">Please try again</string>
+
+    <!-- English input diagnostics -->
+
+    <string name="i18n_fix2_spacing_empty">Type codex, work or hello world below, one character at a time.</string>
+    <string name="i18n_fix2_spacing_fullwidth">Full-width ASCII or full-width spaces detected. Check full-width conversion and the actual English commit path; this is not only font kerning.</string>
+    <string name="i18n_fix2_spacing_extra_spaces">U+0020 spaces physically exist between letters. Fix the commit or automatic spacing logic; changing font spacing will not help.</string>
+    <string name="i18n_fix2_spacing_test_ok">The test text characters are correct. If it still looks spread out, check the visual spacing of the input box or system font.</string>
+    <string name="i18n_fix2_spacing_ascii_ok">Half-width ASCII characters were entered. Compare the code points with the expected text; a U+0020 between words may be a normal space.</string>
+    <string name="i18n_fix2_spacing_other">Non-ASCII characters are present. Inspect the code points to tell Chinese, other Unicode and actually inserted spaces apart.</string>
+
+    <!-- Custom phrases -->
+
+    <!-- Misc system UI -->
+    <string name="i18n_fix2_clear_all">Clear all</string>
+</resources>

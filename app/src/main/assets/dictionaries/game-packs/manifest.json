@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "releaseVersion": 5,
+  "nativeFormat": "libime Pinyin binary dictionary",
+  "nativeEngineVersion": "1.1.12",
+  "buildEnvironment": "local verified WSL, not hosted CI",
+  "sourceSha256": "244fd5c9d9795265834a90a138589f305d1f7cab8110faaf8d9c4f3b28fa8b56",
+  "packs": [
+    {
+      "id": "roco-world",
+      "name": "洛克王国：世界",
+      "entries": 3758,
+      "bytes": 79745,
+      "sha256": "1f244b771717d852992e8ef642fc11abbeb3e029eed033da3f4f6e8e1c1254eb",
+      "defaultEnabled": false,
+      "name_en": "Roco Kingdom: World",
+      "name_zh_tw": "洛克王國：世界"
+    },
+    {
+      "id": "pns",
+      "name": "战双帕弥什",
+      "entries": 3676,
+      "bytes": 86523,
+      "sha256": "5947b6a64daf11bb06301b6a6b6f056bfbf858c9b9112eaf39fa5753a0857961",
+      "defaultEnabled": false,
+      "name_en": "Punishing: Gray Raven",
+      "name_zh_tw": "戰雙帕彌什"
+    }
+  ],
+  "previousPacks": [
+    {
+      "id": "roco-world",
+      "name": "洛克王国：世界",
+      "entries": 33,
+      "bytes": 1749,
+      "sha256": "37b51d8ce515b92d467d7c437f61f0032b44cea16cb39f2617c0d3e23536ba74",
+      "defaultEnabled": false
+    },
+    {
+      "id": "pns",
+      "name": "战双帕弥什",
+      "entries": 35,
+      "bytes": 2048,
+      "sha256": "5c1dca2ddc6d0e82e110af94fb5223ede4767017dedf96934eeddfae3d93b93c",
+      "defaultEnabled": false
+    },
+    {
+      "id": "roco-world",
+      "name": "洛克王国：世界",
+      "entries": 506,
+      "bytes": 11706,
+      "sha256": "0720b3224fa8eeb142b1b76fb2e67335197b3d00b6eaf87aac681204bcddab56",
+      "defaultEnabled": false
+    },
+    {
+      "id": "pns",
+      "name": "战双帕弥什",
+      "entries": 625,
+      "bytes": 16193,
+      "sha256": "8dba67c748cd72300afa1290ee648e4b7549a32e892bf38116f412c7e828b110",
+      "defaultEnabled": false
+    }
+  ],
+  "bundleFilename": "unified-games-v4.zip",
+  "downloadPage": "https://github.com/lib123sis-lab/penguin-lexicon-resources/releases/tag/lexicons-v3"
+}

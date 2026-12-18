@@ -1,0 +1,4 @@
+<resources>
+    <string name="candidate_word_hide">Hide this candidate</string>
+    <string name="candidate_word_first">Pin to first place</string>
+</resources>

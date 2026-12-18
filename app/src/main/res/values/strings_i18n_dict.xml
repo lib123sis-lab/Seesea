@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared -->
+    <string name="i18n_dict_cancel">Cancel</string>
+    <string name="i18n_dict_close">Close</string>
+    <string name="i18n_dict_continue">Continue</string>
+    <string name="i18n_dict_search">Search</string>
+    <string name="i18n_dict_back">Back</string>
+    <string name="i18n_dict_save">Save</string>
+    <string name="i18n_dict_previous">Previous page</string>
+    <string name="i18n_dict_next">Next page</string>
+    <string name="i18n_dict_add_entry">Add entry</string>
+    <string name="i18n_dict_list_separator">、</string>
+
+    <!-- Download failures -->
+    <string name="i18n_dict_err_security">The system denied the connection or save. Make sure the input method build includes network permission and check storage space; no runtime INTERNET permission is needed.</string>
+    <string name="i18n_dict_err_host">Dictionary server not found. Check the network or DNS and retry when online.</string>
+    <string name="i18n_dict_err_timeout">The download connection timed out. Retry after the network recovers; files that fail verification are not installed.</string>
+    <string name="i18n_dict_err_connect">Unable to connect to the dictionary server. Check Wi-Fi, mobile data or the proxy and retry.</string>
+    <string name="i18n_dict_err_ssl">Secure connection verification failed. Check the device time or network; the app never skips HTTPS certificate checks.</string>
+    <string name="i18n_dict_err_permission">The network connection was refused. Check that the installed package declares INTERNET permission and retry after updating.</string>
+    <string name="i18n_dict_err_file_missing">The dictionary file is temporarily unavailable. Retry later; existing dictionaries are not overwritten.</string>
+    <string name="i18n_dict_err_http_403">The dictionary server refused the download (HTTP 403). Retry later or check the resource source.</string>
+    <string name="i18n_dict_err_http_404">The dictionary resource is no longer available (HTTP 404). The trusted download manifest needs an update.</string>
+    <string name="i18n_dict_err_http_429">Too many download requests (HTTP 429). Please try again later.</string>
+    <string name="i18n_dict_err_http_5xx">The dictionary server is temporarily unavailable (HTTP %1$d). Please try again later.</string>
+    <string name="i18n_dict_err_http">The dictionary server returned HTTP %1$d. Check the network or retry later.</string>
+    <string name="i18n_dict_err_checksum">Dictionary verification failed. Incomplete files or files that do not match the trusted manifest were blocked. Download again.</string>
+    <string name="i18n_dict_err_storage">Not enough device storage, or the download cache is not writable. Free some space and retry.</string>
+    <string name="i18n_dict_err_generic">The dictionary download or install did not finish. Check the network, storage and server state, then retry. Existing dictionaries are unchanged.</string>
+
+    <!-- Bulk dialog -->
+
+    <!-- Dictionary resources -->
+    <string name="i18n_dict_retry_download">Retry download</string>
+
+    <!-- Dictionary entries -->
+    <string name="i18n_dict_search_hint">Search a word or pinyin</string>
+    <string name="i18n_dict_reading">Reading dictionary…</string>
+    <string name="i18n_dict_pinyin">Pinyin: %1$s</string>
+    <string name="i18n_dict_delete_entry">Delete this entry</string>
+    <string name="i18n_dict_entries_title">Dictionary entries</string>
+    <string name="i18n_dict_personal_copy_note">Changes are saved as a personal copy and the downloaded dictionary is disabled; updates will not overwrite your edits</string>
+    <string name="i18n_dict_no_matches">No matching entries</string>
+    <string name="i18n_dict_page_status">Entries %1$d–%2$d · Tap an entry to delete it</string>
+    <string name="i18n_dict_word">Word</string>
+    <string name="i18n_dict_pinyin_hint">Pinyin, for example ke bu ke yi</string>
+    <string name="i18n_dict_save_personal_title">Save as a personal dictionary?</string>
+    <string name="i18n_dict_save_personal_message">The downloaded pack and its update history are kept; these changes are saved as a backup-friendly personal copy. The original pack is disabled; dictionaries that were already disabled are not enabled automatically.</string>
+    <string name="i18n_dict_save_personal">Save personal copy</string>
+
+    <!-- Built-in vs downloadable dictionaries -->
+    <string name="i18n_dict_builtin_modern">Wusong Pinyin</string>
+
+    <!-- Dictionary categories -->
+
+    <!-- Pinyin dictionary list -->
+    <string name="i18n_dict_name_modern">Modern Chinese dictionary</string>
+    <string name="i18n_dict_name_daily">Daily dictionary</string>
+    <string name="i18n_dict_name_thuocl">THUOCL Chinese trial dictionary (machine pinyin)</string>
+    <string name="i18n_dict_name_music">Music dictionary</string>
+    <string name="i18n_dict_name_professional">Personal professional dictionary</string>
+    <string name="i18n_dict_name_hotwords">Hot words</string>
+    <string name="i18n_dict_import_partial">Imported %1$d dictionaries; the following were not imported and existing data was kept:\n%2$s</string>
+    <string name="i18n_dict_conversion_imported">%1$s: %2$d entries imported</string>
+    <string name="i18n_dict_conversion_duplicates">; %1$d duplicates merged</string>
+    <string name="i18n_dict_conversion_omitted">; %1$d entries are not supported by the current engine and were not imported</string>
+    <string name="i18n_dict_conversion_examples">. Examples: %1$s</string>
+    <string name="i18n_dict_conversion_title">Cell dictionary import result</string>
+    <string name="i18n_dict_conversion_suffix">\n\nThe original file was not modified. Open the dictionary list to view or edit imported entries.</string>
+    <string name="i18n_dict_delete_personal_error">Unable to delete the personal dictionary; the original file was kept</string>
+
+    <!-- Game dictionary packs -->
+        <string name="i18n_dict_restore_incomplete">Dictionary restore did not finish</string>
+    <string name="i18n_dict_name_personal">Personal dictionary</string>
+    <string name="i18n_dict_name_chaizi">Character decomposition</string>
+    <string name="i18n_dict_name_dialect">Dialect dictionary</string>
+    <string name="i18n_dict_name_sogou_festival">Sogou · Festivals</string>
+    <string name="i18n_dict_name_sogou_finance">Sogou · Finance</string>
+    <string name="i18n_dict_name_sogou_extended">Sogou · Extended</string>
+    <string name="i18n_dict_name_roco">Roco Kingdom: World</string>
+    <string name="i18n_dict_name_pns">Punishing: Gray Raven</string>
+    <string name="i18n_dict_name_zhwiki">Chinese Wikipedia names</string>
+    <string name="i18n_dict_name_zhwikisource">Chinese Wikisource</string>
+    <string name="i18n_dict_name_zhwiktionary">Chinese Wiktionary</string>
+</resources>

@@ -1,0 +1,44 @@
+--- a/src/libime/pinyin/pinyincontext.cpp
++++ b/src/libime/pinyin/pinyincontext.cpp
+@@ -772,11 +772,11 @@
+ }
+ 
+ std::string PinyinContext::preedit() const {
+-    return preedit(ime()->preeditMode());
++    return preedit(useNineKey() ? PinyinPreeditMode::Pinyin : ime()->preeditMode());
+ }
+ 
+ std::pair<std::string, size_t> PinyinContext::preeditWithCursor() const {
+-    return preeditWithCursor(ime()->preeditMode());
++    return preeditWithCursor(useNineKey() ? PinyinPreeditMode::Pinyin : ime()->preeditMode());
+ }
+ 
+ std::string PinyinContext::preedit(PinyinPreeditMode mode) const {
+@@ -791,9 +791,24 @@
+     if (d->nineKey_) {
+         const auto input = userInput();
+         const auto position = std::clamp(cursor(), len, size());
+-        const auto displayCursor = ss.size() + position - len;
+-        ss.append(input, len, std::string::npos);
+-        return {ss, displayCursor};
++        if (mode == PinyinPreeditMode::RawText) {
++            const auto displayCursor = ss.size() + position - len;
++            ss.append(input, len, std::string::npos);
++            return {ss, displayCursor};
++        }
++        // Show the actual best decoder path, not a separate digit-to-letter guess.
++        const auto predicted = d->candidates_.empty() ? std::string("...") : candidateFullPinyin(0);
++        const auto selectedBytes = ss.size();
++        ss += predicted;
++        if (position == input.size()) return {ss, ss.size()};
++        size_t count = 0;
++        for (size_t i = len; i < position; ++i) if (input[i] != '\'') ++count;
++        size_t displayOffset = 0;
++        while (displayOffset < predicted.size() && count) {
++            if (predicted[displayOffset] != '\'') --count;
++            ++displayOffset;
++        }
++        return {ss, selectedBytes + displayOffset};
+     }
+     auto c = cursor();
+     size_t actualCursor = ss.size();

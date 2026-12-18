@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/seesea_row_outer_inset"
+    android:layout_marginEnd="@dimen/seesea_row_outer_inset"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/seesea_row_inner_inset"
+    android:paddingEnd="@dimen/seesea_row_inner_inset"
+    android:paddingTop="14dp"
+    android:paddingBottom="10dp">
+
+    <org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardLayoutPreviewView
+        android:id="@+id/layout_preview_light"
+        android:layout_width="0dp"
+        android:layout_height="128dp"
+        android:layout_weight="1"
+        android:background="@color/settings_accent_soft"
+        android:padding="4dp" />
+
+    <Space
+        android:layout_width="10dp"
+        android:layout_height="1dp" />
+
+    <org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardLayoutPreviewView
+        android:id="@+id/layout_preview_dark"
+        android:layout_width="0dp"
+        android:layout_height="128dp"
+        android:layout_weight="1"
+        android:background="@color/settings_accent"
+        android:padding="4dp" />
+</LinearLayout>

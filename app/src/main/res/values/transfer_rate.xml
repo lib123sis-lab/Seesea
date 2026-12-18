@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_transfer_rate">" · %1$s/s · %2$s left"</string>
+    <string name="clip_batch">Select</string>
+    <string name="clip_batch_too_long">Too much text. Select fewer items.</string>
+</resources>

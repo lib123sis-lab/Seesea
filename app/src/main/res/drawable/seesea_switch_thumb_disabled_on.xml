@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M-12 / §07: knob for a checked-but-disabled switch (busy action / unavailable). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <size android:width="22dp" android:height="22dp" />
+            <solid android:color="?attr/colorOnPrimary" />
+        </shape>
+    </item>
+    <item
+        android:width="12dp"
+        android:height="12dp"
+        android:gravity="center"
+        android:alpha="0.38"
+        android:drawable="@drawable/seesea_ic_check_10" />
+</layer-list>

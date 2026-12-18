@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_master">多端互联</string>
+    <string name="home_nearby_summary">剪贴板和文件多设备互传</string>
+    <string name="nearby_master_off">多端互联已关闭，已停止发现和收发。</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- G24: 個人詞典管理 -->
+    <string name="i18n_personal_dict_delete_title">刪除詞條？</string>
+    <string name="i18n_personal_dict_delete_message">「%1$s」將從個人詞典中移除。</string>
+    <string name="i18n_personal_dict_saved">已新增「%1$s」</string>
+    <string name="i18n_personal_dict_updated">權重已更新</string>
+    <string name="i18n_personal_dict_deleted">已刪除「%1$s」</string>
+    <string name="i18n_personal_dict_meta_no_code">無拼音碼</string>
+    <string name="i18n_personal_dict_error_empty">請輸入詞條</string>
+    <string name="i18n_personal_dict_error_too_long">最多 %1$d 個字</string>
+    <string name="i18n_personal_dict_error_illegal">只允許中文或字母</string>
+    <string name="i18n_personal_dict_error_code">拼音碼只能包含 a-z 字母</string>
+    <string name="i18n_personal_dict_error_duplicate">該詞條已在個人詞典中</string>
+    <string name="i18n_personal_dict_error_not_found">詞條不存在</string>
+    <string name="i18n_personal_dict_error_unknown">儲存失敗，請重試</string>
+    <!-- E6: 統一校驗核心 + TSV 匯入 -->
+    <string name="i18n_personal_dict_validation_empty_word">詞條不能為空</string>
+    <string name="i18n_personal_dict_validation_word_too_long">詞條最多 %1$d 個字</string>
+    <string name="i18n_personal_dict_validation_empty_code">編碼不能為空</string>
+    <string name="i18n_personal_dict_validation_code_too_long">編碼最多 %1$d 個字元</string>
+    <string name="i18n_personal_dict_validation_duplicate">重複詞條：%1$s / %2$s</string>
+    <string name="i18n_personal_dict_validation_illegal_chars">詞條含非法字元</string>
+    <string name="i18n_personal_dict_import_empty">檔案中沒有可匯入的詞條</string>
+</resources>

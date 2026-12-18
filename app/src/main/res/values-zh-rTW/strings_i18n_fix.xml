@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_im_pinyin_desc">拼音（二十六鍵、九鍵、手寫）</string>
+    <string name="i18n_im_english">英文</string>
+</resources>

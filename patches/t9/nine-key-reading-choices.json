@@ -1,0 +1,26 @@
+{
+  "applyAfter": "patches/t9/fcitx5-chinese-addons-no-learning-nine-key.patch",
+  "patch": "fcitx5-chinese-addons-nine-key-reading-choices.patch",
+  "patchSha256": "d6ac8eab9c1b0ca1c6d9facf26239b1d8684f5eb4ed504690ccbe59634325500",
+  "files": [
+    {
+      "path": "im/pinyin/pinyin.h",
+      "beforeSha256": "4c316055efddfcbf86fc7510682c9758385665e63c2d1fefcd12193905e0072f",
+      "afterSha256": "b7ef1685b9b5a7a5a10e176609d708f84abb2ad906798db5ba1987639352317e"
+    },
+    {
+      "path": "im/pinyin/pinyin.cpp",
+      "beforeSha256": "f3680a2a29c949997961d9f98552a54cc4cb2b4887bca68b665775b07edfd978",
+      "afterSha256": "3159f55ecc753bceb511717210ea1482e72253367cd223781401445ca862c33c"
+    }
+  ],
+  "scope": "Per-composition first-syllable reading choices after the first Chinese candidate page. Actions filter existing native candidates, never commit Latin labels or alter underlying selection indices. Not exhaustive alternatives outside the decoder beam.",
+  "androidLibrary": {
+    "path": "app/src/main/jniLibs/arm64-v8a/libpinyin.so",
+    "bytes": 747280,
+    "sha256": "48589ead27d984fe04612d4a3d9f68cfc14cc8a71e1e1afc3e4c5985ab158b61",
+    "abi": "arm64-v8a",
+    "platform": 23,
+    "stl": "c++_shared"
+  }
+}

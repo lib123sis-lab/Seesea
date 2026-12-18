@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M-12 / §07: settings row summary. Disabled rows dim with the title. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:alpha="0.38" android:color="@color/settings_secondary" />
+    <item android:color="@color/settings_secondary" />
+</selector>

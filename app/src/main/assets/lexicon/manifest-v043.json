@@ -1,0 +1,22 @@
+{
+  "version": "v043",
+  "weight_policy": "neutral-0; native LM and user history retained",
+  "dictionaries": {
+    "personal-cn": {
+      "entries": 416,
+      "source_sha256": "73a380b65452e1f2168df7d3146d6dc485daae5fd4ed1b85240f32c78e9953b4",
+      "sha256": "1e7b6d3e597222a799942a1599fd316a520aa86b235f574737d1868581aeb8b3",
+      "score": 0
+    },
+    "daily-cn": {
+      "entries": 388,
+      "source_sha256": "994959e09b9cb69029607ff9ab1275ba117017b0c006a173812c168b0555e0e7",
+      "sha256": "c0a04ab69d570bf6963a95afebc48d3a7d9a9fc8c501016890b7e54c7d5c3db4",
+      "score": 0
+    }
+  },
+  "legacy_defaults_sha256": "aa14e6fc78dfdf2ee650d47a89e2d2d308696d8c8573efb89b2350c779854d83",
+  "default_keys": [
+    "kbky"
+  ]
+}

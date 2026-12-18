@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_a11y_backspace">退格</string>
+    <string name="key_a11y_switch_mode">切换输入模式</string>
+    <string name="key_a11y_shift_off">大写切换，关闭</string>
+    <string name="key_a11y_shift_once">大写切换，下一个字母大写</string>
+    <string name="key_a11y_shift_locked">大写锁定，开启</string>
+    <string name="key_a11y_return">回车</string>
+    <string name="key_a11y_go">前往</string>
+    <string name="key_a11y_search">搜索</string>
+    <string name="key_a11y_send">发送</string>
+    <string name="key_a11y_next">下一项</string>
+    <string name="key_a11y_done">完成</string>
+    <string name="key_a11y_previous">上一项</string>
+</resources>

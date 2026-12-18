@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_misc_theme_dialog_title">Choose theme</string>
+    <string name="i18n_misc_theme_done">Done</string>
+    <string name="i18n_misc_theme_more">More theme settings</string>
+    <string name="i18n_misc_night_cycle">Appearance %1$s. Tap for %2$s. Long press to choose a mode.</string>
+    <string name="i18n_misc_theme_appearance">Appearance</string>
+    <string name="i18n_misc_theme_appearance_desc">Appearance: follow system, light, or dark</string>
+    <string name="i18n_misc_theme_hint">Tap a theme to preview; the original theme keeps its existing colors.</string>
+    <string name="i18n_misc_theme_selected">%1$s, selected</string>
+    <string name="i18n_misc_theme_preview">%1$s, tap to preview</string>
+    <string-array name="i18n_misc_appearance_options">
+        <item>Follow system</item>
+        <item>Light</item>
+        <item>Dark</item>
+    </string-array>
+    <string-array name="i18n_misc_theme_labels">
+        <item>Nankanghai</item>
+        <item>Original</item>
+    </string-array>
+    <string name="i18n_misc_entry_clipboard">Clipboard</string>
+    <string name="i18n_misc_entry_handwriting">Handwriting</string>
+    <string name="i18n_misc_entry_calculator">Calculator</string>
+    <string name="i18n_misc_entry_voice">Voice</string>
+    <string name="i18n_misc_toolbar_manage">Toolbar manager</string>
+</resources>

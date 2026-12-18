@@ -1,0 +1,122 @@
+import groovy.json.JsonOutput
+import org.gradle.api.GradleException
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+import org.gradle.api.artifacts.FileCollectionDependency
+import java.security.MessageDigest
+
+// Invoke only after the active build finishes. No Android compile/assemble tasks are requested.
+// ./gradlew -I <this-file> :app:exportResolvedAudit --offline --no-configuration-cache -PauditOutput=<absolute-json-path>
+// ./gradlew -I <this-file> -p build-logic :convention:exportResolvedAudit --offline --no-configuration-cache -PauditOutput=<other-absolute-json-path>
+def sha256 = { File f ->
+    MessageDigest md = MessageDigest.getInstance('SHA-256')
+    f.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int count
+        while ((count = input.read(buffer)) != -1) md.update(buffer, 0, count)
+    }
+    md.digest().collect { String.format('%02x', it & 0xff) }.join('')
+}
+def fileRecord = { File f, String base ->
+    def head = f.withInputStream { it.readNBytes(45) }
+    [path: base, bytes: f.length(), sha256: sha256(f), gitLfsPointer: new String(head, 'UTF-8').startsWith('version https://git-lfs.github.com/spec/v1')]
+}
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def target = root.findProject(':app') ?: root.findProject(':convention')
+    if (target == null) return
+    target.tasks.register('exportResolvedAudit') {
+        group = 'verification'
+        description = 'Export resolved runtime or build-logic dependencies without compiling.'
+        doLast {
+            def destination = root.findProperty('auditOutput')?.toString()
+            if (!destination || !new File(destination).isAbsolute()) throw new GradleException('Supply absolute -PauditOutput')
+            def configNames = target.path == ':app' ?
+                ['debugRuntimeClasspath', 'releaseRuntimeClasspath', 'debugAndroidTestRuntimeClasspath'] :
+                ['compileClasspath', 'runtimeClasspath']
+            def configurations = [:]
+            def failedConfigurations = []
+            configNames.each { name ->
+                try {
+                def cfg = target.configurations.findByName(name)
+                if (cfg == null || !cfg.canBeResolved) throw new GradleException("Missing resolvable configuration ${target.path}:${name}")
+                def unresolved = cfg.incoming.resolutionResult.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
+                if (!unresolved.isEmpty()) throw new GradleException("Unresolved ${name}: " + unresolved.collect { it.requested.displayName }.join(', '))
+                def components = cfg.incoming.resolutionResult.allComponents.collect { it.id }.findAll { it instanceof ModuleComponentIdentifier }
+                def modules = components.collect { [group: it.group, name: it.module, version: it.version] }
+                    .unique { "${it.group}:${it.name}:${it.version}" }.sort { a, b -> "${a.group}:${a.name}:${a.version}" <=> "${b.group}:${b.name}:${b.version}" }
+                // Do not resolve project output artifacts: Android publishes several artifactType
+                // variants. Inspect declared file dependencies separately; graph resolution above
+                // already contains selected external modules and transitive constraints.
+                def local = cfg.allDependencies.findAll { it instanceof FileCollectionDependency }
+                    .collectMany { it.files.files }
+                    .findAll { it.isFile() && it.canonicalPath.startsWith(root.projectDir.canonicalPath + File.separator) }
+                    .unique { it.canonicalPath }
+                    .collect { fileRecord(it, root.projectDir.toPath().relativize(it.toPath()).toString().replace('\\','/')) }
+                configurations[name] = [modules: modules, localFiles: local]
+                } catch (Exception error) {
+                    configurations[name] = [error: error.message]
+                    failedConfigurations << name
+                }
+            }
+            def buildscriptClasspaths = [:]
+            root.allprojects.each { project ->
+                def cfg = project.buildscript.configurations.findByName('classpath')
+                if (cfg != null && cfg.canBeResolved) {
+                    def unresolved = cfg.incoming.resolutionResult.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
+                    if (!unresolved.isEmpty()) throw new GradleException("Unresolved buildscript classpath ${project.path}")
+                    buildscriptClasspaths[project.path] = cfg.incoming.resolutionResult.allComponents.collect { it.id }
+                        .findAll { it instanceof ModuleComponentIdentifier }
+                        .collect { [group: it.group, name: it.module, version: it.version] }
+                        .unique { "${it.group}:${it.name}:${it.version}" }
+                }
+            }
+            // Plugin IDs/versions come from the actual plugin classloaders, even when a plugin
+            // DSL resolution is not exposed by buildscript classpath configurations.
+            def pluginImplementations = [:]
+            root.allprojects.each { project ->
+                pluginImplementations[project.path] = project.plugins.collect { plugin ->
+                    def cls = plugin.getClass()
+                    def origin = cls.protectionDomain?.codeSource?.location?.toString()
+                    [className: cls.name, origin: origin]
+                }.sort { a,b -> a.className <=> b.className }
+            }
+            def localArtifacts = []
+            if (target.path == ':app') {
+                ['app/libs', 'tools/apk-local-maven'].each { relative ->
+                    def dir = new File(root.projectDir, relative)
+                    if (!dir.isDirectory()) throw new GradleException("Missing local artifact directory: ${relative}")
+                    dir.eachFileRecurse { f -> if (f.isFile() && (f.name.endsWith('.jar') || f.name.endsWith('.aar')))
+                        localArtifacts << fileRecord(f, root.projectDir.toPath().relativize(f.toPath()).toString().replace('\\','/')) }
+                }
+                ['gradle/wrapper/gradle-wrapper.jar', 'build-logic/gradle/wrapper/gradle-wrapper.jar'].each { relative ->
+                    def file = new File(root.projectDir, relative)
+                    if (file.isFile()) localArtifacts << fileRecord(file, relative)
+                }
+            }
+            def nativeFiles = []
+            if (target.path == ':app') {
+                ['app/src/main/jniLibs', 'tools/full-voice/jniLibs'].each { relative ->
+                    def dir = new File(root.projectDir, relative)
+                    if (!dir.isDirectory()) throw new GradleException("Missing native input directory: ${relative}")
+                    dir.eachFileRecurse { f -> if (f.isFile() && f.name.endsWith('.so'))
+                        nativeFiles << fileRecord(f, root.projectDir.toPath().relativize(f.toPath()).toString().replace('\\','/')) }
+                }
+            }
+            def result = [schema: 1, rootName: root.name, target: target.path,
+                gradleVersion: gradle.gradleVersion, configurations: configurations,
+                buildscriptClasspaths: buildscriptClasspaths, pluginImplementations: pluginImplementations,
+                localArtifacts: localArtifacts, nativeFiles: nativeFiles,
+                caveats: ['resolved graph includes constraints/platforms and test/build-only modules, not proof of packaged APK contents',
+                    'buildscript classpaths do not establish complete plugin-management or native vulnerability coverage',
+                    'binary hashes identify bytes only; origin and versions require independent provenance']]
+            File output = new File(destination)
+            output.parentFile.mkdirs()
+            output.setText(JsonOutput.prettyPrint(JsonOutput.toJson(result)) + '\n', 'UTF-8')
+            println("Resolved dependency inventory written: ${output}")
+            if (!failedConfigurations.isEmpty()) throw new GradleException("Incomplete configurations: ${failedConfigurations.join(',')}")
+        }
+    }
+}

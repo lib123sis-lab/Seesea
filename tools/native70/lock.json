@@ -1,0 +1,164 @@
+{
+  "baseline": "https://api.github.com/repos/fcitx5-android/fcitx5-android/git/trees/d7e5df6ec2e6f1346684093253e8add918af3226",
+  "modules": [
+    {
+      "path": "lib/fcitx5/src/main/cpp/fcitx5",
+      "url": "https://github.com/fcitx/fcitx5.git",
+      "commit": "8bdc4ec023d8d3d33b8882b5938511d00a0b0b94"
+    },
+    {
+      "path": "lib/fcitx5/src/main/cpp/prebuilt",
+      "url": "https://github.com/fcitx5-android/prebuilt.git",
+      "commit": "2936527dfd5209ee3d96fc25e6d1b1fb0673669a"
+    },
+    {
+      "path": "lib/fcitx5-lua/src/main/cpp/fcitx5-lua",
+      "url": "https://github.com/fcitx/fcitx5-lua.git",
+      "commit": "b2f2a5583895d93a69d64f537f2e9fb5f226c939"
+    },
+    {
+      "path": "lib/libime/src/main/cpp/libime",
+      "url": "https://github.com/fcitx/libime.git",
+      "commit": "1bae691968e002ea937b6fa8ec04dfc3360d3de1"
+    },
+    {
+      "path": "lib/fcitx5-chinese-addons/src/main/cpp/fcitx5-chinese-addons",
+      "url": "https://github.com/fcitx/fcitx5-chinese-addons.git",
+      "commit": "d231148df40903a25d9c0cba89b0c48ade934289"
+    },
+    {
+      "path": "plugin/anthy/src/main/cpp/anthy-cmake",
+      "url": "https://github.com/fcitx5-android/anthy-cmake.git",
+      "commit": "81208da0760f0820123c984a76879f5c8b14273f"
+    },
+    {
+      "path": "plugin/anthy/src/main/cpp/fcitx5-anthy",
+      "url": "https://github.com/fcitx/fcitx5-anthy.git",
+      "commit": "b86260bdb8a3c9d0ed5a950976a734ad4a77d904"
+    },
+    {
+      "path": "plugin/unikey/src/main/cpp/fcitx5-unikey",
+      "url": "https://github.com/fcitx/fcitx5-unikey.git",
+      "commit": "e5662d38785c904064de46330c0c6d73afbda7d0"
+    },
+    {
+      "path": "plugin/rime/src/main/cpp/fcitx5-rime",
+      "url": "https://github.com/fcitx/fcitx5-rime.git",
+      "commit": "52b21180baf59f3f890229d9a6d4e1d81be37ecb"
+    },
+    {
+      "path": "plugin/rime/src/main/cpp/rime-prelude",
+      "url": "https://github.com/rime/rime-prelude.git",
+      "commit": "3c602fdb0dcca7825103e281efc50ef7580f99ec"
+    },
+    {
+      "path": "plugin/rime/src/main/cpp/rime-essay",
+      "url": "https://github.com/rime/rime-essay.git",
+      "commit": "943c7bff037c163a80c452bd7ac80cd2b01975e6"
+    },
+    {
+      "path": "plugin/rime/src/main/cpp/rime-luna-pinyin",
+      "url": "https://github.com/rime/rime-luna-pinyin.git",
+      "commit": "46acf03142c12b5aeed7002675046bf7255eed35"
+    },
+    {
+      "path": "plugin/rime/src/main/cpp/rime-stroke",
+      "url": "https://github.com/rime/rime-stroke.git",
+      "commit": "3a4b0f4013e2b4c14b1e80c92b1d4723eb65f39c"
+    },
+    {
+      "path": "plugin/hangul/src/main/cpp/fcitx5-hangul",
+      "url": "https://github.com/fcitx/fcitx5-hangul.git",
+      "commit": "cc59c0a95aba6349f5b0c753965ccaab3795ccd4"
+    },
+    {
+      "path": "plugin/chewing/src/main/cpp/fcitx5-chewing",
+      "url": "https://github.com/fcitx/fcitx5-chewing.git",
+      "commit": "26b8c5fa67852763ee24a466bcf6cd53d6c5b20a"
+    },
+    {
+      "path": "plugin/sayura/src/main/cpp/fcitx5-sayura",
+      "url": "https://github.com/fcitx/fcitx5-sayura.git",
+      "commit": "4cfb7ec0f54ac6680840fd1f4ec3a60cab21aad8"
+    },
+    {
+      "path": "plugin/jyutping/src/main/cpp/libime-jyutping",
+      "url": "https://github.com/fcitx/libime-jyutping.git",
+      "commit": "8e3e80217bc09d0c93e44652d6d768fb3be2b69d"
+    },
+    {
+      "path": "plugin/clipboard-filter/ClearURLsRules",
+      "url": "https://github.com/ClearURLs/Rules.git",
+      "commit": "9317c06bf56ae3b447f56c14dc2e03a68ab53dee"
+    },
+    {
+      "path": "plugin/thai/src/main/cpp/fcitx5-libthai",
+      "url": "https://github.com/fcitx/fcitx5-libthai",
+      "commit": "334b2a972245eaa412cd5c6c7c52c6edf7fd520f"
+    }
+  ],
+  "archives": {
+    "fcitx5.tar.gz": {
+      "sha256": "b65a0e850d5175f60336dde5a9f581487df307cbfb83fb3ac4df60e80e76efb1",
+      "commit": "8bdc4ec023d8d3d33b8882b5938511d00a0b0b94",
+      "tree": "https://api.github.com/repos/fcitx/fcitx5/git/trees/8bdc4ec023d8d3d33b8882b5938511d00a0b0b94"
+    },
+    "chinese-addons.tar.gz": {
+      "sha256": "4ed4051e0aa66ddd0b65e22d7cc512de8511ae601abea832d392c6b802b3b877",
+      "commit": "d231148df40903a25d9c0cba89b0c48ade934289",
+      "tree": "https://api.github.com/repos/fcitx/fcitx5-chinese-addons/git/trees/d231148df40903a25d9c0cba89b0c48ade934289"
+    },
+    "kenlm.tar.gz": {
+      "sha256": "e9980dfd7ff1f9c15adb881aade114bad4297afa67680dcf6e74c612e176e1a2",
+      "commit": "4cb443e60b7bf2c0ddf3c745378f76cb59e254e5",
+      "tree": "https://api.github.com/repos/kpu/kenlm/git/trees/4cb443e60b7bf2c0ddf3c745378f76cb59e254e5"
+    },
+    "libime-1bae6919.tar.gz": {
+      "sha256": "0c877859c7c7defddbc30d114bfaeef45e24043494f2049ee9cd96911080452d",
+      "commit": "1bae691968e002ea937b6fa8ec04dfc3360d3de1",
+      "tree": "https://api.github.com/repos/fcitx/libime/git/trees/1bae691968e002ea937b6fa8ec04dfc3360d3de1"
+    },
+    "prebuilt.tar.gz": {
+      "sha256": "26252efbdabde6d79aa3c28c89ef7f983c3eceba4d03ad40b542013eef7aa1a6",
+      "commit": "2936527dfd5209ee3d96fc25e6d1b1fb0673669a",
+      "tree": "https://api.github.com/repos/fcitx5-android/prebuilt/git/trees/2936527dfd5209ee3d96fc25e6d1b1fb0673669a"
+    },
+    "lua.tar.gz": {
+      "sha256": "f8ad81719c9e677aca3bb35a6f9def7194be92bf27bb0263a9d9bc0796a00c32",
+      "commit": "b2f2a5583895d93a69d64f537f2e9fb5f226c939",
+      "tree": "https://api.github.com/repos/fcitx/fcitx5-lua/git/trees/b2f2a5583895d93a69d64f537f2e9fb5f226c939"
+    }
+  },
+  "arm64": {
+    "libandroidfrontend.so": "c925673b1728c0671048c88e35642adf42698321d165e4c4d6cab5c477104818",
+    "libandroidkeyboard.so": "02ffdd6d6883dc7911a047da43228a5e836b2d55bedba23ef0ef1b668962dde0",
+    "libandroidnotification.so": "21ed92fd696668497ba4f9b2115be725e437a42e5d06b6b0459483e674f4f739",
+    "libc++_shared.so": "b17919df195f29b0a238468c04171b93cedcdffbe0d30cdc634327cf7f7889bc",
+    "libc2pinned.so": "9379a2173ba92c3454b05535526401f2f3933c2e8bdb47b4f1066332066664f7",
+    "libchttrans.so": "254148309eb948c3d11c0c8ab96410dddafe22b21dc3fb30a69b9f2f0d4494e1",
+    "libclipboard.so": "28b6f52cc9822e50e1d4037e27354a8c82cd66186c5e658eb8ee03ee6cb590f4",
+    "libFcitx5Config.so": "c0abe1596f1f96b46ca16a58d6e373edd8a7210d9e10605c66b8fac31c714770",
+    "libFcitx5Core.so": "aa4dbf9e580524dc1cd7e7aa49eb81eec0f5f975cf020be59a5b898701af01d3",
+    "libFcitx5Utils.so": "526c5ad044c8a1b254f49353f9965f3a1e91b107aa2a5d88aa9f03497b20669f",
+    "libfullwidth.so": "643e13b0adc9dd4b65ab316c694d1e0af688f65cfb424e4423670e56b69bc4eb",
+    "libIMECore.so": "0f5b315c1af0304bd383ac4cc253c84f8cc36e15fb0e2435c595209aed20a3ab",
+    "libIMEPinyin.so": "bb381ae01b26bf0791eccb36debba13d56e71bf0eddc2652c60cc22dbe44b981",
+    "libIMETable.so": "1ee5bbd45a75c0cd1c8a4b1959d9e014459cd9ce9e986ba65e9af02f26f772c0",
+    "libimselector.so": "f898f19b9363d4552493f44dd5dfcfca0a3ae529635dfb47b22ab2e65cc5350a",
+    "libjnidispatch.so": "ddfc6c965bbe366615c000ec1f06552ddf0bb2b4f9d921d0bff8c75b3cb2ca4c",
+    "libluaaddonloader.so": "72d2232894d3b120161b7e191c7571de1eeed40df425abbb50f36b80c40fdf37",
+    "libnative-lib.so": "ea6dd95c40672b265aca8697fcc9ddbb7636f6a304cf0d31db442e6137e1c00f",
+    "libonnxrt117xx.so": "0a30d82d5493f240e1ecca51db060a19a14b3af0e7fb55bc58db2e45aab5672d",
+    "libonnxruntime.so": "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e",
+    "libonnxruntime4j_jni.so": "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758",
+    "libpinyin.so": "3fbca0ac33e364e67883f469c01f57502ab7310c7b5848e91a480ec47113f008",
+    "libpinyinhelper.so": "baae518765c40d6b283e51a4d675967ab97d261cca76778a4233b51011283deb",
+    "libpunctuation.so": "90e53117b884c212e5b6db786e095df638c3a0e7cb87fe5397515ae4ffef5653",
+    "libscel2org5.so": "7292385d7bcc6e3243d5acedb0b831fbc891fd592cdcfebffb46322458d7da78",
+    "libseesea_hy.so": "9a8d08e8464a63f70f2847d2d47be40a9cd0d547ddec4a5b10fea57c4d00dc9c",
+    "libspell.so": "962ea683675d4db0b1606166547da3e377d90b1563f8f35eca9a31a26a83e4be",
+    "libtable.so": "3ce9dbe7ab97647d5e03d47bd388548cf2cb4b992c67dfdc278bda68308d6ccf",
+    "libunicode.so": "6fdc1c6c0ce2e0c61c7a0ca191463c76937dbbd05938f961f75e19aee847cc30",
+    "libsherpa-onnx-jni.so": "256050a7cbf37f9804689286dd9ce46da648630f3e2c157b36856951a1d28416"
+  }
+}

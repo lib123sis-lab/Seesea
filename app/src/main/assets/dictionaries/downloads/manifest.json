@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "kind": "chinese-pinyin-dictionary",
+  "hostVerification": {
+    "engine": "libime 1.1.5",
+    "run": 38540295111,
+    "headCommit": "ab08e2443a0ea8a16cd64b96ab3fa48684991ce7",
+    "artifactSha256": "3b6fff83350b6fd093b73565486adfb66f7a19ed84ddd9f851964fc8430d8458",
+    "deviceVerified": false
+  },
+  "resources": [
+    {
+      "id": "zhwiki",
+      "name": "中文维基百科专名",
+      "version": "20260416",
+      "filename": "zhwiki-20260416.dict",
+      "bytes": 32677637,
+      "sha256": "9bb6fd03f0350cc13340ec34ff59f695bdf7eb0f14db6acf13c1ebc91f89823b",
+      "url": "https://github.com/lib123sis-lab/penguin-lexicon-resources/releases/download/wiki-v1/zhwiki-20260416.dict",
+      "source": "https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/tag/0.3.0",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Wikimedia contributors; dictionary conversion by felixonmars/fcitx5-pinyin-zhwiki",
+      "entryCount": 1673006,
+      "uniqueWords": 1673006
+    },
+    {
+      "id": "zhwikisource",
+      "name": "中文维基文库扩展",
+      "version": "20260416",
+      "filename": "zhwikisource-20260416.dict",
+      "bytes": 3879503,
+      "sha256": "689575b1aaf3d0bffd79175a31b3adefdcaafe6ec7194cf342b3d396a5e53f27",
+      "url": "https://github.com/lib123sis-lab/penguin-lexicon-resources/releases/download/wiki-v1/zhwikisource-20260416.dict",
+      "source": "https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/tag/0.3.0",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Wikimedia contributors; dictionary conversion by felixonmars/fcitx5-pinyin-zhwiki",
+      "entryCount": 121361,
+      "uniqueWords": 121361
+    },
+    {
+      "id": "zhwiktionary",
+      "name": "中文维基词典扩展",
+      "version": "20260416",
+      "filename": "zhwiktionary-20260416.dict",
+      "bytes": 4637705,
+      "sha256": "787747697dc111c3ec3e5c5dc6935284f7e40712ada03ecb7a71dd3347bd6944",
+      "url": "https://github.com/lib123sis-lab/penguin-lexicon-resources/releases/download/wiki-v1/zhwiktionary-20260416.dict",
+      "source": "https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/tag/0.3.0",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Wikimedia contributors; dictionary conversion by felixonmars/fcitx5-pinyin-zhwiki",
+      "entryCount": 284809,
+      "uniqueWords": 284809
+    }
+  ]
+}

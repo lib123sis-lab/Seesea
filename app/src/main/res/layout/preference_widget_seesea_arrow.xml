@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M-11 / §07: trailing navigation arrow, inflated only for preferences without their
+     own widget. SeeseaChevronView hides itself for non-selectable/status rows. -->
+<org.fcitx.fcitx5.android.ui.main.settings.widgets.SeeseaChevronView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/seesea_widget_slot"
+    android:layout_height="@dimen/seesea_widget_slot"
+    android:padding="12dp"
+    android:scaleType="fitCenter"
+    android:src="@drawable/ic_seesea_chevron_right"
+    android:tint="@color/seesea_icon_tint" />

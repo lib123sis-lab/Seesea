@@ -1,0 +1,499 @@
+{
+  "schemaVersion": 1,
+  "source": "南看海",
+  "note": "南看海。WebP 文件摘要对应打包资源。思考使用航海手记，专注使用潮汐电脑。",
+  "characters": {
+    "nankanhai": {
+      "name": "南看海",
+      "sourceSha256": "e457fc215bdd5e3b6047c23d32aae0a6fe7f51da0b2c1e70745db132eca1c1e8",
+      "sourceDimensions": [
+        1536,
+        1024
+      ],
+      "rightsNote": "南看海 · 鲤白拥有著作权的美术与动作设计 · © 鲤白 · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+      "poses": {
+        "welcome": {
+          "width": 512,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "11a5475255819b3d5dc2b7eddfee1983a2f2606656b1353a56f50f2e57040472",
+          "bytes": 34452,
+          "alpha": true
+        },
+        "thinking": {
+          "width": 512,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "8a157ea0017e6d52d22cf5b654f71e279f303d5552b134e3c30d3391f0ccb37a",
+          "bytes": 48264,
+          "alpha": true
+        },
+        "confused": {
+          "width": 512,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "18e65ff992f33c7e1d64458db131fef926fb2ae12db9165a18036ee25d5c8ebd",
+          "bytes": 36098,
+          "alpha": true
+        },
+        "success": {
+          "width": 512,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "28123ae07c3774d5a1cc755f660caeb91cab92c6c7c335d82672df6dedbe1545",
+          "bytes": 35610,
+          "alpha": true
+        },
+        "celebration": {
+          "width": 512,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "378932ec3088a0bf2113343e5751fda3fdbf0ae371378fb2cae8b659e09b7ce9",
+          "bytes": 34722,
+          "alpha": true
+        },
+        "warning": {
+          "width": 512,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "10b511d8f758b6236394add7f5b0610baf65493e7b6732cce212599aa0ba897c",
+          "bytes": 35790,
+          "alpha": true
+        },
+        "focused": {
+          "width": 512,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "534d821dd5c50b01f94ab659e183d0d7875b5f20860edfb68e7758ca54d2193d",
+          "bytes": 45030,
+          "alpha": true
+        },
+        "resting": {
+          "width": 512,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "91a9deeab4dd008ee92eec3787a0c0eb751bf745fd4d09be7cfb789604691b98",
+          "bytes": 33340,
+          "alpha": true
+        }
+      },
+      "animations": {
+        "celebration": {
+          "width": 1024,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "77e8bdb27a748862d1fa7b73d47fa8ab35b460dfdb9e1214ec5a445fa5f835bb",
+          "bytes": 66648,
+          "alpha": true,
+          "loop": false,
+          "frames": [
+            {
+              "rect": [
+                0,
+                0,
+                256,
+                256
+              ],
+              "durationMs": 500
+            },
+            {
+              "rect": [
+                256,
+                0,
+                512,
+                256
+              ],
+              "durationMs": 120
+            },
+            {
+              "rect": [
+                512,
+                0,
+                768,
+                256
+              ],
+              "durationMs": 180
+            },
+            {
+              "rect": [
+                768,
+                0,
+                1024,
+                256
+              ],
+              "durationMs": 150
+            },
+            {
+              "rect": [
+                0,
+                256,
+                256,
+                512
+              ],
+              "durationMs": 160
+            },
+            {
+              "rect": [
+                256,
+                256,
+                512,
+                512
+              ],
+              "durationMs": 140
+            },
+            {
+              "rect": [
+                512,
+                256,
+                768,
+                512
+              ],
+              "durationMs": 180
+            },
+            {
+              "rect": [
+                768,
+                256,
+                1024,
+                512
+              ],
+              "durationMs": 500
+            }
+          ]
+        },
+        "idle": {
+          "width": 1024,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "a72a072b3b301e32d3e2100d8dffa937668cb50c824b2f12609ab530bd8938b5",
+          "bytes": 64150,
+          "alpha": true,
+          "loop": true,
+          "frames": [
+            {
+              "rect": [
+                0,
+                0,
+                256,
+                256
+              ],
+              "durationMs": 850
+            },
+            {
+              "rect": [
+                256,
+                0,
+                512,
+                256
+              ],
+              "durationMs": 850
+            },
+            {
+              "rect": [
+                512,
+                0,
+                768,
+                256
+              ],
+              "durationMs": 850
+            },
+            {
+              "rect": [
+                768,
+                0,
+                1024,
+                256
+              ],
+              "durationMs": 850
+            },
+            {
+              "rect": [
+                0,
+                256,
+                256,
+                512
+              ],
+              "durationMs": 160
+            },
+            {
+              "rect": [
+                256,
+                256,
+                512,
+                512
+              ],
+              "durationMs": 180
+            },
+            {
+              "rect": [
+                512,
+                256,
+                768,
+                512
+              ],
+              "durationMs": 850
+            },
+            {
+              "rect": [
+                768,
+                256,
+                1024,
+                512
+              ],
+              "durationMs": 850
+            }
+          ]
+        },
+        "success": {
+          "width": 1024,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "8d2ff7c616083017b27ab9eff94b2a8523cab65b62b8ee8697d300c39ea66e79",
+          "bytes": 71960,
+          "alpha": true,
+          "loop": false,
+          "frames": [
+            {
+              "rect": [
+                0,
+                0,
+                256,
+                256
+              ],
+              "durationMs": 500
+            },
+            {
+              "rect": [
+                256,
+                0,
+                512,
+                256
+              ],
+              "durationMs": 120
+            },
+            {
+              "rect": [
+                512,
+                0,
+                768,
+                256
+              ],
+              "durationMs": 180
+            },
+            {
+              "rect": [
+                768,
+                0,
+                1024,
+                256
+              ],
+              "durationMs": 150
+            },
+            {
+              "rect": [
+                0,
+                256,
+                256,
+                512
+              ],
+              "durationMs": 160
+            },
+            {
+              "rect": [
+                256,
+                256,
+                512,
+                512
+              ],
+              "durationMs": 140
+            },
+            {
+              "rect": [
+                512,
+                256,
+                768,
+                512
+              ],
+              "durationMs": 180
+            },
+            {
+              "rect": [
+                768,
+                256,
+                1024,
+                512
+              ],
+              "durationMs": 500
+            }
+          ]
+        },
+        "thinking": {
+          "width": 1024,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "87ce819151500cc254a9e5554a8d6da9b5dbd083a27e88856b97318c507670e8",
+          "bytes": 102638,
+          "alpha": true,
+          "loop": false,
+          "frames": [
+            {
+              "rect": [
+                0,
+                0,
+                256,
+                256
+              ],
+              "durationMs": 500
+            },
+            {
+              "rect": [
+                256,
+                0,
+                512,
+                256
+              ],
+              "durationMs": 120
+            },
+            {
+              "rect": [
+                512,
+                0,
+                768,
+                256
+              ],
+              "durationMs": 180
+            },
+            {
+              "rect": [
+                768,
+                0,
+                1024,
+                256
+              ],
+              "durationMs": 150
+            },
+            {
+              "rect": [
+                0,
+                256,
+                256,
+                512
+              ],
+              "durationMs": 160
+            },
+            {
+              "rect": [
+                256,
+                256,
+                512,
+                512
+              ],
+              "durationMs": 140
+            },
+            {
+              "rect": [
+                512,
+                256,
+                768,
+                512
+              ],
+              "durationMs": 180
+            },
+            {
+              "rect": [
+                768,
+                256,
+                1024,
+                512
+              ],
+              "durationMs": 500
+            }
+          ]
+        },
+        "welcome": {
+          "width": 1024,
+          "height": 512,
+          "mode": "RGBA",
+          "sha256": "9ff67fbe0a15b89379a54ccdf81a07d0c4c07e892e00a472725178fd975754a1",
+          "bytes": 78486,
+          "alpha": true,
+          "loop": false,
+          "frames": [
+            {
+              "rect": [
+                0,
+                0,
+                256,
+                256
+              ],
+              "durationMs": 500
+            },
+            {
+              "rect": [
+                256,
+                0,
+                512,
+                256
+              ],
+              "durationMs": 120
+            },
+            {
+              "rect": [
+                512,
+                0,
+                768,
+                256
+              ],
+              "durationMs": 180
+            },
+            {
+              "rect": [
+                768,
+                0,
+                1024,
+                256
+              ],
+              "durationMs": 150
+            },
+            {
+              "rect": [
+                0,
+                256,
+                256,
+                512
+              ],
+              "durationMs": 160
+            },
+            {
+              "rect": [
+                256,
+                256,
+                512,
+                512
+              ],
+              "durationMs": 140
+            },
+            {
+              "rect": [
+                512,
+                256,
+                768,
+                512
+              ],
+              "durationMs": 180
+            },
+            {
+              "rect": [
+                768,
+                256,
+                1024,
+                512
+              ],
+              "durationMs": 500
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- G8: label shown in system Settings → Autofill service. -->
+    <string name="autofill_service_label">Phone &amp; email autofill</string>
+</resources>

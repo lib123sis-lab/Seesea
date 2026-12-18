@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- G24: personal dictionary management -->
+    <string name="i18n_personal_dict_delete_title">Delete word?</string>
+    <string name="i18n_personal_dict_delete_message">“%1$s” will be removed from the personal dictionary.</string>
+    <string name="i18n_personal_dict_saved">Added “%1$s”</string>
+    <string name="i18n_personal_dict_updated">Weight updated</string>
+    <string name="i18n_personal_dict_deleted">Deleted “%1$s”</string>
+    <string name="i18n_personal_dict_meta_no_code">no pinyin code</string>
+    <string name="i18n_personal_dict_error_empty">Enter a word</string>
+    <string name="i18n_personal_dict_error_too_long">At most %1$d characters</string>
+    <string name="i18n_personal_dict_error_illegal">Only Chinese characters or letters are allowed</string>
+    <string name="i18n_personal_dict_error_code">Pinyin code can only contain a-z</string>
+    <string name="i18n_personal_dict_error_duplicate">This entry is already in the dictionary</string>
+    <string name="i18n_personal_dict_error_not_found">Word not found</string>
+    <string name="i18n_personal_dict_error_unknown">Could not save the change</string>
+    <!-- E6: shared validation kernel + TSV import -->
+    <string name="i18n_personal_dict_validation_empty_word">Enter a word</string>
+    <string name="i18n_personal_dict_validation_word_too_long">At most %1$d characters</string>
+    <string name="i18n_personal_dict_validation_empty_code">Enter a pinyin code</string>
+    <string name="i18n_personal_dict_validation_code_too_long">Pinyin code is at most %1$d characters</string>
+    <string name="i18n_personal_dict_validation_duplicate">Duplicate entry: %1$s / %2$s</string>
+    <string name="i18n_personal_dict_validation_illegal_chars">The word contains unsupported characters</string>
+    <string name="i18n_personal_dict_import_empty">No importable entries in this file</string>
+</resources>

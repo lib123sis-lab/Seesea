@@ -1,0 +1,149 @@
+--- a/im/pinyin/pinyin.h
++++ b/im/pinyin/pinyin.h
+@@ -9,6 +9,7 @@
+ 
+ #include "customphrase.h"
+ #include "correction/native_learning_owner.h"
++#include "mixed/pinyin_mixed_words.h"
+ #include "symboldictionary.h"
+ #include "workerthread.h"
+ #include <cstddef>
+@@ -490,6 +491,8 @@
+     void c2FinishBoundary();
+     std::unique_ptr<fcitx::android::correction::NativeLearningOwner> c2_;
+     bool c2Configured_ = false;
++    fcitx::android::mixed::PinyinMixedWords mixedWords_;
++    bool mixedWordsLoaded_ = false;
+     Instance *instance_;
+     PinyinEngineConfig config_;
+     PinyinEngineConfig pyConfig_;
+--- a/im/pinyin/pinyin.cpp
++++ b/im/pinyin/pinyin.cpp
+@@ -422,6 +422,29 @@
+     inputContext->updateUserInterface(UserInterfaceComponent::InputPanel);
+ }
+ 
++// A native-decoded Chinese prefix before an English suffix. The custom
++// boundary retains encoded pinyin; mixed selections remain C2-protected.
++class MixedChinesePrefixCandidate final
++    : public CandidateWord, public PinyinAbstractExtraCandidateWordInterface {
++public:
++    MixedChinesePrefixCandidate(PinyinEngine *engine, std::string query,
++        size_t selected, size_t length, std::string word, std::string pinyin, int order)
++        : PinyinAbstractExtraCandidateWordInterface(*this, order), engine_(engine),
++          query_(std::move(query)), selected_(selected), length_(length),
++          pinyin_(std::move(pinyin)) { setText(Text(std::move(word))); }
++    void select(InputContext *ic) const override {
++        auto &context = ic->propertyFor(&engine_->factory())->context_;
++        if (context.userInput() != query_ || context.selectedLength() != selected_) return;
++        context.selectCustom(length_, text().toString(), pinyin_);
++        engine_->updateUI(ic);
++    }
++private:
++    PinyinEngine *engine_;
++    std::string query_;
++    size_t selected_, length_;
++    std::string pinyin_;
++};
++
+ void PinyinEngine::updateUI(InputContext *inputContext) {
+     inputContext->inputPanel().reset();
+ 
+@@ -579,6 +602,7 @@
+                     if (customCandidateSet.contains(result)) {
+                         continue;
+                     }
++                    customCandidateSet.insert(result);
+                     extraCandidates.push_back(
+                         std::make_unique<SpellCandidateWord>(
+                             this, result, pyBeforeCursor.size(), position++));
+@@ -586,6 +610,89 @@
+             }
+         }
+         /// }}}
++
++        // Shared English fragments for both full pinyin and numeric nine-key.
++        // Keep Chinese first; choosing a fragment uses selectCustom and leaves
++        // the remaining Chinese query in the same composition, without spaces.
++        if (*config_.spellEnabled && !context.useShuangpin() &&
++            pyBeforeCursor.size() >= 3 && selectedLength <= context.cursor()) {
++            if (!mixedWordsLoaded_) {
++                mixedWordsLoaded_ = true;
++                try {
++                    auto path = StandardPaths::global().locate(
++                        StandardPathsType::PkgData, "spell/en_dict.fscd",
++                        StandardPathsMode::System);
++                    std::ifstream input(path, std::ios::binary);
++                    mixedWords_.load(input);
++                } catch (const std::exception &e) {
++                    FCITX_WARN() << "Mixed English vocabulary unavailable: " << e.what();
++                }
++            }
++            // At end-of-input, offer Chinese prefixes before a recognized
++            // English suffix. Never replace the ordinary Chinese first choice.
++            if (context.cursor() == context.size()) {
++                const auto length = pyBeforeCursor.size();
++                std::vector<std::pair<uint16_t, size_t>> boundaries;
++                for (size_t start = length > 18 ? length - 18 : 1;
++                     start + 3 <= length; ++start) {
++                    const auto suffix = std::string_view(pyBeforeCursor).substr(start);
++                    const auto matches = mixedWords_.prefixes(suffix, context.useNineKey(), 6);
++                    for (const auto &match : matches) {
++                        if (match.inputLength == suffix.size()) {
++                            boundaries.emplace_back(match.frequency, start);
++                            break;
++                        }
++                    }
++                }
++                std::stable_sort(boundaries.begin(), boundaries.end(), [](auto &a, auto &b) {
++                    return a.first > b.first;
++                });
++                int position = 5;
++                for (const auto &[frequency, start] : boundaries) {
++                    FCITX_UNUSED(frequency);
++                    if (position >= 14) break;
++                    libime::PinyinContext prefix(context.ime());
++                    prefix.setUseNineKey(context.useNineKey());
++                    prefix.setMaxSentenceLength(context.maxSentenceLength());
++                    prefix.type(pyBeforeCursor.substr(0, start));
++                    int added = 0;
++                    for (const auto &candidate : prefix.candidates()) {
++                        if (added >= 3 || position >= 14) break;
++                        if (candidate.sentence().empty() ||
++                            candidate.sentence().back()->to()->index() != start) continue;
++                        const auto pinyin = prefix.candidateFullPinyin(candidate);
++                        if (pinyin.empty()) continue;
++                        const auto word = candidate.toString();
++                        if (std::any_of(word.begin(), word.end(), [](unsigned char c) { return c < 128; })) continue;
++                        if (context.candidatesToCursorSet().contains(word) ||
++                            !customCandidateSet.insert(word).second) continue;
++                        ++added;
++                        const auto encoded = libime::PinyinEncoder::encodeFullPinyin(pinyin);
++                        extraCandidates.push_back(std::make_unique<MixedChinesePrefixCandidate>(
++                            this, context.userInput(), selectedLength, start, word,
++                            std::string(encoded.begin(), encoded.end()), position++));
++                    }
++                }
++            }
++            int position = 5;
++            for (const auto &match : mixedWords_.prefixes(
++                     pyBeforeCursor, context.useNineKey(), 6)) {
++                if (context.candidatesToCursorSet().contains(match.word) ||
++                    !customCandidateSet.insert(match.word).second) continue;
++                extraCandidates.push_back(std::make_unique<SpellCandidateWord>(
++                    this, match.word, match.inputLength, position++));
++            }
++        }
++
++        // Explicit numeric choice: digits otherwise remain nine-key pinyin.
++        if (context.useNineKey() && !pyBeforeCursor.empty() &&
++            std::all_of(pyBeforeCursor.begin(), pyBeforeCursor.end(), [](char c) {
++                return c >= '2' && c <= '9';
++            }) && !context.candidatesToCursorSet().contains(pyBeforeCursor) &&
++            customCandidateSet.insert(pyBeforeCursor).second) {
++            extraCandidates.push_back(std::make_unique<SpellCandidateWord>(
++                this, pyBeforeCursor, pyBeforeCursor.size(), 8));
++        }
+ 
+         /// Create stroke candidate {{{
+         if (*config_.strokeCandidateEnabled && pinyinhelper() &&

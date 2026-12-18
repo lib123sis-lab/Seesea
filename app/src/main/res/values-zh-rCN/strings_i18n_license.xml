@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<resources>
+    <string name="i18n_license_title">开源许可</string>
+    <string name="i18n_license_intro">随应用分发的第三方组件。点开条目可阅读许可证全文。</string>
+    <string name="i18n_license_about_title">开源许可（模型与数据）</string>
+    <string name="i18n_license_about_summary">sherpa-onnx、PaddleOCR、Tegaki、pinyin-data、LocalSend 与 fcitx5-android</string>
+    <string name="i18n_license_sherpa_title">sherpa-onnx（运行时与模型）</string>
+    <string name="i18n_license_sherpa_summary">Apache-2.0 · 语音识别运行时与流式 zipformer 模型</string>
+    <string name="i18n_license_sherpa_note">模型文件：int8 流式 zipformer，按需下载到应用私有目录。模型发布页：https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models</string>
+    <string name="i18n_license_paddle_title">PaddleOCR PP-OCRv5 rec</string>
+    <string name="i18n_license_paddle_summary">Apache-2.0 · 手写候选使用的印刷体识别模型</string>
+    <string name="i18n_license_paddle_note">来源：https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx（修订 ed152b8b495f84de93cda5709d768548a9127622）。</string>
+    <string name="i18n_license_tegaki_title">Tegaki handwriting-zh_CN</string>
+    <string name="i18n_license_tegaki_summary">LGPL-2.1 · 笔画顺序模型，以可替换的数据文件分发</string>
+    <string name="i18n_license_tegaki_note">模型是可替换的数据文件：assets/handwriting/handwriting-zh_CN.model。上游包、哈希与许可说明见 assets/handwriting/SOURCES.txt；上方为 LGPL-2.1 全文。来源：https://deb.debian.org/debian/pool/main/t/tegaki-zinnia-simplified-chinese/</string>
+    <string name="i18n_license_pinyin_title">pinyin-data</string>
+    <string name="i18n_license_pinyin_summary">MIT · 手写汉字的拼音标注</string>
+    <string name="i18n_license_pinyin_note">来源：https://github.com/mozillazg/pinyin-data</string>
+    <string name="i18n_license_localsend_title">LocalSend 协议</string>
+    <string name="i18n_license_localsend_summary">MIT · 协议自实现，未内置上游代码</string>
+    <string name="i18n_license_localsend_note">本应用自行实现 LocalSend v2 协议，未内置 LocalSend 源码。项目与许可：https://github.com/localsend/localsend</string>
+    <string name="i18n_license_fcitx_title">fcitx5-android 及本分支</string>
+    <string name="i18n_license_fcitx_summary">GPL-3.0 · 输入法框架与引擎</string>
+    <string name="i18n_license_fcitx_note">本应用是 fcitx5-android 的私有分支；上方为 GPL-3.0 全文。上游：https://github.com/fcitx5-android/fcitx5-android</string>
+    <string name="i18n_license_open_url">在浏览器打开</string>
+    <string name="i18n_license_close">关闭</string>
+    <string name="i18n_license_missing">未找到许可证文本，请使用上方链接查看。</string>
+    <string name="i18n_license_rime_title">雾凇拼音词库（rime-ice）</string>
+    <string name="i18n_license_rime_summary">中文输入词库 · GPL-3.0 · 按需下载</string>
+    <string name="i18n_license_rime_note">输入词库由 iDvel/rime-ice 的 base 与 ext 词表合并，词频校准使用 jieba（MIT）。对应源码可从上文地址获取，GPL-3.0 全文如下。</string>
+
+
+</resources>

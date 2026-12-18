@@ -1,0 +1,11 @@
+Modified model — Seesea, 2026-12-18
+
+Hy-MT2-1.8B-1.25Bit.gguf was modified by Seesea.
+Original model: Tencent Hy-MT2-1.8B-1.25Bit-GGUF.
+Copyright (C) 2026 Tencent. All rights reserved.
+Source: https://huggingface.co/tencent/Hy-MT2-1.8B-1.25Bit-GGUF
+Seesea requantized the shared token embedding from Q6_K to Q4_K.
+The vocabulary and remaining weights are unchanged.
+See the accompanying Hy-MT2-LICENSE.txt for the original license.
+
+Seesea 修改了此模型的共享词嵌入量化精度，保留原始词表及其他权重。

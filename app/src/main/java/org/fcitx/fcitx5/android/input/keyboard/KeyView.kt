@@ -1,0 +1,762 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ * SPDX-FileCopyrightText: Copyright 2021-2023 Fcitx5 for Android Contributors
+ */
+package org.fcitx.fcitx5.android.input.keyboard
+
+import org.fcitx.fcitx5.android.data.theme.*
+import android.annotation.SuppressLint
+import android.content.Context
+import org.fcitx.fcitx5.android.data.theme.KeycapStyle
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import androidx.annotation.ColorInt
+import androidx.annotation.DrawableRes
+import androidx.annotation.FloatRange
+import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.view.updateLayoutParams
+import org.fcitx.fcitx5.android.BuildConfig
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PunctuationPosition
+import org.fcitx.fcitx5.android.input.AutoScaleTextView
+import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Border
+import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Variant
+import org.fcitx.fcitx5.android.design.KeyMotion
+import org.fcitx.fcitx5.android.utils.styledFloat
+import org.fcitx.fcitx5.android.utils.unset
+import splitties.dimensions.dp
+import splitties.views.dsl.constraintlayout.centerHorizontally
+import splitties.views.dsl.constraintlayout.centerInParent
+import splitties.views.dsl.constraintlayout.lParams
+import splitties.views.dsl.constraintlayout.parentId
+import splitties.views.dsl.core.add
+import splitties.views.dsl.core.imageView
+import splitties.views.dsl.core.lParams
+import splitties.views.dsl.core.matchParent
+import splitties.views.dsl.core.view
+import splitties.views.dsl.core.wrapContent
+import splitties.views.existingOrNewId
+import splitties.views.imageResource
+import splitties.views.padding
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearance) :
+    CustomGestureView(ctx) {
+
+    private var keySurface = android.graphics.Color.TRANSPARENT
+    private val inkBindings = ArrayList<() -> Unit>(2)
+
+    protected fun bindInk(set: (Int) -> Unit, resolve: (Theme) -> Int) {
+        val applyInk = {
+            set(keycapStyle.readableInk(resolve(theme), keySurface,
+                if (bordered) theme.backgroundColor else theme.keyboardColor))
+        }
+        inkBindings.add(applyInk)
+        applyInk()
+    }
+
+    protected fun ImageView.configure( @DrawableRes src: Int, variant: Variant) = apply {
+        isClickable = false
+        isFocusable = false
+        bindInk({ imageTintList = android.content.res.ColorStateList.valueOf(it) }) { palette ->
+            when (variant) {
+                Variant.Normal -> palette.keyTextColor
+                Variant.AltForeground, Variant.Alternative -> palette.altKeyTextColor
+                Variant.Accent -> palette.accentKeyTextColor
+            }
+        }
+        imageResource = src
+    }
+
+    private var draftStyle: KeycapStyle? = null
+    private var keycapStyle = KeycapStyle.read(ctx, theme.name)
+
+    internal fun previewKeycaps(style: KeycapStyle) {
+        draftStyle = style
+        if (style == keycapStyle) return
+        keycapStyle = style
+        refreshPalette()
+    }
+
+    val bordered: Boolean get() = ThemeManager.prefs.keyBorder.getValue() || ThemeManager.isCharacter(theme)
+    val borderStroke: Boolean
+    val rippled: Boolean
+    val radius: Float
+    val hMargin: Int
+    val vMargin: Int
+
+    init {
+        val prefs = ThemeManager.prefs
+        borderStroke = prefs.keyBorderStroke.getValue()
+        rippled = prefs.keyRippleEffect.getValue()
+        radius = dp(prefs.keyRadius.getValue().toFloat())
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val hMarginPref =
+            if (landscape) prefs.keyHorizontalMarginLandscape else prefs.keyHorizontalMargin
+        val vMarginPref =
+            if (landscape) prefs.keyVerticalMarginLandscape else prefs.keyVerticalMargin
+        hMargin = if (def.margin) dp(hMarginPref.getValue()) else 0
+        vMargin = if (def.margin) dp(vMarginPref.getValue()) else 0
+    }
+
+    private val cachedLocation = intArrayOf(0, 0)
+    private val cachedBounds = Rect()
+    private var boundsValid = false
+    val bounds: Rect
+        get() = cachedBounds.also {
+            if (!boundsValid) updateBounds()
+        }
+
+    /**
+     * KeyView content left margin, in percentage of parent width
+     */
+    @FloatRange(0.0, 1.0)
+    var layoutMarginLeft = 0f
+
+    /**
+     * KeyView content right margin, in percentage of parent width
+     */
+    @FloatRange(0.0, 1.0)
+    var layoutMarginRight = 0f
+
+    /**
+     * [KeyView] contains 2 parts: `TouchEventView` and `AppearanceView`.
+     *
+     * `TouchEventView` is the outer [CustomGestureView] that handles touch events.
+     *
+     * `AppearanceView` in the inner [ConstraintLayout], it can be smaller than its parent,
+     * and holds the [bounds] for popup.
+     */
+    protected val appearanceView: ConstraintLayout = KeyAppearanceLayout(ctx).apply {
+        // sync any state from parent
+        isDuplicateParentStateEnabled = true
+    }
+
+    init {
+        // trigger setEnabled(true)
+        isEnabled = true
+        isClickable = true
+        isHapticFeedbackEnabled = false
+        if (def.viewId > 0) {
+            id = def.viewId
+        }
+        theme.bind(this) { view, _ ->
+            view.keycapStyle = view.draftStyle ?: KeycapStyle.read(view.context, view.theme.name)
+            view.refreshPalette()
+        }
+        add(appearanceView, lParams(matchParent, matchParent))
+    }
+
+    private val functionKey: Boolean
+        get() = def.variant != Variant.Normal || def.viewId == R.id.button_return ||
+            (def is KeyDef.Appearance.Text && def.displayText in listOf("，", "。", ",", "."))
+
+    private val surfaceRadius: Float
+        get() = when {
+            keycapStyle.roundness > 0 -> dp(24f * keycapStyle.roundness / 100f)
+            theme.iceKeyboardPalette() == null || radius != dp(4f) -> radius
+            functionKey -> dp(32f)
+            else -> dp(8f)
+        }
+
+    override fun setPressed(pressed: Boolean) {
+        val changed = isPressed != pressed
+        super.setPressed(pressed)
+        if (changed && isAttachedToWindow) {
+            KeyMotion.press(appearanceView, pressed)
+        }
+    }
+
+    private fun refreshPalette() {
+        keySurface = android.graphics.Color.TRANSPARENT
+        appearanceView.background = null
+        appearanceView.padding = 0
+        // key border
+        if ((bordered && def.border != Border.Off) || def.border == Border.On) {
+            val ice = theme.iceKeyboardPalette()
+            val baseColor = if (ice != null) when {
+                def.variant == Variant.Accent -> ice.accent
+                functionKey -> ice.function
+                else -> ice.letter
+            } else when (def.variant) {
+                Variant.Normal, Variant.AltForeground -> theme.keyBackgroundColor
+                Variant.Alternative -> theme.altKeyBackgroundColor
+                Variant.Accent -> theme.accentKeyBackgroundColor
+            }
+            val bkgColor = keycapStyle.keyColor(baseColor, when (def.variant) {
+                Variant.Accent -> theme.accentKeyTextColor
+                Variant.Alternative, Variant.AltForeground -> theme.altKeyTextColor
+                else -> theme.keyTextColor
+            })
+            keySurface = bkgColor
+            val borderOrShadowWidth = dp(1)
+            // background: key border
+            val surface = if (borderStroke) borderedKeyBackgroundDrawable(
+                bkgColor, theme.keyShadowColor,
+                surfaceRadius, borderOrShadowWidth, hMargin, vMargin
+            ) else shadowedKeyBackgroundDrawable(
+                bkgColor, theme.keyShadowColor,
+                surfaceRadius, borderOrShadowWidth, hMargin, vMargin
+            )
+            appearanceView.background = keycapStyle.decorate(context, surface)
+            // foreground: press highlight or ripple
+            setupPressHighlight()
+        } else {
+            // normal press highlight for keys without special background
+            // special background is handled in `onSizeChanged()`
+            if (def.border != Border.Special) {
+                setupPressHighlight()
+            }
+        }
+        inkBindings.forEach { it() }
+        if (width > 0 && height > 0) onSizeChanged(width, height, width, height)
+        invalidate()
+    }
+
+    private fun setupPressHighlight(mask: Drawable? = null) {
+        appearanceView.foreground = if (rippled) {
+            RippleDrawable(
+                ColorStateList.valueOf(theme.keyPressHighlightColor), null,
+                // ripple should be masked with an opaque color
+                mask ?: highlightMaskDrawable(Color.WHITE)
+            )
+        } else if (bordered && borderStroke) {
+            StateListDrawable().apply {
+                addState(
+                    intArrayOf(android.R.attr.state_pressed),
+                    borderedKeyBackgroundDrawable(
+                        Color.TRANSPARENT, theme.keyShadowColor,
+                        surfaceRadius, dp(2), hMargin, vMargin
+                    )
+                )
+            }
+        } else {
+            StateListDrawable().apply {
+                addState(
+                    intArrayOf(android.R.attr.state_pressed),
+                    // use mask drawable as highlight directly
+                    mask ?: highlightMaskDrawable(theme.keyPressHighlightColor)
+                )
+            }
+        }
+    }
+
+    private fun highlightMaskDrawable(@ColorInt color: Int): Drawable {
+        return if (bordered) insetRadiusDrawable(hMargin, vMargin, surfaceRadius, color)
+        else InsetDrawable(ColorDrawable(color), hMargin, vMargin, hMargin, vMargin)
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        appearanceView.alpha = if (enabled) 1f else styledFloat(android.R.attr.disabledAlpha)
+    }
+
+    fun updateBounds() {
+        val (x, y) = cachedLocation.also { appearanceView.getLocationInWindow(it) }
+        cachedBounds.set(x, y, x + appearanceView.width, y + appearanceView.height)
+        boundsValid = true
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!org.fcitx.fcitx5.android.BuildConfig.DEBUG || !org.fcitx.fcitx5.android.input.G61MeasureProbe.active) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        val wall = org.fcitx.fcitx5.android.input.G61MeasureProbe.wall()
+        val cpu = org.fcitx.fcitx5.android.input.G61MeasureProbe.cpu()
+        org.fcitx.fcitx5.android.input.G61MeasureProbe.keyBegin(this, widthMeasureSpec, heightMeasureSpec, isLayoutRequested)
+        try { super.onMeasure(widthMeasureSpec, heightMeasureSpec) } finally {
+            org.fcitx.fcitx5.android.input.G61MeasureProbe.keyEnd(wall, cpu)
+        }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        boundsValid = false
+        if (layoutMarginLeft != 0f || layoutMarginRight != 0f) {
+            val w = right - left
+            val h = bottom - top
+            val layoutWidth = (w * (1f - layoutMarginLeft - layoutMarginRight)).roundToInt()
+            val leftMarginPx = (w * layoutMarginLeft).roundToInt()
+            val rightMarginPx = (w * layoutMarginRight).roundToInt()
+            val params = appearanceView.layoutParams as LayoutParams
+            // Reassigning identical params during layout forces the parent to measure again.
+            if (params.leftMargin != leftMarginPx || params.rightMargin != rightMarginPx) {
+                params.leftMargin = leftMarginPx
+                params.rightMargin = rightMarginPx
+                appearanceView.layoutParams = params
+            }
+            // sets `measuredWidth` and `measuredHeight` of `AppearanceView`
+            // https://developer.android.com/guide/topics/ui/how-android-draws#measure
+            appearanceView.measure(
+                MeasureSpec.makeMeasureSpec(layoutWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+            )
+        }
+        super.onLayout(changed, left, top, right, bottom)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (bordered) return
+        when (def.viewId) {
+            R.id.button_space -> {
+                val bkgRadius = dp(3f)
+                val minHeight = dp(26)
+                val hInset = dp(10)
+                val vInset = if (h < minHeight) 0 else min((h - minHeight) / 2, dp(16))
+                appearanceView.background = insetRadiusDrawable(
+                    hInset, vInset, bkgRadius, theme.spaceBarColor
+                )
+                // InsetDrawable sets padding to container view; remove padding to prevent text from bing clipped
+                appearanceView.padding = 0
+                // apply press highlight for background area
+                setupPressHighlight(
+                    insetRadiusDrawable(
+                        hInset, vInset, bkgRadius,
+                        if (rippled) Color.WHITE else theme.keyPressHighlightColor
+                    )
+                )
+            }
+            R.id.button_return -> {
+                val drawableSize = min(min(w, h), dp(35))
+                val hInset = (w - drawableSize) / 2
+                val vInset = (h - drawableSize) / 2
+                appearanceView.background = insetOvalDrawable(
+                    hInset, vInset, theme.accentKeyBackgroundColor
+                )
+                appearanceView.padding = 0
+                setupPressHighlight(
+                    insetOvalDrawable(
+                        hInset, vInset, if (rippled) Color.WHITE else theme.keyPressHighlightColor
+                    )
+                )
+            }
+        }
+    }
+}
+
+/** The decorative child of a key has no visible contents at an exact zero width. */
+private class KeyAppearanceLayout(context: Context) : ConstraintLayout(context) {
+    private var deferred = false
+    var bottomPunctuation = false
+    var topRightPunctuation = false
+    private var placedBottomPunctuation = false
+    private var placedTopRightPunctuation = false
+    private var hadDirectMeasurement = false
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val probe = org.fcitx.fcitx5.android.input.G61MeasureProbe
+        if (!org.fcitx.fcitx5.android.BuildConfig.DEBUG || !probe.inKey()) {
+            measureAppearance(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        val wall = probe.wall()
+        val cpu = probe.cpu()
+        measureAppearance(widthMeasureSpec, heightMeasureSpec)
+        probe.appearanceEnd(childCount, widthMeasureSpec, heightMeasureSpec, wall, cpu)
+    }
+
+    private fun measureAppearance(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (widthMeasureSpec == MeasureSpec.EXACTLY && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            deferred = true
+            placedBottomPunctuation = false
+            placedTopRightPunctuation = false
+            setMeasuredDimension(0, MeasureSpec.getSize(heightMeasureSpec))
+            return
+        }
+        val direct = (bottomPunctuation || topRightPunctuation) &&
+            MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY &&
+            MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY &&
+            childCount == 2 && getChildAt(0).visibility == VISIBLE && getChildAt(1).visibility == VISIBLE &&
+            measurePunctuation(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec), topRightPunctuation)
+        placedBottomPunctuation = direct && bottomPunctuation
+        placedTopRightPunctuation = direct && topRightPunctuation
+        if (direct) return
+        if (deferred || hadDirectMeasurement) {
+            deferred = false
+            hadDirectMeasurement = false
+            // A deferred or direct measurement may have left the constraint graph out of date.
+            forceLayout()
+            for (index in 0 until childCount) getChildAt(index).forceLayout()
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        if (deferred && left == right) return
+        if (placedBottomPunctuation || placedTopRightPunctuation) {
+            layoutPunctuation(placedTopRightPunctuation)
+        } else {
+            super.onLayout(changed, left, top, right, bottom)
+        }
+    }
+
+    private fun measurePunctuation(width: Int, height: Int, topRight: Boolean): Boolean {
+        val main = getChildAt(0)
+        val alt = getChildAt(1)
+        val mainParams = main.layoutParams as LayoutParams
+        val altParams = alt.layoutParams as LayoutParams
+        val innerWidth = width - paddingLeft - paddingRight
+        val innerHeight = height - paddingTop - paddingBottom
+        val altWidth = innerWidth - altParams.leftMargin - altParams.rightMargin
+        if (innerWidth <= 0 || innerHeight <= 0 || altWidth <= 0) return false
+        val altHeight = if (topRight) innerHeight - altParams.topMargin else innerHeight
+        if (altHeight <= 0) return false
+        hadDirectMeasurement = true
+        alt.measure(MeasureSpec.makeMeasureSpec(altWidth, MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(altHeight, MeasureSpec.AT_MOST))
+        val mainHeight = if (topRight) innerHeight - mainParams.topMargin
+            else innerHeight - altParams.bottomMargin - alt.measuredHeight - mainParams.topMargin
+        if (mainHeight <= 0 || alt.measuredWidth >= altWidth || alt.measuredHeight >= altHeight) return false
+        main.measure(MeasureSpec.makeMeasureSpec(innerWidth, MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(mainHeight, MeasureSpec.AT_MOST))
+        if (main.measuredWidth >= innerWidth || main.measuredHeight >= mainHeight) return false
+        setMeasuredDimension(width, height)
+        return true
+    }
+
+    private fun layoutPunctuation(topRight: Boolean) {
+        val main = getChildAt(0)
+        val alt = getChildAt(1)
+        val mainParams = main.layoutParams as LayoutParams
+        val altParams = alt.layoutParams as LayoutParams
+        val innerWidth = width - paddingLeft - paddingRight
+        val altWidth = innerWidth - altParams.leftMargin - altParams.rightMargin
+        val bottomEdge = height - paddingBottom
+        val altTop = if (topRight) paddingTop + altParams.topMargin
+            else bottomEdge - altParams.bottomMargin - alt.measuredHeight
+        val mainStart = paddingTop + mainParams.topMargin
+        val mainBottom = if (topRight) bottomEdge else altTop
+        val mainTop = mainStart + ((mainBottom - mainStart - main.measuredHeight) * 0.5f).roundToInt()
+        val mainLeft = paddingLeft + ((innerWidth - main.measuredWidth) * 0.5f).roundToInt()
+        val altSlack = altWidth - alt.measuredWidth
+        val altLeft = paddingLeft + altParams.leftMargin +
+            (if (topRight) altSlack else (altSlack * 0.5f).roundToInt())
+        main.layout(mainLeft, mainTop, mainLeft + main.measuredWidth, mainTop + main.measuredHeight)
+        alt.layout(altLeft, altTop, altLeft + alt.measuredWidth, altTop + alt.measuredHeight)
+    }
+}
+
+@SuppressLint("ViewConstructor")
+open class TextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Text) :
+    KeyView(ctx, theme, def) {
+    val mainText = view(::AutoScaleTextView) {
+        isClickable = false
+        isFocusable = false
+        background = null
+        text = def.displayText
+        scaleMode = AutoScaleTextView.Mode.Proportional
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, def.textSize * ThemeManager.prefs.textScale)
+        textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+        // keep original typeface, apply textStyle only
+        setTypeface(typeface, def.textStyle)
+        KeyboardTypeface.apply(this)
+        bindInk({ setTextColor(it) }) { palette ->
+            when (def.variant) {
+                Variant.Normal -> palette.keyTextColor
+                Variant.AltForeground, Variant.Alternative -> palette.altKeyTextColor
+                Variant.Accent -> palette.accentKeyTextColor
+            }
+        }
+    }
+
+    init {
+        appearanceView.apply {
+            add(mainText, lParams(wrapContent, wrapContent) {
+                centerInParent()
+                constrainedWidth = true
+                constrainedHeight = true
+            })
+        }
+        if (BuildConfig.APPLICATION_ID.endsWith(".benchmark")) {
+            // Use the touchable key's bounds in automation. Its visible label is custom-drawn.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            contentDescription = mainText.text
+        }
+    }
+}
+
+@SuppressLint("ViewConstructor")
+class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText) :
+    TextKeyView(ctx, theme, def) {
+    /**
+     * 九键 Gboard 参考布局：字母键的角标固定在**右上角**（小写字母 + 上标数字）。
+     *
+     * 普通键盘仍跟随主题的 `punctuationPosition`（底部居中 / 右上 / 不显示），只有九键在
+     * 构造后调用 [pinTopRightAltText] 把自家这 9 个字母键钉住，主题里的全局开关不受影响。
+     */
+    private var pinnedTopRight = false
+
+    /** 把角标钉在右上角；主题设置变化时仍然保持（见 [applyLayout]）。 */
+    internal fun pinTopRightAltText() {
+        pinnedTopRight = true
+        applyTopRightAltTextPosition()
+    }
+
+    val altText = view(::AutoScaleTextView) {
+        isClickable = false
+        isFocusable = false
+        // TODO hardcoded alt text size
+        scaleMode = AutoScaleTextView.Mode.Proportional
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.666667f * ThemeManager.prefs.textScale)
+        setTypeface(typeface, Typeface.BOLD)
+        KeyboardTypeface.apply(this)
+        // M-41b：窄键帽单行自适应，永不换行/省略；字形由 AutoScaleTextView 等比缩到键内。
+        isSingleLine = true
+        maxLines = 1
+        text = def.altText
+        textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+        bindInk({ setTextColor(it) }) { palette ->
+            when (def.variant) {
+                Variant.Normal, Variant.AltForeground, Variant.Alternative -> palette.iceKeyboardPalette()?.secondary ?: palette.altKeyTextColor
+                Variant.Accent -> palette.accentKeyTextColor
+            }
+        }
+    }
+
+    /**
+     * M-41b：主题字体（[KeyboardTypeface.apply] 之后的字体）。回退链永远从这里重新开始，
+     * 避免上一次落到 emoji 字体后把 emoji 误当成主题字体。
+     */
+    private var baseTypeface: Typeface? = null
+
+    /**
+     * M-41b：角标文字可能是 emoji / 符号 / ZWJ 组合 / 国旗，主题字体往往没有这些字形。
+     * 文本变化后按「主题字体 → 系统 → emoji」重挑一次；三级都缺时保留主题字体。
+     */
+    internal fun refreshGlyphTypeface() {
+        val base = baseTypeface ?: return
+        val chosen = GlyphFallbackTypeface.resolve(altText.text.toString(), base) ?: return
+        if (chosen !== altText.typeface) {
+            altText.typeface = chosen
+        }
+    }
+
+    init {
+        appearanceView.apply {
+            add(altText, lParams(wrapContent, wrapContent) {
+                constrainedWidth = true
+                constrainedHeight = true
+            })
+        }
+        baseTypeface = altText.typeface
+        refreshGlyphTypeface()
+        applyLayout(resources.configuration.orientation)
+    }
+
+    private fun applyTopRightAltTextPosition() {
+        (appearanceView as KeyAppearanceLayout).apply {
+            bottomPunctuation = false
+            topRightPunctuation = true
+        }
+        mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            // reset
+            topMargin = 0
+            bottomToTop = unset
+            // set
+            topToTop = parentId
+            bottomToBottom = parentId
+        }
+        altText.visibility = View.VISIBLE
+        // M-41b：从底部角标切到右上角标时清掉旧 padding，窄键优先完整显示字形。
+        altText.setPadding(0, altText.paddingTop, 0, altText.paddingBottom)
+        altText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            // reset
+            bottomToBottom = unset; bottomMargin = 0
+            // set
+            topToTop = parentId; topMargin = vMargin
+            leftToLeft = parentId; leftMargin = hMargin
+            rightToRight = parentId; rightMargin = hMargin + dp(4)
+            horizontalBias = 1f
+        }
+    }
+
+    private fun applyBottomAltTextPosition() {
+        (appearanceView as KeyAppearanceLayout).apply {
+            bottomPunctuation = true
+            topRightPunctuation = false
+            // M-41b：键面角标用满键宽做单行自适应。这里原先误加的左右各 12dp
+            // （M-42 实际是长按浮层的内偏，见 PopupContainerUi.EDGE_INSET_DP）会把窄键
+            // 的 emoji/国旗压到只剩十几像素，AutoScaleTextView 只能缩成半个字形。
+            altText.setPadding(0, altText.paddingTop, 0, altText.paddingBottom)
+        }
+        mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            // reset
+            bottomToBottom = unset
+            // set
+            topToTop = parentId; topMargin = vMargin
+            bottomToTop = altText.existingOrNewId
+        }
+        altText.visibility = View.VISIBLE
+        altText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            // reset
+            topToTop = unset; topMargin = 0
+            rightMargin = 0
+            // set
+            leftToLeft = parentId
+            rightToRight = parentId
+            leftMargin = 0
+            horizontalBias = 0.5f
+            bottomToBottom = parentId; bottomMargin = vMargin + dp(2)
+        }
+    }
+
+    private fun applyNoAltTextPosition() {
+        (appearanceView as KeyAppearanceLayout).apply {
+            bottomPunctuation = false
+            topRightPunctuation = false
+        }
+        mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            // reset
+            topMargin = 0
+            bottomToTop = unset
+            // set
+            topToTop = parentId
+            bottomToBottom = parentId
+        }
+        altText.visibility = View.GONE
+    }
+
+    private fun applyLayout(orientation: Int) {
+        if (pinnedTopRight) {
+            applyTopRightAltTextPosition()
+            return
+        }
+        when (ThemeManager.prefs.punctuationPosition.getValue()) {
+            PunctuationPosition.Bottom -> when (orientation) {
+                Configuration.ORIENTATION_LANDSCAPE -> applyTopRightAltTextPosition()
+                else -> applyBottomAltTextPosition()
+            }
+            PunctuationPosition.TopRight -> applyTopRightAltTextPosition()
+            PunctuationPosition.None -> applyNoAltTextPosition()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        if (ThemeManager.prefs.punctuationPosition.getValue() == PunctuationPosition.TopRight) {
+            return
+        }
+        applyLayout(newConfig.orientation)
+    }
+}
+
+@SuppressLint("ViewConstructor")
+class ImageKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Image) :
+    KeyView(ctx, theme, def) {
+    val img = imageView { configure(def.src, def.variant) }
+
+    init {
+        contentDescription = when (id) {
+            R.id.button_backspace -> context.getString(R.string.key_a11y_backspace)
+            R.id.button_lang -> context.getString(R.string.key_a11y_switch_mode)
+            R.id.button_caps -> context.getString(R.string.key_a11y_shift_off)
+            R.id.button_return -> context.getString(R.string.key_a11y_return)
+            else -> null
+        }
+        appearanceView.apply {
+            add(img, lParams(wrapContent, wrapContent) {
+                centerInParent()
+            })
+        }
+    }
+
+    fun setReturnDrawable(@DrawableRes drawable: Int) {
+        img.imageResource = drawable
+        val label = when (drawable) {
+            R.drawable.ic_baseline_arrow_forward_24 -> R.string.key_a11y_go
+            R.drawable.ic_baseline_search_24 -> R.string.key_a11y_search
+            R.drawable.ic_baseline_send_24 -> R.string.key_a11y_send
+            R.drawable.ic_baseline_keyboard_tab_24 -> R.string.key_a11y_next
+            R.drawable.ic_baseline_done_24 -> R.string.key_a11y_done
+            R.drawable.ic_baseline_keyboard_tab_reverse_24 -> R.string.key_a11y_previous
+            else -> R.string.key_a11y_return
+        }
+        contentDescription = context.getString(label)
+    }
+}
+
+@SuppressLint("ViewConstructor")
+class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageText) :
+    TextKeyView(ctx, theme, def) {
+    val img = imageView {
+        configure(def.src, def.variant)
+    }
+
+    /**
+     * 图标 + 下方小字的固定容器。
+     *
+     * 用户反馈（r16）：纯 ConstraintLayout 里「图标顶对齐 + 文字底对齐」会把两段推到键的
+     * 上下两端（实测间隙 28dp），packed 链在 KeyAppearanceLayout 的 deferred 测量下也不稳。
+     * 这里改成垂直 LinearLayout + gravity=CENTER，图标与文字作为一组整体居中，间距由
+     * 第二个子 View 的 topMargin 控制（Gboard ≈ 4–6dp）。
+     */
+    private val imageTextColumn = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+    }
+
+    private val comma = def.src == R.drawable.ic_baseline_tag_faces_24 && def.displayText == ","
+
+    init {
+        appearanceView.removeView(mainText)
+        appearanceView.removeView(img)
+        if (comma) {
+            mainText.includeFontPadding = false
+            mainText.gravity = Gravity.CENTER
+            mainText.setPadding(0, 0, 0, 0)
+            mainText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
+            img.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }
+        imageTextColumn.addView(
+            img,
+            if (comma) LinearLayout.LayoutParams(dp(13), 0, 0.42f)
+            else LinearLayout.LayoutParams(dp(13), dp(13))
+        )
+        imageTextColumn.addView(
+            mainText,
+            if (comma) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.58f)
+            else LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(5)
+            }
+        )
+        appearanceView.addView(
+            imageTextColumn,
+            ConstraintLayout.LayoutParams(ConstraintLayout.LayoutParams.MATCH_PARENT, ConstraintLayout.LayoutParams.MATCH_PARENT)
+        )
+        updateMargins(resources.configuration.orientation)
+    }
+
+    private fun updateMargins(orientation: Int) {
+        if (comma) {
+            val inset = if (orientation == Configuration.ORIENTATION_LANDSCAPE) 0 else dp(2)
+            imageTextColumn.setPadding(0, inset, 0, inset)
+            return
+        }
+        // 图标与下方小字的间距：竖屏 5dp、横屏 2dp。
+        val gap = when (orientation) {
+            Configuration.ORIENTATION_LANDSCAPE -> dp(2)
+            else -> dp(5)
+        }
+        (imageTextColumn.getChildAt(1).layoutParams as LinearLayout.LayoutParams).topMargin = gap
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        updateMargins(newConfig.orientation)
+    }
+}

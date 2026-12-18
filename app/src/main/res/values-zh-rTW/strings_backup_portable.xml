@@ -1,0 +1,10 @@
+<resources>
+    <string name="backup_portable_import">從 ZIP 備份中選擇要還原的項目。所選設定與詞典可能覆寫本機內容。</string>
+    <string name="backup_portable_export">包含我的詞典和匯入批次、詞庫檔案、學習記錄、輸入統計、固定的剪貼簿內容、鍵盤和工具列設定、主題、字型與候選列背景。自動備份略過匯入的詞庫檔案。不含模型、可下載詞庫和裝置憑證。</string>
+    <string name="backup_personal_dictionary">取代我的詞典、短語與匯入批次</string>
+    <string name="backup_dictionary_packs">取代匯入的詞庫包</string>
+    <string name="backup_appearance">主題、鍵帽、字型與背景</string>
+    <string name="backup_clipboard_settings">剪貼簿設定</string>
+    <string name="backup_restore_selected">還原所選</string>
+    <string name="backup_selected_done">已還原所選資料</string>
+</resources>

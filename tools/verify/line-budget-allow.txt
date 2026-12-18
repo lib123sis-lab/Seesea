@@ -1,0 +1,13 @@
+# format: line-budget-v1
+# Existing source caps. Each entry is <lines><TAB><repository-relative path>.
+# New files must be at most 800 lines. PRs also enforce the base branch's actual line count.
+1130	app/src/main/java/org/fcitx/fcitx5/android/data/ranking/UserCandidateRanker.kt
+3005	app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt
+1509	app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
+984	app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
+805	app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyAll.kt
+901	app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/window/BaseExpandedCandidateWindow.kt
+1980	app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateComponent.kt
+834	app/src/main/java/org/fcitx/fcitx5/android/input/handwriting/HandwritingWindow.kt
+2985	app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NineKeySentenceKeyboard.kt
+1587	app/src/main/java/org/fcitx/fcitx5/android/input/voice/VoiceWindow.kt

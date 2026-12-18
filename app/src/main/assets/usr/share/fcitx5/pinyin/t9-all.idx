@@ -1,0 +1,56 @@
+#t9-all-idx v2
+file=t9-all.t9a
+bytes=25082803
+sha256=e82b727c27bce82bf4ad2dca6bb1f51481ba50d289955887327234dccee46c11
+source=t9-all.txt
+sourceSha256=b687d9fe1686204953e90150912d52e499a9a063454e7bd6a7f22724364bda0a
+bucket=22 offset=0 length=683640 lines=58216
+bucket=23 offset=683640 length=289548 lines=27696
+bucket=24 offset=973188 length=1293174 lines=112528
+bucket=25 offset=2266362 length=48667 lines=4148
+bucket=26 offset=2315029 length=378831 lines=34965
+bucket=27 offset=2693860 length=26353 lines=2067
+bucket=28 offset=2720213 length=338188 lines=30547
+bucket=29 offset=3058401 length=17975 lines=1431
+bucket=32 offset=3076376 length=831352 lines=71017
+bucket=33 offset=3907728 length=437832 lines=37330
+bucket=34 offset=4345560 length=389021 lines=34007
+bucket=35 offset=4734581 length=18456 lines=1297
+bucket=36 offset=4753037 length=234408 lines=22852
+bucket=37 offset=4987445 length=108469 lines=9976
+bucket=38 offset=5095914 length=545828 lines=45396
+bucket=39 offset=5641742 length=15861 lines=1157
+bucket=42 offset=5657603 length=627175 lines=53176
+bucket=43 offset=6284778 length=487308 lines=41320
+bucket=46 offset=6772086 length=307396 lines=26447
+bucket=48 offset=7079482 length=1198948 lines=101599
+bucket=49 offset=8278430 length=75 lines=1
+bucket=52 offset=8278505 length=522603 lines=44664
+bucket=53 offset=8801108 length=287141 lines=27441
+bucket=54 offset=9088249 length=2121282 lines=173217
+bucket=56 offset=11209531 length=141848 lines=13129
+bucket=58 offset=11351379 length=665171 lines=55293
+bucket=62 offset=12016550 length=579494 lines=48862
+bucket=63 offset=12596044 length=309611 lines=29647
+bucket=64 offset=12905655 length=471825 lines=40915
+bucket=65 offset=13377480 length=154 lines=8
+bucket=66 offset=13377634 length=149374 lines=13740
+bucket=67 offset=13527008 length=189 lines=8
+bucket=68 offset=13527197 length=175145 lines=16022
+bucket=69 offset=13702342 length=219 lines=12
+bucket=72 offset=13702561 length=411267 lines=35529
+bucket=73 offset=14113828 length=238138 lines=22847
+bucket=74 offset=14351966 length=2592774 lines=220947
+bucket=76 offset=16944740 length=132802 lines=12144
+bucket=77 offset=17077542 length=46 lines=1
+bucket=78 offset=17077588 length=594916 lines=49579
+bucket=82 offset=17672504 length=383191 lines=32746
+bucket=83 offset=18055695 length=67646 lines=6350
+bucket=84 offset=18123341 length=302377 lines=26610
+bucket=86 offset=18425718 length=124241 lines=11599
+bucket=88 offset=18549959 length=155204 lines=14648
+bucket=92 offset=18705163 length=826287 lines=66516
+bucket=93 offset=19531450 length=498615 lines=42666
+bucket=94 offset=20030065 length=3463748 lines=293091
+bucket=96 offset=23493813 length=433022 lines=38093
+bucket=98 offset=23926835 length=1155968 lines=93944

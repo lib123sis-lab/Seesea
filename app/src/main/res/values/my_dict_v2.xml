@@ -1,0 +1,15 @@
+<resources>
+    <string name="my_dict_v2_disabled">Disabled</string>
+    <string name="my_dict_v2_new">Add entry</string>
+    <string name="my_dict_v2_edit">Edit entry</string>
+    <string name="my_dict_v2_word">Word or phrase</string>
+    <string name="my_dict_v2_code_required">Enter pinyin or a shortcut</string>
+    <string name="my_dict_v2_error">Could not save. Check the entry and try again.</string>
+    <string name="my_dict_v2_unavailable">Cannot load shortcuts. Reopen this page later.</string>
+    <string name="my_dict_v2_reload_error">Saved, but reload failed. Reopen the keyboard.</string>
+    <string name="my_dict_v2_save">Save</string>
+    <string name="my_dict_unpin_title">Unpin “%1$s”?</string>
+    <string name="my_dict_unpin_hint">Remove this candidate pin only. Dictionary entries, shortcuts and other readings will remain.</string>
+    <string name="my_dict_manual_pin">Pinned candidate · %1$s · Tap to unpin</string>
+    <string name="my_dict_correction">Pinned correction · %1$s · Tap to unpin</string>
+</resources>

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    免安装的便携 EXE 不会出现在 Windows「已安装的应用」里，因为它没有注册表卸载项。
+    这个 bootstrapper 把主程序复制到用户目录、写 HKCU 的 Uninstall 键、建开始菜单快捷方式，
+    于是「设置 → 应用 → 已安装的应用」里能看到、能卸载。不需要 WiX/Inno/MSIX。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>忧郁的企鹅之声-安装程序</AssemblyName>
+    <RootNamespace>PenguinSetup</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+    <Version>0.68.0</Version>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <!-- Payload 由安装脚本先 publish 主程序，再把产物路径传进来内嵌；未提供时安装器仍可编译（仅自检）。 -->
+  <ItemGroup Condition="'$(PayloadPath)' != '' And Exists('$(PayloadPath)')">
+    <EmbeddedResource Include="$(PayloadPath)" LogicalName="PenguinClipboardSync.exe" />
+  </ItemGroup>
+
+</Project>

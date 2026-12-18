@@ -1,0 +1,179 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ * SPDX-FileCopyrightText: Copyright 2021-2024 Fcitx5 for Android Contributors
+ */
+
+package org.fcitx.fcitx5.android.input.candidates.horizontal
+
+import android.view.ViewGroup
+import androidx.annotation.CallSuper
+import androidx.core.view.updateLayoutParams
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.flexbox.FlexboxLayoutManager
+import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.input.candidates.CandidateItemUi
+import org.fcitx.fcitx5.android.input.candidates.CandidateViewHolder
+import org.fcitx.fcitx5.android.design.DesignTokens
+import splitties.dimensions.dp
+import splitties.views.dsl.core.matchParent
+import splitties.views.dsl.core.wrapContent
+
+open class HorizontalCandidateViewAdapter(val theme: Theme) :
+    RecyclerView.Adapter<CandidateViewHolder>() {
+
+    init {
+        setHasStableIds(true)
+    }
+
+    var candidates: Array<String> = arrayOf()
+        private set
+
+    /**
+     * Engine index of every displayed candidate. Once a hidden word is skipped, display position
+     * and engine index differ, and the whole commit path must keep using the engine index.
+     */
+    var nativeIndices: IntArray = IntArray(0)
+        private set
+
+    var total = -1
+        private set
+
+    /** U4: strip width in px, published by the RecyclerView's `onSizeChanged`. */
+    var availableWidth: Int = 0
+
+    /**
+     * U4: only the auto-fill style allocates width by position; the other styles keep their own
+     * equal/zero minimums. Set by the component before [updateCandidates].
+     */
+    var perPositionWidth: Boolean = false
+
+    /**
+     * Item 129: publish incrementally instead of rebuilding the strip. Stable ids are the engine
+     * indices, so DiffUtil can keep the holders (and their click listeners) alive for candidates
+     * that merely moved; only changed/inserted/removed chips are rebound.
+     */
+    fun updateCandidates(
+        data: Array<String>,
+        total: Int,
+        indices: IntArray = IntArray(data.size) { it },
+        rebindWidths: Boolean = false,
+    ) {
+        require(indices.size == data.size) { "candidate texts and engine indices must be aligned" }
+        val oldCandidates = candidates
+        val oldIndices = nativeIndices
+        this.candidates = data
+        this.nativeIndices = indices
+        this.total = total
+        if (oldCandidates.isEmpty() && data.isEmpty()) return
+        if (rebindWidths) {
+            notifyDataSetChanged()
+            return
+        }
+        if (oldIndices.contentEquals(indices) && oldCandidates.contentEquals(data)) return
+        DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize() = oldCandidates.size
+
+            override fun getNewListSize() = data.size
+
+            override fun areItemsTheSame(oldPosition: Int, newPosition: Int): Boolean =
+                oldIndices.getOrElse(oldPosition) { oldPosition } ==
+                        indices.getOrElse(newPosition) { newPosition }
+
+            override fun areContentsTheSame(oldPosition: Int, newPosition: Int): Boolean =
+                oldCandidates[oldPosition] == data[newPosition]
+        }, true).dispatchUpdatesTo(this)
+    }
+
+    /** Remove one displayed candidate by engine index (used right after hiding that word). */
+    fun removeNative(nativeIndex: Int) {
+        val position = nativeIndices.indexOf(nativeIndex)
+        if (position < 0) return
+        candidates = candidates.filterIndexed { index, _ -> index != position }.toTypedArray()
+        nativeIndices = nativeIndices.filterIndexed { index, _ -> index != position }.toIntArray()
+        notifyItemRemoved(position)
+    }
+
+    override fun getItemCount() = candidates.size
+
+    /**
+     * Engine index is unique per displayed candidate (local ones get negative indices), so it is
+     * stable across re-renders even when two candidates share the same text. Hash-based ids could
+     * collide between duplicate or hidden-word-filtered chips.
+     */
+    override fun getItemId(position: Int) = nativeIndices.getOrElse(position) { position }.toLong()
+
+    @CallSuper
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CandidateViewHolder {
+        val ui = CandidateItemUi(parent.context, theme)
+        ui.root.apply {
+            // The strip applies its density-specific padding when binding this holder.
+            minimumWidth = dp(DesignTokens.Size.touchTarget)
+            layoutParams = FlexboxLayoutManager.LayoutParams(wrapContent, matchParent)
+        }
+        return CandidateViewHolder(ui)
+    }
+
+    @CallSuper
+    override fun onBindViewHolder(holder: CandidateViewHolder, position: Int) {
+        val text = candidates[position]
+        holder.ui.text.text = text
+        holder.text = text
+        holder.idx = nativeIndices.getOrElse(position) { position }
+        // Item 136: TalkBack announces the position in the strip. The numeric suffix keeps this
+        // readable without a new localized string resource.
+        holder.itemView.contentDescription = "${holder.text} ${position + 1}/${itemCount}"
+        // m02745: the strip cells draw text and separators only. Selection/highlight tinting by
+        // index or source is intentionally gone; the bar must not look like a focused list.
+        holder.ui.setLocalSource(false)
+    }
+
+    /**
+     * U4: give the first chip at least its content width (capped to 60% of the strip) and split
+     * what remains evenly between the other chips. Called after the text is decorated and the
+     * density padding applied, so [CandidateItemUi.contentWidthPx] measures the real chip.
+     */
+    @CallSuper
+    fun applyFirstCandidateWidth(holder: CandidateViewHolder, position: Int) {
+        val head = candidates.firstOrNull() ?: return
+        if (!perPositionWidth || head.codePointCount(0, head.length) <= 2) return
+        val stripWidth = availableWidth.takeIf { it > 0 }
+            ?: holder.itemView.resources.displayMetrics.widthPixels
+        if (stripWidth <= 0) return
+        val first = firstWidth(holder.ui.contentWidthPx(), stripWidth)
+            .coerceAtLeast(holder.itemView.minimumWidth)
+        val minWidth = if (position == 0) {
+            first
+        } else {
+            restWidth(stripWidth, first, itemCount - 1)
+        }
+        holder.itemView.updateLayoutParams<FlexboxLayoutManager.LayoutParams> {
+            this.minWidth = minWidth
+            flexGrow = 1f
+        }
+    }
+
+    /** Limit overflow after reserving touch width for nearby candidates. */
+    @CallSuper
+    fun applyAdaptiveChipWidth(holder: CandidateViewHolder) {
+        val text = holder.ui.text
+        val stripWidth = availableWidth.takeIf { it > 0 }
+            ?: holder.itemView.resources.displayMetrics.widthPixels
+        val neighbors = (CandidateChipBudget.minChipCountOf(holder.text) - 1)
+            .coerceIn(0, (itemCount - 1).coerceAtLeast(0))
+        val cap = (stripWidth - neighbors * holder.itemView.minimumWidth)
+            .coerceAtLeast(CandidateChipBudget.maxChipWidth(stripWidth, neighbors + 1))
+        val contentCap = cap - holder.itemView.paddingLeft - holder.itemView.paddingRight
+        if (cap <= 0 || contentCap <= 0) {
+            // Unmeasured strip or a chip narrower than its own padding: nothing better to do
+            // than keep the natural width instead of squeezing the text to nothing.
+            text.maxWidth = Int.MAX_VALUE
+            return
+        }
+        text.maxWidth = contentCap
+        holder.itemView.updateLayoutParams<FlexboxLayoutManager.LayoutParams> {
+            if (minWidth > cap) minWidth = cap
+        }
+    }
+
+}

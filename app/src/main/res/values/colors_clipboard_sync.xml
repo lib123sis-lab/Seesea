@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sync_status_online">#1E7B4F</color>
+    <color name="sync_status_online_bg">#1A1E7B4F</color>
+    <color name="sync_status_waiting">#8A5A00</color>
+    <color name="sync_status_waiting_bg">#1A8A5A00</color>
+    <color name="sync_status_offline">#6B7A86</color>
+    <color name="sync_status_offline_bg">#1A6B7A86</color>
+    <color name="sync_status_saved">#4A6572</color>
+    <color name="sync_status_saved_bg">#1A4A6572</color>
+    <color name="sync_illustration">#2F6C8F</color>
+</resources>

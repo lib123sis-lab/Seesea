@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_settings_auto_export_title">Automatic export</string>
+    <string name="i18n_settings_auto_export_enabled">Automatic export</string>
+    <string name="i18n_settings_auto_export_path">Saved to %1$s</string>
+    <string name="i18n_settings_auto_export_location">Save location</string>
+    <string name="i18n_settings_auto_export_location_default_summary">Default folder: %1$s</string>
+    <string name="i18n_settings_auto_export_location_hint">Tap to choose a custom folder</string>
+    <string name="i18n_settings_auto_export_location_custom_summary">Custom folder: %1$s</string>
+    <string name="i18n_settings_auto_export_location_reset">Restore default location</string>
+    <string name="i18n_settings_auto_export_location_permission_failed">Cannot keep access to the selected folder</string>
+    <string name="i18n_settings_auto_export_location_write_failed">Could not write the archive to the selected folder</string>
+    <string name="i18n_settings_auto_export_period">Frequency</string>
+    <string name="i18n_settings_auto_export_period_daily">Daily</string>
+    <string name="i18n_settings_auto_export_period_weekly">Weekly</string>
+    <string name="i18n_settings_auto_export_period_monthly">Monthly</string>
+    <string name="i18n_settings_auto_export_retention">Keep exports for</string>
+    <string name="i18n_settings_auto_export_days">%1$d days</string>
+    <string name="i18n_settings_learning_import_confirm_title">Import learning records?</string>
+    <string name="i18n_settings_learning_import_confirm_message">This archive was made by an older version and only holds learning records. Merging keeps your current records and takes the larger count for the same word; overwriting replaces every learning record on this device.</string>
+    <string name="i18n_settings_learning_import_merge">Merge</string>
+    <string name="i18n_settings_learning_import_overwrite">Overwrite</string>
+    <string name="i18n_settings_learning_import_done">Applied %1$d learning records</string>
+    <string name="i18n_settings_learning_import_failed">Could not import learning records</string>
+    <string name="i18n_rime_config_preedit_mode">Preedit mode</string>
+    <string name="i18n_rime_config_preedit_mode_hidden">Do not show</string>
+    <string name="i18n_rime_config_preedit_mode_composing">Composing text</string>
+    <string name="i18n_rime_config_preedit_mode_commit">Commit preview</string>
+    <string name="i18n_rime_config_shared_state">Shared input state</string>
+    <string name="i18n_rime_config_shared_state_follow">Follow global configuration</string>
+    <string name="i18n_rime_config_shared_state_all">All</string>
+    <string name="i18n_rime_config_shared_state_program">Program</string>
+    <string name="i18n_rime_config_shared_state_no">No</string>
+    <string name="i18n_rime_config_switch_action">Action when switching input method</string>
+    <string name="i18n_rime_config_switch_clear">Clear</string>
+    <string name="i18n_rime_config_switch_raw">Commit raw input</string>
+    <string name="i18n_rime_config_switch_composing">Commit composing text</string>
+    <string name="i18n_rime_config_switch_commit">Commit commit preview</string>
+    <string name="i18n_rime_config_cursor_beginning">Pin preedit cursor</string>
+    <string name="i18n_rime_config_cursor_beginning_summary">Fix embedded preedit cursor at the beginning of the preedit</string>
+    <string name="i18n_rime_config_user_data_dir">User data directory</string>
+    <string name="i18n_rime_config_deploy">Deploy</string>
+    <string name="i18n_rime_config_synchronize">Synchronize</string>
+    <string name="i18n_rime_config_latin_mode_name">Use latin mode name defined in schema</string>
+</resources>

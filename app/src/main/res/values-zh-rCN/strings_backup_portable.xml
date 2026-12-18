@@ -1,0 +1,10 @@
+<resources>
+    <string name="backup_portable_import">从 ZIP 备份中选择要恢复的项目。选中的设置和词典可能覆盖本机内容。</string>
+    <string name="backup_portable_export">包含我的词典和导入批次、词库文件、学习记录、输入统计、固定的剪贴板内容、键盘和工具栏设置、主题、字体与候选栏背景。自动备份跳过导入的词库文件。模型、可下载词库和设备凭据不打包。</string>
+    <string name="backup_personal_dictionary">替换我的词典、短语和导入批次</string>
+    <string name="backup_dictionary_packs">替换导入的词库包</string>
+    <string name="backup_appearance">主题、键帽、字体与背景</string>
+    <string name="backup_clipboard_settings">剪贴板设置</string>
+    <string name="backup_restore_selected">恢复所选</string>
+    <string name="backup_selected_done">已恢复所选数据</string>
+</resources>

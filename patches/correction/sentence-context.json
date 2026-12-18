@@ -1,0 +1,32 @@
+{
+  "upstreamCommit": "d231148df40903a25d9c0cba89b0c48ade934289",
+  "applyAfter": "patches/mixed/fcitx5-chinese-addons-shared-mixed.patch",
+  "patch": "fcitx5-chinese-addons-sentence-context.patch",
+  "patchSha256": "36f0fe863471977a4d1112ee27e698c6746aa94bf3dc0e50a0c0a690c2ec0461",
+  "files": [
+    {
+      "path": "im/pinyin/pinyin.cpp",
+      "beforeSha256": "923f64c075ca93272a5d2eb6ae6d5623dc53ddd78d831dab41dd1260ca40d914",
+      "afterSha256": "b09d01adec74cdbe6dfed2f605373e4fce5bc8e0cccd86dad7a84eb6248463cd"
+    }
+  ],
+  "scope": "Read-only existing-IME full-pinyin sentence candidates, engine-thread only; no host text or learning writes",
+  "androidLibraries": [
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libpinyin.so",
+      "bytes": 740376,
+      "sha256": "cd68b817bf72d5d4b862ac444fed733584017eeafae3ad539e59bb5caa7c747a",
+      "abi": "arm64-v8a",
+      "platform": 23,
+      "stl": "c++_shared"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libnative-lib.so",
+      "bytes": 442688,
+      "sha256": "4bc2de7233a4e4dec936442b4fc4a07276b315b464a8d9fd6d84df5e3f515c5b",
+      "abi": "arm64-v8a",
+      "platform": 23,
+      "stl": "c++_shared"
+    }
+  ]
+}

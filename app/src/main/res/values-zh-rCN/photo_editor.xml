@@ -1,0 +1,8 @@
+<resources>
+    <string name="photo_hint">拖动选框，双指缩放图片。框内就是键盘背景。</string>
+    <string name="photo_change">换张图片</string>
+    <string name="photo_next">预览键盘</string>
+    <string name="photo_new">用照片制作主题</string>
+    <string name="candidate_photo_title">候选栏背景</string>
+    <string name="candidate_photo_hint">拖动图片，将想显示的部分放入框内。双指缩放，双击复位。</string>
+</resources>

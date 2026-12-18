@@ -1,0 +1,15 @@
+<resources>
+    <string name="my_dict_v2_disabled">已停用</string>
+    <string name="my_dict_v2_new">新增詞條</string>
+    <string name="my_dict_v2_edit">編輯詞條</string>
+    <string name="my_dict_v2_word">詞語或短語</string>
+    <string name="my_dict_v2_code_required">請填寫拼音或快捷碼</string>
+    <string name="my_dict_v2_error">儲存失敗，請核對詞條後再試。</string>
+    <string name="my_dict_v2_unavailable">暫時無法讀取快捷短語，請稍後重新開啟。</string>
+    <string name="my_dict_v2_reload_error">已儲存詞條，請重新開啟輸入法以載入變更。</string>
+    <string name="my_dict_v2_save">儲存</string>
+    <string name="my_dict_unpin_title">取消固定「%1$s」？</string>
+    <string name="my_dict_unpin_hint">取消這個編碼下的候選置頂。詞條、快捷碼和其他讀音會保留。</string>
+    <string name="my_dict_manual_pin">候選置頂 · %1$s · 點選取消固定</string>
+    <string name="my_dict_correction">固定更正 · %1$s · 點選取消固定</string>
+</resources>

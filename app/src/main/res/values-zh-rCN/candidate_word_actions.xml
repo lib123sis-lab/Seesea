@@ -1,0 +1,4 @@
+<resources>
+    <string name="candidate_word_hide">不再显示</string>
+    <string name="candidate_word_first">固定首位</string>
+</resources>

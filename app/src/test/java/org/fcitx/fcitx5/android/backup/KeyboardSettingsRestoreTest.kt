@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.backup
+
+import org.fcitx.fcitx5.android.data.backup.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class KeyboardSettingsRestoreTest {
+    private val rules = mapOf("default" to mapOf(
+        "height" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, integerRange = 100L..500L),
+        "vibrate" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.BOOLEAN),
+        "theme" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING)))
+    private val keys = setOf("height", "vibrate")
+    private fun plan(values: Map<String, Any>) = KeyboardSettingsRestore.decode(
+        BackupPreferenceValues.encode(mapOf("default" to values), rules.mapValues { it.value.keys }), rules, keys)
+    private class Store : ToolbarSettingsRestore.Store {
+        val values = mutableMapOf<String, Any>("height" to 200, "theme" to "keep")
+        var snapshot: ByteArray? = null
+        var fail = false
+        var failSnapshot = false
+        override fun read(keys: Set<String>) = values.filterKeys { it in keys }
+        override fun saveRollback(bytes: ByteArray) { check(!failSnapshot); snapshot = bytes }
+        override fun commit(changes: Map<String, Any?>): Boolean {
+            changes.forEach { (key, value) -> if (value == null) values.remove(key) else values[key] = value }
+            if (fail) { fail = false; return false }
+            return true
+        }
+    }
+    @Test fun mergesOnlyPresentKeysAndExcludesTheme() {
+        val store = Store()
+        assertEquals(1, KeyboardSettingsRestore.apply(plan(mapOf("vibrate" to true, "theme" to "ignore")), store))
+        assertEquals(200, store.values["height"])
+        assertEquals("keep", store.values["theme"])
+        assertEquals(true, store.values["vibrate"])
+        assertEquals(mapOf("vibrate" to null), KeyboardSettingsRestore.readRollback(requireNotNull(store.snapshot), keys))
+    }
+    @Test fun writeFailureRestoresMissingAndExistingKeys() {
+        val store = Store().apply { fail = true }
+        try { KeyboardSettingsRestore.apply(plan(mapOf("height" to 300, "vibrate" to true)), store); fail() }
+        catch (e: KeyboardSettingsRestore.Failure) { assertTrue(e.rolledBack) }
+        assertEquals(mapOf("height" to 200, "theme" to "keep"), store.values)
+    }
+    @Test fun snapshotFailureDoesNotWriteAndInvalidValuesAreRejected() {
+        val store = Store().apply { failSnapshot = true }
+        try { KeyboardSettingsRestore.apply(plan(mapOf("height" to 300)), store); fail() }
+        catch (e: KeyboardSettingsRestore.Failure) { assertTrue(e.rolledBack) }
+        assertEquals(200, store.values["height"])
+        for (values in listOf(mapOf("height" to 1), mapOf("height" to "300"), mapOf("theme" to "only"))) {
+            try { plan(values); fail() } catch (_: IllegalArgumentException) { }
+        }
+    }
+}

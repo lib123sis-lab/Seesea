@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.input.handwriting.offline;
+
+import android.content.Context;
+import android.graphics.*;
+import ai.onnxruntime.*;
+import java.io.*;
+import java.nio.*;
+import java.util.*;
+import java.util.concurrent.CancellationException;
+import java.util.function.Consumer;
+import org.fcitx.fcitx5.android.utils.LogTags;
+import timber.log.Timber;
+
+/** Bundled variable-width PP-OCRv5 raster model; automatic glyph/line routing. */
+public final class NeuralModel implements AutoCloseable {
+    private final OrtEnvironment env;
+    private final OrtSession session;
+    private final String[] alphabet;
+    private final android.content.res.AssetManager assets;
+    private final android.content.Context context;
+    private ZinniaModel strokeModel;
+    private boolean strokeLoadAttempted;
+    private long strokeLoadMillis;
+    public final long loadMillis;
+    private boolean firstRecognition=true;
+    public NeuralModel(Context context) throws Exception {
+        long started=System.nanoTime();
+        this.context=context.getApplicationContext();assets=this.context.getAssets();
+        ArrayList<String> labels=new ArrayList<>();labels.add("");
+        env=OrtEnvironment.getEnvironment();
+        OrtSession created=null;
+        try {
+            byte[] bytes;
+            try (DataInputStream in = new DataInputStream(HandwritingModelStore.INSTANCE.open(context, "rec.onnx"))) {
+                // Both packaged AssetInputStream and local FileInputStream report remaining bytes.
+                // Preserve the streaming path if a future source reports only an estimate.
+                bytes = new byte[in.available()];
+                in.readFully(bytes);
+                int next = in.read();
+                if (next != -1) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    out.write(bytes);
+                    out.write(next);
+                    byte[] buffer = new byte[65536];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    bytes = out.toByteArray();
+                }
+            }
+            try(BufferedReader r=new BufferedReader(new InputStreamReader(HandwritingModelStore.INSTANCE.open(context, "characters.txt"),"UTF-8"))) {
+                String line;while((line=r.readLine())!=null)labels.add(line);
+            }
+            labels.add(" ");
+            try(OrtSession.SessionOptions options=new OrtSession.SessionOptions()) {
+                options.setIntraOpNumThreads(1);options.setInterOpNumThreads(1);
+                options.addConfigEntry("session.intra_op.allow_spinning","0");
+                options.addConfigEntry("session.inter_op.allow_spinning","0");
+                options.setSessionLogLevel(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR);
+                created=env.createSession(bytes,options);
+            }
+        } catch (Exception|LinkageError failure) {
+            Timber.tag(LogTags.HANDWRITING).w(failure, "Raster model unavailable; stroke path stays active");
+        }
+        alphabet=labels.toArray(new String[0]);
+        session=created;
+        loadMillis=millis(started);
+    }
+    public static final class Recognition {
+        public final SingleGlyphDecoder.Result decoded;
+        public final List<HandwritingDecision.Candidate> candidates,uncertainCandidates;
+        public final int views;
+        public final boolean suspectTrace;
+        public final long loadMillis,preprocessMillis,inferenceMillis,decodeMillis;
+        Recognition(SingleGlyphDecoder.Result decoded,List<HandwritingDecision.Candidate> candidates,List<HandwritingDecision.Candidate> uncertainCandidates,int views,boolean suspectTrace,
+                long loadMillis,long preprocessMillis,long inferenceMillis,long decodeMillis) {
+            this.decoded=decoded;this.candidates=candidates;this.uncertainCandidates=uncertainCandidates;this.views=views;this.suspectTrace=suspectTrace;this.loadMillis=loadMillis;
+            this.preprocessMillis=preprocessMillis;this.inferenceMillis=inferenceMillis;this.decodeMillis=decodeMillis;
+        }
+        public long processingMillis(){return preprocessMillis+inferenceMillis+decodeMillis;}
+    }
+    /** Result of the two-path pass: stroke candidates are ready before the raster pass finishes. */
+    public static final class Fused {
+        public final Recognition image;
+        public final List<ZinniaModel.Match> track;
+        public final boolean shapeLike, rasterOnlyLeader;
+        public final long trackMillis,totalMillis;
+        Fused(Recognition image,List<ZinniaModel.Match> track,boolean shapeLike,long trackMillis,long totalMillis,boolean rasterOnlyLeader) {
+            this.rasterOnlyLeader=rasterOnlyLeader;
+            this.image=image;this.track=track;this.shapeLike=shapeLike;this.trackMillis=trackMillis;this.totalMillis=totalMillis;
+        }
+    }
+    /**
+     * Stroke order first, raster second. [onTrack] runs on the worker thread and must hand its
+     * list back to the UI thread; raster failures degrade to stroke candidates instead of failing.
+     */
+    public Fused recognizeFused(List<float[][]> strokes,boolean chinese,Consumer<List<ZinniaModel.Match>> onTrack) throws Exception {
+        RecognitionWorker.checkCurrentJob();
+        long started=System.nanoTime();
+        List<ZinniaModel.Match> track=Collections.emptyList();
+        try {
+            track=trackCandidates(strokes,chinese,false);
+        } catch(CancellationException cancelled) {
+            throw cancelled;
+        } catch(RuntimeException|LinkageError failure) {
+            Timber.tag(LogTags.HANDWRITING).w(failure,"Stroke candidates unavailable; raster path remains active");
+        }
+        long trackMillis=millis(started);
+        if(onTrack!=null)onTrack.accept(track);
+        RecognitionWorker.checkCurrentJob();
+        Recognition image=null;boolean shapeLike=false;
+        try {
+            image=recognize(strokes,chinese,false);
+            shapeLike=shapeLike(strokes);
+            // Only retry after line recognition. Never let the early stroke callback
+            // displace a recognized phrase or publish a guessed prefix for two glyphs.
+            if(chinese && strokes.size()==1 && image.candidates.isEmpty() && !image.suspectTrace
+                && new InkLayout.Line(strokes).descendingStem()){
+                long retry=System.nanoTime();
+                ZinniaModel stroke=strokeModel();
+                if(stroke!=null)track=singleHan(stroke.classify(InkGeometry.normalize(strokes),3));
+                trackMillis+=millis(retry);
+            } else if(chinese && track.isEmpty() && !image.suspectTrace && strokes.size()>=2
+                && image.candidates.stream().allMatch(c -> c.text.codePointCount(0,c.text.length())==1)){
+                RecognitionWorker.checkCurrentJob();
+                long retry=System.nanoTime();
+                track=trackCandidates(strokes,true,true);
+                trackMillis+=millis(retry);
+            }
+        } catch(CancellationException cancelled) {
+            throw cancelled;
+        } catch(IllegalArgumentException tooSmall) {
+            if(track.isEmpty())throw tooSmall;
+            Timber.tag(LogTags.HANDWRITING).w(tooSmall,"Raster rejected the ink; keeping stroke candidates");
+        } catch(Exception|LinkageError failure) {
+            Timber.tag(LogTags.HANDWRITING).w(failure,"Raster recognition failed; keeping stroke candidates");
+        }
+        boolean rasterOnlyLeader=false;
+        if(chinese && strokeModel!=null && !track.isEmpty() && image!=null && image.candidates.size()==1){
+            String glyph=image.candidates.get(0).text;
+            rasterOnlyLeader=glyph.length()==1 && !strokeModel.coversBmp(glyph.charAt(0));
+        }
+        return new Fused(image,track,shapeLike,trackMillis,millis(started),rasterOnlyLeader);
+    }
+    /** Loads the optional stroke model before the first submission so the fast path stays fast. */
+    public void warmUp() {
+        RecognitionWorker.checkCurrentJob();
+        strokeModel();
+    }
+    /** Immutable dp traces. Clear input uses one view; uncertain ink gets a second, smaller view. */
+    public Recognition recognize(List<float[][]> strokes,boolean chinese) throws Exception {
+        return recognize(strokes,chinese,true);
+    }
+    private Recognition recognize(List<float[][]> strokes,boolean chinese,boolean strokeEvidence) throws Exception {
+        RecognitionWorker.checkCurrentJob();
+        if(session==null)throw new IllegalStateException("Raster model unavailable");
+        long coldLoad=firstRecognition?loadMillis:0,strokeLoadBefore=strokeLoadMillis;
+        long routingStarted=System.nanoTime();
+        InkLayout.Analysis layout=InkLayout.analyze(strokes);
+        long routingMillis=millis(routingStarted);
+        Recognition r;
+        if(layout.multi&&layout.lines.size()==1){
+            Recognition glyph=recognizeGlyph(strokes,chinese,strokeEvidence);
+            // Preserve a strong EXACT single-glyph CTC result before trying ambiguous width.
+            // Width alone cannot distinguish 八/心/左右结构 from two actual written characters.
+            if(!glyph.candidates.isEmpty()&&((glyph.candidates.get(0).ctcProbability!=null&&glyph.candidates.get(0).ctcProbability>=.85)
+                    || (chinese && !SymbolEvidence.inspect(strokes).isEmpty())))r=glyph;
+            else {
+                Recognition text=recognizeText(layout,chinese,strokeEvidence);
+                List<HandwritingDecision.Candidate> manual=text.uncertainCandidates;
+                if(text.candidates.isEmpty()&&manual.isEmpty())manual=glyph.candidates.isEmpty()?glyph.uncertainCandidates:glyph.candidates;
+                r=new Recognition(text.decoded,text.candidates,manual,text.views+glyph.views,text.suspectTrace||glyph.suspectTrace,
+                    glyph.loadMillis,text.preprocessMillis+glyph.preprocessMillis,text.inferenceMillis+glyph.inferenceMillis,text.decodeMillis+glyph.decodeMillis);
+            }
+        } else r=layout.multi?recognizeText(layout,chinese,strokeEvidence):recognizeGlyph(strokes,chinese,strokeEvidence);
+        firstRecognition=false;
+        return new Recognition(r.decoded,r.candidates,r.uncertainCandidates,r.views,r.suspectTrace,
+            coldLoad+strokeLoadMillis-strokeLoadBefore,r.preprocessMillis+routingMillis,r.inferenceMillis,r.decodeMillis);
+    }
+    private Recognition recognizeGlyph(List<float[][]> strokes,boolean chinese,boolean strokeEvidence) throws Exception {
+        RecognitionWorker.checkCurrentJob();
+        long started=System.nanoTime();
+        float[][][] normalized=InkGeometry.normalize(strokes);
+        InkEvidence evidence=InkEvidence.inspect(normalized);
+        FloatBuffer input=raster(normalized,1f);
+        long preprocessing=millis(started);started=System.nanoTime();
+        float[][] output=infer(input);
+        long inference=millis(started);started=System.nanoTime();
+        SingleGlyphDecoder.Result decoded=SingleGlyphDecoder.decode(output,alphabet,chinese),secondary=null;
+        long decoding=millis(started);int views=1;
+        if(HandwritingDecision.needsSecond(decoded,evidence)) {
+            started=System.nanoTime();input=raster(normalized,.65f/.8f);preprocessing+=millis(started);
+            started=System.nanoTime();output=infer(input);inference+=millis(started);
+            started=System.nanoTime();secondary=SingleGlyphDecoder.decode(output,alphabet,chinese);decoding+=millis(started);views=2;
+        }
+        started=System.nanoTime();
+        List<HandwritingDecision.Candidate> candidates=HandwritingDecision.chooseWithSymbols(decoded,secondary,evidence,chinese,strokes);
+        List<HandwritingDecision.Candidate> uncertain=candidates.isEmpty()
+            ? HandwritingDecision.manualCandidates(decoded.candidates.isEmpty()&&secondary!=null?secondary:decoded)
+            : Collections.emptyList();
+        decoding+=millis(started);
+        started=System.nanoTime();boolean strokeEligible=StrokeCandidates.eligible(strokes,evidence,chinese);decoding+=millis(started);
+        if(strokeEvidence&&strokeEligible){
+            RecognitionWorker.checkCurrentJob();
+            ZinniaModel stroke=strokeModel();
+            if(stroke!=null){
+                RecognitionWorker.checkCurrentJob();
+                started=System.nanoTime();List<ZinniaModel.Match> matches=stroke.classify(normalized,10);inference+=millis(started);
+                started=System.nanoTime();
+                // Uncalibrated stroke margins never cross the existing rejection boundary.
+                if(candidates.isEmpty())uncertain=StrokeCandidates.merge(uncertain,matches);
+                else candidates=StrokeCandidates.merge(candidates,matches);
+                decoding+=millis(started);
+            }
+        }
+        return new Recognition(decoded,candidates,uncertain,views,evidence.suspect,0,preprocessing,inference,decoding);
+    }
+    private float[][] infer(FloatBuffer input) throws OrtException {
+        return infer(input,48);
+    }
+    private float[][] infer(FloatBuffer input,int width) throws OrtException {
+        RecognitionWorker.checkCurrentJob();
+        try(OnnxTensor tensor=OnnxTensor.createTensor(env,input,new long[]{1,3,48,width});
+                OrtSession.Result result=session.run(Collections.singletonMap("x",tensor))) {
+            RecognitionWorker.checkCurrentJob();
+            return ((float[][][])result.get(0).getValue())[0];
+        }
+    }
+    private Recognition recognizeText(InkLayout.Analysis layout,boolean chinese,boolean strokeEvidence) throws Exception {
+        if(layout.lines.size()>6)throw new IllegalArgumentException("Too many text rows; use continuation");
+        long load=0;
+        long preprocess=0,inference=0,decode=0;int views=0;boolean suspect=false;
+        List<HandwritingDecision.Candidate> combined=new ArrayList<>();
+        combined.add(HandwritingDecision.sequence("",1,1));
+        List<HandwritingDecision.Candidate> uncertainCombined=new ArrayList<>(combined);
+        for(InkLayout.Line line:layout.lines){
+            RecognitionWorker.checkCurrentJob();
+            // Compact rows retain the established single-glyph rejection policy.
+            if(!line.multiple()){
+                Recognition single=recognizeGlyph(line.strokes,chinese,strokeEvidence);
+                preprocess+=single.preprocessMillis;inference+=single.inferenceMillis;decode+=single.decodeMillis;views+=single.views;suspect|=single.suspectTrace;
+                combined=join(combined,single.candidates);uncertainCombined=join(uncertainCombined,single.candidates.isEmpty()?single.uncertainCandidates:single.candidates);
+                continue;
+            }
+            long start=System.nanoTime();
+            boolean noisy=InkEvidence.inspect(InkGeometry.normalize(line.strokes)).suspect;suspect|=noisy;
+            Raster primary=rasterLine(line,1f);preprocess+=millis(start);start=System.nanoTime();
+            float[][] output=infer(primary.buffer,primary.width);inference+=millis(start);start=System.nanoTime();
+            SequenceDecoder.Result a=SequenceDecoder.decode(output,alphabet,chinese);decode+=millis(start);views++;
+            start=System.nanoTime();Raster secondary=rasterLine(line,.8125f);preprocess+=millis(start);start=System.nanoTime();
+            output=infer(secondary.buffer,secondary.width);inference+=millis(start);start=System.nanoTime();
+            SequenceDecoder.Result b=SequenceDecoder.decode(output,alphabet,chinese);decode+=millis(start);views++;
+            List<HandwritingDecision.Candidate> accepted=TextRecognitionPolicy.confirm(a,b,noisy),manual=TextRecognitionPolicy.manual(a);
+            // Wide 八/心 and joined words overlap geometrically. Only restore the glyph path
+            // when both real line views agree on ONE glyph and the glyph policy confirms it.
+            if(accepted.isEmpty()&&!a.candidates.isEmpty()&&!b.candidates.isEmpty()){
+                SequenceDecoder.Candidate ca=a.candidates.get(0),cb=b.candidates.get(0);
+                if(ca.text.codePointCount(0,ca.text.length())==1&&ca.text.equals(cb.text)&&Math.min(ca.score,cb.score)>=.55){
+                    Recognition single=recognizeGlyph(line.strokes,chinese,strokeEvidence);
+                    preprocess+=single.preprocessMillis;inference+=single.inferenceMillis;decode+=single.decodeMillis;views+=single.views;
+                    if(!single.candidates.isEmpty()&&single.candidates.get(0).text.equals(ca.text))accepted=single.candidates;
+                    if(manual.isEmpty())manual=single.uncertainCandidates;
+                }
+            }
+            combined=join(combined,accepted);uncertainCombined=join(uncertainCombined,accepted.isEmpty()?manual:accepted);
+        }
+        return new Recognition(null,combined,combined.isEmpty()?uncertainCombined:Collections.emptyList(),views,suspect,load,preprocess,inference,decode);
+    }
+    private static List<HandwritingDecision.Candidate> join(List<HandwritingDecision.Candidate> before,List<HandwritingDecision.Candidate> after){
+        List<HandwritingDecision.Candidate> out=new ArrayList<>();
+        for(HandwritingDecision.Candidate a:before)for(HandwritingDecision.Candidate b:after){
+            out.add(HandwritingDecision.sequence(a.text+b.text,Math.min(a.score,b.score),
+                (a.ctcProbability==null?0:a.ctcProbability)*(b.ctcProbability==null?0:b.ctcProbability)));
+        }
+        out.sort(Comparator.comparingDouble((HandwritingDecision.Candidate c)->c.score).reversed());
+        return out.size()>10?new ArrayList<>(out.subList(0,10)):out;
+    }
+    /** Cheap first screen: normalise once, ask the ordered-stroke SVM, keep single Han labels. */
+    private List<ZinniaModel.Match> trackCandidates(List<float[][]> strokes,boolean chinese,boolean wideRetry) {
+        if(!chinese||strokes==null||strokes.size()<2||strokes.size()>50)return Collections.emptyList();
+        float[][][] normalized=InkGeometry.normalize(strokes);
+        InkEvidence evidence=InkEvidence.inspect(normalized);
+        if(evidence.suspect||evidence.pathRatio>strokes.size()*1.2)return Collections.emptyList();
+        InkLayout.Analysis layout=InkLayout.analyze(strokes);
+        if(wideRetry ? layout.lines.size()!=1 || !layout.lines.get(0).compactWideGlyph() : layout.multi)
+            return Collections.emptyList();
+        ZinniaModel model=strokeModel();
+        if(model==null)return Collections.emptyList();
+        return singleHan(model.classify(normalized,10));
+    }
+    private static List<ZinniaModel.Match> singleHan(List<ZinniaModel.Match> matches) {
+        List<ZinniaModel.Match> out=new ArrayList<>();
+        for(ZinniaModel.Match match:matches) {
+            if(match.text.isEmpty()||match.text.codePointCount(0,match.text.length())!=1)continue;
+            int cp=match.text.codePointAt(0);
+            if(cp>=0x3400&&cp<=0x9fff||cp>=0x20000&&cp<=0x323af)out.add(match);
+        }
+        return out;
+    }
+    /** Shape-confusable pairs (人/入, 干/千) get the tighter H4 confidence gate. */
+    private static boolean shapeLike(List<float[][]> strokes) {
+        // Structural hints only exist for two- and three-stroke pairs. Avoid
+        // repeating simplification and crossing detection for long connected ink.
+        if(strokes.size()!=2 && strokes.size()!=3)return false;
+        InkEvidence evidence=InkEvidence.inspect(InkGeometry.normalize(strokes));
+        return evidence.favored!=null&&evidence.competitor!=null;
+    }
+    private static final class Raster {
+        final FloatBuffer buffer;final int width;Raster(FloatBuffer b,int w){buffer=b;width=w;}
+    }
+    private static Raster rasterLine(InkLayout.Line line,float factor){
+        RecognitionWorker.checkCurrentJob();
+        float extent=Math.max(3f,line.height>=3f?line.height:line.width),scale=38.4f/extent;
+        int width=Math.max(48,((int)Math.ceil(line.width*scale+10)+7)/8*8);
+        if(width>1024)throw new IllegalArgumentException("Text line too long; use continuation");
+        Bitmap image=Bitmap.createBitmap(width,48,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas canvas=new Canvas(image);canvas.drawColor(Color.WHITE);
+            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setColor(Color.BLACK);paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2.25f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+            float cx=line.left+line.width/2,cy=line.top+line.height/2;
+            for(float[][] stroke:line.strokes){
+                Path path=new Path();path.moveTo((stroke[0][0]-cx)*scale*factor+width/2f,(stroke[0][1]-cy)*scale*factor+24);
+                for(int i=1;i<stroke.length;i++)path.lineTo((stroke[i][0]-cx)*scale*factor+width/2f,(stroke[i][1]-cy)*scale*factor+24);
+                if(stroke.length==1)canvas.drawPoint((stroke[0][0]-cx)*scale*factor+width/2f,(stroke[0][1]-cy)*scale*factor+24f,paint);else canvas.drawPath(path,paint);
+            }
+            int[] pixels=new int[width*48];image.getPixels(pixels,0,width,0,0,width,48);
+            FloatBuffer buffer=ByteBuffer.allocateDirect(width*48*3*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            for(int c=0;c<3;c++)for(int pixel:pixels)buffer.put(((pixel>>(c*8))&255)/127.5f-1f);
+            buffer.flip();return new Raster(buffer,width);
+        }finally{image.recycle();}
+    }
+    private static float pixel(float value,float factor){return ((value-.5f)*factor+.5f)*192;}
+    private static FloatBuffer raster(float[][][] normalized,float factor) {
+        RecognitionWorker.checkCurrentJob();
+        Bitmap drawing=Bitmap.createBitmap(192,192,Bitmap.Config.ARGB_8888),scaled=null;
+        FloatBuffer input=ByteBuffer.allocateDirect(3*48*48*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        try {
+            Canvas canvas=new Canvas(drawing);canvas.drawColor(Color.WHITE);
+            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(Color.BLACK);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(9);
+            paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+            for(float[][] stroke:normalized) {
+                Path path=new Path();path.moveTo(pixel(stroke[0][0],factor),pixel(stroke[0][1],factor));
+                for(int i=1;i<stroke.length;i++)path.lineTo(pixel(stroke[i][0],factor),pixel(stroke[i][1],factor));
+                if(stroke.length==1)canvas.drawPoint(pixel(stroke[0][0],factor),pixel(stroke[0][1],factor),paint);else canvas.drawPath(path,paint);
+            }
+            scaled=Bitmap.createScaledBitmap(drawing,48,48,true);
+            int[] pixels=new int[48*48];scaled.getPixels(pixels,0,48,0,0,48,48);
+            for(int channel=0;channel<3;channel++)for(int px:pixels)input.put(((px>>(channel*8))&255)/127.5f-1f);
+            input.flip();return input;
+        } finally {if(scaled!=null)scaled.recycle();drawing.recycle();}
+    }
+    private static long millis(long start){return (System.nanoTime()-start)/1_000_000;}
+    private ZinniaModel strokeModel(){
+        if(!strokeLoadAttempted){
+            strokeLoadAttempted=true;long start=System.nanoTime();
+            try {strokeModel=new ZinniaModel(HandwritingModelStore.INSTANCE.open(context, "handwriting-zh_CN.model"));}
+            catch(IOException|RuntimeException e){Timber.tag(LogTags.HANDWRITING).w(e,"Optional stroke model unavailable; raster recognition remains active");}
+            finally {strokeLoadMillis+=millis(start);}
+        }
+        return strokeModel;
+    }
+    @Override public void close() throws OrtException {strokeModel=null;if(session!=null)session.close();}
+}

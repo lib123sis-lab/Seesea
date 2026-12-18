@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The four product keyboards of the language page -->
+    <string name="settings_language_mode_pinyin_26">Pinyin (26-key)</string>
+    <string name="settings_language_mode_pinyin_9">Pinyin (9-key)</string>
+    <string name="settings_language_mode_handwriting">Pinyin (handwriting)</string>
+    <string name="settings_language_mode_english">English</string>
+
+    <string name="settings_language_mode_desc_pinyin_26">Simplified Chinese · Full keyboard pinyin</string>
+    <string name="settings_language_mode_desc_pinyin_9">Simplified Chinese · T9 nine-grid</string>
+    <string name="settings_language_mode_current">In use</string>
+    <string name="settings_language_mode_handwriting_on">Simplified Chinese · In-keyboard writing · On</string>
+    <string name="settings_language_mode_handwriting_off">Simplified Chinese · In-keyboard writing · Off, tap to turn on</string>
+    <string name="settings_language_mode_english_on">English · QWERTY · On</string>
+    <string name="settings_language_mode_english_off">English · QWERTY · Off, tap to turn on</string>
+
+    <string name="settings_language_mode_move_up">Move up</string>
+    <string name="settings_language_mode_move_down">Move down</string>
+    <string name="settings_language_mode_remove">Remove</string>
+    <string name="settings_language_mode_remove_message">&quot;%1$s&quot; will no longer appear on the keyboard.</string>
+</resources>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M-10 / §07 shared settings row.
+
+  - 4dp outer inset + the fragment's 12dp list padding = 16dp page margin.
+  - 19sp title / 16sp summary reproduce the preview's type scale.
+  - 12dp vertical inset keeps the text block on the 8dp beat; the inner 56dp
+    minimum holds title-only rows, while title + summary lands on the 76dp tier.
+    64dp stays available for compact summaries and inline controls.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/seesea_row_outer_inset"
+    android:layout_marginEnd="@dimen/seesea_row_outer_inset"
+    android:minHeight="@dimen/seesea_row_single"
+    android:gravity="center_vertical"
+    android:paddingStart="@dimen/seesea_row_inner_inset"
+    android:paddingEnd="@dimen/seesea_row_inner_inset"
+    android:background="?android:attr/selectableItemBackground"
+    android:baselineAligned="false"
+    android:clipToPadding="false">
+
+    <include layout="@layout/image_frame" />
+
+    <!-- Some fragments still pin itemView.minimumHeight to 48dp for accessibility. Keep the
+         56dp single-row tier on this inner container so the shared contract survives that
+         override; title + summary uses the 76dp tier through the summary inset below. -->
+    <RelativeLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:minHeight="@dimen/seesea_row_single"
+        android:paddingTop="@dimen/seesea_row_vertical_inset"
+        android:paddingBottom="@dimen/seesea_row_vertical_inset">
+
+        <TextView
+            android:id="@android:id/title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:textSize="19sp"
+            android:lineSpacingExtra="1dp"
+            android:textColor="?android:attr/textColorPrimary"
+            android:ellipsize="marquee"
+            android:fadingEdge="horizontal" />
+
+        <TextView
+            android:id="@android:id/summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@android:id/title"
+            android:layout_alignStart="@android:id/title"
+            android:layout_alignLeft="@android:id/title"
+            android:textSize="16sp"
+            android:lineSpacingExtra="1dp"
+            android:textColor="?android:attr/textColorSecondary"
+            android:ellipsize="end"
+            android:maxLines="3" />
+
+    </RelativeLayout>
+
+    <!-- Preference places its actual widget here (switch, chevron, value, ...). -->
+    <LinearLayout
+        android:id="@android:id/widget_frame"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:gravity="end|center_vertical"
+        android:paddingStart="@dimen/seesea_rhythm"
+        android:paddingEnd="0dp"
+        android:orientation="vertical" />
+
+</LinearLayout>

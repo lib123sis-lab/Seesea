@@ -1,0 +1,15 @@
+{
+  "upstream": "https://github.com/fcitx/libime",
+  "commit": "1bae691968e002ea937b6fa8ec04dfc3360d3de1",
+  "applyAfter": "libime-1.1.12-learning-plan.patch",
+  "files": {
+    "src/libime/core/decoder.cpp": {
+      "beforeSha256": "691f87eea59a77a5aa6113d78e6e37e703dc23bed18189bb90cb5736e9f9b8f4",
+      "afterSha256": "d4f881f0012bf1b08ae28442f30dbd3a650c9efbf6c271a2ba74dc4e565abfac"
+    },
+    "src/libime/pinyin/pinyincontext.cpp": {
+      "beforeSha256": "45e25c684fa9359528ef328ac6bb1bb18f9d0ba7cebb55561328724c730907c2",
+      "afterSha256": "76f5dd266bd21325730a0e69fd78c6e989e144a721c270ec39ad9957fdd05d7e"
+    }
+  }
+}

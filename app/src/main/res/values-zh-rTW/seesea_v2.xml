@@ -1,0 +1,32 @@
+<resources>
+    <string name="v2_language">語言與鍵盤</string>
+    <string name="v2_theme">主題與字型</string>
+    <string name="v2_keys">按鍵與回饋</string>
+    <string name="v2_candidates">候選與聯想</string>
+    <string name="v2_dict">我的詞典</string>
+    <string name="v2_voice">語音輸入</string>
+    <string name="v2_clip">剪貼簿</string>
+    <string name="v2_about">關於 Seesea</string>
+    <string name="v2_strength">振動</string>
+    <string name="v2_light">輕</string>
+    <string name="v2_medium">中</string>
+    <string name="v2_strong">強</string>
+    <string name="v2_off">關閉</string>
+    <string name="v2_system">跟隨系統</string>
+    <string name="v2_long_press">長按時間</string>
+    <string name="v2_sound">聲音</string>
+    <string name="v2_numbers">數字列</string>
+    <string name="v2_typo">拼音糾錯</string>
+    <string name="v2_typo_summary">拼音打錯時，補充你可能想輸入的候選詞</string>
+    <string name="library_emoji">表情與符號</string>
+    <string name="library_font">字型與大小</string>
+    <string name="library_preview">海上生明月，天涯共此時。</string>
+    <string name="library_confirm">刪除「%1$s」？</string>
+    <string name="library_failed">無法刪除字型</string>
+    <string name="library_delete">刪除字型</string>
+    <string name="keys_fast">短</string>
+    <string name="keys_standard">標準</string>
+    <string name="keys_slow">長</string>
+    <string name="font_scale_title">字型大小</string>
+    <string name="font_scale_label">字型大小 · %1$d%%</string>
+</resources>

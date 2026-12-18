@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M-12 / §07: segmented control labels.
+     disabled > selected > pressed > default. A disabled segment must not react to touch. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:alpha="0.38" android:color="@color/settings_secondary" />
+    <item android:state_selected="true" android:color="@color/settings_accent" />
+    <item android:state_pressed="true" android:color="@color/settings_accent" />
+    <item android:color="@color/settings_secondary" />
+</selector>

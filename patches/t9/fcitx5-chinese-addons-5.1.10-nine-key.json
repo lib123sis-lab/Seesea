@@ -1,0 +1,43 @@
+{
+  "upstreamCommit": "d231148df40903a25d9c0cba89b0c48ade934289",
+  "base": "Pinned fcitx5-chinese-addons 5.1.10 with existing C2 learning-owner patch applied",
+  "action": "pinyin-nine-key",
+  "requiredLibimeAPI": [
+    "PinyinContext::useNineKey() const",
+    "PinyinContext::setUseNineKey(bool)"
+  ],
+  "patch": "fcitx5-chinese-addons-5.1.10-nine-key.patch",
+  "patchSha256": "feb9a94f90f5920187a7ecb768e3a6b82afd7cf1bf7f320b0ce4ecc1afde4034",
+  "files": [
+    {
+      "path": "im/pinyin/pinyin.h",
+      "beforeSha256": "68ac018c9143c6317827564f8a7e128f8b3ada1506c261cc2f9b7202f18960b7",
+      "afterSha256": "9bd9d8d23d6b4590bb23217d1a850fb56c55ff2ec900db9480d3a885d78ac5ae"
+    },
+    {
+      "path": "im/pinyin/pinyin.cpp",
+      "beforeSha256": "65d7877f580b46664c378a86067950436d42a5666dfad8dc885bfbc68e5597f8",
+      "afterSha256": "ab369358450343b7c7e5635849614ab8528968a4cd045c1909d4d8638065a4a1"
+    }
+  ],
+  "verification": "tests/native/nine_key_addon.cpp real host Fcitx synthetic editor; no Android execution or production library replacement",
+  "patchApply": [
+    "git",
+    "-c",
+    "core.autocrlf=false",
+    "apply",
+    "<patch>"
+  ],
+  "hostVerification": {
+    "checks": 42,
+    "exitCode": 0,
+    "fixture": "tests/native/nine_key_addon.cpp",
+    "fixtureSha256": "4684be5262232d46307f2a2c22fd8a53e69c163191b3b15e4cfdd702c4471ced",
+    "log": "../feedback-20261022/t9-addon-final.log",
+    "redLogs": [
+      "t9-addon-red.log",
+      "t9-addon-rejection-red.log",
+      "t9-addon-physical-red.log"
+    ]
+  }
+}

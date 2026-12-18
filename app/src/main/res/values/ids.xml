@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Gboard 九键右侧动作列第 2 行（空闲=光标移动 / 输入态=清除） -->
+    <item name="button_nine_context" type="id" />
+    <!-- Gboard 九键右侧动作列第 3 行：⇧ 上档（长按切符号页） -->
+    <item name="settings_navigation_source" type="id" />
+</resources>

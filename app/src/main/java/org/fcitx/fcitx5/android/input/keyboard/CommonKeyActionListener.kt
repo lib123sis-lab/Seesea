@@ -1,0 +1,420 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ * SPDX-FileCopyrightText: Copyright 2021-2024 Fcitx5 for Android Contributors
+ */
+
+package org.fcitx.fcitx5.android.input.keyboard
+
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.fcitx.fcitx5.android.core.FcitxAPI
+import org.fcitx.fcitx5.android.core.FcitxKeyMapping
+import org.fcitx.fcitx5.android.core.KeyState
+import org.fcitx.fcitx5.android.core.KeySym
+import org.fcitx.fcitx5.android.core.KeyStates
+import org.fcitx.fcitx5.android.daemon.launchOnReady
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.macro.KeyMacroStore
+import org.fcitx.fcitx5.android.data.macro.KeyMacros
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.utils.ErrorBudget
+import org.fcitx.fcitx5.android.utils.StaleEditGuard
+import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
+import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
+import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
+import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateComponent
+import org.fcitx.fcitx5.android.input.dependency.context
+import org.fcitx.fcitx5.android.input.dependency.fcitx
+import org.fcitx.fcitx5.android.input.dependency.inputMethodService
+import org.fcitx.fcitx5.android.input.dialog.AddMoreInputMethodsPrompt
+import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Reset
+import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Selection
+import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Stopped
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.CommitAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.DeleteSelectionAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.FcitxKeyAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.LangSwitchAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.LangSwitchLongAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.LangSwitchShortAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.LocalCandidateAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.MoveSelectionAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.PickerSwitchAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.CalculatorAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ClipboardAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.HandwritingAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.LinkAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.StatusAreaAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ShowInputMethodPickerAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SpaceLongPressAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SymAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.UndoLastCommitAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction.VoiceAction
+import org.fcitx.fcitx5.android.input.picker.PickerWindow
+import org.fcitx.fcitx5.android.input.wm.InputWindowManager
+import org.fcitx.fcitx5.android.input.modes.InputModeController
+import org.fcitx.fcitx5.android.utils.switchToNextIME
+import org.mechdancer.dependency.Dependent
+import org.mechdancer.dependency.UniqueComponent
+import org.mechdancer.dependency.manager.ManagedHandler
+import org.mechdancer.dependency.manager.managedHandler
+import org.mechdancer.dependency.manager.must
+import timber.log.Timber
+
+class CommonKeyActionListener :
+    UniqueComponent<CommonKeyActionListener>(), Dependent, ManagedHandler by managedHandler() {
+
+    enum class BackspaceSwipeState {
+        Stopped, Selection, Reset
+    }
+
+    private val context by manager.context()
+    private val fcitx by manager.fcitx()
+    private val service by manager.inputMethodService()
+    private val preeditState: PreeditEmptyStateComponent by manager.must()
+    private val horizontalCandidate: HorizontalCandidateComponent by manager.must()
+    private val windowManager: InputWindowManager by manager.must()
+    private val modes: InputModeController by manager.must()
+    private val bar: KawaiiBarComponent by manager.must()
+
+    private var lastPickerType by AppPrefs.getInstance().internal.lastPickerType
+
+    /** Digits on the number page arrive as ASCII or keypad syms; other keys return null. */
+    private fun digitForSym(sym: Int): Char? = NumberPageDigits.digitForSym(sym)
+
+    private fun isNumberPage(): Boolean =
+        windowManager.currentInputWindow is PickerWindow ||
+            (windowManager.currentInputWindow as? KeyboardWindow)?.currentLayoutName == NumberKeyboard.Name
+
+    private val kbdPrefs = AppPrefs.getInstance().keyboard
+
+    private val langSwitchKeyBehavior by kbdPrefs.langSwitchKeyBehavior
+
+    private var backspaceSwipeState = Stopped
+    private var originalStart = -1
+    private var originalEnd = -1
+    private var gestureOwner = -1L
+    private var gestureMovement = -1L
+    private var gestureConnection: android.view.inputmethod.InputConnection? = null
+
+    // there should be a new fcitx API for this
+    /**
+     * Commit-and-reset shared by the send key and the commit (space/enter) paths.
+     *
+     * A Chinese engine keeps buffering Latin letters as pinyin keys: typing `KFC` and pressing
+     * the send/enter key must output `KFC`, not the first candidate for `kfc` (开发出). Only a
+     * real Chinese composition falls back to the candidate panel.
+     */
+    private suspend fun FcitxAPI.commitAndReset() {
+        val typed = clientPreeditCached.toString().ifEmpty { inputPanelCached.preedit.toString() }
+        val englishEngine = modes.currentMode == InputModeController.Mode.ENGLISH ||
+            inputMethodEntryCached.uniqueName == "keyboard-us"
+        if (englishEngine) {
+            service.finishComposing()
+        } else if (inputMethodEntryCached.languageCode.startsWith("zh")) {
+            when {
+                isAsciiTypedText(typed) -> service.commitDirectText(typed.trim())
+                typed.isNotEmpty() -> select(0)
+            }
+        } else {
+            service.finishComposing()
+        }
+        reset()
+    }
+
+    /** Letters, digits and inner separators typed on the Latin part of the keyboard. */
+    private fun isAsciiTypedText(text: String): Boolean = SpaceCommitDecision.isAsciiText(text)
+
+    /**
+     * #34: the visually first candidate is the highlighted one until the candidate bar exposes a
+     * real selection. A keyboard-local chip carries a negative native index and is committed by
+     * [NineKeyLocalCandidates]; its preedit is null once the strip only shows post-commit
+     * predictions, which must not swallow a plain space.
+     */
+    private fun highlightedLocalCandidate(): String? {
+        if (NineKeyLocalCandidates.preedit() == null) return null
+        val adapter = horizontalCandidate.adapter
+        val index = adapter.nativeIndices.getOrNull(0) ?: return null
+        if (index >= 0 || index == NineKeyLocalCandidates.PLACEHOLDER_INDEX) return null
+        return adapter.candidates.getOrNull(0)?.takeIf { it.isNotBlank() }
+    }
+
+    /** Native engine index of the first strip chip, or null when it is a local/placeholder chip. */
+    private fun highlightedEngineCandidate(): Int? =
+        SpaceCommitDecision.engineCandidateIndex(
+            horizontalCandidate.adapter.nativeIndices.getOrNull(0)
+        )
+
+    val listener: KeyActionListener by lazy {
+        KeyActionListener { action, source ->
+            // 任何真实按键都意味着上一轮提交已经结束：解除回显守卫（否则重打同一串拼音时候选条
+            // 会被整条吞掉），并推进代际让排队的 Escape/reset 不再执行。
+            if (action !is FcitxKeyAction) service.searchKeys.flush()
+            service.noteKeyDispatched(action !is KeyAction.LayoutSwitchAction)
+            if (action is FcitxKeyAction || action is SymAction || action is DeleteSelectionAction ||
+                action is KeyAction.LayoutSwitchAction || action is MoveSelectionAction) {
+                horizontalCandidate.onTypingKey((action as? FcitxKeyAction)?.act)
+            }
+            if (service.currentInputConnection != null &&
+                (action is FcitxKeyAction || action is SymAction || action is CommitAction)) {
+                org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.inputTyping()
+            }
+            when (action) {
+                KeyAction.SendAction -> {
+                    val owner = service.inputSessionId
+                    val generation = service.directEditGeneration
+                    val connection = service.currentInputConnection
+                    if (connection != null) service.postFcitxJob {
+                        if (owner != service.inputSessionId || generation != service.directEditGeneration ||
+                            connection !== service.currentInputConnection) return@postFcitxJob
+                        commitAndReset()
+                        service.lifecycleScope.launch {
+                            if (owner == service.inputSessionId && connection === service.currentInputConnection &&
+                                !connection.performEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEND)) {
+                                android.widget.Toast.makeText(context, "当前应用未响应发送操作", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+                is FcitxKeyAction -> service.searchKeys.dispatch(action)
+                is SymAction -> {
+                    val owner = service.inputSessionId
+                    val connection = service.currentInputConnection
+                    val spacePressed = action.sym.sym == FcitxKeyMapping.FcitxKey_space
+                    // #34: the candidate strip has no separate highlight state yet (the
+                    // candidate-bar work owns it), so the visually first chip is treated as the
+                    // highlighted candidate. Keyboard-local chips render first and must be
+                    // committed on the main thread, before the key action repaints the strip.
+                    val localChip =
+                        if (spacePressed && modes.currentMode != InputModeController.Mode.ENGLISH)
+                            highlightedLocalCandidate() else null
+                    val committedLocalChip =
+                        connection != null && ((localChip != null && NineKeyLocalCandidates.commit(localChip)) ||
+                            (spacePressed && modes.currentMode == InputModeController.Mode.PINYIN &&
+                                NineKeyLocalCandidates.preedit() == null && horizontalCandidate.selectLocalPinyinHead()))
+                    if (!committedLocalChip) {
+                        val engineCandidate =
+                            if (spacePressed) highlightedEngineCandidate() else null
+                        if (connection != null) service.postFcitxJob {
+                            if (owner != service.inputSessionId || connection !== service.currentInputConnection) return@postFcitxJob
+                            if (action.sym.sym == FcitxKeyMapping.FcitxKey_BackSpace &&
+                                action.states == KeyStates.Virtual && modes.currentMode == InputModeController.Mode.PINYIN &&
+                                service.backspacePartialRemainder(this, owner, connection)
+                            ) return@postFcitxJob
+                            val typed = clientPreeditCached.toString().ifEmpty { inputPanelCached.preedit.toString() }
+                            val chinese = inputMethodEntryCached.languageCode.startsWith("zh") &&
+                                modes.currentMode != InputModeController.Mode.ENGLISH
+                            val digit = if (chinese && typed.isNotEmpty() && isNumberPage()) {
+                                digitForSym(action.sym.sym)
+                            } else null
+                            if (digit != null) {
+                                // 1.2: a digit pressed on the number page while a pinyin composition
+                                // exists commits the literal digit and keeps the number page open.
+                                service.commitDirectText(digit.toString())
+                                sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
+                            } else if (chinese && action.sym.sym == FcitxKeyMapping.FcitxKey_Return &&
+                                isAsciiTypedText(typed)
+                            ) {
+                                // Return on a Latin buffer commits the letters (KFC), never the first
+                                // pinyin candidate (开发出); Escape then drops the engine composition.
+                                service.commitDirectText(typed.trim())
+                                sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
+                            } else if (chinese && spacePressed) {
+                                // #34: a space with a highlighted candidate commits that candidate.
+                                // The strip order is authoritative, not the engine's index 0 (pinned
+                                // and hidden words can reorder it). With no candidate, Latin text is
+                                // committed literally; otherwise the space keeps its engine meaning.
+                                when (SpaceCommitDecision.decide(null, engineCandidate, typed, chinese)) {
+                                    SpaceCommitDecision.Target.ENGINE_CANDIDATE ->
+                                        select(requireNotNull(engineCandidate))
+                                    SpaceCommitDecision.Target.LITERAL_TEXT -> {
+                                        service.commitDirectText(typed.trim())
+                                        sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
+                                    }
+                                    else -> sendKey(action.sym, action.states)
+                                }
+                            } else {
+                                sendKey(action.sym, action.states)
+                            }
+                        }
+                    }
+                }
+                is CommitAction -> {
+                    // Native preedit completion and the Main-thread commit are two queued steps.
+                    // Capture ownership now, never resolve a new editor for a delayed key action.
+                    val owner = service.inputSessionId
+                    val editGeneration = service.directEditGeneration
+                    val connection = service.currentInputConnection
+                    val arithmeticToken = if (action.text == "=") service.arithmeticInputEpoch() else null
+                    if (connection != null) service.postFcitxJob {
+                        if (owner != service.inputSessionId || editGeneration != service.directEditGeneration ||
+                            connection !== service.currentInputConnection) return@postFcitxJob
+                        commitAndReset()
+                        service.lifecycleScope.launch {
+                            if (owner == service.inputSessionId && editGeneration == service.directEditGeneration &&
+                                connection === service.currentInputConnection && service.isInputViewShown) {
+                                service.commitDirectText(action.text, arithmeticToken)
+                            }
+                        }
+                    }
+                }
+                is LocalCandidateAction -> service.commitLocalCandidate(action.text, action.remainingDigits)
+                is ClipboardAction -> ContextCompat.getMainExecutor(service).execute {
+                    windowManager.attachWindow(org.fcitx.fcitx5.android.input.clipboard.ClipboardWindow())
+                }
+                // The punctuation popup's voice cell behaves exactly like the microphone button in
+                // the candidate bar: it opens the inline row instead of the full voice window.
+                is VoiceAction -> bar.showVoicePanel()
+                // Tools that the comma key's long-press menu can pin. Each one is the same entry
+                // point as the corresponding candidate-bar button, so both stay in sync.
+                is CalculatorAction -> modes.calculator()
+                is HandwritingAction -> modes.select(InputModeController.Mode.HANDWRITING)
+                is LinkAction -> org.fcitx.fcitx5.android.utils.AppUtil
+                    .launchMainToClipboardSync(service)
+                is StatusAreaAction -> windowManager.attachWindow(
+                    org.fcitx.fcitx5.android.input.status.StatusAreaWindow()
+                )
+                is LangSwitchShortAction -> {
+                    modes.nextShort()
+                }
+                is LangSwitchLongAction -> {
+                    // G1: long press opens the four-mode picker (26-key / nine-key / handwriting /
+                    // English) instead of cycling; short press still cycles inside the triad.
+                    modes.picker()
+                }
+                is LangSwitchAction -> {
+                    modes.nextShort()
+                }
+                is ShowInputMethodPickerAction -> modes.picker()
+                is KeyAction.BackspaceGestureStartAction -> {
+                    // U5: a fresh backspace press starts a new delete gesture; a guard left by a
+                    // previous long-press undo must not swallow this press.
+                    service.resetUndoCommitGuard()
+                    backspaceSwipeState = Stopped
+                    originalStart = service.currentInputSelection.start
+                    originalEnd = service.currentInputSelection.end
+                    gestureOwner = service.inputSessionId
+                    gestureMovement = service.directEditGeneration
+                    gestureConnection = service.currentInputConnection
+                }
+                is KeyAction.CancelBackspaceGestureAction -> {
+                    try {
+                        if (backspaceSwipeState == Selection) {
+                            service.restoreGestureSelection(gestureOwner, gestureMovement, gestureConnection, originalStart, originalEnd)
+                        }
+                    } finally {
+                        backspaceSwipeState = Stopped
+                        gestureConnection = null
+                    }
+                }
+                is KeyAction.ClearAllTextAction -> {
+                    backspaceSwipeState = Stopped
+                    service.confirmClearEditor(context, originalStart, originalEnd)
+                }
+                is MoveSelectionAction -> {
+                    when (backspaceSwipeState) {
+                        Stopped -> {
+                            backspaceSwipeState = if (
+                                preeditState.isEmpty &&
+                                horizontalCandidate.adapter.total <= 0 // total is -1 on initialization
+                            ) {
+                                service.applySelectionOffset(action.start, action.end)
+                                Selection
+                            } else {
+                                Reset
+                            }
+                        }
+                        Selection -> {
+                            service.applySelectionOffset(action.start, action.end)
+                        }
+                        Reset -> {}
+                    }
+                }
+                is DeleteSelectionAction -> {
+                    when (backspaceSwipeState) {
+                        Stopped -> {}
+                        Selection -> service.deleteSelection()
+                        Reset -> if (action.totalCnt < 0) { // swipe left
+                            val owner = service.inputSessionId
+                            val connection = service.currentInputConnection
+                            if (connection != null) service.postFcitxJob {
+                                if (owner == service.inputSessionId && connection === service.currentInputConnection) reset()
+                            }
+                        }
+                    }
+                    backspaceSwipeState = Stopped
+                    gestureConnection = null
+                    // U5: the finger is up, so the repeat burst is over; allow normal deletes again.
+                    service.resetUndoCommitGuard()
+                }
+                is PickerSwitchAction -> {
+                    // update lastSymbolType only when specified explicitly
+                    val key = action.key?.also { k -> lastPickerType = k.name }
+                        ?: runCatching { PickerWindow.Key.valueOf(lastPickerType) }.getOrNull()
+                        ?: PickerWindow.Key.Emoji
+                    ContextCompat.getMainExecutor(service).execute {
+                        windowManager.attachWindow(key)
+                    }
+                }
+                is SpaceLongPressAction -> modes.picker()
+                is UndoLastCommitAction -> {
+                    // U5：长按退格撤回「上一次上字」。返回 false（无可撤回）时不拦截任何东西，
+                    // 同一次按压的 Repeat 仍按原来的普通连删继续工作，与改前一致。
+                    service.undoLastCommitAfterLongPress()
+                }
+                is KeyAction.DeleteBackwardWordAction -> {
+                    // G35: the repeat switched to word mode. A direct word delete is only safe
+                    // outside a live composition/draft and before the U5 undo consumed the press;
+                    // otherwise fall back to one ordinary engine backspace for this tick.
+                    if (!service.deleteWordBeforeCursorForRepeat()) {
+                        val owner = service.inputSessionId
+                        val connection = service.currentInputConnection
+                        if (connection != null) service.postFcitxJob {
+                            if (owner != service.inputSessionId ||
+                                connection !== service.currentInputConnection
+                            ) return@postFcitxJob
+                            sendKey(KeySym(FcitxKeyMapping.FcitxKey_BackSpace), KeyStates.Virtual)
+                        }
+                    }
+                }
+                else -> {}
+            }
+        }
+    }
+}
+
+/**
+ * #34: the space key commits the highlighted candidate when the strip has one, otherwise it
+ * falls back to literal text (a Latin buffer) or the engine's normal space handling. Pulled out
+ * of the listener so the JVM unit tests can pin the precedence without an Android runtime.
+ */
+internal object SpaceCommitDecision {
+    enum class Target { LOCAL_CHIP, ENGINE_CANDIDATE, LITERAL_TEXT, PLAIN_SPACE }
+
+    /**
+     * M-43: only a real native engine candidate may be committed by space. Keyboard-only aux
+     * chips (spelling suggestion `✎`, whole-sentence correction `→`, emoji, format …) carry
+     * negative indices, so they are never a "force replace" target. Keeping the index test here
+     * makes the rule explicit and testable.
+     */
+    fun engineCandidateIndex(index: Int?): Int? =
+        index?.takeIf { it >= 0 }
+
+    fun decide(
+        localChip: String?,
+        engineCandidate: Int?,
+        typed: String,
+        chinese: Boolean,
+    ): Target = when {
+        !chinese -> Target.PLAIN_SPACE
+        localChip != null -> Target.LOCAL_CHIP
+        engineCandidate != null && typed.isNotEmpty() -> Target.ENGINE_CANDIDATE
+        isAsciiText(typed) -> Target.LITERAL_TEXT
+        else -> Target.PLAIN_SPACE
+    }
+
+    /** Same rule as the listener's Latin-buffer check; duplicated so the JVM tests stay pure. */
+    fun isAsciiText(text: String): Boolean =
+        text.isNotEmpty() && text.all { it.code < 0x80 } &&
+            text.any { it.isLetterOrDigit() }
+}

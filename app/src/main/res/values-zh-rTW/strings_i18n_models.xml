@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_models_cancel">取消</string>
+    <string name="i18n_models_checking">正在檢查…</string>
+
+    <!-- 語音模型 -->
+    <string name="i18n_models_voice_save_failed">無法儲存，請重試。</string>
+
+    <!-- 手寫模型 -->
+    <string name="i18n_models_hw_category">手寫</string>
+    <string name="i18n_models_hw_enable">啟用手寫辨識</string>
+
+    <!-- 語言與輸入 -->
+    <string name="i18n_models_lang_installed">已安裝的輸入方式</string>
+
+    <!-- 鍵盤設定 -->
+    <string name="i18n_models_kb_background_saved">候選欄背景已儲存</string>
+    <string name="i18n_models_kb_background_failed">圖片無法讀取或儲存，請重試</string>
+    <string name="i18n_models_kb_background_present">已選擇自訂圖片；點按更換或還原預設</string>
+    <string name="i18n_models_kb_background_default">使用主題背景；點按選擇圖片</string>
+    <string name="i18n_models_kb_background">候選欄背景</string>
+    <string name="i18n_models_kb_choose_image">選擇圖片</string>
+    <string name="i18n_models_kb_restore_default">還原預設</string>
+    <string name="i18n_models_kb_blur">候選列背景模糊</string>
+
+    <!-- 模組化備份匯入 -->
+    <string name="i18n_models_backup_picker_failed">無法開啟檔案選擇器</string>
+    <string name="i18n_models_backup_isolating">正在隔離並驗證備份…</string>
+    <string name="i18n_models_backup_pins_progress">正在合併釘住內容…（較慢時可返回，還原會繼續）</string>
+    <string name="i18n_models_backup_pins_done">釘住內容還原完成：新增 %1$d 筆，重新釘住 %2$d 筆，已有 %3$d 筆。</string>
+    <string name="i18n_models_backup_images_progress">正在合併釘住圖片…（較慢時可返回，還原會繼續）</string>
+    <string name="i18n_models_backup_images_done">圖片還原完成：新增 %1$d 張，已有 %2$d 張。</string>
+    <string name="i18n_models_backup_learning_progress">正在驗證並還原本機糾偏記錄…（較慢時可返回，還原會繼續）</string>
+    <string name="i18n_models_backup_learning_busy">本機糾偏記錄正被佔用，稍後會自動重試；其餘內容已還原。</string>
+    <string name="i18n_models_backup_learning_done">已還原 %1$d 筆本機糾偏記錄；下次輸入工作階段重新載入。過期記錄不會重新生效。</string>
+    <string name="i18n_models_backup_learning_records_progress">正在合併九鍵置頂、切分鎖定與本機使用記錄…</string>
+    <string name="i18n_models_backup_learning_records_done">已合併 %1$d 筆學習記錄；本機現有記錄會保留，同一詞僅取較大的使用次數。</string>
+    <string name="i18n_models_backup_telemetry_progress">正在合併本機輸入統計…</string>
+    <string name="i18n_models_backup_telemetry_done">已合併 %1$d 筆統計事件；只保存長度與位置，不保存正文。</string>
+    <string name="i18n_models_backup_toolbar_progress">正在驗證並還原工具列設定…</string>
+    <string name="i18n_models_backup_toolbar_done">已還原 %1$d 項工具列設定，本機回復記錄已儲存。未包含的設定保持原樣。</string>
+    <string name="i18n_models_backup_keyboard_done">已還原 %1$d 項鍵盤、候選與標點設定；未包含的設定保持原樣。</string>
+    <string name="i18n_models_backup_files_progress">正在儲存、暫停輸入引擎並還原個人檔案…</string>
+    <string name="i18n_models_backup_files_done">個人詞庫與學習檔案還原完成：%1$d 個檔案。%2$s</string>
+    <string name="i18n_models_backup_files_cleanup_pending">還原暫存未完全清理，已保留在本機。</string>
+    <string name="i18n_models_backup_files_rollback_kept">原檔案回復點保留在本機。</string>
+    <string name="i18n_models_backup_failed">備份驗證或還原未完成：請檢查檔案相容性與儲存狀態。</string>
+    <string name="i18n_models_backup_cleanup_failed">匯入快取未能完全清理，已保留在本機應用程式快取；不影響已完成的還原結果。</string>
+    <string name="i18n_models_backup_paused">還原驗證未完成，輸入引擎已暫停保護個人詞庫。請重新開啟應用程式，勿清除應用程式資料。</string>
+    <string name="i18n_models_backup_pause_failed">輸入引擎暫停未完成，個人檔案尚未寫入。請重新開啟應用程式後重試，勿清除應用程式資料。</string>
+    <string name="i18n_models_backup_restart_committed">個人檔案已還原，輸入引擎尚未重新啟動，請重新開啟應用程式。</string>
+    <string name="i18n_models_backup_restart_not_committed">個人檔案未還原或已回復，輸入引擎尚未重新啟動，請重新開啟應用程式。</string>
+    <string name="i18n_models_backup_personal_failed">個人檔案還原未提交，原檔案已經驗證或回復；輸入引擎已恢復執行。</string>
+    <string name="i18n_models_backup_choice_title">還原使用者資料</string>
+    <string name="i18n_models_backup_choice_empty">此備份沒有可相容還原的個人資料。</string>
+    <string name="i18n_models_backup_choice_files">個人詞庫與學習記錄</string>
+    <string name="i18n_models_backup_choice_pins">釘住的剪貼簿文字</string>
+    <string name="i18n_models_backup_choice_images">釘住的剪貼簿圖片</string>
+    <string name="i18n_models_backup_choice_learning">本機學習糾偏記錄</string>
+    <string name="i18n_models_backup_choice_learning_records">九鍵置頂與使用記錄</string>
+    <string name="i18n_models_backup_choice_telemetry">本機輸入統計</string>
+    <string name="i18n_models_backup_choice_keyboard">鍵盤與候選設定</string>
+    <string name="i18n_models_backup_choice_toolbar">工具列設定</string>
+    <string name="i18n_models_misc_component_handwriting">手寫</string>
+    <string name="i18n_models_misc_component_handwriting_summary">開啟手寫並下載手寫包。</string>
+    <string name="i18n_models_misc_component_voice">語音</string>
+    <string name="i18n_models_misc_component_voice_summary">設定語音輸入與自動標點</string>
+    <string name="i18n_models_hw_model">手寫包</string>
+    <string name="i18n_models_hw_model_bundled">隨包內建 · 可下載更新，離線也能用</string>
+    <string name="i18n_models_hw_model_ready">使用中 · 已下載更新，優先於隨包內建</string>
+    <string name="i18n_models_hw_model_absent">未下載 · 改善連筆與複雜字辨識</string>
+    <string name="i18n_models_hw_model_failed_retry">未下載 · 上次失敗：%1$s · 點按重試</string>
+    <string name="i18n_models_hw_download_title">下載手寫包</string>
+    <string name="i18n_models_hw_download_message">將下載約 %1$s 的手寫包。</string>
+    <string name="i18n_models_hw_download_confirm">下載</string>
+    <string name="i18n_models_hw_delete_title">刪除手寫包</string>
+    <string name="i18n_models_hw_delete_message">手寫仍可用隨包內建版本，之後可隨時重新下載更新。</string>
+    <string name="i18n_models_hw_delete_message_bundled">隨包內建版本仍可用，刪除後離線手寫不受影響。</string>
+    <string name="i18n_models_hw_delete_confirm">刪除</string>
+    <string name="i18n_models_hw_redownload">重新下載</string>
+    <string name="i18n_models_hw_downloading">正在下載手寫包…</string>
+    <string name="i18n_models_hw_deleting">正在刪除手寫包…</string>
+    <string name="i18n_models_hw_download_progress">正在下載手寫包… %1$d%%</string>
+    <string name="i18n_models_hw_download_failed">手寫包下載失敗</string>
+    <string name="i18n_models_hw_missing">手寫包未下載，請在 組件管理 → 手寫 中下載。</string>
+
+
+    <string name="i18n_models_voice_language_bilingual">中文 · English</string>
+</resources>

@@ -1,0 +1,11 @@
+Seesea ranking and word statistics
+
+ranking/jieba-pos.tsv and derived Seesea lexicon frequency data
+Source: fxsjy/jieba, dict.txt, https://github.com/fxsjy/jieba
+Copyright (c) 2013 Sun Junyi. See MIT-jieba.txt.
+Transformation: tools/gen_jieba_pos.py
+
+English vocabulary and English bigram generator: tools/english/build_english_assets.mjs
+Corpus specified by the generator: Chinese Wikipedia, https://zh.wikipedia.org/
+Contributors: https://zh.wikipedia.org/wiki/Special:Statistics
+See https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use for text reuse terms.

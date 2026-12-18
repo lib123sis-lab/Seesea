@@ -1,0 +1,107 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'lib/**'
+      - 'tools/**'
+      - 'gradle.properties'
+      - 'build-logic/**'
+      - '.github/workflows/release.yml'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+          lfs: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install Android platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.1'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK and run unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :lib:lexicon:test :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace --max-workers=2
+
+      - name: Stage APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python tools/assets70/audit.py
+          mapfile -t inputs < <(find app/build/outputs/apk/release -type f -name '*.apk')
+          test "${#inputs[@]}" -eq 1
+          cp "${inputs[0]}" "out/Seesea-unsigned.apk"
+
+          python tools/release/verify_runtime.py out/Seesea-unsigned.apk
+          python tools/native70/audit.py --apk out/Seesea-unsigned.apk
+          python tools/assets70/audit.py --apk out/Seesea-unsigned.apk
+          python tools/ci/check_bundled_payload.py out/Seesea-unsigned.apk
+          (cd out && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android-unsigned
+          path: out/
+          if-no-files-found: error
+
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish single-file executable
+        run: >
+          dotnet publish desktop/clipboard-sync/standalone/PenguinClipboardSync.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:NuGetAudit=false -o out/desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop
+          path: out/desktop/*.exe
+          if-no-files-found: error

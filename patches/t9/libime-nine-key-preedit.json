@@ -1,0 +1,18 @@
+{
+  "patch": "libime-nine-key-preedit.patch",
+  "patchSha256": "d5940bd5f13a20fc0ac86e70089008ba6564cbd965c91cdf11a1afbb4e916fff",
+  "files": [
+    {
+      "path": "src/libime/pinyin/pinyincontext.cpp",
+      "beforeSha256": "a3a85fa3d3ede9336ad40a71bb724f7ddc656b3007727803b0e53b316789d2a2",
+      "afterSha256": "805e9a61f18a009e59d267a2a1f5edb45fd7152618f2067450b2d6e0ff2b8101"
+    }
+  ],
+  "androidLibrary": {
+    "path": "app/src/main/jniLibs/arm64-v8a/libIMEPinyin.so",
+    "sha256": "8bca1cf7d7088ea710f4aae6d19173a31d4422192abf01b4a52c84a347cb6969",
+    "bytes": 614024,
+    "abi": "arm64-v8a",
+    "platform": 23
+  }
+}

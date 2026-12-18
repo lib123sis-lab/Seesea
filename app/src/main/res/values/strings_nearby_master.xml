@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_master">Nearby transfers</string>
+    <string name="home_nearby_summary">Share clipboard contents and files across devices</string>
+    <string name="nearby_master_off">Nearby transfers are off. Discovery, sending and receiving are paused.</string>
+</resources>

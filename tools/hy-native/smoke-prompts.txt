@@ -1,0 +1,12 @@
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为英语，注意只需要输出翻译后的结果，不要额外解释：我在路上。<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：I'm on the way.<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为日语，注意只需要输出翻译后的结果，不要额外解释：我在路上。<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：おはようございます。<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为法语，注意只需要输出翻译后的结果，不要额外解释：我在路上。<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：Bonjour !<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为德语，注意只需要输出翻译后的结果，不要额外解释：我在路上。<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：Guten Morgen!<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为俄语，注意只需要输出翻译后的结果，不要额外解释：我在路上。<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：Доброе утро!<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为韩语，注意只需要输出翻译后的结果，不要额外解释：我在路上。<｜hy_Assistant｜>
+<｜hy_begin▁of▁sentence｜><｜hy_User｜>将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：안녕하세요.<｜hy_Assistant｜>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_marginStart="@dimen/seesea_row_outer_inset"
+    android:layout_marginEnd="@dimen/seesea_row_outer_inset"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:paddingStart="@dimen/seesea_row_inner_inset"
+    android:paddingEnd="@dimen/seesea_row_inner_inset"
+    android:paddingTop="16dp" android:paddingBottom="16dp" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@+id/feedback_title" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:textSize="16sp" android:textColor="?attr/colorOnSurface" />
+        <TextView android:id="@+id/feedback_value" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:textColor="?attr/colorPrimary" />
+    </LinearLayout>
+    <com.google.android.material.slider.Slider android:id="@+id/feedback_slider"
+        android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_off" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_system" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_light" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_medium" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_strong" />
+    </LinearLayout>
+</LinearLayout>

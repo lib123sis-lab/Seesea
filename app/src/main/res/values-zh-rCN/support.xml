@@ -1,0 +1,14 @@
+<resources>
+    <string name="support_developer">支持开发者</string>
+    <string name="support_heading">支持 Seesea</string>
+    <string name="support_intro">如果 Seesea 让你的日常表达更轻松，欢迎支持它的持续开发。无论是否赞助，全部功能始终免费。</string>
+    <string name="support_thanks">谢谢你，让 Seesea 能继续成长。</string>
+    <string name="support_wechat">微信支付</string>
+    <string name="support_alipay">支付宝</string>
+    <string name="support_save">保存收款码</string>
+    <string name="support_saved">已保存收款码。</string>
+    <string name="support_error">保存失败，请选择其他位置。</string>
+    <string name="support_hint">长按收款码尝试打开%1$s。也可保存后在对应应用中从相册扫码。请核对收款人后再付款。</string>
+    <string name="support_fallback">无法直接打开，请保存收款码后在%1$s中从相册扫码。</string>
+    <string name="support_qr">%1$s收款码</string>
+</resources>

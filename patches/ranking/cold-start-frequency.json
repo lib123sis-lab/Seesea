@@ -1,0 +1,51 @@
+{
+  "libimeApplyAfter": "patches/t9/libime-nine-key-preedit.patch",
+  "addonApplyAfter": "patches/ranking/fcitx5-chinese-addons-recent-context.patch",
+  "libimePatch": "libime-1.1.12-phrase-frequency.patch",
+  "libimePatchSha256": "c14da64f0ebc900f41a125a1f16ecdabd4c92986e5902657e6d57bbacc5497aa",
+  "addonPatch": "fcitx5-chinese-addons-phrase-frequency.patch",
+  "addonPatchSha256": "1bb004e6c4eac2d03c3a5c3bed768064b4d4993ca0c81525ab60f726f3e21cc5",
+  "libimeFiles": [
+    {
+      "path": "src/libime/pinyin/pinyindictionary.h",
+      "beforeSha256": "de94f758abbe5ae80b1f162a2b381f0c4c2e73dedea4339d69f67aaa0c8c5677",
+      "afterSha256": "dc2a1d2bda28edf41bd86f6fae24f406cd8f42c1ba661077c1fe7dac5abffeaf"
+    },
+    {
+      "path": "src/libime/pinyin/pinyindictionary.cpp",
+      "beforeSha256": "9c0d9241a16c9b51a67f17dd1fd569c94f71e99c55b3f76b969510374c1d30f0",
+      "afterSha256": "5616523e34b129b8be11997b170c2ecef7e7f30a0d8f671fedc0d58a49834422"
+    },
+    {
+      "path": "src/libime/pinyin/pinyincontext.cpp",
+      "beforeSha256": "805e9a61f18a009e59d267a2a1f5edb45fd7152618f2067450b2d6e0ff2b8101",
+      "afterSha256": "01b1c42b535c540b9ee245e87502f342c0ffc440c572eca85a7157b762d6703f"
+    }
+  ],
+  "addonFiles": [
+    {
+      "path": "im/pinyin/pinyin.cpp",
+      "beforeSha256": "da9d0dab3be1cca2eeb7385f7ec112a80a579f9f262ff33bf8bf5d58609cbe4f",
+      "afterSha256": "e67f9123bd8fe858a53c351bb6d5fcee3ebbb6bfb205aac784960fe183e88dcc"
+    }
+  ],
+  "libraries": [
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libIMEPinyin.so",
+      "bytes": 619648,
+      "sha256": "86fe223eec52d87ffb31f3f3b9dc56f9d65e54c517cb7b3a134ceee6d24be8b3",
+      "abi": "arm64-v8a",
+      "platform": 23,
+      "stl": "c++_shared"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libpinyin.so",
+      "bytes": 756768,
+      "sha256": "205fca6f6c103b0271efafe789806fe964a1b80d6968f448988a087cf64789d3",
+      "abi": "arm64-v8a",
+      "platform": 23,
+      "stl": "c++_shared"
+    }
+  ],
+  "scope": "Only positive priors from enabled external dictionaries; composed N-best phrases receive the whole-phrase prior once. Maximum across overlapping providers, no user dictionary rewrite or bundled phrase data."
+}

@@ -1,0 +1,23 @@
+{
+  "applyAfter": "patches/ranking/libime-1.1.12-phrase-frequency.patch",
+  "patch": "libime-1.1.12-builtin-daily.patch",
+  "patchSha256": "034c4e80351d93af8140dd7ce378384c28369f675a46c63c4bd813c8ca428bb5",
+  "files": [
+    {
+      "path": "src/libime/pinyin/pinyindictionary.h",
+      "beforeSha256": "dc2a1d2bda28edf41bd86f6fae24f406cd8f42c1ba661077c1fe7dac5abffeaf",
+      "afterSha256": "b254a321d32bceace90bf9023beb0fb799eb37ab0ebfbc8d235d6d8c93ddb8d3"
+    },
+    {
+      "path": "src/libime/pinyin/pinyindictionary.cpp",
+      "beforeSha256": "5616523e34b129b8be11997b170c2ecef7e7f30a0d8f671fedc0d58a49834422",
+      "afterSha256": "d1950b3f92600c16d7af51bfad83df3da6caf8459448a3524857fc1fcd9a36d6"
+    }
+  ],
+  "scope": "Base dictionary phrase prior plus enabled external packs, excluding personal learning; daily merged into sc.dict with exact word+reading deduplication.",
+  "library": {
+    "path": "app/src/main/jniLibs/arm64-v8a/libIMEPinyin.so",
+    "bytes": 619744,
+    "sha256": "32622e3cfdb0fae91289818ccf59b44392bc19c6a886e04d4a00542fa9d246e3"
+  }
+}

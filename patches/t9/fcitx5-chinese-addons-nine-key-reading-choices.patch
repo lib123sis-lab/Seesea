@@ -1,0 +1,134 @@
+--- a/im/pinyin/pinyin.h
++++ b/im/pinyin/pinyin.h
+@@ -364,6 +364,9 @@
+     PinyinState(PinyinEngine *engine);
+ 
+     libime::PinyinContext context_;
++    // Reading choice belongs to this numeric composition, not global ranking.
++    std::string nineReading_, nineReadingQuery_;
++    size_t nineReadingSelected_ = 0;
+     bool lastIsPunc_ = false;
+ 
+     PinyinMode mode_ = PinyinMode::Normal;
+--- a/im/pinyin/pinyin.cpp
++++ b/im/pinyin/pinyin.cpp
+@@ -480,12 +480,46 @@
+     std::string pinyin_;
+ };
+ 
++class NineKeyReadingCandidate final : public CandidateWord {
++public:
++    NineKeyReadingCandidate(PinyinEngine *engine, InputContext *owner, std::string query,
++                            size_t selected, std::string reading)
++        : engine_(engine), owner_(owner), query_(std::move(query)), selected_(selected),
++          reading_(std::move(reading)) {
++        setText(Text(reading_.empty() ? "拼音 全部" : "拼音 " + reading_));
++    }
++    void select(InputContext *ic) const override {
++        if (ic != owner_) return;
++        auto *state = ic->propertyFor(&engine_->factory());
++        const auto &context = state->context_;
++        if (!context.useNineKey() || context.userInput() != query_ ||
++            context.selectedLength() != selected_ || context.cursor() != context.size()) return;
++        state->nineReading_ = reading_;
++        state->nineReadingQuery_ = query_;
++        state->nineReadingSelected_ = selected_;
++        engine_->updateUI(ic);
++    }
++private:
++    PinyinEngine *engine_;
++    InputContext *owner_;
++    std::string query_;
++    size_t selected_;
++    std::string reading_;
++};
++
+ void PinyinEngine::updateUI(InputContext *inputContext) {
+     inputContext->inputPanel().reset();
+ 
+     auto *state = inputContext->propertyFor(&factory_);
+     // Use const ref to avoid accidentally change anything.
+     const auto &context = state->context_;
++    if (context.empty() || !context.useNineKey() || context.selected() ||
++        context.cursor() != context.size() ||
++        context.selectedLength() != state->nineReadingSelected_ ||
++        !context.userInput().starts_with(state->nineReadingQuery_)) {
++        state->nineReading_.clear();
++        state->nineReadingQuery_.clear();
++    }
+     if (context.selected()) {
+         fcitx::android::correction::NativeLearningReceipt receipt;
+         auto sentence = context.sentence();
+@@ -783,7 +817,36 @@
+             }
+         };
+ 
++        // Spelling is an action on the draft, not text to commit. Keep native
++        // candidate indices intact so selection and learning refer to the same word.
++        std::vector<std::string> readings;
++        std::vector<size_t> matching;
++        if (context.useNineKey() && context.cursor() == context.size()) {
++            for (size_t idx = 0; idx < candidates.size(); ++idx) {
++                auto pinyin = context.candidateFullPinyin(candidates[idx]);
++                auto reading = pinyin.substr(0, pinyin.find('\''));
++                if (reading.empty()) continue;
++                if (std::find(readings.begin(), readings.end(), reading) == readings.end())
++                    readings.push_back(reading);
++                if (reading == state->nineReading_) matching.push_back(idx);
++            }
++        }
++        if (!state->nineReading_.empty() && matching.empty()) {
++            state->nineReading_.clear(); // No stale constraint may hide every word.
++            state->nineReadingQuery_.clear();
++        }
++        const bool readingFilter = !state->nineReading_.empty();
++        if (readingFilter) {
++            extraCandidates.clear();
++            customCandidateSet.clear();
++            auto pinyin = context.selectedSentence() + context.candidateFullPinyin(candidates[matching.front()]);
++            Text preview(pinyin, TextFormatFlag::Underline);
++            preview.setCursor(pinyin.size());
++            if (!inputPanel.clientPreedit().empty()) inputPanel.setClientPreedit(preview);
++            inputPanel.setPreedit(Text(pinyin));
++        }
+         for (size_t idx = 0, end = candidates.size(); idx < end; idx++) {
++            if (readingFilter && !std::binary_search(matching.begin(), matching.end(), idx)) continue;
+             const auto &candidate = candidates[idx];
+             auto candidateString = candidate.toString();
+             if (customCandidateSet.contains(candidateString)) {
+@@ -807,7 +870,7 @@
+ 
+             // use candidateString before it is moved.
+             const std::vector<std::string> *symbols = nullptr;
+-            if (*config_.symbolsEnabled) {
++            if (*config_.symbolsEnabled && !readingFilter) {
+                 symbols = symbols_.lookup(candidateString);
+             }
+             candidateList->append<PinyinCandidateWord>(
+@@ -831,6 +894,17 @@
+         }
+ 
+         maybeApplyExtraCandidates(true);
++        // First page remains Chinese. Readings follow it, ahead of the long
++        // tail, and remain available to change/clear a choice.
++        if (readings.size() > 1) {
++            int pos = std::min(*config_.pageSize, candidateList->totalSize());
++            if (readingFilter)
++                candidateList->insert(pos++, std::make_unique<NineKeyReadingCandidate>(
++                    this, inputContext, context.userInput(), selectedLength, ""));
++            for (const auto &reading : readings)
++                candidateList->insert(pos++, std::make_unique<NineKeyReadingCandidate>(
++                    this, inputContext, context.userInput(), selectedLength, reading));
++        }
+         candidateList->setSelectionKey(selectionKeys_);
+         if (!candidateList->empty()) {
+             candidateList->setGlobalCursorIndex(0);
+@@ -2473,6 +2547,8 @@
+ 
+ void PinyinEngine::doReset(InputContext *inputContext) const {
+     auto *state = inputContext->propertyFor(&factory_);
++    state->nineReading_.clear();
++    state->nineReadingQuery_.clear();
+     resetStroke(inputContext);
+     resetForgetCandidate(inputContext);
+     state->mode_ = PinyinMode::Normal;

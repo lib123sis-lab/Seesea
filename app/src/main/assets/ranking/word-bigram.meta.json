@@ -1,0 +1,40 @@
+{
+  "format": "WBM1",
+  "version": 1,
+  "flags": 1,
+  "vocab": 60000,
+  "edges": 227449,
+  "tokens": 20824666,
+  "dictionary": {
+    "file": "app/src/main/assets/usr/share/fcitx5/pinyin/t9-full.txt",
+    "words": 234897
+  },
+  "phrases": {
+    "file": "app/src/main/assets/ranking/common-phrases.tsv",
+    "words": 337,
+    "weight": 12
+  },
+  "corpus": {
+    "file": "../corpus/zhwiki.jsonl",
+    "bytesRead": 134217715,
+    "lines": 65722,
+    "truncated": true,
+    "bytesBudget": 134217728
+  },
+  "pruning": {
+    "minWordCount": 20,
+    "minEdgeCount": 4,
+    "maxSuccessors": 12,
+    "maxVocab": 60000,
+    "maxWordLen": 6
+  },
+  "bytes": 2396838,
+  "sha256": "757335b127b7b6dceb94d53631e8c9de400253d3c08a7a03cd07bd12a446fd20",
+  "builtAt": "2026-11-28T05:33:11.171Z",
+  "builtInMs": 40614,
+  "notes": [
+    "scores are quantised log10 probabilities (i16, score*1000)",
+    "words are byte-sorted (UTF-8) so the reader can binary search without loading the string blob",
+    "edges are sorted by nextId within each word"
+  ]
+}

@@ -1,0 +1,12 @@
+LXGWWenKai-Regular.ttf
+Upstream: https://github.com/lxgw/LxgwWenKai
+Source package: Ubuntu fonts-lxgw-wenkai 1.315+repack-1
+Package SHA-256: 49eeb19ed3a438e953c0dfd18ee0d7fbdb997d4ec7bc612f7ca1a79daf22cf05
+License and copyright: ../licenses/OFL-LXGW-WenKai.txt
+
+NotoSerifCJKsc-Regular.otf
+Upstream: https://github.com/notofonts/noto-cjk
+Source package: Ubuntu fonts-noto-cjk 20230817+repack1-3
+Package SHA-256: 7d64b985f6fe128c99eae5610d5c047338e572bdcfb2bb09736be01b824a7f6c
+Extracted the Noto Serif CJK SC Regular face from NotoSerifCJK-Regular.ttc.
+License and copyright: ../licenses/OFL-Noto-Serif-CJK.txt

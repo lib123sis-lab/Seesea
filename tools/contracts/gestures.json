@@ -1,0 +1,282 @@
+{
+  "version": 1,
+  "description": "UNI-6 gesture semantics contract: space/backspace swipes, candidate long-press menus, and the user-guide sentences that describe them.",
+  "thresholds": {
+    "selectionSwipeDp": 10,
+    "spaceSwipeRepeat": true,
+    "backspaceSwipeRepeat": true
+  },
+  "space": {
+    "press": "SymAction(KeySym(FcitxKey_space))",
+    "longPress": {
+      "action": "SpaceLongPressAction",
+      "effect": "InputModeController.picker() single-choice input-mode dialog"
+    },
+    "swipeHorizontal": {
+      "left": "FcitxKey_Left",
+      "right": "FcitxKey_Right",
+      "repeat": "repeat(abs(countX))",
+      "effect": "parent intercepts space before the child swipe; visible native composition sends virtual direction keys, otherwise moves the host selection"
+    }
+  },
+  "backspace": {
+    "tap": "SymAction(FcitxKey_BackSpace) deletes one character",
+    "repeat": "held key repeats the same backspace action",
+    "swipeLeftHold": {
+      "appliesTo": "every BackspaceKey instance (26-key and 9-key)",
+      "action": "ClearAllTextAction",
+      "effect": "confirm dialog, then reset the engine and clear the whole editor through select-all"
+    },
+    "swipeLeft": {
+      "whenComposing": "on release, reset the composition instead of deleting text",
+      "whenIdle": "move the selection; release with negative totalX deletes the selected text",
+      "stateMachine": "Stopped -> Selection when preedit is empty and candidate total <= 0, otherwise Reset; Reset + totalCnt < 0 -> reset()"
+    },
+    "longPress": {
+      "appliesTo": "every BackspaceKey instance",
+      "behaviors": {
+        "BackspaceKey": {
+          "action": "UndoLastCommitAction",
+          "effect": "undo the last committed text when it happened within 30 s and the preedit is empty; otherwise fall back to the normal long-press repeat delete"
+        },
+        "NineKeyBackspaceKey": {
+          "action": "ClearAllTextAction"
+        }
+      }
+    }
+  },
+  "candidateLongPress": {
+    "gate": "revision check; stale presses are ignored",
+    "localCandidate": {
+      "menu": [
+        "action_forget_candidate_word"
+      ],
+      "effect": "HiddenCandidates.hide(text); NineKeyLocalCandidates.remove(text); requestRender()"
+    },
+    "engineCandidate": {
+      "menu": [
+        "action_forget_candidate_word",
+        "engine getCandidateActions() items"
+      ],
+      "effect": "when engine actions exist, forget is merged with engine actions; deep windows expose a guarded hide action"
+    }
+  },
+  "knownGaps": [],
+  "guideStrings": [
+    {
+      "file": "app/src/main/res/values-zh-rCN/strings_i18n_guide.xml",
+      "name": "i18n_guide_pinyin_p2",
+      "contains": [
+        "短按地球键在当前拼音布局、手写和英文之间轮换",
+        "长按地球键或空格键打开输入方式面板"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rCN/strings_i18n_guide.xml",
+      "name": "i18n_guide_pinyin_p3",
+      "contains": [
+        "在空格键上左右滑动可移动光标",
+        "退格键左滑并稍停可确认清空整个输入框",
+        "长按误学的候选可「忘记」该词"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rCN/strings_i18n_guide.xml",
+      "name": "i18n_guide_keys_p3",
+      "contains": [
+        "退格键左滑并稍停可确认清空整个输入框"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/strings_i18n_guide.xml",
+      "name": "i18n_guide_pinyin_p2",
+      "contains": [
+        "短按地球鍵在目前拼音配置、手寫和英文之間輪換",
+        "長按地球鍵或空白鍵開啟輸入方式面板"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/strings_i18n_guide.xml",
+      "name": "i18n_guide_pinyin_p3",
+      "contains": [
+        "在空白鍵上左右滑動可移動游標",
+        "退格鍵左滑並稍停可確認清空整個輸入框",
+        "長按誤學的候選可「忘記」該詞"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/strings_i18n_guide.xml",
+      "name": "i18n_guide_keys_p3",
+      "contains": [
+        "退格鍵左滑並稍停可確認清空整個輸入框"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/strings_i18n_guide.xml",
+      "name": "i18n_guide_pinyin_p2",
+      "contains": [
+        "Short-press the globe key to cycle the current pinyin layout, handwriting and English",
+        "long-press the globe or the space bar to open the input-method panel"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/strings_i18n_guide.xml",
+      "name": "i18n_guide_pinyin_p3",
+      "contains": [
+        "Swipe left or right on the space bar to move the cursor",
+        "swipe left on Backspace and hold briefly to confirm clearing the whole input field",
+        "Long-press a wrongly learned candidate and choose Forget word"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/strings_i18n_guide.xml",
+      "name": "i18n_guide_keys_p3",
+      "contains": [
+        "swipe left on Backspace and hold briefly to confirm clearing the whole input field"
+      ]
+    }
+  ],
+  "sourceAnchors": [
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt",
+      "required": [
+        "selectionSwipeThreshold = dp(CursorDragPolicy.SPACE_SWIPE_THRESHOLD_DP)",
+        "if (def is BackspaceKey)",
+        "leftSwipeHoldEnabled = true",
+        "onLeftSwipeHoldListener = { onAction(KeyAction.ClearAllTextAction) }",
+        "KeyAction.BackspaceGestureStartAction",
+        "KeyAction.MoveSelectionAction(count)",
+        "KeyAction.DeleteSelectionAction(event.totalX)",
+        "KeyAction.CancelBackspaceGestureAction",
+        "if (def is SpaceKey)",
+        "swipeThresholdX = selectionSwipeThreshold",
+        "FcitxKeyMapping.FcitxKey_Left",
+        "FcitxKeyMapping.FcitxKey_Right",
+        "repeat(event.countX.absoluteValue)",
+        "KeyAction.SymAction(KeySym(key))"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt",
+      "required": [
+        "KeyAction.BackspaceGestureStartAction",
+        "originalStart = service.currentInputSelection.start",
+        "KeyAction.ClearAllTextAction",
+        "service.confirmClearEditor(context, originalStart, originalEnd)",
+        "preeditState.isEmpty &&",
+        "horizontalCandidate.adapter.total <= 0",
+        "service.applySelectionOffset(action.start, action.end)",
+        "action.totalCnt < 0",
+        "reset()"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt",
+      "required": [
+        "fun confirmClearEditor",
+        "val strings = dialogContext.localizedResources()",
+        ".setTitle(strings.getText(R.string.i18n_input_clear_editor_title))",
+        ".setMessage(strings.getText(R.string.i18n_input_clear_editor_message))",
+        ".setNegativeButton(strings.getText(R.string.i18n_input_clear_editor_cancel), null)",
+        ".setPositiveButton(strings.getText(R.string.i18n_input_clear_editor_confirm))",
+        "dialogContext.toast(strings.getString(R.string.i18n_input_clear_editor_unsupported))",
+        "reset()",
+        "connection.clearConfirmedEditorSelection("
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/ConfirmedEditorClear.kt",
+      "required": [
+        "performContextMenuAction(android.R.id.selectAll)",
+        "getExtractedText(ExtractedTextRequest(), 0)",
+        "selected.selectionEnd != length",
+        "getTextAfterCursor(1, 0)?.isEmpty() == true",
+        "commitText(\"\", 1)",
+        "setSelection(previousStart, previousEnd)"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt",
+      "required": [
+        "class BackspaceKey(",
+        "Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace)))",
+        "Behavior.Repeat(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace)))",
+        "Behavior.LongPress(KeyAction.UndoLastCommitAction)",
+        "class NineKeyBackspaceKey(",
+        "Behavior.LongPress(KeyAction.ClearAllTextAction)",
+        "class SpaceKey : KeyDef(",
+        "viewId = R.id.button_space",
+        "class MiniSpaceKey : KeyDef(",
+        "viewId = R.id.button_mini_space",
+        "Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)))",
+        "Behavior.LongPress(KeyAction.SpaceLongPressAction)"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/modes/InputModeController.kt",
+      "required": [
+        "fun picker()",
+        "setSingleChoiceItems",
+        "0 -> chooseLayout(KeyboardLayoutChoice.KEY_26)",
+        "1 -> chooseLayout(KeyboardLayoutChoice.KEY_9)",
+        "2 -> if (HandwritingModelStore.ready(context))",
+        "3 -> select(Mode.ENGLISH)"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateComponent.kt",
+      "required": [
+        "fun showCandidateActionMenu(",
+        "fun forgetLocalCandidate(text: String)",
+        "candidateTicketCurrent(ticket)",
+        "CandidateMenuPolicy.Secondary.Forget",
+        "action_forget_candidate_word",
+        "HiddenCandidates.hide(text)",
+        "NineKeyLocalCandidates.remove(text)",
+        "getCandidateActions(idx)"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CursorDragPolicy.kt",
+      "required": [
+        "const val SPACE_SWIPE_THRESHOLD_DP = 10f",
+        "if (space) abs(dx) >= spaceSlop",
+        "else abs(dx) > blankSlop && abs(dx) > abs(dy)"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CursorTouchpad.kt",
+      "required": [
+        "CursorDragPolicy.intercept(",
+        "private fun isSpaceKey(view: View): Boolean = view is KeyView && view.id == R.id.button_space",
+        "isSpaceKey(view) && inside(view, x, y)",
+        "CursorDragPolicy.SPACE_SWIPE_THRESHOLD_DP",
+        "CursorDragPolicy.Route.ENGINE -> service.postFcitxJob",
+        "sendKey(KeySym(key), KeyStates.Virtual)",
+        "CursorDragPolicy.Route.HOST -> service.applySelectionOffset(delta, delta)"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/modes/InputModeCycle.kt",
+      "required": [
+        "fun shortNext(",
+        "Choice.PINYIN_26, Choice.PINYIN_9 -> hand",
+        "Choice.ENGLISH -> if (chinese == Choice.PINYIN_9) Choice.PINYIN_9 else Choice.PINYIN_26"
+      ]
+    }
+  ],
+  "historicalDecisions": [
+    {
+      "id": "alphabet-backspace-longpress",
+      "evidence": "e93648d24 KeyDefPreset.kt: BackspaceKey long press became UndoLastCommitAction; NineKeyBackspaceKey retains ClearAllTextAction"
+    },
+    {
+      "id": "mode-cycle",
+      "evidence": "InputModeCycle.shortNext retains the last Chinese layout; the picker exposes the two layouts separately"
+    },
+    {
+      "id": "clear-confirmation",
+      "evidence": "FcitxInputMethodService.confirmClearEditor asks for confirmation before clearing the whole editor"
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+--- a/im/pinyin/pinyin.h
++++ b/im/pinyin/pinyin.h
+@@ -10,0 +11 @@
++#include "correction/native_learning_owner.h"
+@@ -477,0 +479,4 @@
++    bool c2Idle();
++    void c2FinishBoundary();
++    std::unique_ptr<fcitx::android::correction::NativeLearningOwner> c2_;
++    bool c2Configured_ = false;
+--- a/im/pinyin/pinyin.cpp
++++ b/im/pinyin/pinyin.cpp
+@@ -395,0 +396 @@
++        fcitx::android::correction::NativeLearningReceipt receipt;
+@@ -399,3 +400,9 @@
+-            state->context_.learn();
+-        }
+-        inputContext->commitString(sentence);
++            try {
++                if(c2_) receipt=c2_->learn(state->context_,fcitx::android::correction::NativeSelectionSource::PinyinModel);
++                else if(!c2Configured_) state->context_.learn();
++            } catch(const std::exception &) { PINYIN_ERROR()<<"C2 learning paused; text input remains available"; }
++        }
++        {
++            fcitx::android::correction::NativeCommitReceiptScope commit(receipt,inputContext->uuid().data());
++            inputContext->commitString(sentence);
++        }
+@@ -407,0 +415 @@
++        c2FinishBoundary();
+@@ -801,0 +810,6 @@
++    if(const char *path=std::getenv("FCITX_ANDROID_C2_PRIVATE_DIR")) {
++        c2Configured_=true;
++        try {c2_=std::make_unique<fcitx::android::correction::NativeLearningOwner>(*ime_,path,[this]{return c2Idle();});}
++        catch(const std::exception &) {PINYIN_ERROR()<<"C2 private state unavailable; native learning paused";}
++    }
++
+@@ -820 +834,12 @@
+-PinyinEngine::~PinyinEngine() {}
++PinyinEngine::~PinyinEngine() { c2_.reset(); }
++
++bool PinyinEngine::c2Idle() {
++    return instance_->inputContextManager().foreach([this](InputContext *ic){
++        auto *state=static_cast<PinyinState *>(ic->property(&factory_));
++        return !state || state->context_.userInput().empty();
++    });
++}
++void PinyinEngine::c2FinishBoundary() {
++    if(c2_)try{c2_->finishTrustedMutation();}
++    catch(const std::exception &){PINYIN_ERROR()<<"C2 trusted boundary deferred";}
++}
+@@ -1543,0 +1569,2 @@
++    if(c2Configured_ && !c2_){PINYIN_ERROR()<<"C2 state unavailable; trusted mutation refused";return;}
++    if(c2_)try{c2_->beginTrustedMutation();}catch(const std::exception &){return;}
+@@ -2192,0 +2220,4 @@
++    if ((path=="clearuserdict" || path=="clearalldict") && c2Configured_ && !c2_) {PINYIN_ERROR()<<"C2 state unavailable; clear refused";return;}
++    if ((path=="clearuserdict" || path=="clearalldict") && c2_) {
++        try{c2_->beginTrustedMutation();}catch(const std::exception &){return;}
++    }
+@@ -2202,0 +2234 @@
++    c2FinishBoundary();
+@@ -2228,0 +2261 @@
++    if(c2_)try{c2_->save();}catch(const std::exception &){PINYIN_ERROR()<<"C2 save paused; preserving legacy mirrors";}
+@@ -2355,0 +2389,4 @@
++    if(c2Configured_ && !c2_){PINYIN_ERROR()<<"C2 state unavailable; cloud learning refused";return;}
++
++    if(c2_)try{c2_->beginTrustedMutation();}catch(const std::exception &){return;}
++
+--- a/im/pinyin/CMakeLists.txt
++++ b/im/pinyin/CMakeLists.txt
+@@ -10,0 +11,6 @@
++if(NOT FCITX_ANDROID_C2_SOURCE_DIR)
++    message(FATAL_ERROR "Pinned Android C2 build requires FCITX_ANDROID_C2_SOURCE_DIR")
++endif()
++target_sources(pinyin PRIVATE "${FCITX_ANDROID_C2_SOURCE_DIR}/correction/native_learning_bridge.cpp")
++target_include_directories(pinyin PRIVATE "${FCITX_ANDROID_C2_SOURCE_DIR}")
++target_compile_features(pinyin PRIVATE cxx_std_20)

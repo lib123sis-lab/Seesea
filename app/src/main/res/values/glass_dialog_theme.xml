@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window blur needs a translucent floating window; this overlay is only
+         used for glass dialogs, not for activities or the input-method window. -->
+    <style name="ThemeOverlay.Fcitx.GlassDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowIsFloating">true</item>
+    </style>
+</resources>
