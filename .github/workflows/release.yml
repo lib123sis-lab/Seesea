@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'examples/**'
       - 'app/**'
       - 'lib/**'
       - 'tools/**'
@@ -57,6 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
+          ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample :lib:lexicon:jar --max-workers=2
           ./gradlew :lib:lexicon:test :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace --max-workers=2
 
       - name: Stage APK

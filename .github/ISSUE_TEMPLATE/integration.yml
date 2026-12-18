@@ -1,0 +1,24 @@
+name: 接口与开发建议
+description: 提出复用场景、模块接入或接口改动
+body:
+  - type: markdown
+    attributes:
+      value: 请使用虚构样例，避免上传真实输入记录或账号信息。
+  - type: textarea
+    id: step0
+    attributes:
+      label: 使用场景和目标模块
+    validations:
+      required: true
+  - type: textarea
+    id: step1
+    attributes:
+      label: 建议的输入、输出与错误处理
+    validations:
+      required: true
+  - type: textarea
+    id: step2
+    attributes:
+      label: 如何验证
+    validations:
+      required: false

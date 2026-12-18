@@ -1,0 +1,24 @@
+name: 候选结果反馈
+description: 报告缺词、排序、重复上屏或退格异常
+body:
+  - type: markdown
+    attributes:
+      value: 请使用虚构样例，避免上传真实输入记录或账号信息。
+  - type: textarea
+    id: step0
+    attributes:
+      label: 键盘布局、版本和输入序列
+    validations:
+      required: true
+  - type: textarea
+    id: step1
+    attributes:
+      label: 逐步操作与实际候选
+    validations:
+      required: true
+  - type: textarea
+    id: step2
+    attributes:
+      label: 期望结果及同码词
+    validations:
+      required: false

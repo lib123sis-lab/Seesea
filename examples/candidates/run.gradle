@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Run with ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample
+gradle.afterProject { p ->
+    if (p.path == ':lib:lexicon') {
+        p.kotlin.sourceSets.test.kotlin.srcDir(p.rootProject.file('examples/candidates'))
+        p.tasks.register('runExample', JavaExec) {
+            dependsOn p.tasks.named('testClasses')
+            classpath = p.sourceSets.test.runtimeClasspath
+            mainClass.set('seesea.example.CandidateExampleKt')
+        }
+    }
+}
