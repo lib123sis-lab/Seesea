@@ -29,7 +29,7 @@ values = {'version':android['tag_name'], 'winver':windows['tag_name']}
 files = {}
 parts = json.loads((root/'parts.json').read_text(encoding='utf8'))
 parallel = {}
-hosts = ['gh-proxy.org', 'cdn.gh-proxy.org', 'hub.ddayh.com', 'gh.monlor.com', 'edgeone.gh-proxy.org']
+hosts = ['gh-proxy.org', 'cdn.gh-proxy.org', 'hub.ddayh.com', 'gh.monlor.com']
 mirror = os.getenv('SEESEA_CDN', '').strip()
 if mirror and not re.fullmatch(r'https://[a-z0-9.-]+/assets/', mirror):
     raise ValueError('Invalid mirror origin')
