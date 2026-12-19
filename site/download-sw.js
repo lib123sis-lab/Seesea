@@ -22,16 +22,23 @@ async function download(name, range) {
   if ((range && !match) || start > end || start >= size)
     return new Response(null, {status:416, headers:{'Content-Range':'bytes */'+size}})
   const controllers = new Set()
+  const cooldown = new Map()
   let closed = false
   const stop = () => { closed = true; for (const c of controllers) c.abort() }
   async function block(i) {
     const from = i * chunk, to = Math.min(size, from + chunk) - 1
-    for (let j = 0; j < mirrors.length && !closed; j++) {
+    const routes = mirrors.map((_,j) => mirrors[(i+j)%mirrors.length])
+    // Try healthy origins before retrying a stalled or invalid endpoint.
+    const now = Date.now()
+    routes.sort((a,b) => Number(cooldown.get(a)>now) - Number(cooldown.get(b)>now))
+    for (const route of routes) {
+      if (closed) break
       const c = new AbortController()
       controllers.add(c)
-      const timer = setTimeout(() => c.abort(), 35000)
+      let timer = setTimeout(() => c.abort(), 15000)
+      let valid = false
       try {
-        const res = await fetch(mirrors[(i+j)%mirrors.length] + url, {
+        const res = await fetch(route + url, {
           signal:c.signal, credentials:'omit', referrerPolicy:'no-referrer',
           headers:{Range:'bytes='+from+'-'+to}
         })
@@ -41,15 +48,23 @@ async function download(name, range) {
         for (;;) {
           const {done,value} = await reader.read()
           if (done) break
+          clearTimeout(timer)
+          timer = setTimeout(() => c.abort(), 15000)
           data.set(value,pos)
           pos += value.length
         }
         if (pos !== data.length) continue
         const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',data))
         if (Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('') !== hashes[i]) continue
+        valid = true
         return data.subarray(Math.max(start-from,0),Math.min(end-from+1,data.length))
       } catch { /* retry only this range */ }
-      finally { clearTimeout(timer); c.abort(); controllers.delete(c) }
+      finally {
+        clearTimeout(timer)
+        c.abort()
+        controllers.delete(c)
+        if (!valid) cooldown.set(route,Date.now()+120000)
+      }
     }
     return null
   }
