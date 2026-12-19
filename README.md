@@ -2,7 +2,7 @@
 
 适用于 Android 的中文输入法，基于 Fcitx5 for Android。拼音、手写、语音识别和翻译在本机运行。开启多端互联后，可以在局域网内手动选择设备发送文件或剪贴板内容。
 
-[下载 0.70 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.70/Seesea-0.70-arm64-v8a.apk) · [发布说明与校验值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.70) · [开发接入](docs/INTEGRATION.md) · [贡献指南](CONTRIBUTING.md) · [讨论与建议](https://github.com/lib123sis-lab/Seesea/discussions)
+[中文下载站与备用线路](https://lib123sis-lab.github.io/Seesea/) · [下载 0.70 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.70/Seesea-0.70-arm64-v8a.apk) · [发布说明与校验值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.70) · [开发接入](docs/INTEGRATION.md) · [贡献指南](CONTRIBUTING.md) · [讨论与建议](https://github.com/lib123sis-lab/Seesea/discussions)
 
 ## 安装
 

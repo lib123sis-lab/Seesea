@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="下载 Seesea 看海输入法、Windows 互联客户端、完整源码和九键算法，查看安装说明和文件校验值。">
+<meta name="referrer" content="no-referrer">
+<title>Seesea 看海输入法 · 下载与开源</title>
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css"><script defer src="verify.js"></script>
+</head>
+<body>
+<header><nav><a class="brand" href="./"><svg viewBox="0 0 36 36" width="34" aria-hidden="true"><circle cx="18" cy="18" r="18" fill="#075b91"/><circle cx="22" cy="11" r="4" fill="#ffd39c"/><path d="M4 18q6-5 14 0t14 0M6 24q6-5 12 0t12 0" fill="none" stroke="white" stroke-width="2.4"/></svg>Seesea</a>
+<a href="#download">下载</a><a href="#source">开发者</a><a href="https://github.com/lib123sis-lab/Seesea">GitHub ↗</a></nav></header>
+<main>
+<section class="hero">
+<div class="intro"><span class="tag">ANDROID　 /　@@version@@</span>
+<h1>看海输入法</h1>
+<p>拼音、手写、语音和翻译，都能在本机离线使用。<br>连上同一局域网，还能与电脑互传文字和文件。</p>
+<a class="primary" href="#download">选择下载　↓</a><a class="more" href="https://github.com/lib123sis-lab/Seesea/releases/tag/@@version@@">更新日志 ↗</a></div>
+</section>
+<section id="download"><h2>下载应用</h2>
+<div class="grid">
+<article><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24a14 14 0 0 1 28 0Z" fill="currentColor"/><path d="m9 13-4-7m18 7 4-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="18" r="1.6" fill="white"/><circle cx="22" cy="18" r="1.6" fill="white"/></svg><h3>Android 输入法</h3><small>@@version@@</small></div>
+<p>Android 6.0 及以上 · ARM64</p>
+<a class="download" href="@@apk@@">下载 APK <span>@@apksize@@　↓</span></a>@@apklinks@@</article>
+<article><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M2 4h13v12H2zm15 0h13v12H17zM2 18h13v12H2zm15 0h13v12H17z"/></svg><h3>Windows 互联</h3><small>@@winver@@</small></div>
+<p>Windows 10 / 11 · x64 单文件客户端</p>
+<a class="download" href="@@exe@@">下载 EXE <span>@@exesize@@　↓</span></a>@@exelinks@@</article>
+</div>
+<p class="note">默认从 GitHub 下载。连接较慢时可展开“备用下载与校验”，两条备用线路均由第三方提供。<a href="SHA256SUMS.txt">查看全部校验值 ↗</a></p>
+</section>
+<section id="source"><h2>开发者资源</h2>
+<div class="list"><article><a href="@@src@@">完整源码 <span>ZIP · @@srcsize@@　↓</span></a>@@srclinks@@</article>
+<article><a href="@@deps@@">上游依赖源码 <span>ZIP · @@depssize@@　↓</span></a>@@depslinks@@</article>
+<article><a href="@@jar@@">九键拼音 JVM 模块 <span>JAR · @@jarsize@@　↓</span></a>@@jarlinks@@</article></div>
+<div class="links"><a href="https://github.com/lib123sis-lab/Seesea/blob/main/docs/INTEGRATION.md">模块接入 ↗</a><a href="https://github.com/lib123sis-lab/Seesea/tree/main/examples/candidates">九键示例 ↗</a><a href="https://github.com/lib123sis-lab/Seesea/blob/main/docs/RELEASE70.md">构建指南 ↗</a><a href="https://github.com/lib123sis-lab/Seesea/blob/main/RESOURCE_LICENSES.md">资源许可 ↗</a></div></section>
+<section class="help"><h2>安装与校验</h2>
+<details><summary>如何启用看海输入法？</summary><p>在 Android 设备上安装 APK，在系统设置中搜索“输入法”，启用 Seesea 后切换至看海输入法。从调试版迁移时，请先导出数据并确认恢复成功，再移除旧版。</p></details>
+<details><summary>如何与 Windows 互传文件？</summary><p>让手机和电脑连接同一局域网，打开 Windows 客户端，在输入法设置中开启多端互联。在附近设备中选择接收方，发送文字或文件，并在接收端确认。</p></details>
+<details><summary>如何校验下载的文件？</summary><p>在 Windows 下载目录中打开 PowerShell，运行下面的命令，按实际文件名替换引号中的内容。将结果与本页对应的 SHA-256 逐位比较。若不一致，请勿安装，改用 GitHub 原站重新下载。</p><code>Get-FileHash "文件名" -Algorithm SHA256</code></details>
+</section></main>
+<footer>Seesea · 看海输入法<a href="https://github.com/lib123sis-lab/Seesea/issues">问题反馈 ↗</a></footer>
+</body></html>
