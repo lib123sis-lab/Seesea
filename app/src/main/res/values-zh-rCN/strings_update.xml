@@ -17,4 +17,7 @@
     <string name="update_no_notes">该历史版本未提供简介。</string>
     <string name="migration_backup">迁移资料 · 备份与恢复</string>
     <string name="parallel_progress">%1$d 路并行下载 · %2$d%%</string>
+    <string name="update_rebuilding">正在重建并校验安装包…</string>
+    <string name="update_full_retry">增量更新失败，改用完整安装包…</string>
+    <string name="update_delta">增量更新 · 失败时将下载完整安装包 %1$s</string>
 </resources>

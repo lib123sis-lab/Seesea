@@ -17,4 +17,7 @@
     <string name="update_no_notes">No summary in this older release.</string>
     <string name="migration_backup">Migration · Backup and restore</string>
     <string name="parallel_progress">%1$d parallel connections · %2$d%% downloaded</string>
+    <string name="update_rebuilding">Preparing verified update…</string>
+    <string name="update_full_retry">Retrying with full APK…</string>
+    <string name="update_delta">Delta update · Full APK %1$s if needed</string>
 </resources>
