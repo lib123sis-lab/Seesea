@@ -1,8 +1,7 @@
 name: Seesea Pages
 on:
   workflow_dispatch:
-  release:
-    types: [published, edited]
+  # Pages only permits main. Release tags cannot deploy this environment.
   push:
     branches: [main]
     paths: ['site/**', '.github/workflows/pages.yml']

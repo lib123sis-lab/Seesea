@@ -29,7 +29,7 @@ values = {'version':android['tag_name'], 'winver':windows['tag_name']}
 files = {}
 parts = json.loads((root/'parts.json').read_text(encoding='utf8'))
 parallel = {}
-hosts = ['edgeone.gh-proxy.org', 'gh.monlor.com', 'cdn.gh-proxy.org', 'hub.ddayh.com', 'gh-proxy.org']
+hosts = ['gh-proxy.org', 'cdn.gh-proxy.org', 'hub.ddayh.com', 'gh.monlor.com', 'edgeone.gh-proxy.org']
 for key, data, suffix in [('apk',android,'-arm64-v8a.apk'),('exe',windows,'Seesea-Windows-x64.exe'),
                           ('src',android,'-source.zip'),('bridge',bridge,'-arm64-v8a.apk'),('deps',shared,'-upstream.zip'),('jar',shared,'.jar')]:
     matches = [a for a in data['assets'] if a['name'].endswith(suffix)]
