@@ -43,7 +43,7 @@ class AboutFragment : PaddingPreferenceFragment() {
                     holder.itemView.findViewById<TextView>(R.id.about_app_name)
                         ?.text = context.getString(R.string.app_name)
                     holder.itemView.findViewById<TextView>(R.id.about_app_version)
-                        ?.text = context.getString(R.string.settings_about_version_format, BuildConfig.VERSION_NAME)
+                        ?.text = context.getString(R.string.settings_about_version_format, org.fcitx.fcitx5.android.data.update.AndroidRelease.installedLabel)
                 }
             })
             if (DeveloperSupportSheet.available(context)) {
@@ -64,7 +64,12 @@ class AboutFragment : PaddingPreferenceFragment() {
             }
             addCategory(R.string.version) {
                 isIconSpaceReserved = false
+                addPreference(R.string.migration_backup) {
+                    navigateWithAnim(SettingsRoute.BackupRestore)
+                }
                 addPreference(UpdatePreference(this@AboutFragment))
+                val notes = requireContext().assets.open("release-notes.txt").bufferedReader().use { it.readText() }
+                addInfo(R.string.update_notes, notes.substringAfter('\n').trim())
                 addInfo(R.string.build_time, formatDateTime(BuildConfig.BUILD_TIME))
             }
         }

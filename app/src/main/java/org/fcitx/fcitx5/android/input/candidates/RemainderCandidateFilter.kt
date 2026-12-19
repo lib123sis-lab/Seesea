@@ -26,6 +26,12 @@ internal object RemainderCandidateFilter {
     }
 
     /** Pinyin of [text] without apostrophes/tones, or `null` when a character is unknown. */
+    fun initialsMismatch(text: String, code: String): Boolean {
+        if (text.length != code.length) return false
+        val readings = HandwritingPinyin.readingMap()
+        return text.indices.any { i -> readings[text[i]]?.firstOrNull()?.let { it != code[i] } == true }
+    }
+
     fun pinyinOf(text: String): String? {
         if (text.isEmpty()) return null
         val lexicon = NineKeyLexicon.current()

@@ -13,4 +13,7 @@
     <string name="update_install">安装 %1$s</string>
     <string name="update_permission">允许安装后返回这里，再次点按安装</string>
     <string name="update_install_failed">无法打开系统安装程序</string>
+    <string name="update_notes">本次更新</string>
+    <string name="update_no_notes">该历史版本未提供简介。</string>
+    <string name="migration_backup">迁移资料 · 备份与恢复</string>
 </resources>

@@ -95,12 +95,17 @@ object BackupThemeMigration {
                 val end = bg["videoEndMs"]?.jsonPrimitive?.long ?: 0L
                 var duration = bg["videoDurationMs"]?.jsonPrimitive?.long ?: 0L
                 require(loop || (start == 0L && end == 0L && duration == 0L)) { "图片主题包含视频参数" }
+                // Earlier exports omitted the PNG original. Only reuse this theme's own
+                // verified crop, never a device path, a different theme or a video.
+                val pngSource = !loop && bg.getValue("srcFilePath").jsonPrimitive.content
+                    .replace('\\', '/').substringAfterLast('/') == "$name-src.png"
+                val useCrop = pngSource && "$name-src.png" !in byName
                 fun relocate(key: String, suffix: String, cropped: Boolean): JsonPrimitive {
                     // Old absolute paths are labels only, never opened or used as destinations.
                     val leaf = bg.getValue(key).jsonPrimitive.content.replace('\\', '/').substringAfterLast('/')
                     val shared = loop && !cropped && leaf.matches(Regex("video-[a-f0-9]{64}-src"))
-                    require(shared || leaf == "$name$suffix" || leaf.matches(Regex(Regex.escape(name) + "-restore-[a-f0-9]{64}" + Regex.escape(suffix)))) { "主题图片引用不属于当前主题" }
-                    val imageEntry = requireNotNull(byName[leaf]) { "主题缺少引用的图片" }
+                    require(shared || (!cropped && pngSource) || leaf == "$name$suffix" || leaf.matches(Regex(Regex.escape(name) + "-restore-[a-f0-9]{64}" + Regex.escape(suffix)))) { "主题图片引用不属于当前主题" }
+                    val imageEntry = requireNotNull(byName[if (!cropped && useCrop) "$name-cropped.png" else leaf]) { "主题缺少引用的图片" }
                     if (shared) require(leaf == "video-${imageEntry.sha256}-src") { "视频内容摘要不匹配" }
                     val video = loop && !cropped
                     val file = checkedFile(backup, imageEntry, (if (video) 512L else 32L) * 1024 * 1024)
@@ -131,6 +136,10 @@ object BackupThemeMigration {
                     bg.forEach { (key, value) -> put(key, value) }
                     put("srcFilePath", relocate("srcFilePath", "-src", false))
                     put("croppedFilePath", relocate("croppedFilePath", "-cropped.png", true))
+                    if (useCrop) {
+                        put("cropRect", JsonNull)
+                        put("cropRotation", 0)
+                    }
                     if (loop) put("videoDurationMs", duration)
                 }
                 JsonObject(normalized + ("backgroundImage" to rewritten))

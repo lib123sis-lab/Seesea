@@ -295,7 +295,7 @@
             android:name=".data.localsend.ReceivedFileOpenReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="org.fcitx.fcitx5.android.localsend.OPEN_RECEIVED" />
+                <action android:name="${applicationId}.localsend.OPEN_RECEIVED" />
             </intent-filter>
         </receiver>
 

@@ -13,4 +13,7 @@
     <string name="update_install">Install %1$s</string>
     <string name="update_permission">Allow installation, then return and tap Install again.</string>
     <string name="update_install_failed">Cannot open the system installer</string>
+    <string name="update_notes">What’s new</string>
+    <string name="update_no_notes">No summary in this older release.</string>
+    <string name="migration_backup">Migration · Backup and restore</string>
 </resources>

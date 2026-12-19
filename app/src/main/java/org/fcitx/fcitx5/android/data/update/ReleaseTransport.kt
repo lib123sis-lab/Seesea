@@ -19,7 +19,8 @@ internal object ReleaseTransport {
 
     @Serializable
     data class Metadata(
-        val tag_name: String, val draft: Boolean, val prerelease: Boolean, val assets: List<Asset>
+        val tag_name: String, val draft: Boolean, val prerelease: Boolean, val assets: List<Asset>,
+        val body: String? = null
     )
 
     @Serializable
@@ -34,6 +35,8 @@ internal object ReleaseTransport {
 
     fun metadata(body: String): Metadata = json.decodeFromString<Metadata>(body)
 
+    fun releases(body: String): List<Metadata> = json.decodeFromString(body)
+
     suspend fun lookup(api: String): String {
         val conn = URL(api).openConnection() as HttpsURLConnection
         try {
@@ -42,7 +45,7 @@ internal object ReleaseTransport {
             conn.connectTimeout = 10_000
             conn.readTimeout = 12_000
             conn.setRequestProperty("Accept", "application/vnd.github+json")
-            conn.setRequestProperty("User-Agent", "Seesea/0.70")
+            conn.setRequestProperty("User-Agent", "Seesea/${org.fcitx.fcitx5.android.BuildConfig.VERSION_NAME}")
             conn.setRequestProperty("Cache-Control", "no-cache")
             if (conn.responseCode != 200) throw IOException("Release lookup failed")
             val bytes = java.io.ByteArrayOutputStream()
@@ -73,7 +76,7 @@ internal object ReleaseTransport {
                     conn.connectTimeout = 10_000
                     conn.readTimeout = 20_000
                     conn.setRequestProperty("Accept-Encoding", "identity")
-                    conn.setRequestProperty("User-Agent", "Seesea/0.70")
+                    conn.setRequestProperty("User-Agent", "Seesea/${org.fcitx.fcitx5.android.BuildConfig.VERSION_NAME}")
                     if (conn.responseCode != 200 || conn.url.protocol != "https") throw IOException("HTTP")
                     val length = conn.getHeaderField("Content-Length")?.toLongOrNull()
                     if (length != null && length != release.size) throw IOException("Length")

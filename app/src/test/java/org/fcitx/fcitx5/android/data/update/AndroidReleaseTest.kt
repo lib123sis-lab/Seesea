@@ -10,11 +10,45 @@ class AndroidReleaseTest {
     private val asset = """{"name":"Seesea-0.70-arm64-v8a.apk","size":816714604,"state":"uploaded","browser_download_url":"$url","digest":"sha256:$digest"}"""
     private val body = """{"tag_name":"v0.70","draft":false,"prerelease":false,"assets":[$asset]}"""
 
+    @Test fun migrationRequiresSignedTargetMetadata() {
+        val next = body.replace("0.70", "0.72").replace("\"draft\"", "\"body\":\"### 0.72 更新（1432）\\n- Migration guide\",\"draft\"")
+        assertEquals(1432, AndroidRelease.migration(next).code)
+        for (bad in listOf(body, next.replace("1432", "1431"), next.replace("0.72", "0.73"),
+                next.replace("- Migration guide", ""), next.replace("uploaded", "pending"))) {
+            assertTrue(runCatching { AndroidRelease.migration(bad) }.isFailure)
+        }
+    }
+
+    @Test fun onlyCurrentReleaseNotesAreShown() {
+        val body = "## Seesea\n\n### 0.70 更新（1422）\n\n- A\n- B\n\n### 安装\nolder"
+        assertEquals("- A\n- B", AndroidRelease.summary(body, "0.70", 1422))
+        assertEquals("new", AndroidRelease.summary("versionCode: 1422\nnew", "0.70", 1422))
+    }
+
     @Test fun compareNumericVersions() {
         assertTrue(AndroidRelease.newer("0.70", "0.69.9"))
         assertTrue(AndroidRelease.newer("0.70.10", "0.70.9"))
         assertFalse(AndroidRelease.newer("0.70", "0.70.0"))
         assertFalse(AndroidRelease.newer("0.70", "1.0"))
+    }
+
+    @Test fun sameVersionBuildsAndPreviewPromotion() {
+        val stable = body.replace("\"draft\"", "\"body\":\"### 0.70 更新（1412）\",\"draft\"")
+        val preview = body.replace("v0.70", "v0.70-1422").replace("\"prerelease\":false", "\"prerelease\":true")
+        val release = AndroidRelease.parse(stable)
+        assertTrue(release.newerThan("0.70", 1402))
+        assertFalse(release.newerThan("0.70", 1412))
+        assertFalse(release.newerThan("0.71", 1402))
+        assertFalse(AndroidRelease.parse(body).newerThan("0.70", 1402))
+        val selected = AndroidRelease.select("[$stable,$preview]")
+        assertTrue(selected.preview)
+        assertEquals(1422, selected.code)
+        assertTrue(selected.newerThan("0.70", 1412))
+        assertFalse(selected.newerThan("0.70-debug", 1422))
+        val promoted = stable.replace("### 0.70 更新（1412）", "versionCode: 1422")
+        assertFalse(AndroidRelease.select("[$preview,$promoted]").preview)
+        val invalid = preview.replace("uploaded","pending")
+        assertFalse(AndroidRelease.select("[$stable,$invalid]").preview)
     }
 
     @Test fun mirrorsThenOriginal() {

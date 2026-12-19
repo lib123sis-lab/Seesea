@@ -54,6 +54,40 @@ class BackupThemeMigrationTest {
         }
         assertFalse(destination.exists())
     }
+    @Test fun pngOriginalIsRetainedOrRecoveredFromOwnCropOnly() {
+        val original = json()
+        val bg = original.getValue("backgroundImage").jsonObject
+        val png = JsonObject(original + ("backgroundImage" to JsonObject(bg + mapOf(
+            "srcFilePath" to JsonPrimitive("/old/$name-src.png"), "cropRotation" to JsonPrimitive(90)))))
+        for (present in listOf(false, true)) {
+            val files = listOf("$name-cropped.png") + if (present) listOf("$name-src.png") else emptyList()
+            val plan = BackupThemeMigration.plan(backup(png, files), temp.root, emptySet(), ::dimensions).single()
+            assertEquals(2, plan.images.size)
+            val source = plan.images.entries.single { it.key.endsWith("-src") }.value.source
+            assertEquals(if (present) "$name-src.png" else "$name-cropped.png", source.name)
+            val result = Json.parseToJsonElement(plan.jsonBytes.decodeToString()).jsonObject["backgroundImage"]!!.jsonObject
+            if (!present) {
+                assertEquals(JsonNull, result["cropRect"])
+                assertEquals(0, result["cropRotation"]!!.jsonPrimitive.int)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupThemeMigration.plan(backup(png, listOf("other-cropped.png")), temp.root, emptySet(), ::dimensions)
+        }
+    }
+
+    @Test fun onlyKnownDebugAndReleasePackagesAreInterchangeable() {
+        val id = "org.fcitx.fcitx5.android"
+        assertTrue(BackupSchema.compatiblePackage("$id.debug", "seesea.ime"))
+        assertTrue(BackupSchema.compatiblePackage(id, "seesea.ime"))
+        assertTrue(BackupSchema.compatiblePackage("seesea.ime.debug", "seesea.ime"))
+        assertFalse(BackupSchema.compatiblePackage("seesea.ime.fake", "seesea.ime"))
+        assertTrue(BackupSchema.compatiblePackage("$id.debug", id))
+        assertTrue(BackupSchema.compatiblePackage(id, "$id.debug"))
+        assertFalse(BackupSchema.compatiblePackage("$id.fake", id))
+        assertFalse(BackupSchema.compatiblePackage("org.example.debug", "org.example"))
+    }
+
     private fun video(start: Long = 0, end: Long = 0, duration: Long = 0, loop: Boolean = true): JsonObject {
         val original = json()
         val bg = original.getValue("backgroundImage").jsonObject

@@ -217,6 +217,13 @@ class FcitxApplication : Application() {
         // background thread and never touches user data.
         org.fcitx.fcitx5.android.utils.StorageBudget.enforceAsync(directBootAwareContext)
         if (!isDirectBootMode) {
+            if (BuildConfig.BUILD_TYPE == "release") coroutineScope.launch(Dispatchers.IO) {
+                val prefs = org.fcitx.fcitx5.android.input.InputToolPreferences.preferences(this@FcitxApplication)
+                val keys = listOf("handwriting-fusion-track-weight", "handwriting-fusion-image-weight")
+                if (keys.any(prefs::contains)) prefs.edit().remove(keys[0]).remove(keys[1]).apply()
+                runCatching { ReleaseCleanup.removeEvaluationFiles(filesDir) }
+                    .onFailure { Timber.w("Handwriting evaluation cleanup deferred") }
+            }
             org.fcitx.fcitx5.android.data.backup.AutoExportScheduler.sync(this)
             // Scheduled cache/crash/archive cleanup; no-op until the configured interval elapses.
             org.fcitx.fcitx5.android.data.backup.AutoCleanup.runIfDueAsync(this)

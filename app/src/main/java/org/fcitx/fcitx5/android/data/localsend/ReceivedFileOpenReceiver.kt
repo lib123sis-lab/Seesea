@@ -118,7 +118,7 @@ class ReceivedFileOpenReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "ReceivedFileOpenReceiver"
-        internal const val ACTION_OPEN = "org.fcitx.fcitx5.android.localsend.OPEN_RECEIVED"
+        internal const val ACTION_OPEN = org.fcitx.fcitx5.android.BuildConfig.APPLICATION_ID + ".localsend.OPEN_RECEIVED"
         private const val EXTRA_PATH = "org.fcitx.fcitx5.android.localsend.extra.PATH"
         private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
         private const val MIME_DIRECTORY = "vnd.android.document/directory"

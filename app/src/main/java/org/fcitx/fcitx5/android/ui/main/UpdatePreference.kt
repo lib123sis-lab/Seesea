@@ -63,7 +63,7 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
         pending = null
         ready = null
         setTitle(R.string.update_check)
-        val current = context.getString(R.string.current_version) + " " + BuildConfig.VERSION_NAME
+        val current = context.getString(R.string.current_version) + " " + AndroidRelease.installedLabel
         summary = if (message == null) current else "$current · $message"
     }
 
@@ -71,14 +71,16 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
         setTitle(R.string.update_checking)
         setSummary(R.string.update_cancel)
         val update = withContext(Dispatchers.IO) { AndroidRelease.latest() }
-        if (!AndroidRelease.newer(update.version, BuildConfig.VERSION_NAME)) {
+        if (!update.newerThan(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)) {
             reset(context.getString(R.string.update_current))
         } else if ("arm64-v8a" !in Build.SUPPORTED_ABIS) {
-            reset(context.getString(R.string.update_abi, update.version))
+            reset(context.getString(R.string.update_abi, update.label))
         } else {
             pending = update
-            title = context.getString(R.string.update_download, update.version, Formatter.formatFileSize(context, update.asset.size))
-            setSummary(R.string.update_mirror)
+            title = context.getString(R.string.update_download, update.label, Formatter.formatFileSize(context, update.asset.size))
+            summary = context.getString(R.string.update_notes) + "\n" +
+                update.notes.ifBlank { context.getString(R.string.update_no_notes) } +
+                "\n\n" + context.getString(R.string.update_mirror)
         }
     }
 
@@ -118,7 +120,7 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
             }
         }
         ready = target
-        title = context.getString(R.string.update_install, update.version)
+        title = context.getString(R.string.update_install, update.label)
         summary = null
     }
 

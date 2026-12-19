@@ -16,7 +16,7 @@ import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.translation.HyPrompt
 
-internal class PillLanguageOrder(private val names: List<String>, active: List<Int>) :
+internal class PillLanguageOrder(private val names: List<String>, active: List<Int>, private val selectable: Boolean = true) :
     RecyclerView.Adapter<PillLanguageOrder.Row>() {
     private val selected = active.toMutableList()
     private val all = HyPrompt.languages
@@ -24,7 +24,7 @@ internal class PillLanguageOrder(private val names: List<String>, active: List<I
     fun tags() = selected.mapTo(linkedSetOf()) { all[it] }
     fun reset() {
         selected.clear()
-        selected.addAll(HyPrompt.defaults.map { all.indexOf(it) })
+        selected.addAll(if (selectable) HyPrompt.defaults.map { all.indexOf(it) } else all.indices.toList())
         notifyDataSetChanged()
     }
     fun move(from: Int, to: Int): Boolean {
@@ -48,19 +48,23 @@ internal class PillLanguageOrder(private val names: List<String>, active: List<I
         adapter = this@PillLanguageOrder
         helper.attachToRecyclerView(this)
     }
-    class Row(ctx: Context) : RecyclerView.ViewHolder(LinearLayout(ctx)) {
-        val check = AppCompatCheckBox(ctx)
+    class Row(ctx: Context, selectable: Boolean) : RecyclerView.ViewHolder(LinearLayout(ctx)) {
+        val check = if (selectable) AppCompatCheckBox(ctx) else null
+        val label: android.widget.TextView = check ?: androidx.appcompat.widget.AppCompatTextView(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            textSize = 16f
+        }
         val handle = ImageView(ctx)
         init {
             val size = (48 * ctx.resources.displayMetrics.density).toInt()
             (itemView as LinearLayout).apply {
                 layoutParams = RecyclerView.LayoutParams(-1, -2)
                 gravity = Gravity.CENTER_VERTICAL
-                check.minHeight = size
-                addView(check, LinearLayout.LayoutParams(0, -2, 1f))
+                label.minHeight = size
+                addView(label, LinearLayout.LayoutParams(0, -2, 1f))
                 handle.apply {
                     setImageResource(R.drawable.ic_seesea_more_vert)
-                    setColorFilter(check.currentTextColor)
+                    setColorFilter(label.currentTextColor)
                     isFocusable = true
                     scaleType = ImageView.ScaleType.CENTER
                 }
@@ -69,7 +73,7 @@ internal class PillLanguageOrder(private val names: List<String>, active: List<I
         }
     }
     override fun getItemCount() = all.size
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Row(parent.context).also { row ->
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Row(parent.context, selectable).also { row ->
         row.handle.setOnTouchListener { handle, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN && row.bindingAdapterPosition in selected.indices) {
                 handle.parent.requestDisallowInterceptTouchEvent(true)
@@ -86,8 +90,8 @@ internal class PillLanguageOrder(private val names: List<String>, active: List<I
     }
     override fun onBindViewHolder(row: Row, position: Int) {
         val id = rows()[position]
-        row.check.apply {
-            text = names[id]
+        row.label.text = names[id]
+        row.check?.apply {
             setOnCheckedChangeListener(null)
             isChecked = id in selected
             setOnCheckedChangeListener { _, yes ->

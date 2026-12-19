@@ -13,4 +13,7 @@
     <string name="update_install">安裝 %1$s</string>
     <string name="update_permission">允許安裝後返回這裡，再次點按安裝</string>
     <string name="update_install_failed">無法開啟系統安裝程式</string>
+    <string name="update_notes">本次更新</string>
+    <string name="update_no_notes">此歷史版本未提供簡介。</string>
+    <string name="migration_backup">遷移資料 · 備份與還原</string>
 </resources>

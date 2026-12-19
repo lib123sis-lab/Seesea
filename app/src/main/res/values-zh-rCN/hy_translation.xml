@@ -18,6 +18,7 @@
     <string name="hy_close">关闭翻译</string>
     <string name="hy_choose">请先选词</string>
     <string name="hy_detect">自动识别</string>
+    <string name="hy_editor_order">翻译页语言排序</string>
     <string name="hy_languages">药丸中的语言</string>
     <string name="hy_few">请至少保留两种语言</string>
     <string name="hy_restore">恢复默认</string>

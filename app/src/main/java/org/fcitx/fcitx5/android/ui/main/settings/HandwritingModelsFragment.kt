@@ -2,7 +2,6 @@
 package org.fcitx.fcitx5.android.ui.main.settings
 
 import android.text.format.Formatter
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -19,10 +18,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.InputToolPreferences
-import org.fcitx.fcitx5.android.input.handwriting.HandwritingEvalDialog
+import org.fcitx.fcitx5.android.input.handwriting.evaluationListener
 import org.fcitx.fcitx5.android.input.handwriting.OfflineRecognition
 import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingDownloadRecovery
 import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingModelItem
@@ -43,10 +41,6 @@ class HandwritingModelsFragment:PaddingPreferenceFragment() {
     private var job:Job?=null
     private var generation=0L
     private var evalToolbar:Toolbar?=null
-    private val evalEntry=View.OnLongClickListener {
-        runCatching { HandwritingEvalDialog(requireContext()).show() }
-        true
-    }
     private fun text(id:Int,vararg args:Any):String=requireContext().getString(id,*args)
     private fun size(bytes:Long)=Formatter.formatFileSize(requireContext(),bytes)
     private fun enabledNow()=InputToolPreferences.enabled(requireContext(),InputToolPreferences.Tool.HANDWRITING)
@@ -96,9 +90,9 @@ class HandwritingModelsFragment:PaddingPreferenceFragment() {
         toggle?.isChecked=enabledNow()
         updateDependentRows(enabledNow())
         refresh()
-        if (BuildConfig.DEBUG) {
+        evaluationListener()?.let { listener ->
             evalToolbar=requireActivity().findViewById<Toolbar>(R.id.toolbar)?.also {
-                it.setOnLongClickListener(evalEntry)
+                it.setOnLongClickListener(listener)
             }
         }
     }

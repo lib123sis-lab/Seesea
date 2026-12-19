@@ -31,6 +31,9 @@ import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.clipboardManager
 import timber.log.Timber
 
+// Reading a backup must not initialise the Android clipboard service.
+internal val retentionHourOptions = intArrayOf(1, 2, 3, 6, 12, 18, 24)
+
 object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Default) {
     private lateinit var clbDb: ClipboardDatabase
@@ -408,7 +411,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
      * Age budgets offered by the clipboard settings page, in hours. The first entry is the
      * default; the rest let a user keep a longer history without exposing raw time values.
      */
-    val RETENTION_HOUR_OPTIONS = intArrayOf(1, 2, 3, 6, 12, 18, 24)
+    val RETENTION_HOUR_OPTIONS = retentionHourOptions
 
     /**
      * Hour budget lives in the same SharedPreferences file as the count budget, but under its own

@@ -4,6 +4,10 @@
 
 [中文下载站与备用线路](https://lib123sis-lab.github.io/Seesea/) · [下载 0.70 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.70/Seesea-0.70-arm64-v8a.apk) · [发布说明与校验值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.70) · [开发接入](docs/INTEGRATION.md) · [贡献指南](CONTRIBUTING.md) · [讨论与建议](https://github.com/lib123sis-lab/Seesea/discussions)
 
+## 0.71（1422）迁移版
+
+已安装原签名 0.70 正式版的用户可在「关于 → 检查更新」获取 0.71，安装后先将 ZIP 导出到下载目录，再检查更新获取独立应用 0.72。保留旧版直到导入和核对完成。调试版用户请直接导出 ZIP，安装 0.72 后手动导入。
+
 ## 安装
 
 Android 6.0 及以上，ARM64。完整安装包约 817 MB，内置离线模型。安装后在系统输入法设置中启用并选择 Seesea。开发包使用独立的 `.debug` 包名，迁移前请先导出备份，确认数据已恢复后再移除旧应用。

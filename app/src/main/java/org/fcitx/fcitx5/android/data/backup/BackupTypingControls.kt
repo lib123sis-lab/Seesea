@@ -18,7 +18,7 @@ internal object BackupTypingControls {
     private val bool = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.BOOLEAN)
     val rules = mapOf(
         HOURS to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, predicate = {
-            it as Int in ClipboardManager.RETENTION_HOUR_OPTIONS
+            it as Int in org.fcitx.fcitx5.android.data.clipboard.retentionHourOptions
         }),
         TypingPreferences.EMOJI_RECOMMEND to bool,
         NEIGHBOR to bool, FILTER to bool,

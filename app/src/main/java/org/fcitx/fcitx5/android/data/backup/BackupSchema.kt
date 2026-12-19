@@ -38,9 +38,17 @@ internal object BackupSchema {
         return "entries/${root.id}/$path"
     }
 
+    private val seeseaPackages = setOf(
+        "seesea.ime", "seesea.ime.debug",
+        "org.fcitx.fcitx5.android", "org.fcitx.fcitx5.android.debug"
+    )
+
+    internal fun compatiblePackage(source: String, target: String): Boolean =
+        source == target || (source in seeseaPackages && target in seeseaPackages)
+
     fun validate(manifest: BackupManifest, expectedPackage: String, currentVersionCode: Long) {
         require(manifest.schemaVersion == 1) { "不支持的备份格式版本" }
-        require(manifest.metadata.applicationId == expectedPackage &&
+        require(compatiblePackage(manifest.metadata.applicationId, expectedPackage) &&
             expectedPackage.matches(Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))) { "备份包名不匹配" }
         require(manifest.metadata.versionName.isNotBlank() && manifest.metadata.versionName.length <= 64 &&
             manifest.metadata.versionCode > 0 && manifest.metadata.exportedAt >= 0) { "备份版本信息不合法" }

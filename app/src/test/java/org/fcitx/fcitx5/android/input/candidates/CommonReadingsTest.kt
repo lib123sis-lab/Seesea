@@ -5,6 +5,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommonReadingsTest {
+    @Test fun wholeWordsOutrankAStalePrefixUsingShippedReadings() {
+        val path = listOf(java.io.File("src/main/assets"), java.io.File("app/src/main/assets"))
+            .first { it.isDirectory }.resolve("lexicon/readings.tsv")
+        val lexicon = path.useLines { org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.parse(it) }
+        val db = CommonReadings.build(lexicon.rows.asSequence(), emptyList(), lexicon.scores)
+        for ((code, prefix, expected) in listOf(Triple("haolehaole", "还", "好了好了"),
+                Triple("wbmb", "我把", "我不明白"), Triple("mlnb", "茉莉", "茉莉奶白"))) {
+            val hits = db.lookup(code, true)
+            val phrase = hits.wholePhrase(code)
+            assertEquals(code, expected, phrase)
+            val (words, tickets) = ExactPhrasePromotion.promote(arrayOf(prefix, expected), intArrayOf(0, 9), phrase)
+            assertEquals(expected, words.first())
+            assertEquals(9, tickets.first())
+            if (code == "wbmb") assertFalse("我不满意" in hits.words)
+        }
+    }
+
     @Test fun omissionNeverSupplantsAnExactSpelling() {
         val db = CommonReadings.build(sequenceOf("纪念\tji nian", "金边\tjin bian"))
         val hit = db.lookup("jinian", true)

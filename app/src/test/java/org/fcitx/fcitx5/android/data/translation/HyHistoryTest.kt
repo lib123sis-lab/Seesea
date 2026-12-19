@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HyHistoryTest {
+    @Test fun editorOrderAlwaysIncludesEveryLanguage() {
+        val reordered = HyPrompt.editorOrder("ja,xx,ja,zh")
+        assertEquals(listOf(2, 0, 1), reordered.take(3))
+        assertEquals(HyPrompt.languages.indices.toList(), reordered.sorted())
+        assertEquals(HyPrompt.languages.indices.toList(), HyPrompt.editorOrder(null))
+        assertEquals(0 to 1, HyPrompt.direction(reordered, 0, 1))
+    }
+
     @Test fun oneDraftKeepsPinnedVersionsAndLeavesOtherSessionsAlone() {
         val partial = HyRecord("你好", "Hello")
         val pinned = partial.copy(pinned = true)

@@ -510,6 +510,14 @@ internal class CommonReadings private constructor(private val scores: Map<String
                        val correction: String? = null, val gridOnly: List<String> = emptyList()) {
         // A complete syllable also looks like an abbreviation (chan -> ch + an).
         // Preserve real homographs such as xian / xi an, but never fabricate a typo.
+        // Only a complete multi-character spelling may displace a shorter prefix.
+        fun wholePhrase(code: String): String? {
+            if (code.length < 4 || code.any { it !in 'a'..'z' }) return null
+            if (exact.isNotEmpty()) return exact.first().takeIf { it.length >= 3 }
+            if (code.length > 6 || code.any { it in "aeiouv" }) return null
+            return abbreviated.firstOrNull { it.length == code.length }
+        }
+
         fun exactOnly(): Matches = if (exact.isEmpty()) NONE else Matches(exact, emptyList(), emptyList())
 
         fun inContext(previous: String?): Matches {

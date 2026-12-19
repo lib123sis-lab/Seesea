@@ -15,6 +15,27 @@ plugins {
 
 apply(from = "bundled-voice.gradle.kts")
 
+val verifyReleaseNotes by tasks.registering {
+    val notes = layout.projectDirectory.file("src/main/assets/release-notes.txt")
+    val version = android.defaultConfig.versionName
+    val code = android.defaultConfig.versionCode
+    inputs.file(notes)
+    doLast {
+        val lines = notes.asFile.readLines()
+        check(lines.firstOrNull() == "### $version 更新（$code）" &&
+            lines.drop(1).joinToString("\n").trim().length in 8..600) {
+            "Write the update summary for $version ($code) in app/src/main/assets/release-notes.txt"
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseNotes) }
+
+// A public preview is the release binary. Its channel is GitHub metadata only.
+tasks.register("assembleSeeseaPreview") {
+    group = "build"
+    dependsOn("assembleRelease")
+}
+
 // Source tables stay in the checkout. Never silently ship a stale compiled projection.
 val verifySeeseaLexicon by tasks.registering {
     val assets = layout.projectDirectory.dir("src/main/assets")
@@ -111,6 +132,7 @@ android {
         }
         sourceSets.getByName(type) {
             java.srcDir("src/performance/java")
+            java.srcDir("src/release/java")
         }
     }
 

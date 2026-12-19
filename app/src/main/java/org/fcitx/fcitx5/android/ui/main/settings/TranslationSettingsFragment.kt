@@ -106,6 +106,13 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                 }
             }
         })
+        screen.addPreference(Preference(ctx).apply {
+            isPersistent = false
+            isIconSpaceReserved = false
+            setTitle(R.string.hy_editor_order)
+            summary = options.editorLanguages.take(3).joinToString("、") { options.names[it] } + "…"
+            setOnPreferenceClickListener { manage(editor = true); true }
+        })
         val records = object : Preference(ctx) {
             init {
                 layoutResource = R.layout.hy_recent
@@ -385,12 +392,12 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
     private fun button(body: LinearLayout, name: String, checked: Boolean = false, click: () -> Unit) =
         historyButton(body, name, checked, click)
 
-    private fun manage() {
+    private fun manage(editor: Boolean = false) {
         modal?.dismiss()
         val dialog = BottomSheetDialog(requireContext())
         modal = dialog
-        val body = dialog.settingsPanel(R.string.hy_languages)
-        val order = PillLanguageOrder(options.names, options.active)
+        val body = dialog.settingsPanel(if (editor) R.string.hy_editor_order else R.string.hy_languages)
+        val order = PillLanguageOrder(options.names, if (editor) options.editorLanguages else options.active, selectable = !editor)
         val list = order.view(dialog.context)
         body.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         val actions = LinearLayout(dialog.context).apply { gravity = android.view.Gravity.END }
@@ -408,7 +415,7 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
             val tags = order.tags()
             if (tags.size < 2) Toast.makeText(dialog.context, R.string.hy_few, Toast.LENGTH_SHORT).show()
             else {
-                options.select(tags)
+                if (editor) options.setEditorOrder(tags) else options.select(tags)
                 dialog.dismiss()
                 refresh()
             }

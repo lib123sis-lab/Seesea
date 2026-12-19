@@ -18,6 +18,8 @@ internal object HyPrompt {
         return (saved.orEmpty().split(',').map { languages.indexOf(it) }.filter { it in enabled } + enabled).distinct()
     }
 
+    fun editorOrder(saved: String?) = ordered(languages.toSet(), saved)
+
     fun direction(active: List<Int>, a: Int, b: Int): Pair<Int, Int> {
         if (a == b && a in active) return a to a
         val first = a.takeIf { it in active } ?: active.first { it != b }

@@ -10,7 +10,12 @@ internal class HyOptions(ctx: Context) {
     val active get() = HyPrompt.ordered(prefs.getStringSet("enabled", null), prefs.getString("order", null))
     val pair get() = HyPrompt.direction(active, prefs.getInt("from", 0), prefs.getInt("to", 1))
     /** The editor has its own direction. A pill is a quick list, never an allow-list. */
-    val editorLanguages get() = HyPrompt.languages.indices.toList()
+    val editorLanguages get() = HyPrompt.editorOrder(prefs.getString("editor.order", null))
+
+    fun setEditorOrder(tags: Set<String>) {
+        require(tags == HyPrompt.languages.toSet())
+        prefs.edit().putString("editor.order", tags.joinToString(",")).apply()
+    }
     val editorPair get() = HyPrompt.direction(editorLanguages,
         prefs.getInt("editor.from", pair.first), prefs.getInt("editor.to", pair.second))
     val editorAuto get() = prefs.getBoolean("editor.auto", auto())

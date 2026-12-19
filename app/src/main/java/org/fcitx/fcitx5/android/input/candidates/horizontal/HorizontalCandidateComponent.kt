@@ -1360,6 +1360,8 @@ class HorizontalCandidateComponent :
             finalIndices = promotedIndices
         }
         var trustedHead: String? = null
+        var wholePhrase: String? = null
+        var matchingInitials: List<String> = emptyList()
         var fullBackup: String? = null
         var verified: List<String> = emptyList()
         if (!englishMode && !emailShown && !preeditHadCommittedPart && !t9EnglishActive() &&
@@ -1383,6 +1385,12 @@ class HorizontalCandidateComponent :
                         (first == promotedPhrase && (first.length >= code.length || matches.priorityInitials.isEmpty())) ||
                         isFavorite(first) ||
                         finalIndices.first() in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE)
+                    if (!protect && local.isEmpty() && !completeSyllable) {
+                        wholePhrase = matches.wholePhrase(code)?.takeUnless(HiddenCandidates::isHidden)
+                        if (wholePhrase?.length == code.length && matches.exact.isEmpty()) {
+                            matchingInitials = matches.abbreviated
+                        }
+                    }
                     val oldPositions = HashMap<String, Int>(finalTexts.size * 2)
                     finalTexts.forEachIndexed { index, word -> oldPositions.putIfAbsent(word, index) }
                     val original = if (!protect && !englishMode && local.isEmpty() &&
@@ -1638,6 +1646,23 @@ class HorizontalCandidateComponent :
                 })
             finalTexts = literal.first
             finalIndices = literal.second
+        }
+        // Stability and prefix passes may have restored a stale shorter native head.
+        // Reuse the original ticket for an existing word so taps consume the right input.
+        if (literalInput && !whole && local.isEmpty() && !paging.deepActive && paging.stripPage == 0 &&
+            personal.isEmpty() && userFirst == null && explicitPin == null) {
+            wholePhrase?.let { phrase ->
+                val head = finalTexts.firstOrNull()
+                val wrongInitials = head != null && matchingInitials.isNotEmpty() &&
+                    head.length == phrase.length && head !in matchingInitials &&
+                    RemainderCandidateFilter.initialsMismatch(head, ranking.phraseCode().replace("'", "").replace(" ", ""))
+                if ((head == null || ((head.length < phrase.length || wrongInitials) && !isFavorite(head))) &&
+                    finalIndices.firstOrNull() !in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE) {
+                    val promoted = ExactPhrasePromotion.promote(finalTexts, finalIndices, phrase, PHRASE_INDEX_BASE)
+                    finalTexts = promoted.first
+                    finalIndices = promoted.second
+                }
+            }
         }
         stableStrip.displayed(panelPreedit, finalTexts)
         if (trackSegment && !preeditHadCommittedPart)

@@ -13,13 +13,25 @@ import kotlinx.coroutines.ensureActive
 import org.fcitx.fcitx5.android.BuildConfig
 
 internal object AndroidRelease {
-    const val PACKAGE = "org.fcitx.fcitx5.android"
+    const val PACKAGE = "seesea.ime"
+    private const val BRIDGE = "org.fcitx.fcitx5.android"
     private const val SIGNER = "fa7523ce6804df3d308df77a675a01281d4bebb948000d2bfb84ae4d1c04f643"
     private const val REPO = "lib123sis-lab/Seesea"
-    private const val API = "https://api.github.com/repos/$REPO/releases/latest"
+    private val API = "https://api.github.com/repos/$REPO/releases" +
+        if (BuildConfig.APPLICATION_ID == BRIDGE) "/tags/v0.72" else "?per_page=10"
     private val versionPattern = Regex("[0-9]{1,9}([.][0-9]{1,9}){1,3}")
 
-    data class Update(val version: String, val asset: ReleaseTransport.Release)
+    val installedLabel get() = BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
+
+    data class Update(val version: String, val asset: ReleaseTransport.Release, val code: Int? = null,
+                      val preview: Boolean = false, val notes: String = "") {
+        val label get() = (if (code == null) version else "$version ($code)") + if (preview) " · Beta" else ""
+        fun newerThan(name: String, installedCode: Int): Boolean {
+            val current = name.removeSuffix("-debug")
+            if (code != null && code <= installedCode) return false
+            return newer(version, current) || (code != null && !newer(current, version))
+        }
+    }
 
     fun newer(remote: String, installed: String): Boolean {
         fun parts(value: String): List<Int> {
@@ -35,23 +47,68 @@ internal object AndroidRelease {
         return false
     }
 
-    fun parse(body: String): Update {
-        val data = ReleaseTransport.metadata(body)
-        val version = data.tag_name.removePrefix("v")
-        require(!data.draft && !data.prerelease && data.tag_name == "v$version" && versionPattern.matches(version))
+    internal fun summary(body: String, version: String, code: Int?): String {
+        val lines = body.lines()
+        val heading = if (code == null) -1 else lines.indexOfFirst { it.trim() == "### $version 更新（$code）" }
+        return lines.drop(heading + 1).asSequence().map(String::trim)
+            .dropWhile { it.isBlank() || it.startsWith('#') || it.startsWith("versionCode") }
+            .takeWhile { !it.startsWith('#') && !it.startsWith("APP SHA") && !it.startsWith("APK SHA") }
+            .filter { it.isNotBlank() }.joinToString("\n").take(600)
+    }
+
+    fun parse(body: String): Update = parse(ReleaseTransport.metadata(body))
+
+    private fun parse(data: ReleaseTransport.Metadata): Update {
+        require(!data.draft)
+        val tag = data.tag_name
+        val version = tag.removePrefix("v").substringBefore('-')
+        require(versionPattern.matches(version))
+        val tagged = if (tag == "v$version") null else {
+            val n = tag.substringAfterLast('-').toInt()
+            require(n > 0 && tag == "v$version-$n")
+            n
+        }
+        require(!data.prerelease || tagged != null)
+        // Existing stable tags have a changelog heading. Future ones use versionCode.
+        val body = data.body.orEmpty()
+        val marker = Regex("""(?m)^versionCode\s*[:=]\s*(\d+)\s*$""").find(body)
+        val heading = Regex("""(?m)^###\s+""" + Regex.escape(version) + """\s+更新\s*[（(](\d+)[）)]""").find(body)
+        val declared = (marker ?: heading)?.let { it.groupValues[1].toInt().also { code -> require(code > 0) } }
+        require(tagged == null || marker == null || tagged == declared)
+        val code = tagged ?: declared
         val name = "Seesea-$version-arm64-v8a.apk"
-        val url = "https://github.com/$REPO/releases/download/v$version/$name"
-        val asset = data.assets.single { it.name == name }
+        val url = "https://github.com/$REPO/releases/download/$tag/$name"
+        val asset = requireNotNull(data.assets.singleOrNull { it.name == name })
         require(asset.state == "uploaded" && asset.browser_download_url == url && asset.size in 1L..2147483648L)
         val hash = requireNotNull(asset.digest)
         require(hash.matches(Regex("sha256:[0-9a-f]{64}")))
-        return Update(version, ReleaseTransport.Release(name, asset.size, hash.substringAfter(':'), url))
+        return Update(version, ReleaseTransport.Release(name, asset.size, hash.substringAfter(':'), url), code, data.prerelease,
+            summary(body, version, code))
+    }
+
+    internal fun select(body: String): Update {
+        val releases = ReleaseTransport.releases(body).mapNotNull {
+            try { parse(it) } catch (_: IllegalArgumentException) { null }
+        }
+        return requireNotNull(releases.maxWithOrNull { a, b ->
+            when {
+                newer(a.version, b.version) -> 1
+                newer(b.version, a.version) -> -1
+                a.code != b.code -> (a.code ?: 0).compareTo(b.code ?: 0)
+                else -> b.preview.compareTo(a.preview)
+            }
+        })
+    }
+
+    internal fun migration(body: String): Update = parse(body).also {
+        require(it.version == "0.72" && it.code == 1432 && !it.preview && it.notes.isNotBlank())
     }
 
     suspend fun latest(): Update {
         for (url in listOf(API, "https://gh-proxy.org/$API", "https://gh-proxy.com/$API")) {
             try {
-                return parse(ReleaseTransport.lookup(url))
+                val response = ReleaseTransport.lookup(url)
+                return if (BuildConfig.APPLICATION_ID == BRIDGE) migration(response) else select(response)
             } catch (_: IOException) {
                 currentCoroutineContext().ensureActive()
             } catch (_: IllegalArgumentException) {
@@ -73,8 +130,9 @@ internal object AndroidRelease {
         }
         val info = requireNotNull(pm.getPackageArchiveInfo(file.absolutePath, flags))
         require(info.packageName == PACKAGE && info.versionName == update.version && info.certificate() == SIGNER)
-        if (context.packageName == PACKAGE) {
-            require(pm.getPackageInfo(PACKAGE, flags).certificate() == SIGNER)
+        require(update.code == null || info.versionCode == update.code)
+        if (context.packageName == PACKAGE || context.packageName == BRIDGE) {
+            require(pm.getPackageInfo(context.packageName, flags).certificate() == SIGNER)
             require(info.versionCode > BuildConfig.VERSION_CODE)
         }
     }

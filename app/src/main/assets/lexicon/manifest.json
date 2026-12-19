@@ -2,7 +2,7 @@
   "format": "SLX1",
   "version": "1.1",
   "sourceRows": {
-    "daily-vocabulary": 586,
+    "daily-vocabulary": 588,
     "personal-vocabulary": 1004,
     "common-readings": 3318,
     "hotwords": 454,
@@ -11,13 +11,13 @@
   },
   "overlayTiers": {
     "A": 286,
-    "B": 3007,
+    "B": 3009,
     "C": 303,
     "D": 7767,
     "E": 2267
   },
   "overlayDuplicates": 154,
-  "uniqueOverlay": 13630,
+  "uniqueOverlay": 13632,
   "aliases": [
     [
       "233354",
@@ -49,7 +49,7 @@
     ]
   ],
   "rejected": [],
-  "compactRows": 9374,
+  "compactRows": 9376,
   "originalRows": 219379,
   "originalUnique": 219375,
   "keys": 149340,
@@ -58,7 +58,7 @@
   "inputs": {
     "usr/share/fcitx5/pinyin/t9-full.txt": "e96dd918c6b5bfa92ebf8d1c34d4250e95ee5ca1bce1a71f582b4158a3fbd2ec",
     "ranking/jieba-pos.tsv": "a7954c568a5b3df3a3115f8a20b287db18b1e6dcfbcffcac68c24427e54854ba",
-    "dictionaries/daily-vocabulary.tsv": "80d412c51f4f678acd54b9475084f68c7dc71816d3ae2356a40eed7762bc80a6",
+    "dictionaries/daily-vocabulary.tsv": "3ddaae5c1d8e11afb9220cc0980bf1882b08bfc3a40dd56b5b685375a25bb576",
     "dictionaries/personal-vocabulary.tsv": "5615b15fbe448fa7da8a803cf64a91e2c689f58e53eedf4011a8d329ac9923e3",
     "dictionaries/common-readings.tsv": "a6fbeec74d1378819a291280f3de07ee1e6e15cb3dafccf06be764e6d6afe730",
     "dictionaries/hotwords.tsv": "418f40ad55568f2bd3a777ab0871cc02a8e1a742f091ea167a311acbbfdc98a7",
@@ -67,6 +67,6 @@
   },
   "outputs": {
     "full.slx": "fd54ecf110e32894dfd183e612f81aa3c0af8f453e659719552183daf1dfacbb",
-    "readings.tsv": "0abea9d60a48dca6f9cd0c070d4d9f0c32b0d47b7543f67ece6e0df152089c86"
+    "readings.tsv": "73c77e54eba5faf2c37e02638337734ead0414ffcd239a56768c2ec3b09b180e"
   }
 }

@@ -60,7 +60,7 @@ class BackupDataCatalog(externalFiles: File, private val includeUserDictionaries
                 addFile(BackupRoot.PINYIN_CONFIG, "data/pinyin", name)
             // Matches ThemeFilesManager's immediate-file storage; no recursive arbitrary payloads.
             for (name in if (includeLegacyThemes) children("theme") else emptyList()) {
-                if (name.endsWith(".json") || name.endsWith("-src") || name.endsWith("-cropped.png"))
+                if (name.endsWith(".json") || name.endsWith("-src") || name.endsWith("-src.png") || name.endsWith("-cropped.png"))
                     addFile(BackupRoot.THEMES, "theme", name)
             }
         }
