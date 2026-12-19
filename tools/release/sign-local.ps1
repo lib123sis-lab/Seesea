@@ -28,7 +28,7 @@ try {
     if (!$Apk -or !$Output -or (Test-Path $Output)) { throw 'Specify unsigned APK and a new output file' }
     $meta=& "$bt\aapt.exe" dump badging $Apk
     Assert-Success
-    if ($meta[0] -notmatch "^package: name='org\.fcitx\.fcitx5\.android' versionCode='1422' versionName='0\.71' " -or $meta -match '^application-debuggable') { throw 'Unexpected package or debug build' }
+    if ($meta[0] -notmatch "^package: name='seesea\.ime' " -or $meta -match '^application-debuggable') { throw 'Unexpected package or debug build' }
     $secure=Get-Content -LiteralPath $pass | ConvertTo-SecureString
     $env:SEESEA_SIGN_ONCE=[Net.NetworkCredential]::new('', $secure).Password
     & "$bt\apksigner.bat" sign --ks $key --ks-key-alias seesea --ks-pass env:SEESEA_SIGN_ONCE --out $Output $Apk

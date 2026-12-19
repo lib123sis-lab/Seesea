@@ -88,7 +88,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.fcitx.fcitx5.android"
+        applicationId = "seesea.ime"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk { abiFilters += "arm64-v8a" }

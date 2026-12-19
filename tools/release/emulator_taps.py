@@ -4,7 +4,7 @@ import re, subprocess, sys, xml.etree.ElementTree as ET
 CASES=dict(duomeinika='多梅尼卡', manyi='满意', gurenbuqi='古人不欺', kuake='夸克', xhs='小红书',
            shanghaishi='上海市', jintian='今天', hahaha='哈哈哈', beijing='北京', nihao='你好')
 KEYS={k:f'input tap {start+i*108} {y};' for row,start,y in [('qwertyuiop',54,1640),('asdfghjkl',108,1824),('zxcvbnm',216,1998)] for i,k in enumerate(row)}
-PACKAGE='org.fcitx.fcitx5.android'
+PACKAGE='seesea.ime'
 FIXTURE='org.fcitx.v058fixture/.M23Activity'
 
 def run(adb,serial,repeats,nine=False):
@@ -22,7 +22,7 @@ def run(adb,serial,repeats,nine=False):
         return subprocess.check_output([adb,'-s',serial,'shell',cmd],timeout=35).decode().strip()
     if shell('getprop ro.kernel.qemu')!='1' or '1080x2400' not in shell('wm size'):
         raise ValueError('Wrong emulator profile')
-    if shell('settings get secure default_input_method')!=PACKAGE+'/.input.FcitxInputMethodService':
+    if shell('settings get secure default_input_method')!=PACKAGE+'/org.fcitx.fcitx5.android.input.FcitxInputMethodService':
         raise ValueError('Select Seesea release IME first')
     shell(f'am start -W -n {FIXTURE}; sleep 1')
     def check_foreground():

@@ -2,11 +2,11 @@
 
 适用于 Android 的中文输入法，基于 Fcitx5 for Android。拼音、手写、语音识别和翻译在本机运行。开启多端互联后，可以在局域网内手动选择设备发送文件或剪贴板内容。
 
-[中文下载站与备用线路](https://lib123sis-lab.github.io/Seesea/) · [下载 0.70 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.70/Seesea-0.70-arm64-v8a.apk) · [发布说明与校验值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.70) · [开发接入](docs/INTEGRATION.md) · [贡献指南](CONTRIBUTING.md) · [讨论与建议](https://github.com/lib123sis-lab/Seesea/discussions)
+[中文下载站与备用线路](https://lib123sis-lab.github.io/Seesea/) · [下载 0.72 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-0.72-arm64-v8a.apk) · [发布说明与校验值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.72) · [开发接入](docs/INTEGRATION.md) · [贡献指南](CONTRIBUTING.md) · [讨论与建议](https://github.com/lib123sis-lab/Seesea/discussions)
 
-## 0.71（1422）迁移版
+## 0.72（1432）正式版与旧版迁移
 
-已安装原签名 0.70 正式版的用户可在「关于 → 检查更新」获取 0.71，安装后先将 ZIP 导出到下载目录，再检查更新获取独立应用 0.72。保留旧版直到导入和核对完成。调试版用户请直接导出 ZIP，安装 0.72 后手动导入。
+正式版使用独立包名 `seesea.ime`。GitHub Latest 保留给 [0.71 迁移版](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.71)。已安装原签名 0.70 正式版的用户可在「关于 → 检查更新」获取 0.71，安装后先将 ZIP 导出到下载目录，再检查更新获取独立应用 0.72。保留旧版直到导入和核对完成。调试版用户请直接导出 ZIP，安装 0.72 后手动导入。
 
 ## 安装
 
@@ -24,7 +24,7 @@ Android 6.0 及以上，ARM64。完整安装包约 817 MB，内置离线模型�
 
 ## 获取源码
 
-主分支已同步 [0.70 正式发布源码（ARM64 版本码 1412）](https://github.com/lib123sis-lab/Seesea/releases/download/v0.70/Seesea-0.70-source.zip)，保留了接入示例和 CI 配置。历史标签 `v0.70` 和 GitHub 自动生成的 Source code 归档仍对应 1392。复现 1412 请使用上面的发布附件或包含此次同步的 Git 提交。签名和本地赞助配置由发布者单独提供。
+[0.72 完整源码](https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-0.72-source.zip) 包含模型与词库。使用 Git 检出时请启用 Git LFS。签名和本地赞助配置由发布者单独提供。
 
 ```sh
 git lfs install
@@ -35,9 +35,9 @@ chmod +x gradlew
 ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample
 ```
 
-需要 JDK 17。Android 工程使用 SDK 35、Build Tools 35.0.1 和 Python 3.11+。Windows 将 `./gradlew` 换为 `.\gradlew.bat`。网络受限时可下载 [0.70 构建源码快照](https://github.com/lib123sis-lab/Seesea/releases/download/v0.70/Seesea-0.70-source.zip)，其中已包含实际大文件。最新开发示例和协作文档见主分支。
+需要 JDK 17。Android 工程使用 SDK 35、Build Tools 35.0.1 和 Python 3.11+。Windows 将 `./gradlew` 换为 `.\gradlew.bat`。网络受限时可下载 [0.72 构建源码快照](https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-0.72-source.zip)，其中已包含实际大文件。最新开发示例和协作文档见主分支。
 
-[构建与测试](docs/RELEASE70.md) · [原生库来源](docs/native70/README.md) · [模型和资源清单](docs/assets70/README.md) · [上游项目](https://github.com/fcitx5-android/fcitx5-android) · [LICENSE](LICENSE)
+[构建与测试](docs/RELEASE72.md) · [原生库来源](docs/native70/README.md) · [模型和资源清单](docs/assets70/README.md) · [上游项目](https://github.com/fcitx5-android/fcitx5-android) · [LICENSE](LICENSE)
 
 公开工程使用随附的 30 个 ARM64 库。19 个上游基线有固定提交和归档校验，部分历史 JNI、拼音库的精确重建仍待验证。发布签名和个人赞助配置由发布者本地提供。
 

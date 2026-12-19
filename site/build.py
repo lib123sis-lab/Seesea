@@ -8,22 +8,27 @@ for file in ['Seesea-0.70.mp4','film-poster.jpg','style.css','verify.js']:
     shutil.copyfile(root/file,out/file)
 shutil.copyfile(root.parent/'app/src/main/res/mipmap-xxxhdpi/ic_seesea.png',out/'icon.png')
 
-def release(repo):
-    url = 'https://api.github.com/repos/lib123sis-lab/'+repo+'/releases/latest'
+def release(repo, tag=None):
+    url = 'https://api.github.com/repos/lib123sis-lab/'+repo+'/releases/'+('tags/'+tag if tag else 'latest')
     headers = {'User-Agent':'Seesea-pages'}
     if os.getenv('GH_TOKEN'):
         headers['Authorization'] = 'Bearer '+os.environ['GH_TOKEN']
     with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=30) as response:
         data = json.load(response)
     assert re.fullmatch(r'v[0-9.]+', data['tag_name'])
+    if tag:
+        assert data['tag_name'] == tag and not data['draft'] and not data['prerelease']
     return data
 
-android = release('Seesea')
+# /latest is reserved for users running the legacy 0.70 updater.
+android = release('Seesea', 'v0.72')
+shared = release('Seesea', 'v0.70')  # unchanged JNI sources and JVM library
+bridge = release('Seesea', 'v0.71')
 windows = release('penguin-clipboard-sync')
 values = {'version':android['tag_name'], 'winver':windows['tag_name']}
 files = {}
 for key, data, suffix in [('apk',android,'-arm64-v8a.apk'),('exe',windows,'Seesea-Windows-x64.exe'),
-                          ('src',android,'-source.zip'),('deps',android,'-upstream.zip'),('jar',android,'.jar')]:
+                          ('src',android,'-source.zip'),('bridge',bridge,'-arm64-v8a.apk'),('deps',shared,'-upstream.zip'),('jar',shared,'.jar')]:
     matches = [a for a in data['assets'] if a['name'].endswith(suffix)]
     if len(matches)!=1:
         raise ValueError('Missing or ambiguous release asset: '+key)

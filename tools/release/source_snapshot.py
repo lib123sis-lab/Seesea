@@ -7,7 +7,7 @@ DIRECTORIES = ('app/', 'review/auto/M-23b/fixture-app/src/', 'baselineprofile/',
 FILES = {'.gitattributes', '.gitignore', '.gitmodules', 'gradlew', 'gradlew.bat', 'LICENSE',
          'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'RESOURCE_LICENSES.md',
          'docs/interop70.md', 'docs/celestial-motion.md', 'docs/theme-clearance-20261216.md',
-         '.github/workflows/release.yml', 'docs/RELEASE70.md', 'review/auto/M-23b/fixture-app/AndroidManifest.xml',
+         '.github/workflows/release.yml', 'docs/RELEASE72.md', 'review/auto/M-23b/fixture-app/AndroidManifest.xml',
          'review/auto/M-23b/fixture-app/build.sh', 'docs/development-v058/apk-budget-20261124.md',
          'docs/development-v058/iteration18/nine-key-20261022/android-build-manifest.json'}
 PRIVATE = re.compile(r'(?i)(?:^|/)(?:local-support|\.gradle|\.git|__pycache__|local\.properties|\.env)(?:/|$)|\.(?:p12|pfx|dpapi|keystore|jks|apk|log|pem|key)$')
@@ -41,7 +41,7 @@ def export(dest):
         hashes.append(f'{digest.hexdigest()}  {name}\n')
     if not list((dest/'tools/apk-local-maven').rglob('*.aar')):
         raise ValueError('Local AAR missing')
-    readme = '# Seesea 0.70\n\n[Build, test and signing guide](docs/RELEASE70.md) · [License](LICENSE)\n'
+    readme = '# Seesea 0.72\n\n[Build, test and signing guide](docs/RELEASE72.md) · [License](LICENSE)\n'
     (dest/'README.md').write_bytes(readme.encode())
     hashes.append(hashlib.sha256(readme.encode()).hexdigest()+'  README.md\n')
     (dest/'SHA256SUMS.source').write_bytes(''.join(hashes).encode())
