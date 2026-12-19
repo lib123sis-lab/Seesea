@@ -10,8 +10,9 @@ a:hover,summary:hover,button:hover{text-decoration:underline;text-underline-offs
 .brand img{border-radius:10px}
 .hero{background:#e6f3f8;border-radius:26px;display:flex;align-items:center;justify-content:space-between;gap:26px;padding:42px 5%}
 .intro{flex:1}
-.shot{position:relative;overflow:hidden;width:40%;aspect-ratio:1/.885;border-radius:15px;background:white;box-shadow:0 14px 38px #09486418,0 0 0 1px #08538212}
-.shot img{position:absolute;width:100%;top:0;transform:translateY(-55.6%)}
+.film{margin:0;width:54%;min-width:0}
+.film video{width:100%;aspect-ratio:16/9;display:block;background:#06101a;border-radius:14px;box-shadow:0 12px 32px #09486420}
+.film figcaption{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#486076;font-size:13px;margin-top:10px}
 .tag{font-size:13px;font-weight:700;letter-spacing:2px;color:#126394}
 h1,h2,h3,p{margin:0}
 h1{font-size:clamp(40px,5vw,62px);line-height:1.25;margin:12px 0 15px;letter-spacing:1px}
@@ -51,7 +52,7 @@ footer{padding:42px 0;color:#52697a;font-size:14px}
 .brand{font-size:20px;gap:6px}
 .brand img{width:29px;height:29px}
 .hero{padding:24px 6%;display:grid;gap:24px;border-radius:18px}
-.shot{width:100%;max-width:380px;margin:auto}
+.film{width:100%}.hero{grid-template-columns:minmax(0,1fr)}
 .intro p{font-size:14px}
 .intro br{display:none}
 .primary{margin:17px 14px 0 0;padding:11px 15px;font-size:14px}
