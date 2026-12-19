@@ -32,6 +32,22 @@ if ($lines[0] -cne "### $version 更新（$code）" -or $lines.Count -lt 2 -or $
 $hash=(Get-FileHash -LiteralPath $apkPath).Hash.ToLowerInvariant()
 $anchor=if($bridge){'migration'}else{'download'}
 $body="**[官网加速下载](https://lib123sis-lab.github.io/Seesea/#$anchor) · [迁移说明](https://lib123sis-lab.github.io/Seesea/#migration)**`n`n$notes`n`n### 安装`n`n$name`n`nAPK SHA-256`n`n$hash"
+if (!$Preview -and !$bridge) {
+    $readme=Get-Content -Raw -LiteralPath "$PSScriptRoot/../../README.md"
+    $apkUrl="https://github.com/$repo/releases/download/$tag/$name"
+    $exeUrl=[regex]::Match($readme,'\[下载 EXE\]\((https://github\.com/lib123sis-lab/penguin-clipboard-sync/releases/download/(v[0-9.]+)/Seesea-Windows-x64\.exe)\)').Groups
+    if (!$exeUrl[1].Success -or !$readme.Contains("]($apkUrl)") -or !$readme.Contains("](https://gh-proxy.org/$apkUrl)")) {
+        throw 'Prepare README links for this APK and the Windows EXE before publication'
+    }
+    $win=$exeUrl[1].Value
+    if ($Publish) {
+        $release=gh api "repos/lib123sis-lab/penguin-clipboard-sync/releases/tags/$($exeUrl[2].Value)" | ConvertFrom-Json
+        $assets=@($release.assets | Where-Object { $_.browser_download_url -ceq $win -and $_.state -eq 'uploaded' })
+        if ($LASTEXITCODE -or $release.draft -or $release.prerelease -or $assets.Count -ne 1) {throw 'Windows release unavailable'}
+    }
+    $links="[下载 APK]($apkUrl) · [下载 EXE]($win) · [国内 APK 镜像](https://gh-proxy.org/$apkUrl) · [国内 EXE 镜像](https://gh-proxy.org/$win)（第三方代理）"
+    $body="$links`n`nWindows EXE 可与 Android 手机、平板在同一局域网双向互传剪贴板内容和文件。官网提速和镜像提供同一个 APK。`n`n$body"
+}
 $notesPath=[IO.Path]::ChangeExtension($apkPath,'md')
 [IO.File]::WriteAllText($notesPath,$body)
 $extra=@()

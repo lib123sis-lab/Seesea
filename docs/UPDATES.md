@@ -13,7 +13,15 @@ $sha = python tools/release/update_plan.py $apk $artifacts $previous
 ```
 
 3. 上传 APK、同目录的 .plan 和对应 .delta 到同一 GitHub Release。将 .plan 同步至 site/updates/，在 site/parts.json 为官网添加 4 MiB 分段 SHA-256。不要上传私钥或本机密码文件。Android 的签名清单包含按 1 MiB 划分的摘要、目标和基准摘要、补丁大小及可选下载路由。补丁文件名包含两个摘要。按 SSD1 格式重建时，解压 gzip 并读取大端序记录，复用旧 APK 的已压缩数据，逐字节还原原签名。任何失败都可回退到整包。
-4. 新版发布说明第一行保留官网入口，版本小节使用 `### 版本 更新（构建号）`。确认源码、校验清单和镜像齐全，再更新仓库变量 SEESEA_STABLE_TAG 并从 main 部署 Pages。首个增量更新器需完整安装一次。中断下载可通过检查更新继续，缓存保留约一天。
+4. 新版发布说明在版本小节前保留官网入口，版本小节使用 `### 版本 更新（构建号）`。确认源码、校验清单和镜像齐全，再从 main 部署 Pages。首个增量更新器需完整安装一次。中断下载可通过检查更新继续，缓存保留约一天。
+
+## 同步 GitHub 和官网
+
+正式发布前先在本地修改 README 的原站、国内备用镜像和官网提速入口。原站与第三方镜像须使用相同的 APK 和 EXE 文件名及标签。Windows 客户端独立发版，更新时一并修改 EXE 链接和分段清单。发布脚本读取这两个入口并生成 GitHub Release 下载说明。每版只上传一个 APK。
+
+上传完整附件后，执行 `python site/build.py --check-routes`。官网从 README 读取两个版本标签。如设置了 SEESEA_STABLE_TAG，它必须与 README 一致。构建核对 GitHub 文件、签名清单摘要、分段清单和 README 链接。额外的线路检查会对每条镜像分别请求 APK、EXE 首个 4 MiB，验证 HTTP 206、跨域响应头及分段 SHA-256。首段通过仅说明当前网络下该段可用。
+
+将 README 与 site 变更一起推送到 main，确认 Pages 部署成功。核对官网 [下载清单](https://lib123sis-lab.github.io/Seesea/downloads.json) 中的地址、长度与 SHA-256 均与 GitHub Release 一致，检查两个提速按钮和手动镜像。第三方代理的可用性受地区和时段影响。
 
 ## 自有镜像（可选，默认关闭）
 

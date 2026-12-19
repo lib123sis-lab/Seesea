@@ -6,7 +6,17 @@
 
 适用于 Android 的中文输入法，基于 Fcitx5 for Android。拼音、手写、语音识别和翻译在本机运行。开启多端互联后，可以在局域网内手动选择设备发送文件或剪贴板内容。
 
-[GitHub 原站 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-0.72-arm64-v8a.apk) · [发布说明与校验值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.72) · [开发接入](docs/INTEGRATION.md) · [贡献指南](CONTRIBUTING.md) · [讨论与建议](https://github.com/lib123sis-lab/Seesea/discussions)
+| 下载方式 | Android 6+ · ARM64 | Windows 10 / 11 · x64 |
+|---|---|---|
+| GitHub 原站 | [下载 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-0.72-arm64-v8a.apk) | [下载 EXE](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.70/Seesea-Windows-x64.exe) |
+| 国内备用镜像（第三方代理） | [APK 镜像](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-0.72-arm64-v8a.apk) | [EXE 镜像](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.70/Seesea-Windows-x64.exe) |
+| 官网提速下载 | [APK 并行下载](https://lib123sis-lab.github.io/Seesea/#download) | [EXE 并行下载](https://lib123sis-lab.github.io/Seesea/#windows) |
+
+Windows EXE 可与 Android 手机和平板双向互传剪贴板内容和文件。将设备连到同一局域网，在两端开启多端互联，选择附近设备发送，并在接收端确认。
+
+三条线路对应同一个正式版 APK。支持并行下载的浏览器会自动分段校验。使用第三方镜像后，请核对 [SHA-256](https://lib123sis-lab.github.io/Seesea/SHA256SUMS.txt)。
+
+[发布说明与校验值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.72) · [开发接入](docs/INTEGRATION.md) · [贡献指南](CONTRIBUTING.md) · [讨论与建议](https://github.com/lib123sis-lab/Seesea/discussions)
 
 ## 0.72（1432）正式版与旧版迁移
 

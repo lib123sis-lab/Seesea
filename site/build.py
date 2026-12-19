@@ -1,5 +1,5 @@
 from pathlib import Path
-import json, os, re, urllib.request, html, shutil
+import hashlib, json, os, re, urllib.request, shutil, sys
 
 root = Path(__file__).resolve().parent
 out = Path(os.getenv('SITE_OUT', '_site'))
@@ -21,10 +21,24 @@ def release(repo, tag=None):
     return data
 
 # /latest is reserved for users running the legacy 0.70 updater.
-android = release('Seesea', os.getenv('SEESEA_STABLE_TAG') or 'v0.72')
+readme = (root.parent/'README.md').read_text(encoding='utf8')
+origin = 'https://github.com/lib123sis-lab/'
+def linked_tag(repo, ext):
+    pattern = re.escape(origin + repo + '/releases/download/') + r'(v[\d.]+(?:-\d+)?)/[\w.-]+\.' + ext + r'\)'
+    tags = set(re.findall(pattern, readme))
+    if len(tags) != 1:
+        raise ValueError('Expected one download tag in README: '+repo)
+    return tags.pop()
+
+stable = linked_tag('Seesea', 'apk')
+if os.getenv('SEESEA_STABLE_TAG') and os.environ['SEESEA_STABLE_TAG'] != stable:
+    raise ValueError('SEESEA_STABLE_TAG and README differ')
+android = release('Seesea', stable)
+if sum(a['name'].lower().endswith('.apk') for a in android['assets']) != 1:
+    raise ValueError('Expected exactly one APK for '+stable)
 shared = release('Seesea', 'v0.70')  # unchanged JNI sources and JVM library
 bridge = release('Seesea', 'v0.71')
-windows = release('penguin-clipboard-sync')
+windows = release('penguin-clipboard-sync', linked_tag('penguin-clipboard-sync', 'exe'))
 values = {'version':android['tag_name'], 'winver':windows['tag_name']}
 files = {}
 parts = json.loads((root/'parts.json').read_text(encoding='utf8'))
@@ -46,6 +60,16 @@ for key, data, suffix in [('apk',android,'-arm64-v8a.apk'),('exe',windows,'Seese
     assert re.fullmatch('[a-f0-9]{64}',digest) and asset['size']>0
     assert re.fullmatch(r'https://github.com/lib123sis-lab/(Seesea|penguin-clipboard-sync)/releases/download/v[0-9.]+(?:-[0-9]+)?/[A-Za-z0-9._-]+',url)
     size = asset['size']
+    if key in ('apk','exe'):
+        if asset['state'] != 'uploaded' or f']({url})' not in readme or f'](https://{hosts[0]}/{url})' not in readme:
+            raise ValueError('README links do not match release: '+key)
+        if digest not in parts:
+            raise ValueError('Missing parallel download hashes: '+key)
+    if key == 'apk':
+        plan = root/'updates'/(digest+'.plan')
+        expected = 'sha256:'+hashlib.sha256(plan.read_bytes()).hexdigest()
+        if not any(a['name']==plan.name and a['digest']==expected for a in android['assets']):
+            raise ValueError('Update plan differs from GitHub')
     files[key] = dict(url=url,sha256=digest,size=size)
     values[key] = url
     values[key+'size'] = f'{size/1e6:.1f} MB' if size>=1e6 else f'{size/1000:.1f} KB'
@@ -53,16 +77,44 @@ for key, data, suffix in [('apk',android,'-arm64-v8a.apk'),('exe',windows,'Seese
         options = ''.join(f'<a href="https://{host}/{url}">{host} ↗</a>' for host in hosts)
         if mirror:
             options = f'<a href="{mirror}{asset["name"]}">独立镜像 ↗</a>' + options
-        values[key+'links'] = f'''<div class="speed"><p>备用线路 · 含第三方代理</p><div class="mirrors">{options}<a href="{url}">GitHub 原站 ↗</a></div></div>
+        values[key+'links'] = f'''<div class="speed"><p>国内备用镜像 · 含第三方代理</p><div class="mirrors">{options}<a href="{url}">GitHub 原站 ↗</a></div></div>
         <details><summary>校验 SHA-256</summary><code>{digest}</code><button data-copy="{digest}">复制 SHA-256</button></details>'''
-        if key not in ('apk', 'bridge'):
+        if key not in ('apk', 'bridge', 'exe'):
             values[key+'links'] = '<details><summary>备用下载与校验</summary>'+values[key+'links']+'</details>'
         if digest in parts:
             data = parts[digest]
-            assert len(data['hashes']) == (size + data['chunk'] - 1) // data['chunk']
+            if (data['chunk'] != 4194304 or len(data['hashes']) != (size + data['chunk'] - 1) // data['chunk']
+                    or not all(re.fullmatch('[a-f0-9]{64}', h) for h in data['hashes'])):
+                raise ValueError('Invalid parallel download hashes: '+key)
             parallel[asset['name']] = dict(**data, size=size, url=url, mirrors=([mirror] if mirror else []) + ['https://'+h+'/' for h in hosts])
 (out/'parallel.json').write_text(json.dumps(parallel),encoding='utf8')
 page = re.sub(r'@@(\w+)@@',lambda m:values[m[1]],(root/'index.html').read_text(encoding='utf8'))
 (out/'index.html').write_text(page,encoding='utf8')
 (out/'downloads.json').write_text(json.dumps(files,indent=2))
 (out/'SHA256SUMS.txt').write_text(''.join(f"{x['sha256']}  {x['url'].split('/')[-1]}\n" for x in files.values()))
+
+# Explicit release check. Ordinary Pages builds avoid depending on proxy uptime.
+if '--check-routes' in sys.argv:
+    from concurrent.futures import ThreadPoolExecutor
+
+    def probe(pair):
+        name, item = pair
+        start = 0
+        end = min(item['chunk'], item['size']) - 1
+        for route in item['mirrors']:
+            target = route + (name if route.endswith('/assets/') else item['url'])
+            req = urllib.request.Request(target, headers={
+                'User-Agent': 'Seesea-pages/1.0',
+                'Range': f'bytes={start}-{end}', 'Origin': 'https://lib123sis-lab.github.io'})
+            with urllib.request.urlopen(req, timeout=30) as res:
+                exposed = res.headers.get('Access-Control-Expose-Headers', '').lower()
+                if (res.status != 206 or res.headers.get('Content-Range') != f"bytes 0-{end}/{item['size']}"
+                        or res.headers.get('Access-Control-Allow-Origin') not in ('*', 'https://lib123sis-lab.github.io')
+                        or not {'*', 'content-range'}.intersection(h.strip() for h in exposed.split(','))
+                        or hashlib.sha256(res.read(end+2)).hexdigest() != item['hashes'][0]):
+                    raise ValueError('Range, CORS or first chunk mismatch: '+target)
+                print('Verified first chunk:', route, name)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(probe, [(n, v) for n, v in parallel.items()
+                             if v['url'] in (files['apk']['url'], files['exe']['url'])]))

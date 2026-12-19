@@ -4,7 +4,7 @@ on:
   # Pages only permits main. Release tags cannot deploy this environment.
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['README.md', 'site/**', '.github/workflows/pages.yml']
   schedule:
     - cron: '27 3 * * *'
 permissions:
