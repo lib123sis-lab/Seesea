@@ -6,8 +6,15 @@ def metadata(repo, tag):
     return json.loads(subprocess.check_output(['gh','api',f'repos/lib123sis-lab/{repo}/releases/{tag}']))
 
 def select():
-    for repo, tag in [('Seesea','tags/v0.71'),('Seesea','tags/v0.70'),
-                      ('Seesea','tags/v0.72'),('penguin-clipboard-sync','latest')]:
+    stable=os.getenv('SEESEA_STABLE_TAG') or 'v0.72'
+    tags=[stable,'v0.71','v0.70','v0.72']
+    seen=set()
+    sources=[]
+    for t in dict.fromkeys(tags):
+        if not re.fullmatch(r'v[0-9.]+(?:-[0-9]+)?', t): raise ValueError('Unexpected tag')
+        sources.append(('Seesea','tags/'+t))
+    sources.append(('penguin-clipboard-sync','latest'))
+    for repo, tag in sources:
         for a in metadata(repo, tag)['assets']:
             n=a['name']
             if not re.fullmatch(r'[a-zA-Z0-9_.-]+',n): continue
@@ -15,6 +22,8 @@ def select():
             if repo!='Seesea' and n!='Seesea-Windows-x64.exe': continue
             if not n.endswith(('.apk','.zip','.jar','.exe','.delta','.plan','.patch')): continue
             if a['state']!='uploaded' or not re.fullmatch('sha256:[0-9a-f]{64}',a['digest']): raise ValueError(n)
+            if n in seen: continue
+            seen.add(n)
             yield a
 
 def main():

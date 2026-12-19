@@ -24,6 +24,7 @@ jobs:
       - run: python tools/release/mirror.py
         env:
           GH_TOKEN: ${{ github.token }}
+          SEESEA_STABLE_TAG: ${{ vars.SEESEA_STABLE_TAG }}
           S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
           S3_BUCKET: ${{ vars.S3_BUCKET }}
           AWS_DEFAULT_REGION: ${{ vars.S3_REGION }}
