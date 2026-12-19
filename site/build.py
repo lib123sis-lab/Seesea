@@ -36,7 +36,7 @@ if mirror and not re.fullmatch(r'https://[a-z0-9.-]+/assets/', mirror):
 if (root/'updates').is_dir():
     shutil.copytree(root/'updates',out/'updates',dirs_exist_ok=True)
 for key, data, suffix in [('apk',android,'-arm64-v8a.apk'),('exe',windows,'Seesea-Windows-x64.exe'),
-                          ('src',android,'-source.zip'),('bridge',bridge,'-arm64-v8a.apk'),('deps',shared,'-upstream.zip'),('jar',shared,'.jar')]:
+                          ('src',android,'-source.zip'),('code',android,'-code.zip'),('bridge',bridge,'-arm64-v8a.apk'),('deps',shared,'-upstream.zip'),('jar',shared,'.jar')]:
     matches = [a for a in data['assets'] if a['name'].endswith(suffix)]
     if len(matches)!=1:
         raise ValueError('Missing or ambiguous release asset: '+key)
@@ -49,7 +49,7 @@ for key, data, suffix in [('apk',android,'-arm64-v8a.apk'),('exe',windows,'Seese
     files[key] = dict(url=url,sha256=digest,size=size)
     values[key] = url
     values[key+'size'] = f'{size/1e6:.1f} MB' if size>=1e6 else f'{size/1000:.1f} KB'
-    if key in ('apk', 'bridge', 'exe', 'src', 'deps', 'jar'):
+    if key in ('apk', 'bridge', 'exe', 'src', 'code', 'deps', 'jar'):
         options = ''.join(f'<a href="https://{host}/{url}">{host} ↗</a>' for host in hosts)
         if mirror:
             options = f'<a href="{mirror}{asset["name"]}">独立镜像 ↗</a>' + options
