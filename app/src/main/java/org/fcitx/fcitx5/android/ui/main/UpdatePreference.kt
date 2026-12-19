@@ -21,7 +21,8 @@ import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.update.AndroidRelease
-import org.fcitx.fcitx5.android.data.update.ReleaseTransport
+import kotlinx.coroutines.sync.withLock
+import org.fcitx.fcitx5.android.data.update.ApkTransfer
 
 internal class UpdatePreference(private val host: Fragment) : Preference(host.requireContext()) {
     private var task: Job? = null
@@ -92,31 +93,38 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
         val dir = File(context.cacheDir, "updates")
         val target = File(dir, update.asset.sha256 + ".apk")
         withContext(Dispatchers.IO) {
-            dir.mkdirs()
-            val stale = System.currentTimeMillis() - 86_400_000L
-            dir.listFiles()?.forEach {
-                if ((it.extension == "apk" && it != target) ||
-                    (it.extension == "part" && it.lastModified() < stale)) it.delete()
-            }
-            if (target.isFile && target.length() == update.asset.size &&
-                runCatching { AndroidRelease.verify(context, target, update) }.isSuccess) return@withContext
-            target.delete()
-            require(dir.usableSpace > update.asset.size)
-            val temp = File.createTempFile("release-", ".part", dir)
-            try {
-                ReleaseTransport.fetch(update.asset, temp) { index, percent ->
-                    scope.launch {
-                        if (task === owner && owner?.isActive == true) {
-                            title = context.getString(R.string.update_progress, index + 1, percent)
+            ApkTransfer.lock.withLock {
+                dir.mkdirs()
+                val stale = System.currentTimeMillis() - 86_400_000L
+                dir.listFiles()?.forEach {
+                    if ((it.extension == "apk" && it != target) ||
+                        (it.extension in setOf("part", "resume") && it.lastModified() < stale)) it.delete()
+                }
+                if (target.isFile && target.length() == update.asset.size &&
+                    runCatching { AndroidRelease.verify(context, target, update) }.isSuccess) return@withLock
+                target.delete()
+                val temp = File(dir, update.asset.sha256 + ".part")
+                require(dir.usableSpace + temp.length() > update.asset.size)
+                try {
+                    ApkTransfer.fetch(update.asset, temp) { index, percent ->
+                        scope.launch {
+                            if (task === owner && owner?.isActive == true) {
+                                title = if (index < 0) context.getString(R.string.parallel_progress, -index, percent)
+                                    else context.getString(R.string.update_progress, index + 1, percent)
+                            }
                         }
                     }
+                    ensureActive()
+                    AndroidRelease.verify(context, temp, update)
+                    ensureActive()
+                    require(temp.renameTo(target))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    temp.delete()
+                    File(temp.path + ".resume").delete()
+                    throw e
                 }
-                ensureActive()
-                AndroidRelease.verify(context, temp, update)
-                ensureActive()
-                require(temp.renameTo(target))
-            } finally {
-                temp.delete()
             }
         }
         ready = target

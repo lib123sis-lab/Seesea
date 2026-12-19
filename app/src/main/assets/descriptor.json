@@ -1,5 +1,5 @@
 {
-    "sha256": "f50ca6a70de85b2c9ac2a2cd3f1933f308d193d332cd5b9fd874781ab0efdfbf",
+    "sha256": "15fc8907db6bc9102c5b07c5baa49eeea32e537500a7823c3b9477b240c00ea6",
     "files": {
         "README.md": "44f14481e629d9e10ae43dc91151ac0fefa271dc0fb52c4944ec3f2add5d9dbc",
         "corrector": "",
@@ -334,7 +334,7 @@
         "pinyin": "",
         "pinyin/abbrev-letters.tsv": "935b8e70727d6dfb03281717be8f3d310aa0e6dabb8b6bb7d4ff0cd2ff8b2b8c",
         "pinyin/syllable-chars.tsv": "a95be30b2f937cd8ecfb0573f0ad99a1d427f83f3f655cf7ebe07c338bed8ce9",
-        "release-notes.txt": "0e7cd54756b3dd2172b3091c57272f664a49ae3bb4d1e8696503bbf0e057fe61",
+        "release-notes.txt": "582aa978e366fb08e201e867f409b81faf6917d7349397605a82a1c5078853aa",
         "usr": "",
         "usr/share": "",
         "usr/share/fcitx5": "",

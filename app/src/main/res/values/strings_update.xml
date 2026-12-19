@@ -16,4 +16,5 @@
     <string name="update_notes">What’s new</string>
     <string name="update_no_notes">No summary in this older release.</string>
     <string name="migration_backup">Migration · Backup and restore</string>
+    <string name="parallel_progress">%1$d parallel connections · %2$d%% downloaded</string>
 </resources>
