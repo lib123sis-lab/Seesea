@@ -69,3 +69,9 @@ section:not(.hero){margin-top:26px}
 
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}
 }
+
+.speed p{font-size:14px;margin:15px 0 8px}
+.mirrors{display:flex;flex-wrap:wrap;gap:8px}
+.mirrors a{font-size:14px;background:#edf6fc;padding:9px 12px;border-radius:9px;overflow-wrap:anywhere}
+.mirrors a:hover{background:#d6ecf9}
+.grid article>.note{font-size:14px;margin-bottom:12px}

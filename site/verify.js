@@ -5,3 +5,29 @@ document.addEventListener('click',async e=>{
   catch{b.textContent='请长按上方文字复制'}
   setTimeout(()=>b.textContent='复制 SHA-256',2500);
 });
+
+if ('serviceWorker' in navigator && window.isSecureContext && window.ReadableStream && crypto.subtle) {
+  const sw = navigator.serviceWorker
+  const enable = async () => {
+    if (!sw.controller || !sw.controller.scriptURL.endsWith('/download-sw.js')) return
+    const manifest = await (await fetch('parallel.json',{cache:'no-store'})).json()
+    for (const a of document.querySelectorAll('a[data-apk]')) {
+      const name = a.href.split('/').pop()
+      if (!manifest[name]) continue
+      a.href = 'parallel/'+name
+      if (a.classList.contains('download')) {
+        a.firstChild.textContent = '四路加速下载 '
+        document.querySelector('#speed').textContent =
+          '并行获取并校验每个分段。若浏览器无法保存，请选用下方直链。'
+      }
+    }
+  }
+  sw.addEventListener('controllerchange',()=>enable().catch(()=>{}))
+  sw.register('download-sw.js').then(enable).catch(()=>{})
+}
+
+function showMigration() {
+  if (location.hash === '#migration') document.getElementById('migration').open = true
+}
+showMigration()
+window.addEventListener('hashchange',showMigration)
