@@ -15,7 +15,7 @@ import org.fcitx.fcitx5.android.BuildConfig
 internal object AndroidRelease {
     const val PACKAGE = "seesea.ime"
     private const val BRIDGE = "org.fcitx.fcitx5.android"
-    private const val SIGNER = "fa7523ce6804df3d308df77a675a01281d4bebb948000d2bfb84ae4d1c04f643"
+    internal const val SIGNER = "fa7523ce6804df3d308df77a675a01281d4bebb948000d2bfb84ae4d1c04f643"
     private const val REPO = "lib123sis-lab/Seesea"
     private val API = "https://api.github.com/repos/$REPO/releases" +
         if (BuildConfig.APPLICATION_ID == BRIDGE) "/tags/v0.72" else "?per_page=10"
@@ -23,6 +23,7 @@ internal object AndroidRelease {
 
     val installedLabel get() = BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
 
+    @kotlinx.serialization.Serializable
     data class Update(val version: String, val asset: ReleaseTransport.Release, val code: Int? = null,
                       val preview: Boolean = false, val notes: String = "") {
         val label get() = (if (code == null) version else "$version ($code)") + if (preview) " · Beta" else ""

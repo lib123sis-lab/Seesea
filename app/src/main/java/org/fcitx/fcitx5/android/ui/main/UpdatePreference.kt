@@ -21,8 +21,8 @@ import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.update.AndroidRelease
-import kotlinx.coroutines.sync.withLock
-import org.fcitx.fcitx5.android.data.update.ApkTransfer
+import org.fcitx.fcitx5.android.data.update.UpdateService
+import org.fcitx.fcitx5.android.data.update.UpdatePlan
 
 internal class UpdatePreference(private val host: Fragment) : Preference(host.requireContext()) {
     private var task: Job? = null
@@ -35,7 +35,35 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
         reset(null)
     }
 
+    private var observer: Job? = null
+
+    override fun onAttached() {
+        super.onAttached()
+        observer = host.lifecycleScope.launch {
+            UpdateService.status.collect { state ->
+                if (state == null) return@collect
+                pending = null
+                ready = state.ready
+                if (!state.running && state.ready == null) reset(state.message)
+                else {
+                    title = state.message
+                    summary = if (state.running) context.getString(R.string.update_cancel) else null
+                }
+            }
+        }
+    }
+
+    override fun onDetached() {
+        observer?.cancel()
+        super.onDetached()
+    }
+
     override fun onClick() {
+        if (UpdateService.status.value?.running == true) {
+            UpdateService.pause(context)
+            reset(null)
+            return
+        }
         task?.takeIf { it.isActive }?.let {
             it.cancel()
             reset(null)
@@ -49,7 +77,7 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
         val update = pending
         task = host.viewLifecycleOwner.lifecycleScope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (update == null) checkLatest() else download(update)
+                if (update == null) checkLatest() else UpdateService.start(context, update)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -77,59 +105,22 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
         } else if ("arm64-v8a" !in Build.SUPPORTED_ABIS) {
             reset(context.getString(R.string.update_abi, update.label))
         } else {
+            val delta = withContext(Dispatchers.IO) {
+                val source = File(context.applicationInfo.sourceDir)
+                val options = UpdatePlan.lookup(update.asset)?.deltas.orEmpty().filter { it.baseSize == source.length() }
+                if (options.isEmpty()) null else {
+                    val hash = UpdatePlan.fileHash(source)
+                    options.firstOrNull { it.base == hash }
+                }
+            }
             pending = update
-            title = context.getString(R.string.update_download, update.label, Formatter.formatFileSize(context, update.asset.size))
-            summary = context.getString(R.string.update_notes) + "\n" +
+            title = context.getString(R.string.update_download, update.label, Formatter.formatFileSize(context, delta?.size ?: update.asset.size))
+            summary = (if (delta != null) context.getString(R.string.update_delta,
+                Formatter.formatFileSize(context, update.asset.size)) + "\n" else "") +
+                context.getString(R.string.update_notes) + "\n" +
                 update.notes.ifBlank { context.getString(R.string.update_no_notes) } +
                 "\n\n" + context.getString(R.string.update_mirror)
         }
-    }
-
-    private suspend fun download(update: AndroidRelease.Update) {
-        setTitle(R.string.update_downloading)
-        setSummary(R.string.update_cancel)
-        val scope = host.viewLifecycleOwner.lifecycleScope
-        val owner = task
-        val dir = File(context.cacheDir, "updates")
-        val target = File(dir, update.asset.sha256 + ".apk")
-        withContext(Dispatchers.IO) {
-            ApkTransfer.lock.withLock {
-                dir.mkdirs()
-                val stale = System.currentTimeMillis() - 86_400_000L
-                dir.listFiles()?.forEach {
-                    if ((it.extension == "apk" && it != target) ||
-                        (it.extension in setOf("part", "resume") && it.lastModified() < stale)) it.delete()
-                }
-                if (target.isFile && target.length() == update.asset.size &&
-                    runCatching { AndroidRelease.verify(context, target, update) }.isSuccess) return@withLock
-                target.delete()
-                val temp = File(dir, update.asset.sha256 + ".part")
-                require(dir.usableSpace + temp.length() > update.asset.size)
-                try {
-                    ApkTransfer.fetch(update.asset, temp) { index, percent ->
-                        scope.launch {
-                            if (task === owner && owner?.isActive == true) {
-                                title = if (index < 0) context.getString(R.string.parallel_progress, -index, percent)
-                                    else context.getString(R.string.update_progress, index + 1, percent)
-                            }
-                        }
-                    }
-                    ensureActive()
-                    AndroidRelease.verify(context, temp, update)
-                    ensureActive()
-                    require(temp.renameTo(target))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    temp.delete()
-                    File(temp.path + ".resume").delete()
-                    throw e
-                }
-            }
-        }
-        ready = target
-        title = context.getString(R.string.update_install, update.label)
-        summary = null
     }
 
     private fun install(file: File) {

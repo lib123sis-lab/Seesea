@@ -30,6 +30,8 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: python3 site/build.py
         env:
+          SEESEA_CDN: ${{ vars.SEESEA_CDN }}
+          SEESEA_STABLE_TAG: ${{ vars.SEESEA_STABLE_TAG }}
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v4
         with:

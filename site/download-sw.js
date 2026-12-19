@@ -6,7 +6,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || !url.href.startsWith(scope + 'parallel/')) return
   const name = url.pathname.split('/').pop()
-  if (!/^Seesea-[0-9.]+-arm64-v8a\.apk$/.test(name)) return
+  if (!/^[a-zA-Z0-9_.-]+\.(apk|zip|exe|jar)$/.test(name)) return
   e.respondWith(download(name, e.request.headers.get('range')))
 })
 
@@ -38,7 +38,7 @@ async function download(name, range) {
       let timer = setTimeout(() => c.abort(), 15000)
       let valid = false
       try {
-        const res = await fetch(route + url, {
+        const res = await fetch(route + (route.endsWith("/assets/") ? name : url), {
           signal:c.signal, credentials:'omit', referrerPolicy:'no-referrer',
           headers:{Range:'bytes='+from+'-'+to}
         })
@@ -88,7 +88,7 @@ async function download(name, range) {
     cancel:stop
   })
   const headers = {
-    'Content-Type':'application/vnd.android.package-archive',
+    'Content-Type':name.endsWith('.apk') ? 'application/vnd.android.package-archive' : 'application/octet-stream',
     'Content-Disposition':'attachment; filename="'+name+'"',
     'Content-Length':String(end-start+1), 'Accept-Ranges':'bytes',
     'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff'

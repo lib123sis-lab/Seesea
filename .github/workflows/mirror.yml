@@ -1,0 +1,31 @@
+name: Sync download mirror
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '12 2 * * *'
+  release:
+    types: [published, edited]
+permissions:
+  contents: read
+concurrency:
+  group: seesea-mirror
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: vars.SEESEA_MIRROR_ENABLED == '1' && github.repository == 'lib123sis-lab/Seesea'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: tools/release
+      - run: python -m pip install boto3
+      - run: python tools/release/mirror.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          AWS_DEFAULT_REGION: ${{ vars.S3_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.SEESEA_S3_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SEESEA_S3_SECRET }}

@@ -1,8 +1,12 @@
 # Seesea
 
+**[⚡ 官网加速下载](https://lib123sis-lab.github.io/Seesea/#download)　·　[最新正式版 0.72](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.72)　·　[0.70 用户迁移](https://lib123sis-lab.github.io/Seesea/#migration)**
+
+> 国内用户请优先使用官网。支持并行下载、备用线路和分段校验。GitHub Latest 为旧版保留，新用户请直接下载 0.72。
+
 适用于 Android 的中文输入法，基于 Fcitx5 for Android。拼音、手写、语音识别和翻译在本机运行。开启多端互联后，可以在局域网内手动选择设备发送文件或剪贴板内容。
 
-[中文下载站与备用线路](https://lib123sis-lab.github.io/Seesea/) · [下载 0.72 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-0.72-arm64-v8a.apk) · [发布说明与校验值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.72) · [开发接入](docs/INTEGRATION.md) · [贡献指南](CONTRIBUTING.md) · [讨论与建议](https://github.com/lib123sis-lab/Seesea/discussions)
+[GitHub 原站 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-0.72-arm64-v8a.apk) · [发布说明与校验值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.72) · [开发接入](docs/INTEGRATION.md) · [贡献指南](CONTRIBUTING.md) · [讨论与建议](https://github.com/lib123sis-lab/Seesea/discussions)
 
 ## 0.72（1432）正式版与旧版迁移
 

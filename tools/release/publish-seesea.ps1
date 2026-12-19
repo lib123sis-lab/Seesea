@@ -1,5 +1,5 @@
 #requires -Version 7.2
-param([Parameter(Mandatory)][string]$Apk,[switch]$Preview,[switch]$Publish)
+param([Parameter(Mandatory)][string]$Apk,[switch]$Preview,[switch]$Publish,[string[]]$BaseApk=@(),[string[]]$Route=@())
 $ErrorActionPreference='Stop'
 $repo='lib123sis-lab/Seesea'
 $bt=Join-Path $env:ANDROID_HOME 'build-tools/35.0.1'
@@ -30,9 +30,22 @@ try {
 $lines=$notes -split '\r?\n',2
 if ($lines[0] -cne "### $version 更新（$code）" -or $lines.Count -lt 2 -or $lines[1].Trim().Length -notin (8..600)) {throw 'Missing or mismatched summary'}
 $hash=(Get-FileHash -LiteralPath $apkPath).Hash.ToLowerInvariant()
-$body="$notes`n`n### 安装`n`n$name`n`nAPK SHA-256`n`n$hash"
+$anchor=if($bridge){'migration'}else{'download'}
+$body="**[官网加速下载](https://lib123sis-lab.github.io/Seesea/#$anchor) · [迁移说明](https://lib123sis-lab.github.io/Seesea/#migration)**`n`n$notes`n`n### 安装`n`n$name`n`nAPK SHA-256`n`n$hash"
 $notesPath=[IO.Path]::ChangeExtension($apkPath,'md')
 [IO.File]::WriteAllText($notesPath,$body)
+$extra=@()
+if($Publish -or $BaseApk.Count -gt 0){
+    $folder=Join-Path ([IO.Path]::GetDirectoryName($apkPath)) "plans-$hash"
+    $routes=@()
+    foreach($r in $Route){$routes+='--route';$routes+=$r}
+    $made=python "$PSScriptRoot/update_plan.py" $apkPath $folder @BaseApk @routes
+    if($LASTEXITCODE -or $made -ne $hash){throw 'Could not generate update plan'}
+    & "$PSScriptRoot/sign-plan.ps1" -Plan "$folder/$hash.json"
+    $extra+=("$folder/$hash.plan")
+    $info=Get-Content "$folder/$hash.json" -Raw | ConvertFrom-Json
+    foreach ($delta in $info.deltas){$extra+="$folder/Seesea-$($delta.base)-$($delta.sha).delta"}
+}
 if (!$Publish){Write-Output "Prepared $tag. No upload.";return}
 $existing=gh api "repos/$repo/releases?per_page=100" |ConvertFrom-Json
 if($LASTEXITCODE){throw 'Release lookup failed'}
@@ -43,6 +56,6 @@ if($found){
     gh release edit $tag --repo $repo --prerelease=false $latest --notes-file $notesPath --title "Seesea $version ($code)"
 } else {
     $channel=if($Preview){'--prerelease'}else{$latest}
-    gh release create $tag $apkPath --repo $repo --verify-tag --title "Seesea $version ($code)" --notes-file $notesPath $channel
+    gh release create $tag $apkPath @extra --repo $repo --verify-tag --title "Seesea $version ($code)" --notes-file $notesPath $channel
 }
 if($LASTEXITCODE){throw 'Publication failed'}

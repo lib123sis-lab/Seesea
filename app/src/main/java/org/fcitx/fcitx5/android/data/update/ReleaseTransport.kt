@@ -29,6 +29,7 @@ internal object ReleaseTransport {
         val browser_download_url: String, val digest: String? = null
     )
 
+    @Serializable
     data class Release(val name: String, val size: Long, val sha256: String, val original: String) {
         val urls get() = mirrors.map { it + original } + original
     }
@@ -40,14 +41,14 @@ internal object ReleaseTransport {
     suspend fun lookup(api: String): String {
         val conn = URL(api).openConnection() as HttpsURLConnection
         try {
-            conn.instanceFollowRedirects = false
+            conn.instanceFollowRedirects = api.endsWith(".plan")
             conn.useCaches = false
             conn.connectTimeout = 10_000
             conn.readTimeout = 12_000
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("User-Agent", "Seesea/${org.fcitx.fcitx5.android.BuildConfig.VERSION_NAME}")
             conn.setRequestProperty("Cache-Control", "no-cache")
-            if (conn.responseCode != 200) throw IOException("Release lookup failed")
+            if (conn.responseCode != 200 || conn.url.protocol != "https") throw IOException("Release lookup failed")
             val bytes = java.io.ByteArrayOutputStream()
             conn.inputStream.use { stream ->
                 val buffer = ByteArray(8192)

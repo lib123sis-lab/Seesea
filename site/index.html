@@ -26,18 +26,19 @@
 <article><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24a14 14 0 0 1 28 0Z" fill="currentColor"/><path d="m9 13-4-7m18 7 4-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="18" r="1.6" fill="white"/><circle cx="22" cy="18" r="1.6" fill="white"/></svg><h3>Android 输入法</h3><small>@@version@@</small></div>
 <p>Android 6.0 及以上 · ARM64 · seesea.ime</p>
 <a class="download" data-apk href="@@apk@@">下载正式版 <span>@@apksize@@　↓</span></a><p class="note" id="speed">下载慢时可切换下方线路。安装前请核对文件校验值。</p>@@apklinks@@
-<details id="migration"><summary>已装 0.70？下载 0.71 过渡版与迁移说明</summary><p>已安装 0.70 正式版？先在旧版「关于」检查更新，或<a data-apk href="@@bridge@@">下载 0.71 过渡版</a>覆盖安装。导出 ZIP 到下载目录，再检查更新安装 0.72。调试版请直接导出 ZIP 后安装 0.72。</p>
+<details id="migration"><summary>已装 0.70？下载 0.71 过渡版与迁移说明</summary><p>已装同号旧构建可手动覆盖安装，系统不会提示同号更新。已安装 0.70 正式版？先在旧版「关于」检查更新，或<a data-apk href="@@bridge@@">下载 0.71 过渡版</a>覆盖安装。导出 ZIP 到下载目录，再检查更新安装 0.72。调试版请直接导出 ZIP 后安装 0.72。</p>
 <p>在系统设置中启用新版，打开「备份与恢复」导入 ZIP。确认个人资料恢复后再移除旧版。</p>@@bridgelinks@@</details></article>
 <article><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M2 4h13v12H2zm15 0h13v12H17zM2 18h13v12H2zm15 0h13v12H17z"/></svg><h3>Windows 互联</h3><small>@@winver@@</small></div>
 <p>Windows 10 / 11 · x64 单文件客户端</p>
-<a class="download" href="@@exe@@">下载 EXE <span>@@exesize@@　↓</span></a>@@exelinks@@</article>
+<a class="download" data-parallel href="@@exe@@">下载 EXE <span>@@exesize@@　↓</span></a>@@exelinks@@</article>
 </div>
-<p class="note">默认从 GitHub 下载。连接较慢时可展开“备用下载与校验”，两条备用线路均由第三方提供。<a href="SHA256SUMS.txt">查看全部校验值 ↗</a></p>
+<p class="note">支持并行下载的浏览器会自动加速。手动选择第三方线路时，请核对文件校验值。<a href="SHA256SUMS.txt">查看全部校验值 ↗</a></p>
 </section>
 <section id="source"><h2>开发者资源</h2>
-<div class="list"><article><a href="@@src@@">完整源码 <span>ZIP · @@srcsize@@　↓</span></a>@@srclinks@@</article>
-<article><a href="@@deps@@">上游依赖源码 <span>ZIP · @@depssize@@　↓</span></a>@@depslinks@@</article>
-<article><a href="@@jar@@">九键拼音 JVM 模块 <span>JAR · @@jarsize@@　↓</span></a>@@jarlinks@@</article></div>
+<p class="note">只想阅读实现？<a href="https://github.com/lib123sis-lab/Seesea/archive/refs/tags/v0.72.zip">下载 Git 源码快照</a> · <a href="https://github.com/lib123sis-lab/Seesea/compare/v0.71...v0.72">查看迁移版到正式版的改动</a> · <a href="https://github.com/lib123sis-lab/Seesea/releases/tag/v0.72">模型、差异补丁和校验值</a>。构建时请用含大文件的完整源码。</p>
+<div class="list"><article><a data-parallel href="@@src@@">完整源码 <span>ZIP · @@srcsize@@　↓</span></a>@@srclinks@@</article>
+<article><a data-parallel href="@@deps@@">上游依赖源码 <span>ZIP · @@depssize@@　↓</span></a>@@depslinks@@</article>
+<article><a data-parallel href="@@jar@@">九键拼音 JVM 模块 <span>JAR · @@jarsize@@　↓</span></a>@@jarlinks@@</article></div>
 <div class="links"><a href="https://github.com/lib123sis-lab/Seesea/blob/main/docs/INTEGRATION.md">模块接入 ↗</a><a href="https://github.com/lib123sis-lab/Seesea/tree/main/examples/candidates">九键示例 ↗</a><a href="https://github.com/lib123sis-lab/Seesea/blob/main/docs/RELEASE72.md">构建指南 ↗</a><a href="https://github.com/lib123sis-lab/Seesea/blob/main/RESOURCE_LICENSES.md">资源许可 ↗</a></div></section>
 <section class="help"><h2>安装与校验</h2>
 <details><summary>如何启用 Seesea？</summary><p>在 Android 设备上安装 APK，在系统设置中搜索“输入法”，启用并选择 Seesea。从调试版迁移时，请先导出数据并确认恢复成功，再移除旧版。</p></details>
