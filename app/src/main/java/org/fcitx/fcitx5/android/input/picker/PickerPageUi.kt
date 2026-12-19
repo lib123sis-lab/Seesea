@@ -314,8 +314,10 @@ class PickerPageUi(
                         onSymbolClick(commitString)
                     }
                     setOnLongClickListener { view ->
-                        // The recent page owns long press. Normal pages only consume sticker pins.
-                        if (onItemLongClick?.invoke(view, label) == true) return@setOnLongClickListener true
+                        // Digits keep their native long-press variants on every page.
+                        if (!PickerKeyPolicy.isDigit(label) && onItemLongClick?.invoke(view, label) == true) {
+                            return@setOnLongClickListener true
+                        }
                         view as KeyView
                         if (!popupOnKeyPress) {
                             // in case "popup on keypress" is disabled, popup keyboard need to know

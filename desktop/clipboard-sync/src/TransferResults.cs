@@ -179,12 +179,24 @@ namespace Penguin.ClipboardSync {
    return ToHex(sha.ComputeHash(stream));
   }
 
-  internal static string TryHashFile(string path, System.Threading.CancellationToken lifetime = default) {
+  internal static string TryHashFile(string path, System.Threading.CancellationToken lifetime = default, Func<bool> cancelled = null) {
    try {
     if (string.IsNullOrEmpty(path)) return "";
-    if (!lifetime.CanBeCanceled) return HashFile(path);
-    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-    return ToHex(SHA256.HashDataAsync(stream, lifetime).AsTask().GetAwaiter().GetResult());
+    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
+    using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+    var pool = System.Buffers.ArrayPool<byte>.Shared;
+    var block = pool.Rent(stream.Length >= 1048576 ? 524288 : 65536);
+    try {
+     while (true) {
+      lifetime.ThrowIfCancellationRequested();
+      if (cancelled?.Invoke() == true) throw new OperationCanceledException();
+      int n = stream.Read(block, 0, block.Length);
+      if (n == 0) return ToHex(hash.GetHashAndReset());
+      hash.AppendData(block, 0, n);
+     }
+    } finally {
+     pool.Return(block, clearArray: true);
+    }
    } catch (OperationCanceledException) {
     throw;
    } catch (Exception) {

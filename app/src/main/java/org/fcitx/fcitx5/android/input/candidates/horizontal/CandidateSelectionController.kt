@@ -41,7 +41,7 @@ import timber.log.Timber
 
 internal class CandidateSelectionController(private val host: Host,
     private val queries: StripCandidateQueries,
-    private val predictions: PredictionController,
+    private val clearEmojiExpiry: () -> Unit,
     private val paging: StripPagingController) {
     interface Host {
         val context: Context
@@ -315,23 +315,6 @@ internal class CandidateSelectionController(private val host: Host,
                 ) host.service.commitEnglishContraction(raw, text) else host.requestRender()
             }
         }
-        if (index in (PREDICTION_INDEX_BASE - 2)..PREDICTION_INDEX_BASE) {
-            val bound = predictions.predictionWindow.currentTicket()
-            return {
-                if (host.panelPreedit.isEmpty() && !predictions.hasLocalInput() && !HiddenCandidates.isHidden(text) &&
-                    predictions.predictionWindow.canSelect(bound, PREDICTION_INDEX_BASE - index, text, host.service.inputSessionId,
-                        host.service.directEditGeneration, host.service.currentInputConnection,
-                        android.os.SystemClock.elapsedRealtime(), predictions.predictionAllowed())
-                ) {
-                    predictions.clearPrediction()
-                    if (host.englishMode) {
-                        val before = host.service.readEnglishHabitContext()
-                        ContextOffers.insertion(before, text)?.let { host.service.commitText(it) }
-                    } else host.service.commitText(text)
-                }
-                host.requestRender()
-            }
-        }
         if (index == VERIFIED_SENTENCE_PREFIX_INDEX) {
             val prefix = queries.nativeSentenceAlternatives.verifiedPrefix?.takeIf { it.text == text }
             val connection = host.service.currentInputConnection
@@ -464,7 +447,7 @@ internal class CandidateSelectionController(private val host: Host,
                     EmojiRecommendation.remainingMs(host.service.inputSessionId, host.service.directEditGeneration, connection = host.service.currentInputConnection) != null &&
                     EmojiRecommendation.pendingSuggestion()?.emoji == text
                 if (valid && EmojiRecommendation.consumePending() != null) {
-                    predictions.clearEmojiExpiry()
+                    clearEmojiExpiry()
                     recordTelemetry(index, text, TelemetryLayer.EMOJI)
                     commitAuxiliary(text)
                 } else host.requestRender()

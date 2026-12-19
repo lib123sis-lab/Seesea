@@ -508,6 +508,10 @@ internal class CommonReadings private constructor(private val scores: Map<String
     data class Matches(val exact: List<String>, val abbreviated: List<String>, val alternatives: List<String>,
                        val priorityInitials: List<String> = emptyList(), val repeatedKey: String? = null, val contextual: Boolean = false,
                        val correction: String? = null, val gridOnly: List<String> = emptyList()) {
+        // A complete syllable also looks like an abbreviation (chan -> ch + an).
+        // Preserve real homographs such as xian / xi an, but never fabricate a typo.
+        fun exactOnly(): Matches = if (exact.isEmpty()) NONE else Matches(exact, emptyList(), emptyList())
+
         fun inContext(previous: String?): Matches {
             if (exact.size < 2 || previous.isNullOrBlank()) return this
             val preferred = ReadingContext.preferred(exact, previous) ?: return this
@@ -748,6 +752,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
         // A tiny, synchronous seed avoids publishing a one-character prefix while
         // the full shared index loads. Tests cross-check each pair against the APK.
         internal val startupReadings = listOf(
+            "好的不急\thao'de'bu'ji", "搞什么\tgao'shen'me", "游戏\tyou'xi", "哟西\tyo'xi",
             "满意\tman'yi", "你好\tni'hao", "夸克\tkua'ke", "我的\two'de",
             "可以\tke'yi", "今天晚上\tjin'tian'wan'shang", "我不知道\two'bu'zhi'dao",
             "中国\tzhong'guo", "世界\tshi'jie", "浙江\tzhe'jiang", "先别着急\txian'bie'zhao'ji",

@@ -4173,7 +4173,6 @@ SPLorg/fcitx/fcitx5/android/input/candidates/NineKeyPerf;->strictModeProbe(Ljava
 PLorg/fcitx/fcitx5/android/input/candidates/NineKeyPerf;->timed(Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 PLorg/fcitx/fcitx5/android/input/candidates/NineKeyPrefs;-><clinit>()V
 PLorg/fcitx/fcitx5/android/input/candidates/NineKeyPrefs;-><init>()V
-PLorg/fcitx/fcitx5/android/input/candidates/NineKeyPrefs;->nextWordPrediction(Landroid/content/Context;)Z
 PLorg/fcitx/fcitx5/android/input/candidates/NineKeyPrefs;->prefs(Landroid/content/Context;)Landroid/content/SharedPreferences;
 Lorg/fcitx/fcitx5/android/input/candidates/NineKeySyllables$Companion$load$lambda$1$2$$inlined$sortedByDescending$1;
 SPLorg/fcitx/fcitx5/android/input/candidates/NineKeySyllables$Companion$load$lambda$1$2$$inlined$sortedByDescending$1;-><init>()V
@@ -4580,12 +4579,6 @@ PLorg/fcitx/fcitx5/android/input/candidates/horizontal/NeighborCorrection;->shou
 PLorg/fcitx/fcitx5/android/input/candidates/horizontal/PinyinSupplement;-><clinit>()V
 PLorg/fcitx/fcitx5/android/input/candidates/horizontal/PinyinSupplement;-><init>()V
 PLorg/fcitx/fcitx5/android/input/candidates/horizontal/PinyinSupplement;->shouldQuery(Ljava/lang/String;I)Z
-PLorg/fcitx/fcitx5/android/input/candidates/horizontal/PredictionWindow$Companion;-><init>()V
-PLorg/fcitx/fcitx5/android/input/candidates/horizontal/PredictionWindow$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-PLorg/fcitx/fcitx5/android/input/candidates/horizontal/PredictionWindow;-><clinit>()V
-PLorg/fcitx/fcitx5/android/input/candidates/horizontal/PredictionWindow;-><init>()V
-PLorg/fcitx/fcitx5/android/input/candidates/horizontal/PredictionWindow;->cancel()V
-PLorg/fcitx/fcitx5/android/input/candidates/horizontal/PredictionWindow;->current(JJLjava/lang/Object;JZ)Ljava/util/List;
 PLorg/fcitx/fcitx5/android/input/candidates/horizontal/StripPageSlice;-><clinit>()V
 PLorg/fcitx/fcitx5/android/input/candidates/horizontal/StripPageSlice;-><init>()V
 PLorg/fcitx/fcitx5/android/input/candidates/horizontal/StripPageSlice;->slice(III)Lkotlin/ranges/IntRange;

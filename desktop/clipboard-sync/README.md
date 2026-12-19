@@ -1,4 +1,4 @@
-# 企鹅互联 · Windows 端（LocalSend-only 单屏版，0.68）
+# 企鹅互联 · Windows 端（LocalSend-only 单屏版，0.70）
 
 手机与 Windows 请同时升级。文字使用 Seesea 的 HTTPS `/api/localsend/v2/text` 扩展，
 较早的接收端可能无法处理。仅识别为 iPhone 时，剪贴板文字以 UTF-8 TXT 文件发送。
@@ -20,6 +20,13 @@
 - 文字和文件都要先确认接收。文字上限为 256 KiB（UTF-8），写入系统剪贴板成功后回复确认。
 
 ## 构建与发布
+
+### Windows 固定下载地址
+
+[下载最新版 Windows x64](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/latest/download/Seesea-Windows-x64.exe)
+
+每次发布均上传名为 `Seesea-Windows-x64.exe` 的单文件客户端，核对 GitHub 资产的 SHA-256 和文件长度后再设为 Latest。如果保留带版本号的地址，两份文件应具有相同摘要。手机点击下载时优先解析固定文件名，也兼容旧版带版本号的文件名。替换同一标签的文件时同步更新 Android 的限流备用摘要。
+
 
 仅支持 Windows 10/11 + .NET 8 SDK（离线也可构建）：
 

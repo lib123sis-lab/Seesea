@@ -112,11 +112,11 @@ class PickerPagesAdapter(
     // should never disable typing emoji or punctuation directly.
     private fun visibleItems(items: List<String>): List<String> {
         val hidden = HiddenCandidates.all().toHashSet()
-        return if (hidden.isEmpty()) items else items.filterNot { it in hidden }
+        return PickerKeyPolicy.visible(items, hidden)
     }
 
     private fun showWordActions(anchor: android.view.View, text: String) {
-        if (!anchor.isAttachedToWindow) return
+        if (PickerKeyPolicy.isDigit(text) || !anchor.isAttachedToWindow) return
         CandidateWordPopup.create(anchor, theme, canPin = true) { first ->
             if (first) {
                 recentlyUsed.pinFirst(text)
@@ -131,7 +131,7 @@ class PickerPagesAdapter(
     }
 
     fun insertRecent(text: String) {
-        if (text.length == 1 && text[0].code.let { it in Digit || it in FullWidthDigit }) return
+        if (PickerKeyPolicy.isDigit(text)) return
         recentlyUsed.insert(text)
         notifyItemChanged(0)
     }
@@ -213,10 +213,5 @@ class PickerPagesAdapter(
         holder.ui.keyActionListener = null
         holder.ui.imageActionListener = null
         holder.ui.popupActionListener = null
-    }
-
-    companion object {
-        private val Digit = IntRange('0'.code, '9'.code)
-        private val FullWidthDigit = IntRange('０'.code, '９'.code)
     }
 }

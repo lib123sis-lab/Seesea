@@ -3,7 +3,7 @@
 <resources>
     <string name="i18n_license_title">开源许可</string>
     <string name="i18n_license_intro">随应用分发的第三方组件。点开条目可阅读许可证全文。</string>
-    <string name="i18n_license_about_title">开源许可（模型与数据）</string>
+    <string name="i18n_license_about_title">模型、数据与素材</string>
     <string name="i18n_license_about_summary">sherpa-onnx、PaddleOCR、Tegaki、pinyin-data、LocalSend 与 fcitx5-android</string>
     <string name="i18n_license_sherpa_title">sherpa-onnx（运行时与模型）</string>
     <string name="i18n_license_sherpa_summary">Apache-2.0 · 语音识别运行时与流式 zipformer 模型</string>

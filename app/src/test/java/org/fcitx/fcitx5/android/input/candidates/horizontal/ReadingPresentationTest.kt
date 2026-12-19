@@ -6,6 +6,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ReadingPresentationTest {
+    @Test fun singleSyllableDropsCompletionsButKeepsExactTicketsAndPins() {
+        for ((code, single, noise) in listOf(Triple("ge", "个", "个人"), Triple("du", "读", "对啊"),
+            Triple("dui", "对", "对啊"), Triple("sha", "啥", "是啊"), Triple("shua", "刷", "叔"), Triple("chan", "产", "长沙"), Triple("chan", "馋", "淳安"))) {
+            val (words, ids) = ReadingPresentation.literalSyllable(code, arrayOf(noise, single, "自定"),
+                intArrayOf(5, 11, -3), emptyList(), listOf(single), true, { _, id -> id == -3 }, { null })
+            org.junit.Assert.assertArrayEquals(arrayOf(single, "自定"), words)
+            org.junit.Assert.assertArrayEquals(intArrayOf(11, -3), ids)
+        }
+    }
     @Test fun completeSyllableKeepsRealCharactersWithTheirTickets() {
         val words = arrayOf("杭州东站", "干", "感", "敢", "干事")
         val tickets = intArrayOf(-333, 11, 12, 13, 14)

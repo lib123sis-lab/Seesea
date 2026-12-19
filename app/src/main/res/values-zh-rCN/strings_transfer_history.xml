@@ -1,0 +1,11 @@
+<resources>
+    <string name="history_received">已接收 · %1$s</string>
+    <string name="history_sent">已发送 · %1$s</string>
+    <string name="history_retry">重发</string>
+    <string name="history_unavailable">文件已移动、删除或无法访问</string>
+    <string name="history_offline">未找到附近设备，请确认设备在线后重发</string>
+    <string name="history_select_device">选择重发设备</string>
+    <string name="history_no_viewer">未找到能打开此文件的应用</string>
+    <string name="history_clear_title">清空传输记录</string>
+    <string name="history_empty">暂无传输记录</string>
+</resources>

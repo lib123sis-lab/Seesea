@@ -730,6 +730,7 @@ internal class StripCandidateQueries(private val host: Host) {
      */
     fun abbrevCandidates(preedit: String, shownCandidates: Int, nineKeyLocalActive: Boolean): List<String> {
         abbrevHits = emptyList()
+        if (SingleSyllableChars.preferLiteralReading(preedit)) return emptyList()
         if (!CandidateStripPolicy.showAbbrevChips(preedit, shownCandidates, nineKeyLocalActive, host.englishMode)) {
             return emptyList()
         }

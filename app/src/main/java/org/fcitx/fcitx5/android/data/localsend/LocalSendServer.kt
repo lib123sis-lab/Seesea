@@ -36,6 +36,7 @@ class LocalSendServer(
     private val onFilesReceived: (String, List<File>) -> Unit = { _, _ -> },
     private val onTextReceived: (String, String) -> Unit = { _, _ -> },
     private val confirm: (Incoming) -> Boolean = { false },
+    private val onStored: (String, String, File) -> Unit = { _, _, _ -> },
     private val onReceiveProgress: (String, Long, Long, Boolean?) -> Unit = { _, _, _, _ -> },
 ) {
     data class Incoming(val host: String, val alias: String, val files: List<LocalSendProtocol.FileEntry>, val text: String? = null)
@@ -373,20 +374,24 @@ class LocalSendServer(
         val target: File
         var temp: File? = null
         var lastUpdate = System.nanoTime()
-        reportProgress(tag, 0, total, null)
+        reportProgress(tag, received, total, null)
         try {
             val staged = pending.partial ?: File.createTempFile("incoming-", ".part", targetDir)
             temp = staged
             if (staged.length() != pending.offset) return respond(connection, 400, EMPTY_JSON)
-            if (pending.offset > 0) staged.inputStream().use { prefix ->
+            if (pending.offset > 0 && digest != null) staged.inputStream().use { prefix ->
                 val bytes = ByteArray(65536)
                 while (true) {
                     val n = prefix.read(bytes)
                     if (n < 0) break
-                    digest?.update(bytes, 0, n)
+                    digest.update(bytes, 0, n)
                 }
             }
-            BufferedOutputStream(java.io.FileOutputStream(staged, true)).use { output ->
+            // Android TLS often delivers one small record per read. Coalesce the records
+            // into sequential storage writes while retaining cancellation at each read.
+            val large = total - received >= 1024L * 1024
+            val writeBuffer = if (large) 256 * 1024 else 8192
+            BufferedOutputStream(java.io.FileOutputStream(staged, true), writeBuffer).use { output ->
                 val buffer = ByteArray(64 * 1024)
                 while (received < total && sessions[session.id] === session) {
                     val want = minOf(buffer.size.toLong(), total - received).toInt()
@@ -438,6 +443,7 @@ class LocalSendServer(
             reportProgress(tag, received, total, transferred)
         }
         synchronized(session) { session.received.add(target) }
+        runCatching { onStored(session.id, session.sender.alias, target) }
         runCatching { onFileReceived(target) }
         respond(connection, 200, "{\"sessionId\":\"${session.id}\"}")
     }

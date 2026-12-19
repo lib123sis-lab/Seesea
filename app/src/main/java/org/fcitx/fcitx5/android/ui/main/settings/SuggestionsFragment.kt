@@ -16,7 +16,6 @@ import androidx.preference.PreferenceViewHolder
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
-import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 import org.fcitx.fcitx5.android.ui.main.settings.widgets.SeeseaAsyncSwitchPreference
 import org.fcitx.fcitx5.android.ui.main.settings.widgets.SwitchStore
@@ -151,21 +150,6 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
                     },
                 ),
             ) { enabled -> HiddenCandidates.setFilterEnabled(enabled) }
-        )
-
-        switchGroup.addPreference(
-            asyncSwitch(
-                key = "suggestions_next_word",
-                title = R.string.suggestions_words,
-                summary = R.string.suggestions_next_word_summary,
-                store = store(
-                    read = {
-                        runCatching { NineKeyPrefs.nextWordPrediction(appContext) }
-                            .getOrDefault(true)
-                    },
-                    write = { NineKeyPrefs.setNextWordPrediction(appContext, it) },
-                ),
-            ) { /* persistence is the controller's job */ }
         )
     }
 

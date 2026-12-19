@@ -3,80 +3,65 @@ package org.fcitx.fcitx5.android.data.localsend
 
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.net.URL
-import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import org.fcitx.fcitx5.android.data.update.ReleaseTransport
+import org.fcitx.fcitx5.android.data.update.ReleaseTransport.Release
 
 /** Public release only. No device identity, clipboard data or LAN addresses are sent. */
 internal object WindowsRelease {
-    const val FILE_NAME = "Seesea-v0.69.2-Windows-x64.exe"
-    const val ORIGINAL = "https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.69.2/Seesea-v0.69.2-Windows-x64.exe"
-    const val SIZE = 79_728_594L
-    const val SHA256 = "ae8f2216cb0595d6bb65475addf7328e1bdc4c5471aea1fadb0124921bb48765"
-    val urls = listOf("https://gh-proxy.org/$ORIGINAL", "https://gh-proxy.com/$ORIGINAL", ORIGINAL)
+    private const val REPO = "lib123sis-lab/penguin-clipboard-sync"
+    const val PAGE = "https://github.com/$REPO/releases/latest"
+    private const val API = "https://api.github.com/repos/$REPO/releases/latest"
+    val sourceCount get() = ReleaseTransport.sourceCount
 
-    suspend fun fetch(target: File, progress: (Int, Int) -> Unit) {
-        for ((index, address) in urls.withIndex()) {
-            currentCoroutineContext().ensureActive()
-            progress(index, 0)
-            try {
-                val conn = URL(address).openConnection() as HttpsURLConnection
-                try {
-                    conn.connectTimeout = 10_000
-                    conn.readTimeout = 20_000
-                    conn.setRequestProperty("Accept-Encoding", "identity")
-                    conn.setRequestProperty("User-Agent", "Seesea/0.69.2")
-                    if (conn.responseCode != 200 || conn.url.protocol != "https") throw IOException("HTTP")
-                    val length = conn.getHeaderField("Content-Length")?.toLongOrNull()
-                    if (length != null && length != SIZE) throw IOException("Length")
-                    conn.inputStream.use { input ->
-                        verifiedCopy(input, target, SIZE, SHA256) { progress(index, it) }
-                    }
-                    return
-                } finally {
-                    conn.disconnect()
-                }
-            } catch (error: IOException) {
-                currentCoroutineContext().ensureActive()
-                if (index == urls.lastIndex) throw error
-            }
-        }
+    fun parse(body: String): Release {
+        val metadata = ReleaseTransport.metadata(body)
+        val tag = metadata.tag_name
+        require(!metadata.draft && !metadata.prerelease && tag.matches(Regex("v[0-9]+([.][0-9]+){1,3}")))
+        val stable = "Seesea-Windows-x64.exe"
+        val name = if (metadata.assets.any { it.name == stable }) stable else "Seesea-$tag-Windows-x64.exe"
+        val original = "https://github.com/$REPO/releases/download/$tag/$name"
+        val asset = requireNotNull(metadata.assets.singleOrNull { it.name == name })
+        require(asset.state == "uploaded" && asset.browser_download_url == original)
+        require(asset.size in 1L..536870912L)
+        val digest = requireNotNull(asset.digest)
+        require(digest.matches(Regex("sha256:[a-f0-9]{64}")))
+        return Release(name, asset.size, digest.substringAfter(':'), original)
     }
 
-    internal suspend fun verifiedCopy(
-        input: InputStream, target: File, size: Long, sha256: String, progress: (Int) -> Unit
-    ) {
-        val hash = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
-        var received = 0L
-        var last = -1
-        var verified = false
+    // Shared network exits can exhaust GitHub's anonymous API quota.
+    // Use the bundled checksum only while GitHub still marks this exact tag latest.
+    internal fun confirmedFallback(location: String?): Release {
+        val tag = "v0.70"
+        require(location == "https://github.com/$REPO/releases/tag/$tag")
+        val name = "Seesea-Windows-x64.exe"
+        return Release(
+            name, 79_743_719L, "55955afe12e74e5fdeef53bffbfa7b4de67fc726bdd3cdbe39b6b1a5501ff496",
+            "https://github.com/$REPO/releases/download/$tag/$name"
+        )
+    }
+
+    suspend fun latest(): Release = try {
+        parse(ReleaseTransport.lookup(API))
+    } catch (error: IOException) {
+        currentCoroutineContext().ensureActive()
+        val conn = URL(PAGE).openConnection() as HttpsURLConnection
         try {
-            target.outputStream().buffered().use { output ->
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    received += n
-                    if (received > size) throw IOException("Too large")
-                    output.write(buffer, 0, n)
-                    hash.update(buffer, 0, n)
-                    val percent = (received * 100 / size).toInt()
-                    if (percent != last) {
-                        progress(percent)
-                        last = percent
-                    }
-                }
-            }
-            if (received != size || hash.digest().joinToString("") { "%02x".format(it) } != sha256) {
-                throw IOException("Incomplete or invalid download")
-            }
-            verified = true
+            conn.instanceFollowRedirects = false
+            conn.useCaches = false
+            conn.connectTimeout = 6000
+            conn.readTimeout = 6000
+            conn.setRequestProperty("Cache-Control", "no-cache")
+            if (conn.responseCode !in listOf(301, 302, 307, 308)) throw error
+            confirmedFallback(conn.getHeaderField("Location"))
         } finally {
-            if (!verified) target.delete()
+            conn.disconnect()
         }
     }
+
+    suspend fun fetch(target: File, progress: (Int, Int) -> Unit): Release =
+        ReleaseTransport.fetch(latest(), target, progress)
 }

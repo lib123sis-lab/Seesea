@@ -1,0 +1,16 @@
+<resources>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_cancel">Tap to cancel</string>
+    <string name="update_offline">Could not check for updates. Tap to retry.</string>
+    <string name="update_current">Up to date</string>
+    <string name="update_abi">Latest release %1$s requires ARM64</string>
+    <string name="update_download">Download %1$s · %2$s</string>
+    <string name="update_mirror">Mirrors first, verified after download</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_progress">Source %1$d · %2$d%% downloaded</string>
+    <string name="update_failed">Download or verification failed. Check your connection and free space.</string>
+    <string name="update_install">Install %1$s</string>
+    <string name="update_permission">Allow installation, then return and tap Install again.</string>
+    <string name="update_install_failed">Cannot open the system installer</string>
+</resources>

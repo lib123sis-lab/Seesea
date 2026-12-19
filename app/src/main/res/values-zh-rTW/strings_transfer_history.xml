@@ -1,0 +1,11 @@
+<resources>
+    <string name="history_received">已接收 · %1$s</string>
+    <string name="history_sent">已傳送 · %1$s</string>
+    <string name="history_retry">重傳</string>
+    <string name="history_unavailable">檔案已移動、刪除或無法存取</string>
+    <string name="history_offline">找不到附近裝置，請確認裝置在線後重傳</string>
+    <string name="history_select_device">選擇重傳裝置</string>
+    <string name="history_no_viewer">找不到能開啟此檔案的應用程式</string>
+    <string name="history_clear_title">清空傳輸記錄</string>
+    <string name="history_empty">暫無傳輸記錄</string>
+</resources>

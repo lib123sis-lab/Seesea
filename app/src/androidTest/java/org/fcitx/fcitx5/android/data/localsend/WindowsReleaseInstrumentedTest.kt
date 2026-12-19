@@ -15,12 +15,12 @@ class WindowsReleaseInstrumentedTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File.createTempFile("release", ".part", ctx.cacheDir)
         try {
-            runBlocking(Dispatchers.IO) {
+            val release = runBlocking(Dispatchers.IO) {
                 WindowsRelease.fetch(file) { line, percent ->
                     if (percent % 10 == 0) android.util.Log.i("WindowsReleaseTest", "source=$line percent=$percent")
                 }
             }
-            assertEquals(WindowsRelease.SIZE, file.length())
+            assertEquals(release.size, file.length())
         } finally {
             file.delete()
         }

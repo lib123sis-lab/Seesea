@@ -20,6 +20,8 @@ Android 6.0 及以上，ARM64。完整安装包约 817 MB，内置离线模型�
 
 ## 获取源码
 
+主分支已同步 [0.70 正式发布源码（ARM64 版本码 1412）](https://github.com/lib123sis-lab/Seesea/releases/download/v0.70/Seesea-0.70-source.zip)，保留了接入示例和 CI 配置。历史标签 `v0.70` 和 GitHub 自动生成的 Source code 归档仍对应 1392。复现 1412 请使用上面的发布附件或包含此次同步的 Git 提交。签名和本地赞助配置由发布者单独提供。
+
 ```sh
 git lfs install
 git clone https://github.com/lib123sis-lab/Seesea.git

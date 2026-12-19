@@ -1,0 +1,16 @@
+<resources>
+    <string name="update_check">檢查更新</string>
+    <string name="update_checking">正在檢查更新…</string>
+    <string name="update_cancel">點按取消</string>
+    <string name="update_offline">暫時無法取得版本資訊，點按重試</string>
+    <string name="update_current">已是最新版本</string>
+    <string name="update_abi">最新版本 %1$s 僅支援 ARM64 裝置</string>
+    <string name="update_download">下載 %1$s · %2$s</string>
+    <string name="update_mirror">優先使用鏡像，下載後自動驗證</string>
+    <string name="update_downloading">正在下載…</string>
+    <string name="update_progress">線路 %1$d · 已下載 %2$d%%</string>
+    <string name="update_failed">下載或驗證失敗，請檢查網路和可用空間後重試</string>
+    <string name="update_install">安裝 %1$s</string>
+    <string name="update_permission">允許安裝後返回這裡，再次點按安裝</string>
+    <string name="update_install_failed">無法開啟系統安裝程式</string>
+</resources>

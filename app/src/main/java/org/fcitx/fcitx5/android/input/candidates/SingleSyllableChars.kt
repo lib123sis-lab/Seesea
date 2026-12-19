@@ -135,6 +135,10 @@ internal object SingleSyllableChars {
         return groups
     }
 
+    /** Short codes (e.g. bj) may legitimately stand for initials. */
+    fun preferLiteralReading(code: String): Boolean =
+        code.length in 2..6 && code.all { it in 'a'..'z' } && hasReading(code)
+
     /** True when [query] is a complete single-syllable reading we have characters for. */
     fun hasReading(query: String): Boolean {
         if (query.isEmpty()) return false

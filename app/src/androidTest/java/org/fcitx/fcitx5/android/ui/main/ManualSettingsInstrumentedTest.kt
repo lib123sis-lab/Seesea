@@ -19,7 +19,6 @@ import com.google.android.material.slider.Slider
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
-import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
 import org.fcitx.fcitx5.android.input.voice.VoiceQualityPreferences
 import org.fcitx.fcitx5.android.ui.main.settings.*
 import org.junit.After
@@ -301,33 +300,6 @@ class ManualSettingsInstrumentedTest {
         } finally {
             prefs.edit().putBoolean(filter.FILTER_KEY, old).apply()
             filter.setFilterEnabled(old)
-        }
-    }
-
-    @Test fun nextWordSwitchSurvivesLeavingAndReenteringCandidates() {
-        val key = "suggestions_next_word"
-        val prefs = app.getSharedPreferences("input-tools", android.content.Context.MODE_PRIVATE)
-        val read = {
-            val value = NineKeyPrefs.nextWordPrediction(app)
-            assertEquals(value, prefs.getBoolean("nine_key_next_word_prediction", true))
-            value
-        }
-        val before = read()
-        try {
-            click("home_correction")
-            page(SuggestionsFragment::class.java)
-            verify(key, before, read)
-            click(key)
-            verify(key, !before, read)
-            main { assertTrue(host().navController.popBackStack()) }
-            page(MainFragment::class.java)
-            click("home_correction")
-            page(SuggestionsFragment::class.java)
-            verify(key, !before, read)
-            click(key)
-            verify(key, before, read)
-        } finally {
-            NineKeyPrefs.setNextWordPrediction(app, before)
         }
     }
 

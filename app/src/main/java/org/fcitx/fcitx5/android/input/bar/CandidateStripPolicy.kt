@@ -91,8 +91,8 @@ internal object CandidateStripPolicy {
  * so the five suggestion families are visually distinct without rewriting the strip:
  *
  * - [NORMAL]  plain engine/local candidate, group decided by `CandidateGroups.groupOf`;
- * - [ABBREV]  26-key abbreviation (一.1), prefixed with 简;
- * - [SPELL]   single-character spelling suggestion (二.4), prefixed with ✎ and drawn in red;
+ * - [ABBREV]  26-key abbreviation (一.1);
+ * - [SPELL]   single-character spelling suggestion (二.4);
  * - [CORRECTION] G50 homophone correction: text is `→X`, so it draws no extra prefix;
  * - [FORMAT]  date/time/number formatting chip, prefixed with ƒ;
  * - [CONTACT] contact placeholder, prefixed with 👤;
@@ -108,8 +108,8 @@ internal enum class CandidateChipType(
     val prefix: String,
 ) {
     NORMAL(-1, ""),
-    ABBREV(5, "简"),
-    SPELL(6, "✎"),
+    ABBREV(5, ""),
+    SPELL(6, ""),
     /**
      * G50 上下文纠错：只对「前两名同音」出，文本自带 `→`（见 `ContextCorrection.chipText`），
      * 所以不再加前缀；点击上屏的是箭头后面的词，不改已上屏内容。

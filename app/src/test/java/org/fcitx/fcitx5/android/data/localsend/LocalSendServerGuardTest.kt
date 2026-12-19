@@ -112,8 +112,10 @@ class LocalSendServerGuardTest {
         fun device() = LocalSendProtocol.Device("fixture", LocalSendProtocol.PROTOCOL_VERSION, "synthetic", "tablet",
             identity.fingerprint, port, "https", host = "127.0.0.1")
         val finished = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        val stored = java.util.concurrent.LinkedBlockingQueue<Pair<String, String>>()
         val server = LocalSendServer(identity, ::device, root,
             confirm = { Thread.sleep(150); true },
+            onStored = { _, sender, file -> stored.offer(sender to file.name) },
             onReceiveProgress = { _, _, _, done -> if (done != null) finished.offer(done) })
         try {
             port = server.start(0, InetAddress.getByName("127.0.0.1"))
@@ -127,7 +129,9 @@ class LocalSendServerGuardTest {
             assertThrows(IOException::class.java) { send { throw IOException("cancel") } }
             assertEquals(false, finished.poll(5, java.util.concurrent.TimeUnit.SECONDS))
             assertTrue(root.list().orEmpty().isEmpty())
+            assertTrue(stored.isEmpty())
             send {}
+            assertEquals("fixture" to source.name, stored.poll(5, java.util.concurrent.TimeUnit.SECONDS))
             assertEquals(true, finished.poll(5, java.util.concurrent.TimeUnit.SECONDS))
             assertTrue(source.readBytes().contentEquals(root.listFiles()!!.single().readBytes()))
         } finally {

@@ -1,5 +1,6 @@
 /*
  * SPDX-License-Identifier: LGPL-2.1-or-later
+ * SPDX-FileCopyrightText: Copyright 2021-2023 Fcitx5 for Android Contributors
  * SPDX-FileCopyrightText: Copyright 2026 Fcitx5 for Android Contributors
  */
 package org.fcitx.fcitx5.android.ui.main.settings
@@ -10,19 +11,18 @@ import android.os.Bundle
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.StringRes
-import androidx.preference.Preference
-import androidx.preference.PreferenceScreen
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.utils.addPreference
+import androidx.lifecycle.lifecycleScope
+import com.mikepenz.aboutlibraries.Libs
+import com.mikepenz.aboutlibraries.entity.License
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.fcitx.fcitx5.android.utils.addCategory
 
-/**
- * Licenses of the models and data files bundled with the APK.
- *
- * The generic library list stays in [org.fcitx.fcitx5.android.ui.main.LicensesFragment];
- * this page covers the assets that list does not describe.
- */
 class AppLicensesFragment : PaddingPreferenceFragment() {
 
     private data class Entry(
@@ -103,20 +103,31 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
-            addIntro()
-            entries.forEach { entry ->
-                addPreference(entry.title, entry.summary) { showLicense(entry) }
+            addCategory(R.string.i18n_license_about_title) {
+                entries.forEach { entry ->
+                    addPreference(entry.title, entry.summary) { showLicense(entry) }
+                }
             }
         }
-    }
-
-    private fun PreferenceScreen.addIntro() {
-        val intro = Preference(context).apply {
-            setTitle(R.string.i18n_license_intro)
-            isSelectable = false
-            isIconSpaceReserved = false
+        val screen = preferenceScreen ?: return
+        val res = resources
+        lifecycleScope.launch {
+            val libraries = withContext(Dispatchers.IO) {
+                val json = res.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() }
+                Libs.Builder().withJson(json).build().libraries.sortedBy {
+                    if (it.tag == "native") it.uniqueId.uppercase() else it.uniqueId.lowercase()
+                }
+            }
+            if (screen !== preferenceScreen || !isAdded) return@launch
+            screen.addCategory(R.string.licenses_of_third_party_libraries) {
+                libraries.forEach { library ->
+                    addPreference(
+                        title = listOfNotNull(library.uniqueId, library.artifactVersion).joinToString(" · "),
+                        summary = library.licenses.joinToString { it.spdxId ?: it.name }
+                    ) { showLicenseDialog(library.uniqueId, library.licenses) }
+                }
+            }
         }
-        addPreference(intro)
     }
 
     private fun showLicense(entry: Entry) {
@@ -154,4 +165,29 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
         }
         builder.show()
     }
+    private fun showLicenseDialog(uniqueId: String, licenses: Set<License>): Boolean {
+        when (licenses.size) {
+            0 -> {}
+            1 -> showLicenseContent(licenses.first())
+            else -> {
+                val licenseArray = licenses.toTypedArray()
+                val licenseNames = licenseArray.map { it.spdxId ?: it.name }.toTypedArray()
+                materialDialogBuilder(requireContext())
+                    .setTitle(uniqueId)
+                    .setItems(licenseNames) { _, idx ->
+                        showLicenseContent(licenseArray[idx])
+                    }
+                    .setPositiveButton(android.R.string.cancel, null)
+                    .show()
+            }
+        }
+        return true
+    }
+
+    private fun showLicenseContent(license: License) {
+        if (license.url?.isNotBlank() == true) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(license.url))) }
+        }
+    }
+
 }

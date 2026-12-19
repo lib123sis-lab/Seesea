@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:minHeight="@dimen/seesea_touch_target"
+    android:paddingTop="8dp" android:paddingBottom="8dp" android:background="?attr/selectableItemBackground">
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <TextView android:id="@android:id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textAppearance="?attr/textAppearanceBodyLarge" android:textColor="?attr/colorOnSurface" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <TextView android:id="@android:id/summary" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+            <Button style="?attr/borderlessButtonStyle" android:id="@+id/transfer_retry"
+                android:layout_width="wrap_content" android:layout_height="48dp"
+                android:text="@string/history_retry" android:textColor="?attr/colorPrimary" />
+        </LinearLayout>
+    </LinearLayout>
+    <include layout="@layout/nearby_delete_record" android:id="@+id/transfer_delete" />
+</LinearLayout>

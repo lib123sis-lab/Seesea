@@ -1,6 +1,6 @@
 # Seesea 0.70 · Android 发布构建
 
-Android 23+，ARM64，applicationId `org.fcitx.fcitx5.android`，versionCode 1392。仅维护一个产品。开发包使用独立的 .debug 包名。Android 按包名和签名判断更新，旧调试版用户应先导出备份，保留旧应用直至确认数据迁移。保留正式签名及独立的加密恢复备份。
+Android 23+，ARM64，applicationId `org.fcitx.fcitx5.android`，versionCode 1412（历史标签 `v0.70` 为 1392）。仅维护一个产品。开发包使用独立的 .debug 包名。Android 按包名和签名判断更新，旧调试版用户应先导出备份，保留旧应用直至确认数据迁移。保留正式签名及独立的加密恢复备份。
 
 ## 从源码构建
 

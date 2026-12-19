@@ -40,8 +40,8 @@ class CandidateChipTypesTest {
     @Test
     fun typedChipsAreDecoratedButPlainOnesAreNot() {
         assertEquals("中国电信", CandidateChipTypes.decorate("中国电信", CandidateChipType.NORMAL))
-        assertEquals("简中国电信", CandidateChipTypes.decorate("中国电信", CandidateChipType.ABBREV))
-        assertEquals("✎好", CandidateChipTypes.decorate("好", CandidateChipType.SPELL))
+        assertEquals("中国电信", CandidateChipTypes.decorate("中国电信", CandidateChipType.ABBREV))
+        assertEquals("好", CandidateChipTypes.decorate("好", CandidateChipType.SPELL))
         assertEquals("ƒ2026-11-25", CandidateChipTypes.decorate("2026-11-25", CandidateChipType.FORMAT))
         assertEquals("👤张三", CandidateChipTypes.decorate("张三", CandidateChipType.CONTACT))
         // Emoji/English chips are recognizable by their own text.

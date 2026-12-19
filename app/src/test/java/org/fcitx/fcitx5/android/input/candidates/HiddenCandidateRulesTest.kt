@@ -11,6 +11,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HiddenCandidateRulesTest {
+    @Test fun legacyDigitDismissalsAreRemovedWithoutClearingOtherDismissals() {
+        val digits = "0123456789０１２３４５６７８９".map { it.toString() }
+        val other = listOf("词条", "！", "😊", "1️⃣", "12", "①")
+        val old = (digits + other).joinToString(HiddenCandidateRules.SEPARATOR.toString())
+        assertEquals(other, HiddenCandidateRules.decode(old))
+        assertEquals(HiddenCandidateRules.encode(other), HiddenCandidateRules.encode(digits + other))
+        for (key in digits) assertEquals(other, HiddenCandidateRules.hide(other, key))
+    }
+
     @Test fun emojiSwitchPreservesTextAndEngineIndices() {
         val raw = arrayOf("哈哈", "😄", "(≧▽≦)", "❤️", "👩🏽‍💻", "！", "好", "🙂你好")
         val ids = IntArray(raw.size) { it + 10 }

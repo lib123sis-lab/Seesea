@@ -7,4 +7,7 @@
     <cache-path name="diagnostics" path="diagnostics/" />
     <!-- Received files when MediaStore refuses the public Downloads insert. -->
     <external-files-path name="sync-downloads" path="Download/" />
+    <cache-path name="updates" path="updates/" />
+    <external-files-path name="nearby-received" path="received/" />
+    <files-path name="nearby-internal" path="received/" />
 </paths>

@@ -6,6 +6,7 @@
 package org.fcitx.fcitx5.android.input.candidates
 
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.input.picker.PickerKeyPolicy
 
 /**
  * Pure rules behind the per-word hide list. Kept free of Android types so the JVM tests can
@@ -22,18 +23,18 @@ internal object HiddenCandidateRules {
     fun decode(raw: String?): List<String> =
         raw.orEmpty().split(SEPARATOR)
             .map { it.trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && !PickerKeyPolicy.isDigit(it) }
             .distinct()
 
     fun encode(words: Collection<String>): String =
         words.map { it.trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && !PickerKeyPolicy.isDigit(it) }
             .distinct()
             .joinToString(SEPARATOR.toString())
 
     fun hide(words: List<String>, word: String): List<String> {
         val target = word.trim()
-        if (target.isEmpty() || target in words) return words
+        if (target.isEmpty() || PickerKeyPolicy.isDigit(target) || target in words) return words
         val next = words + target
         return if (next.size > LIMIT) next.takeLast(LIMIT) else next
     }
@@ -105,10 +106,11 @@ object HiddenCandidates {
     fun initialize(settings: android.content.SharedPreferences) {
         filterEnabled = settings.getBoolean(FILTER_KEY, true)
         // Old versions temporarily emptied the user's hidden words when the switch was off.
-        val backup = settings.getString(LEGACY_BACKUP, null) ?: return
-        val recovered = (all() + HiddenCandidateRules.decode(backup)).distinct()
-        pref.setValue(HiddenCandidateRules.encode(recovered))
-        settings.edit().remove(LEGACY_BACKUP).apply()
+        val backup = settings.getString(LEGACY_BACKUP, null)
+        val raw = pref.getValue()
+        val cleaned = HiddenCandidateRules.encode(HiddenCandidateRules.decode(raw) + HiddenCandidateRules.decode(backup))
+        if (cleaned != raw) pref.setValue(cleaned)
+        if (backup != null) settings.edit().remove(LEGACY_BACKUP).apply()
     }
 
     fun setFilterEnabled(enabled: Boolean) {

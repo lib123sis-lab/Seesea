@@ -20,9 +20,9 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>embedded</DebugType>
-    <Version>0.69.2</Version>
-    <FileVersion>0.69.2</FileVersion>
-    <AssemblyVersion>0.69.2.0</AssemblyVersion>
+    <Version>0.70</Version>
+    <FileVersion>$(Version)</FileVersion>
+    <AssemblyVersion>$(Version).0.0</AssemblyVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Seesea</Product>
     <Title>Seesea</Title>

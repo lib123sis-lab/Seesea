@@ -53,6 +53,9 @@ class UnboundedCandidatesPagingSource(
     // Reject only known double mismatches, keeping native indices and polyphonic hits.
     private val readings = org.fcitx.fcitx5.android.input.candidates.CommonReadings.current
     private val exact = readings.exactWords(liveReading).filter { it.length == 2 }
+    private val literal = if (liveReading.length in 2..6 && liveReading.all { it in 'a'..'z' })
+        org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars.exactCharactersIfReady(liveReading).orEmpty()
+        else emptyList()
     private val split = exact.firstOrNull()?.let { readings.readingOf(it, liveReading) }
     private val firstChars = split?.let {
         org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars.exactCharactersIfReady(it.substringBefore(' '))
@@ -62,6 +65,11 @@ class UnboundedCandidatesPagingSource(
     }.orEmpty()
 
     private fun mismatchedReading(word: String): Boolean {
+        if (literal.isNotEmpty() && word.isNotEmpty() && word.all { it in '㐀'..'鿿' }) {
+            if (word.length == 1) return word !in literal
+            return word !in exact && org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon.current()
+                ?.full?.pinyinOf(word)?.replace("'", "") != liveReading
+        }
         if (word.length != 2 || firstChars.isEmpty() || lastChars.isEmpty() ||
             word.any { it !in '一'..'鿿' } || word in exact ||
             word[0].toString() in firstChars && word[1].toString() in lastChars) return false

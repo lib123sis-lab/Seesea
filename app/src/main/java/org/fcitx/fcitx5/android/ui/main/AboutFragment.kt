@@ -20,6 +20,7 @@ import org.fcitx.fcitx5.android.utils.formatDateTime
 import org.fcitx.fcitx5.android.utils.navigateWithAnim
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
+import androidx.preference.PreferenceGroup
 
 class AboutFragment : PaddingPreferenceFragment() {
 
@@ -42,7 +43,7 @@ class AboutFragment : PaddingPreferenceFragment() {
                     holder.itemView.findViewById<TextView>(R.id.about_app_name)
                         ?.text = context.getString(R.string.app_name)
                     holder.itemView.findViewById<TextView>(R.id.about_app_version)
-                        ?.text = context.getString(R.string.settings_about_version_format, Const.versionName)
+                        ?.text = context.getString(R.string.settings_about_version_format, BuildConfig.VERSION_NAME)
                 }
             })
             if (DeveloperSupportSheet.available(context)) {
@@ -55,35 +56,27 @@ class AboutFragment : PaddingPreferenceFragment() {
             addPreference(R.string.settings_about_feedback, R.string.settings_about_feedback_summary) {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Const.feedbackUrl)))
             }
-            addPreference(
-                R.string.open_source_licenses,
-                R.string.licenses_of_third_party_libraries
-            ) {
-                navigateWithAnim(SettingsRoute.License)
-            }
-            addPreference(
-                R.string.i18n_license_about_title,
-                R.string.i18n_license_about_summary
-            ) {
+            addPreference(R.string.i18n_license_title) {
                 navigateWithAnim(SettingsRoute.AppLicenses)
             }
             addPreference(R.string.source_code, R.string.github_repo) {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Const.githubRepo)))
             }
-            addPreference(R.string.license, Const.licenseSpdxId) {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Const.licenseUrl)))
-            }
             addCategory(R.string.version) {
                 isIconSpaceReserved = false
-                addPreference(R.string.current_version, Const.versionName)
-                addPreference(R.string.seesea_engine_label, getString(R.string.seesea_engine_name))
-                addPreference(R.string.build_git_hash, BuildConfig.BUILD_GIT_HASH) {
-                    val commit = BuildConfig.BUILD_GIT_HASH.substringBefore('-')
-                    val uri = Uri.parse("${Const.githubRepo}/commit/${commit}")
-                    startActivity(Intent(Intent.ACTION_VIEW, uri))
-                }
-                addPreference(R.string.build_time, formatDateTime(BuildConfig.BUILD_TIME))
+                addPreference(UpdatePreference(this@AboutFragment))
+                addInfo(R.string.build_time, formatDateTime(BuildConfig.BUILD_TIME))
             }
         }
+    }
+
+    private fun PreferenceGroup.addInfo(label: Int, value: String) {
+        addPreference(Preference(context).apply {
+            setTitle(label)
+            summary = value
+            isSelectable = false
+            isPersistent = false
+            isIconSpaceReserved = false
+        })
     }
 }

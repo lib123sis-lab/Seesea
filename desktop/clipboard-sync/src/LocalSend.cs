@@ -1252,7 +1252,12 @@ namespace Penguin.ClipboardSync {
     if (cancelled?.Invoke() == true) { CancelFrom(0); return result; }
     Lifetime.ThrowIfCancellationRequested();
     sizes[i] = new FileInfo(files[i]).Length;
-    declaredHashes[i] = FileDigest.TryHashFile(files[i], Lifetime);
+    try {
+     declaredHashes[i] = FileDigest.TryHashFile(files[i], Lifetime, cancelled);
+    } catch (OperationCanceledException) {
+     CancelFrom(0);
+     return result;
+    }
    }
    if (cancelled?.Invoke() == true) { CancelFrom(0); return result; }
    using var preparedConnection = OpenConnection(peer);
@@ -1307,6 +1312,11 @@ namespace Penguin.ClipboardSync {
      bool resumable = prepared.Resume && sizes[i] >= 1024 * 1024 && !string.IsNullOrEmpty(declaredHashes[i]);
      int? Send(long offset) {
       using var uploadConnection = OpenConnection(peer);
+      if (sizes[i] - offset >= 1048576) {
+       try {
+        if (uploadConnection.Client.SendBufferSize < 1048576) uploadConnection.Client.SendBufferSize = 1048576;
+       } catch (SocketException) { /* Keep the OS default on constrained hosts. */ }
+      }
       return UploadRemote(uploadConnection.Stream, prepared.sessionId, id, token, files[i], sizes[i], cancelled,
        (sent, total) => progress?.Invoke(name, total == 0 ? 1 : (double)sent / total), resumable, offset);
      }
@@ -1513,7 +1523,7 @@ namespace Penguin.ClipboardSync {
 
   int? UploadRemote(SslStream ssl, string sessionId, string fileId, string token, string path,
                     long size, Func<bool> cancelled, Action<long, long> progress, bool resumable, long offset) {
-   using var input = File.OpenRead(path);
+   using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
    if (input.Length != size) throw new IOException("确认后源文件大小发生变化，请重新选择文件。");
    string query = "?sessionId=" + Uri.EscapeDataString(sessionId) + "&fileId=" + Uri.EscapeDataString(fileId) + "&token=" + Uri.EscapeDataString(token);
    input.Position = offset;
@@ -1522,20 +1532,25 @@ namespace Penguin.ClipboardSync {
      (size - offset).ToString(CultureInfo.InvariantCulture) + "\r\nConnection: close\r\n\r\n";
    byte[] headBytes = Encoding.ASCII.GetBytes(head);
    ssl.Write(headBytes, 0, headBytes.Length);
-   byte[] buffer = new byte[64 * 1024];
-   long sent = offset;
-   long lastUpdate = Environment.TickCount64;
-   while (sent < size) {
-    if (!running || cancelled?.Invoke() == true) throw new OperationCanceledException();
-    int read = input.Read(buffer, 0, (int)Math.Min(buffer.Length, size - sent));
-    if (read <= 0) throw new EndOfStreamException("源文件提前结束。");
-    ssl.Write(buffer, 0, read);
-    sent += read;
-    long now = Environment.TickCount64;
-    if (sent == read || sent == size || now - lastUpdate >= 250) {
-     lastUpdate = now;
-     progress?.Invoke(sent, size);
+   var pool = System.Buffers.ArrayPool<byte>.Shared;
+   byte[] buffer = pool.Rent(size - offset >= 1048576 ? 262144 : 65536);
+   try {
+    long sent = offset;
+    long lastUpdate = Environment.TickCount64;
+    while (sent < size) {
+     if (!running || cancelled?.Invoke() == true) throw new OperationCanceledException();
+     int read = input.Read(buffer, 0, (int)Math.Min(buffer.Length, size - sent));
+     if (read <= 0) throw new EndOfStreamException("源文件提前结束。");
+     ssl.Write(buffer, 0, read);
+     sent += read;
+     long now = Environment.TickCount64;
+     if (sent == read || sent == size || now - lastUpdate >= 250) {
+      lastUpdate = now;
+      progress?.Invoke(sent, size);
+     }
     }
+   } finally {
+    pool.Return(buffer, clearArray: true);
    }
    ssl.Flush();
    var response = ReadResponse(ssl);

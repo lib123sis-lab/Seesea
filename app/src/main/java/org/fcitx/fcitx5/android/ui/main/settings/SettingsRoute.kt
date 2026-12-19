@@ -19,7 +19,6 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.RawConfig
 import org.fcitx.fcitx5.android.data.localsend.LocalSendSettings
 import org.fcitx.fcitx5.android.ui.main.AboutFragment
-import org.fcitx.fcitx5.android.ui.main.LicensesFragment
 import org.fcitx.fcitx5.android.ui.main.MainFragment
 import org.fcitx.fcitx5.android.ui.main.settings.addon.AddonConfigFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.BackupRestoreFragment
@@ -102,9 +101,6 @@ sealed class SettingsRoute : Parcelable {
 
     @Serializable
     data object PinnedCorrections : SettingsRoute()
-
-    @Serializable
-    data object License : SettingsRoute()
 
     @Serializable
     data object AppLicenses : SettingsRoute()
@@ -221,9 +217,6 @@ sealed class SettingsRoute : Parcelable {
             fragment<CalculatorFragment, Calculator> { label = ctx.getString(R.string.settings_tool_calculator) }
             fragment<EmojiSettingsFragment, EmojiSettings> {
                 label = ctx.getString(R.string.settings_emoji_title)
-            }
-            fragment<LicensesFragment, License> {
-                label = ctx.getString(R.string.license)
             }
             fragment<AppLicensesFragment, AppLicenses> {
                 label = ctx.getString(R.string.i18n_license_title)

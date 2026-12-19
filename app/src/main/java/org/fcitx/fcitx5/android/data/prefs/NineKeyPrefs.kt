@@ -2,8 +2,6 @@
 package org.fcitx.fcitx5.android.data.prefs
 
 import android.content.Context
-import org.fcitx.fcitx5.android.data.prefs.AppPrefs
-import org.fcitx.fcitx5.android.data.ranking.PredictionOptions
 
 /**
  * Toggles owned by the nine-key feature (FUN-1 / PWR-3).
@@ -19,8 +17,6 @@ object NineKeyPrefs {
     private const val KEY_SIDE_COLUMN_MODE = "nine_key_side_column_mode"
     private const val KEY_SHARDED_ALL = "nine_key_sharded_all"
     private const val KEY_SPLIT_ALTERNATIVES = "nine_key_split_alternatives"
-    private const val KEY_NEXT_WORD_PREDICTION = "nine_key_next_word_prediction"
-    private const val KEY_ASSOCIATIVE_SUGGESTIONS = "nine_key_associative_suggestions"
     private const val KEY_EXPANDED_DENSITY = "nine_key_expanded_density"
     private const val KEY_DP_SENTENCES = "nine_key_dp_sentences"
 
@@ -118,22 +114,6 @@ object NineKeyPrefs {
     fun setSplitAlternatives(context: Context, enabled: Boolean) {
         splitAlternativesCache = enabled
         prefs(context).edit().putBoolean(KEY_SPLIT_ALTERNATIVES, enabled).apply()
-    }
-
-    // Both post-commit sources follow one choice. Preserve an explicit legacy setting.
-    internal fun predictionOptions(context: Context): PredictionOptions {
-        val storage = prefs(context)
-        val nine = AppPrefs.getInstance().internal.nineKeyKeyboard.getValue()
-        val enabled = storage.getBoolean(KEY_NEXT_WORD_PREDICTION,
-            storage.getBoolean(KEY_ASSOCIATIVE_SUGGESTIONS, !nine))
-        return PredictionOptions(nine, enabled, enabled)
-    }
-
-    fun nextWordPrediction(context: Context): Boolean = predictionOptions(context).next
-
-    fun setNextWordPrediction(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_NEXT_WORD_PREDICTION, enabled)
-            .remove(KEY_ASSOCIATIVE_SUGGESTIONS).apply()
     }
 
     /**

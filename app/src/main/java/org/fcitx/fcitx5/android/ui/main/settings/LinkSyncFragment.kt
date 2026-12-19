@@ -48,9 +48,8 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         val selfName: Preference,
         val status: Preference,
         val devices: PreferenceCategory,
-        val clear: Preference,
         val saveHistory: Preference,
-        val history: PreferenceCategory
+        val history: TransferHistoryPreference
     )
 
     private var rows: Rows? = null
@@ -143,42 +142,20 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         preferenceScreen.addPreference(devices)
         val status = ResourceModelPreferences.status(ctx, text(R.string.nearby_hint))
         preferenceScreen.addPreference(status)
-        val clear = Preference(ctx).apply {
-            setTitle(R.string.i18n_link_transfer_recent)
-            isVisible = false
-            isIconSpaceReserved = false
-            widgetLayoutResource = R.layout.nearby_clear_history
-        }
+        val history = TransferHistoryPreference(ctx).apply { isVisible = false }
         val saveHistory = ResourceModelPreferences.toggle(ctx, text(R.string.i18n_link_transfer_recent)).apply {
             isVisible = false
-            setSummary(R.string.nearby_history_save)
+            widgetLayoutResource = R.layout.hy_history_switch
             isChecked = LocalSendSettings.savesHistory(ctx)
             setOnPreferenceChangeListener { _, value ->
                 LocalSendSettings.saveHistory(ctx, value == true)
+                refreshHistory(history, true)
                 true
             }
         }
-        preferenceScreen.addPreference(clear)
         preferenceScreen.addPreference(saveHistory)
-        val history = PreferenceCategory(ctx).apply {
-            isVisible = false
-            layoutResource = R.layout.nearby_history_spacer
-        }
-        clear.setOnPreferenceClickListener {
-            clear.isEnabled = false
-            viewLifecycleOwner.lifecycleScope.launch {
-                val success = withContext(Dispatchers.IO) {
-                    runCatching { LocalSendTransferLog.clear(ctx.applicationContext) }.isSuccess
-                }
-                clear.isEnabled = true
-                if (!success) toast(text(R.string.nearby_delete_failed))
-                refreshHistory(history, true)
-            }
-            true
-        }
         preferenceScreen.addPreference(history)
-
-        rows = Rows(selfName, status, devices, clear, saveHistory, history)
+        rows = Rows(selfName, status, devices, saveHistory, history)
         val allowed = LocalSendSettings.allowed(ctx)
         selfName.isVisible = allowed
         devices.isVisible = allowed
@@ -198,7 +175,7 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         val progress = ProgressDialog(ctx).apply {
             setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
             setTitle(R.string.nearby_windows_releases)
-            setMessage(text(R.string.nearby_windows_progress, 1, WindowsRelease.urls.size))
+            setMessage(text(R.string.nearby_windows_progress, 1, WindowsRelease.sourceCount))
             max = 100
             setCanceledOnTouchOutside(false)
         }
@@ -206,26 +183,26 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
             var stage: File? = null
             try {
                 progress.show()
-                withContext(Dispatchers.IO) {
+                val release = withContext(Dispatchers.IO) {
                     val temp = File.createTempFile("seesea-win-", ".part", ctx.cacheDir)
                     stage = temp
                     WindowsRelease.fetch(temp) { line, percent ->
                         handler.post {
                             if (progress.isShowing) {
-                                progress.setMessage(ctx.getString(R.string.nearby_windows_progress, line + 1, WindowsRelease.urls.size))
+                                progress.setMessage(ctx.getString(R.string.nearby_windows_progress, line + 1, WindowsRelease.sourceCount))
                                 progress.progress = percent
                             }
                         }
                     }
                 }
                 progress.dismiss()
-                saveWindows.launch(WindowsRelease.FILE_NAME)
+                saveWindows.launch(release.name)
                 val uri = destination.await() ?: return@launch
                 withContext(Dispatchers.IO) {
                     val stream = ctx.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException()
                     stream.use { output ->
                         checkNotNull(stage).inputStream().use { input ->
-                            if (input.copyTo(output, 65536) != WindowsRelease.SIZE) throw java.io.IOException()
+                            if (input.copyTo(output, 65536) != release.size) throw java.io.IOException()
                         }
                     }
                 }
@@ -237,7 +214,7 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
                     .setTitle(R.string.nearby_windows_error)
                     .setMessage(R.string.nearby_windows_retry)
                     .setPositiveButton(R.string.nearby_windows_source) { _, _ ->
-                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WindowsRelease.ORIGINAL))) }
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WindowsRelease.PAGE))) }
                             .onFailure { copyWindowsLink(R.string.nearby_windows_fallback) }
                     }
                     .setNeutralButton(R.string.nearby_windows_copy) { _, _ ->
@@ -254,9 +231,22 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
     }
 
     private fun copyWindowsLink(message: Int) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val link = try {
+                withContext(Dispatchers.IO) { WindowsRelease.latest().urls.first() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                WindowsRelease.PAGE
+            }
+            if (isResumed) copyResolvedLink(message, link)
+        }
+    }
+
+    private fun copyResolvedLink(message: Int, link: String) {
         val copied = runCatching {
             val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText(text(R.string.nearby_windows_releases), WindowsRelease.urls.first()))
+            clipboard.setPrimaryClip(ClipData.newPlainText(text(R.string.nearby_windows_releases), link))
         }.isSuccess
         toast(text(if (copied) message else R.string.nearby_windows_copy_failed))
     }
@@ -329,9 +319,8 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
             historyLoad?.cancel()
             historyLoad = null
             row.history.isVisible = false
-            row.clear.isVisible = false
             row.saveHistory.isVisible = false
-            row.history.removeAll()
+            row.history.render(null)
             row.devices.removeAll()
             shownDevices = emptyList()
             return
@@ -406,47 +395,105 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         setChildrenEnabled(category, enabled)
     }
 
-    private fun refreshHistory(category: PreferenceCategory, force: Boolean) {
-        if (!force) return
+    private fun refreshHistory(category: TransferHistoryPreference, force: Boolean) {
+        val revision = LocalSendTransferLog.revision
+        if (!force && (loadedRevision == revision || historyLoad?.isActive == true)) return
         val ctx = requireContext()
         val app = ctx.applicationContext
         val owner = rows ?: return
         historyLoad?.cancel()
         historyLoad = lifecycleScope.launch {
-            val entries = withContext(Dispatchers.IO) { LocalSendTransferLog.recent(app) }
+            val enabled = LocalSendSettings.savesHistory(app)
+            val entries = if (enabled) withContext(Dispatchers.IO) { LocalSendTransferLog.recent(app) } else emptyList()
+            loadedRevision = revision
             if (rows !== owner || !LocalSendSettings.allowed(app)) return@launch
-            category.removeAll()
-            category.isVisible = entries.isNotEmpty()
-            owner.clear.isVisible = entries.isNotEmpty()
-            owner.saveHistory.isVisible = entries.isEmpty()
-            entries.forEach { entry ->
-                val title = when (entry.status) {
-                    LocalSendTransferLog.Status.SUCCESS -> R.string.i18n_link_history_done
-                    LocalSendTransferLog.Status.FAILED -> R.string.i18n_link_history_failed
-                    LocalSendTransferLog.Status.CANCELLED -> R.string.i18n_link_history_cancelled
+            owner.saveHistory.isVisible = true
+            category.isVisible = enabled
+            category.render(if (!enabled) null else { body ->
+                if (entries.isEmpty()) {
+                    body.addView(android.widget.TextView(ctx).apply {
+                        setText(R.string.history_empty)
+                        minHeight = resources.getDimensionPixelSize(R.dimen.seesea_touch_target)
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                    })
                 }
-                val summary = listOf(entry.peerAlias, sizeLabel(entry.bytes))
-                    .filter(String::isNotBlank).joinToString(" · ")
-                category.addPreference(ResourceModelPreferences.action(ctx, text(title, entry.name), summary).apply {
-                    widgetLayoutResource = R.layout.nearby_delete_record
-                    setOnPreferenceClickListener {
-                        glassDialogBuilder(ctx)
-                            .setTitle(entry.name)
-                            .setMessage(R.string.nearby_delete_description)
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(R.string.nearby_delete) { _, _ ->
-                                lifecycleScope.launch delete@{
-                                    val removed = withContext(Dispatchers.IO) {
-                                        runCatching { LocalSendTransferLog.remove(app, entry.id) }.getOrDefault(false)
+                entries.forEach { entry ->
+                    val summary = listOf(entry.peerAlias, sizeLabel(entry.bytes))
+                        .filter(String::isNotBlank).joinToString(" · ")
+                    TransferHistoryPreference.addRow(body, entry, summary,
+                        onOpen = { openHistory(entry) },
+                        onRetry = { retryHistory(entry) },
+                        onDelete = {
+                            glassDialogBuilder(ctx)
+                                .setTitle(entry.name)
+                                .setMessage(R.string.nearby_delete_description)
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(R.string.nearby_delete) { _, _ ->
+                                    viewLifecycleOwner.lifecycleScope.launch {
+                                        val removed = withContext(Dispatchers.IO) {
+                                            runCatching { LocalSendTransferLog.remove(app, entry.id) }.getOrDefault(false)
+                                        }
+                                        if (!removed) toast(text(R.string.nearby_delete_failed))
+                                        refreshHistory(category, true)
                                     }
-                                    if (rows !== owner) return@delete
-                                    if (!removed) toast(text(R.string.nearby_delete_failed))
-                                    refreshHistory(category, true)
-                                }
-                            }.show()
-                        true
-                    }
-                })
+                                }.show()
+                        })
+                }
+                if (entries.isNotEmpty()) historyButton(body, text(R.string.history_clear_title)) {
+                    glassDialogBuilder(ctx).setTitle(R.string.history_clear_title)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                val ok = withContext(Dispatchers.IO) { runCatching { LocalSendTransferLog.clear(app) }.isSuccess }
+                                if (!ok) toast(text(R.string.nearby_delete_failed))
+                                refreshHistory(category, true)
+                            }
+                        }.show()
+                }
+            })
+        }
+    }
+
+    private var loadedRevision = -1L
+    private var retryTarget: LocalSendProtocol.Device? = null
+    private val retryPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = retryTarget
+        retryTarget = null
+        if (uri != null && target != null && LocalSendSettings.allowed(requireContext())) sendFiles(target, listOf(uri))
+    }
+
+    private fun openHistory(entry: LocalSendTransferLog.Entry) {
+        val ctx = requireContext()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val intent = withContext(Dispatchers.IO) { TransferHistoryPreference.viewIntent(ctx, entry) }
+            if (intent == null) toast(text(R.string.history_unavailable))
+            else runCatching { startActivity(Intent.createChooser(intent, entry.name)) }
+                .onFailure { toast(text(R.string.history_no_viewer)) }
+        }
+    }
+
+    private fun retryHistory(entry: LocalSendTransferLog.Entry) {
+        val ctx = requireContext()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val (peers, uri) = withContext(Dispatchers.IO) {
+                val peers = runCatching { LocalSendService.get(ctx.applicationContext).peers() }.getOrDefault(emptyList())
+                peers to TransferHistoryPreference.readable(ctx, entry)
+            }
+            fun resend(peer: LocalSendProtocol.Device) {
+                if (uri != null) sendFiles(peer, listOf(uri))
+                else {
+                    retryTarget = peer
+                    toast(text(R.string.i18n_link_reselect_file))
+                    retryPicker.launch(arrayOf("*/*"))
+                }
+            }
+            val peer = peers.singleOrNull { it.fingerprint.isNotBlank() && it.fingerprint == entry.fingerprint }
+            when {
+                peer != null -> resend(peer)
+                peers.isEmpty() -> toast(text(R.string.history_offline))
+                else -> glassDialogBuilder(ctx).setTitle(R.string.history_select_device)
+                    .setItems(peers.map { it.alias + " · " + it.host }.toTypedArray()) { _, i -> resend(peers[i]) }
+                    .setNegativeButton(android.R.string.cancel, null).show()
             }
         }
     }

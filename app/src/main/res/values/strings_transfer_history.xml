@@ -1,0 +1,11 @@
+<resources>
+    <string name="history_received">Received · %1$s</string>
+    <string name="history_sent">Sent · %1$s</string>
+    <string name="history_retry">Resend</string>
+    <string name="history_unavailable">File moved, deleted or no longer accessible</string>
+    <string name="history_offline">No nearby devices found. Check the connection and retry.</string>
+    <string name="history_select_device">Choose a device to resend to</string>
+    <string name="history_no_viewer">No compatible app found</string>
+    <string name="history_clear_title">Clear transfer history</string>
+    <string name="history_empty">No recent transfers</string>
+</resources>

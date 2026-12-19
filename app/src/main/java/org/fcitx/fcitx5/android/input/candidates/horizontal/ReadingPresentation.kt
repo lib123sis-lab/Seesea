@@ -119,6 +119,18 @@ internal object ReadingPresentation {
             // Keep a literal manually selectable, but reserve the first slots for words.
             if (merged.size > 2 && merged.first() != code && merged.remove(code)) merged.add(code)
         }
+        // A guessed homophone attached to the same question ending must not
+        // crowd out selectable prefixes of the attested question.
+        val question = matches.exact.singleOrNull()
+        if (!protectFirst && question != null && question.length >= 3 && question.endsWith("什么") &&
+            merged.firstOrNull() == question) {
+            val guesses = merged.filter { it != question && it.length == question.length &&
+                it.endsWith("什么") && it !in matches.words }
+            if (guesses.isNotEmpty()) {
+                merged.removeAll(guesses.toSet())
+                merged.addAll(guesses)
+            }
+        }
         val replacements = HashMap<String, Int>()
         matches.words.forEachIndexed { slot, word ->
             if (word !in positions || word !in matches.exact) replacements[word] = base - slot
@@ -238,6 +250,27 @@ internal object ReadingPresentation {
         }
     }
 
+    /** Final pass after native completions, asynchronous corrections and learned moves.
+     * Keep original tickets, explicit choices and genuine compound readings (xi an). */
+    fun literalSyllable(
+        code: String, words: Array<String>, tickets: IntArray, exact: List<String>,
+        chars: List<String>, whole: Boolean,
+        protected: (String, Int) -> Boolean, reading: (String) -> String?
+    ): Pair<Array<String>, IntArray> {
+        if (words.size != tickets.size || words.none { it.length == 1 && it in chars })
+            return words to tickets
+        val kept = words.indices.filter { i ->
+            val word = words[i]
+            when {
+                word.isEmpty() || word.any { it !in '㐀'..'鿿' } || word in exact -> true
+                word.length == 1 -> word in chars || protected(word, tickets[i])
+                !whole -> true
+                else -> protected(word, tickets[i]) || reading(word) == code
+            }
+        }
+        if (kept.size == words.size) return words to tickets
+        return Array(kept.size) { words[kept[it]] } to IntArray(kept.size) { tickets[kept[it]] }
+    }
     /** Lift only selectable native homophones and first-syllable characters. */
     fun twoSyllableChoices(
         words: Array<String>, tickets: IntArray, exact: Collection<String>,

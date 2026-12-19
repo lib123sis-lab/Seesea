@@ -1750,11 +1750,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
             resetEnginePreedit("cursor-commit")
         }
-        // A cursor-bearing edit or a partial commit must also retire the previous suggestion row.
+        // Clear pending key previews only for the same editor and cursor generation.
         if (ic === currentInputConnection && arithmeticOwner == inputSessionId &&
             arithmeticMovement == directEditGeneration) {
-            runCatching { inputView?.onHostCommit(confirmedWord) }
-                .onFailure { Timber.w(it, "Failed to refresh follow-up suggestions") }
+            runCatching { inputView?.onHostCommit() }
+                .onFailure { Timber.w(it, "Failed to clear pending key preview") }
         }
         PreeditTrace.commit(payload, committedComposition, NineKeyLocalCandidates.preedit())
         learning.rememberCommittedForLearning(payload, learningCode)

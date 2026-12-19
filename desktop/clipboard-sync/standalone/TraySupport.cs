@@ -50,7 +50,7 @@ namespace Penguin.ClipboardSync {
 
    icon = new NotifyIcon {
     Icon = AppIcon(),
-    Text = "Seesea "+typeof(ClientForm).Assembly.GetName().Version.ToString(3),
+    Text = "Seesea "+Application.ProductVersion,
     Visible = true,
     ContextMenuStrip = menu
    };
@@ -70,7 +70,7 @@ namespace Penguin.ClipboardSync {
    openItem.Text = waiting ? "查看待确认的接收请求" : "打开窗口";
    string state = !settings.NearbyEnabled ? "已关闭" : waiting ? " · 等待接收确认" :
        LocalSendRuntime.Running ? "已开启" : "等待连接";
-   icon.Text = "Seesea " + typeof(ClientForm).Assembly.GetName().Version.ToString(3) + " · 多端互联" + state;
+   icon.Text = "Seesea " + Application.ProductVersion + " · 多端互联" + state;
   }
 
   static Icon AppIcon() {

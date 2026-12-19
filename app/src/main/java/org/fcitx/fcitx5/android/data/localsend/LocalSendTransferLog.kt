@@ -2,11 +2,14 @@
 package org.fcitx.fcitx5.android.data.localsend
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
 import timber.log.Timber
 
-/** Outbound metadata only. Never keep a copy of a user's failed upload for retry. */
+/** File metadata and read handles only. Never duplicate file contents or store clipboard text. */
 object LocalSendTransferLog {
     enum class Status { SUCCESS, FAILED, CANCELLED }
 
@@ -20,6 +23,9 @@ object LocalSendTransferLog {
         val status: Status,
         val peerAlias: String,
         val whenMillis: Long,
+        val received: Boolean = false,
+        val original: String? = null,
+        val fingerprint: String? = null,
     )
 
     private const val DIR_NAME = "localsend"
@@ -31,11 +37,33 @@ object LocalSendTransferLog {
 
     private val lock = Any()
 
+    @Volatile var revision = 0L
+        private set
+
+    private fun receivedDir(context: Context) = File(context.getExternalFilesDir(null) ?: context.filesDir, "received")
+
+    fun recordReceived(context: Context, batch: String, sender: String, file: File) = synchronized(lock) {
+        if (!LocalSendSettings.savesHistory(context)) return@synchronized
+        val rows = read(context)
+        rows.add(0, Entry(UUID.randomUUID().toString(), batch, 0, file.name, file.length(),
+            Status.SUCCESS, sender, System.currentTimeMillis(), received = true))
+        write(context, rows.take(MAX_ENTRIES))
+    }
+
+    fun fileUri(context: Context, entry: Entry): Uri? {
+        if (!entry.received) return entry.original?.let(Uri::parse)?.takeIf { it.scheme == "content" }
+        val root = receivedDir(context).canonicalFile
+        val file = File(root, entry.name).canonicalFile
+        if (file.parentFile != root || !file.isFile || file.length() != entry.bytes) return null
+        return FileProvider.getUriForFile(context, context.packageName + ".clipboard-sync.images", file)
+    }
+
     fun recordSend(
         context: Context,
         peer: LocalSendProtocol.Device,
         files: List<File?>,
         result: LocalSendSender.Result,
+        originals: List<Uri> = emptyList(),
     ): List<Entry> = synchronized(lock) {
         if (!LocalSendSettings.savesHistory(context)) return emptyList()
         runCatching {
@@ -47,6 +75,10 @@ object LocalSendTransferLog {
                 val file = files.getOrNull(index)
                 val id = UUID.randomUUID().toString()
                 val status = statusOf(outcome.status)
+                val uri = originals.getOrNull(index)?.takeIf { it.scheme == "content" }
+                if (uri != null && index < MAX_ENTRIES) runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
                 Entry(
                     id = id,
                     batchId = batchId,
@@ -56,6 +88,8 @@ object LocalSendTransferLog {
                     status = status,
                     peerAlias = peer.alias,
                     whenMillis = now,
+                    original = uri?.toString(),
+                    fingerprint = peer.fingerprint,
                 )
             }
             // Newest batch first, but keep the picker order inside the batch.
@@ -146,6 +180,7 @@ object LocalSendTransferLog {
     private fun write(context: Context, entries: List<Entry>) {
         val dir = baseDir(context)
         val file = File(dir, LOG_FILE)
+        val dropped = read(context).mapNotNull { it.original }.toSet() - entries.mapNotNull { it.original }.toSet()
         val root = linkedMapOf<String, Any?>(
             "version" to 1,
             "entries" to entries.map(::encode),
@@ -156,6 +191,12 @@ object LocalSendTransferLog {
         if (!tmp.renameTo(file)) {
             file.writeText(text)
             tmp.delete()
+        }
+        revision++
+        for (value in dropped) runCatching {
+            val uri = Uri.parse(value)
+            if (uri.scheme == "content") context.contentResolver.releasePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 
@@ -168,6 +209,9 @@ object LocalSendTransferLog {
         "status" to entry.status.name.lowercase(),
         "peerAlias" to entry.peerAlias,
         "when" to entry.whenMillis,
+        "received" to entry.received,
+        "original" to entry.original,
+        "fingerprint" to entry.fingerprint,
     )
 
     private fun decode(row: Map<String, Any?>): Entry? {
@@ -185,6 +229,9 @@ object LocalSendTransferLog {
             status = status,
             peerAlias = row["peerAlias"] as? String ?: "",
             whenMillis = (row["when"] as? Number)?.toLong() ?: 0L,
+            received = row["received"] == true,
+            original = row["original"] as? String,
+            fingerprint = row["fingerprint"] as? String,
         )
     }
 }

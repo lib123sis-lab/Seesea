@@ -2,6 +2,4 @@
 <!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
 <resources>
     <string name="suggestions_filter_offensive">Filter offensive words</string>
-    <string name="suggestions_words">Word suggestions</string>
-    <string name="suggestions_next_word_summary">Suggest related words after you select a candidate</string>
 </resources>

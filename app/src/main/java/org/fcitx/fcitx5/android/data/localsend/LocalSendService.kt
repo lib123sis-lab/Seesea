@@ -131,6 +131,9 @@ class LocalSendService private constructor(context: Context) {
             onReceiveProgress = { tag, bytes, total, success ->
                 TransferProgressNotification.update(app, tag, false, bytes, total, success)
             },
+            onStored = { batch, sender, file ->
+                LocalSendTransferLog.recordReceived(app, batch, sender, file)
+            },
             onFilesReceived = { sessionId, files ->
                 // One LocalSend session = one notification: single file by name, several by count.
                 // A failure to notify must never fail the upload that already succeeded.
@@ -320,7 +323,7 @@ class LocalSendService private constructor(context: Context) {
         }
         return sendTransfer(peer, selection.files, { index, sent, total ->
             progress(selection.positions[index], sent, total)
-        }, record = true, session = session, isCancelled = isCancelled, selection = selection, onAwaitingApproval = onAwaitingApproval)
+        }, record = true, session = session, isCancelled = isCancelled, selection = selection, originals = uris, onAwaitingApproval = onAwaitingApproval)
     }
 
     private fun sendTransfer(
@@ -331,6 +334,7 @@ class LocalSendService private constructor(context: Context) {
         session: LocalSendConnections,
         isCancelled: () -> Boolean = { false },
         selection: LocalSendOutbox.Selection? = null,
+        originals: List<android.net.Uri> = emptyList(),
         onAwaitingApproval: () -> Unit = {},
     ): LocalSendSender.Result {
         // 首次发送目标端（尤其 iPhone）通常还未被我们记录为「已信任」。如果在这里提前拦截，
@@ -384,7 +388,7 @@ class LocalSendService private constructor(context: Context) {
         val sources = selection?.picks?.map { it.file } ?: files
         try {
             if (record) {
-                runCatching { LocalSendTransferLog.recordSend(app, peer, sources, result) }
+                runCatching { LocalSendTransferLog.recordSend(app, peer, sources, result, originals) }
                     .onFailure { Timber.tag(TAG).w(it, "localsend transfer record failed") }
             }
         } finally {

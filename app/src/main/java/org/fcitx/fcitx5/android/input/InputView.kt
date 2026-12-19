@@ -1375,7 +1375,7 @@ class InputView(
         broadcaster.onSelectionUpdate(start, end)
     }
 
-    internal fun onHostCommit(text: String) = horizontalCandidate.onHostCommit(text)
+    internal fun onHostCommit() = horizontalCandidate.onHostCommit()
 
     internal fun refreshEmojiSuggestion() = kawaiiBar.refreshEmojiSuggestion()
 

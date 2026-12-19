@@ -2,6 +2,4 @@
 <!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
 <resources>
     <string name="suggestions_filter_offensive">篩選令人反感的字詞</string>
-    <string name="suggestions_words">字詞建議</string>
-    <string name="suggestions_next_word_summary">選字上屏後，依前文推薦下一個詞</string>
 </resources>

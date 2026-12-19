@@ -621,7 +621,7 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         var aux = 0
         auxChipTypes.clear()
         auxChipConfidences.clear()
-        val daily = if (!host.englishMode && nineKeyDigits == null && !host.preeditHadCommittedPart &&
+        val daily = if (!host.englishMode && !SingleSyllableChars.preferLiteralReading(preedit) && nineKeyDigits == null && !host.preeditHadCommittedPart &&
             preedit.length in 3..40 && preedit.all { it in 'a'..'z' }) {
             if (!PinyinAbbrevIndex.isLoaded()) queries.ensureAbbrevLoaded()
             PinyinAbbrevIndex.dailyMatches(preedit, queries.spellSuggestionsEnabled())

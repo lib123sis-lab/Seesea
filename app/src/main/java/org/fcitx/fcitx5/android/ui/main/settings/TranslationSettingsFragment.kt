@@ -382,16 +382,9 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
         dialog.setContentView(androidx.core.widget.NestedScrollView(ctx).apply { addView(body) })
         dialog.showSettingsSheet()
     }
-    private fun button(body: LinearLayout, name: String, checked: Boolean = false, click: () -> Unit) {
-        body.addView(androidx.appcompat.widget.AppCompatButton(body.context,null,
-            android.R.attr.borderlessButtonStyle).apply {
-            text = if (checked) "✓  $name" else name
-            isAllCaps = false
-            gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-            setTextColor(context.getColor(if (checked) R.color.settings_accent else R.color.settings_text))
-            setOnClickListener { click() }
-        }, -1, -2)
-    }
+    private fun button(body: LinearLayout, name: String, checked: Boolean = false, click: () -> Unit) =
+        historyButton(body, name, checked, click)
+
     private fun manage() {
         modal?.dismiss()
         val dialog = BottomSheetDialog(requireContext())

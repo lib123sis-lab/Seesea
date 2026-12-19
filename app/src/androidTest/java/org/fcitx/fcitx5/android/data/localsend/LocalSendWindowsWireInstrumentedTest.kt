@@ -79,6 +79,41 @@ class LocalSendWindowsWireInstrumentedTest {
         }
     }
 
+    @Test fun receivedAndOutgoingHistoryOpensOriginalFiles() {
+        val base = sandbox()
+        val ctx = object : ContextWrapper(base) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                base.getSharedPreferences("test-log-" + base.cacheDir.name, mode)
+        }
+        val root = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "received").apply { mkdirs() }
+        val doc = File.createTempFile("history-", ".pdf", root).apply { writeText("test") }
+        val peer = LocalSendProtocol.Device("desktop", "2.1", null, "desktop", "target", 1234, "https")
+        val source = File(ctx.cacheDir, "original.mp3").apply { writeText("sound") }
+        val original = uri(ctx, source)
+        try {
+            LocalSendSettings.saveHistory(ctx, false)
+            LocalSendTransferLog.recordReceived(ctx, "ignored", peer.alias, doc)
+            assertTrue(LocalSendTransferLog.recent(ctx).isEmpty())
+            LocalSendSettings.saveHistory(ctx, true)
+            LocalSendTransferLog.recordReceived(ctx, "received", peer.alias, doc)
+            LocalSendTransferLog.recordSend(ctx, peer, listOf(source), LocalSendSender.Result(0, 1, false), listOf(original))
+            val (failed, received) = LocalSendTransferLog.recent(ctx)
+            assertEquals("target", failed.fingerprint)
+            assertEquals(LocalSendTransferLog.Status.FAILED, failed.status)
+            assertEquals(original, LocalSendTransferLog.fileUri(ctx, failed))
+            assertTrue(received.received)
+            val view = org.fcitx.fcitx5.android.ui.main.settings.TransferHistoryPreference.viewIntent(ctx, received)
+            assertEquals("application/pdf", view?.type)
+            assertTrue(LocalSendTransferLog.fileUri(ctx, received.copy(name = "../private")) == null)
+            LocalSendTransferLog.clear(ctx)
+            assertTrue(doc.isFile && source.isFile)
+        } finally {
+            doc.delete()
+            base.deleteSharedPreferences("test-log-" + base.cacheDir.name)
+            base.cacheDir.deleteRecursively()
+        }
+    }
+
     @Test fun pinnedWindowsPickerUpload() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.containsKey("probePort"))
@@ -158,11 +193,10 @@ class LocalSendWindowsWireInstrumentedTest {
             assertTrue(denied.toString(), denied?.message?.contains("HTTP 403") == true)
             assertTrue(received.listFiles()!!.isEmpty())
 
-            // Deny creation of exactly one partial file. A nonempty directory survives failed cleanup.
-            val blocker = File(received, "retry.bin.part")
-            check(blocker.mkdir())
-            val marker = File(blocker, "marker").apply { writeText("fixture") }
-            val first = LocalSendSender.send(peer, sender, files, identity = left)
+            // Corrupt just the second file after hashes are computed. The server uses random
+            // staging names, so a directory called retry.bin.part no longer triggers a failure.
+            val first = LocalSendSender.send(peer, sender, files, identity = left,
+                onAwaitingApproval = { files.last().writeBytes(data) })
             assertEquals(1, first.sent)
             assertEquals(1, first.failed)
             LocalSendTransferLog.recordSend(context, peer, files, first)
@@ -174,8 +208,7 @@ class LocalSendWindowsWireInstrumentedTest {
             val failed = rows.single { it.status == LocalSendTransferLog.Status.FAILED }
             assertEquals("retry.bin", failed.name)
             assertTrue(!File(received, failed.name).exists())
-            assertTrue(first.files.any { it.reason?.contains("HTTP 500") == true })
-            check(marker.delete() && blocker.delete())
+            assertTrue(first.files.any { it.reason?.contains("HTTP 400") == true })
             assertTrue(LocalSendTransferLog.remove(context, failed.id))
             assertTrue(!LocalSendTransferLog.remove(context, failed.id))
             assertTrue(LocalSendTransferLog.remove(context, rows.first().id))

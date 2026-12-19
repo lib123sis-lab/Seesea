@@ -866,7 +866,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             NineKeyLocalCandidates.preedit() != null ||
             NineKeyLocalCandidates.placeholder() != null ||
             org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.isArmed() ||
-            horizontalCandidate.hasPredictionWords() ||
             service.currentArithmeticOffer() != null
 
     /**

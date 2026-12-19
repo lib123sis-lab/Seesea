@@ -8,6 +8,5 @@
     android:minHeight="@dimen/seesea_widget_slot"
     android:focusable="false"
     android:clickable="true"
-    android:contentDescription="@string/hy_recent"
     app:thumbIcon="@null"
     app:showText="false" />

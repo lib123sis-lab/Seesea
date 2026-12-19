@@ -162,6 +162,23 @@ namespace Penguin.ClipboardSync {
        interrupted.Files.TrueForAll(row => row.Status == TransferStatus.Cancelled),
        DescribeFiles(interrupted.Files));
 
+     if (Environment.GetEnvironmentVariable("SEESEA_BENCH") == "1") {
+      var block = new byte[1024 * 1024];
+      RandomNumberGenerator.Fill(block);
+      foreach (int mib in new[] { 1, 64, 128 }) {
+       var video = Path.Combine(files, "transfer-bench-" + mib + ".mp4");
+       using (var output = File.Create(video))
+        for (int i = 0; i < mib; i++) output.Write(block);
+       var expected = FileDigest.HashFile(video);
+       for (int trial = 0; trial < 6; trial++) {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var batch = LocalSendRuntime.SendFiles(peer, new[] { video }, null, null);
+        watch.Stop();
+        check("TLS benchmark " + trial, batch.Sent == 1 && mock.LastUploadHash(Path.GetFileName(video)) == expected,
+          watch.ElapsedMilliseconds + " ms / " + mib + " MiB");
+       }
+      }
+     }
      int beforeText = mock.UploadCount;
      mock.RequireClientCertificate = true;
      peer.Model = "iPhone";
@@ -236,6 +253,10 @@ namespace Penguin.ClipboardSync {
    }
 
    internal int UploadCount { get { lock (gate) return uploads.Count; } }
+
+   internal string LastUploadHash(string name) {
+    lock (gate) return uploads.FindLast(u => u.Name == name)?.Sha256;
+   }
 
    internal Upload FindUpload(string name) {
     lock (gate) {
@@ -325,7 +346,7 @@ namespace Penguin.ClipboardSync {
      if (line.Substring(0, colon).Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
       long.TryParse(line.Substring(colon + 1).Trim(), out length);
     }
-    if (length > 8L * 1024 * 1024) throw new IOException("body too large");
+    if (length > (Environment.GetEnvironmentVariable("SEESEA_BENCH") == "1" ? 128L : 8L) * 1024 * 1024) throw new IOException("body too large");
     request.Body = new byte[length];
     int offset = 0;
     while (offset < request.Body.Length) {
