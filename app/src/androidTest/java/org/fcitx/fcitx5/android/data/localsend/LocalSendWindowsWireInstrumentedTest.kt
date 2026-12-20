@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.data.localsend
 
 import android.content.Context
+import org.fcitx.fcitx5.android.ui.clipboard.SharedSources
 import android.content.ContextWrapper
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -48,6 +49,62 @@ class LocalSendWindowsWireInstrumentedTest {
         assertArrayEquals(data, copy.readBytes())
         check(source.delete())
         return copy
+    }
+
+    @Test fun multipleSharePublishesEveryVerifiedFileToDownloads() {
+        assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        val ctx = sandbox()
+        val token = java.util.UUID.randomUUID().toString().take(8)
+        val sources = List(17) { File(ctx.cacheDir, "Seesea-$token-$it.txt").apply { writeText("payload-$it") } }
+        val streams = ArrayList(sources.map { uri(ctx, it) })
+        val share = android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE)
+            .putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, streams)
+        assertEquals(streams, SharedSources.collect(ctx, share).map { it.uri })
+        share.clipData = android.content.ClipData.newRawUri("sample", streams.first()).also { clip ->
+            streams.drop(1).take(7).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+        }
+        val items = SharedSources.collect(ctx, share)
+        assertEquals(streams, items.map { it.uri })
+        val files = LocalSendOutbox.stage(ctx, items.mapNotNull { it.uri }).files
+        val left = SelfSignedCertificate.generate("sender")
+        val right = SelfSignedCertificate.generate("receiver")
+        val sender = LocalSendProtocol.Device("sender", LocalSendProtocol.PROTOCOL_VERSION, null, "mobile",
+            left.fingerprint, ANDROID_PORT, "https", host = "127.0.0.1")
+        var peer = sender.copy(alias = "receiver", fingerprint = right.fingerprint, port = 0)
+        val completed = java.util.concurrent.CountDownLatch(17)
+        val saved = java.util.concurrent.ConcurrentHashMap<String, Uri>()
+        val server = LocalSendServer(right, { peer }, File(ctx.cacheDir, "received"),
+            confirm = { it.files.size == 17 },
+            onStored = { _, _, file -> saved[file.name] = ReceivedDownloads.publish(ctx, file, false); completed.countDown() })
+        try {
+            peer = peer.copy(port = server.start(0, InetAddress.getByName(peer.host)))
+            val result = LocalSendSender.send(peer, sender, files, identity = left)
+            assertEquals(result.failure.toString(), 17, result.sent)
+            assertTrue(completed.await(30, TimeUnit.SECONDS))
+            assertEquals(17, saved.size)
+            for (file in sources) {
+                val published = saved.getValue(file.name)
+                ctx.contentResolver.query(published, arrayOf("relative_path","is_pending"), null, null, null)!!.use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("Download/Seesea/", it.getString(0))
+                    assertEquals(0, it.getInt(1))
+                }
+                assertArrayEquals(file.readBytes(), ctx.contentResolver.openInputStream(published)!!.use { it.readBytes() })
+            }
+            val copy = ReceivedDownloads.publish(ctx, sources.first(), true)
+            saved["copy"] = copy
+            assertTrue(copy != saved.getValue(sources.first().name))
+            assertEquals(copy, ReceivedDownloads.publish(ctx, sources.first(), true))
+            assertTrue(sources.first().isFile)
+            if (InstrumentationRegistry.getArguments().getString("inspectFolder") == "yes") {
+                ReceivedDownloads.open(ctx)
+                Thread.sleep(12000)
+            }
+        } finally {
+            server.stop()
+            saved.values.forEach { ctx.contentResolver.delete(it, null, null) }
+            ctx.cacheDir.deleteRecursively()
+        }
     }
 
     @Test fun historySwitchDoesNotDisableTransfersOrDeleteFiles() {

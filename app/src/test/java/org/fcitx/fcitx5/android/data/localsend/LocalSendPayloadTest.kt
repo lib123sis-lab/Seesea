@@ -8,6 +8,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalSendPayloadTest {
+    @Test fun sessionsRetainEveryFileInOrder() {
+        fun sample(bytes: Long) = object : java.io.File("sample") {
+            override fun length() = bytes
+        }
+        val tiny = List(17) { sample(1) }
+        assertEquals(listOf(0..16), LocalSendSender.sessions(tiny))
+        assertEquals(listOf(0..16, 17..17, 18..34),
+            LocalSendSender.sessions(tiny + sample(LocalSendProtocol.SESSION_BYTES) + tiny))
+        val huge = List(20000) { sample(1) }
+        assertEquals(huge.indices.toList(), LocalSendSender.sessions(huge).flatMap { it.toList() })
+    }
+
     @Test fun cancellationStopsBeforeNextChunk() {
         val out = ByteArrayOutputStream()
         assertThrows(IOException::class.java) {

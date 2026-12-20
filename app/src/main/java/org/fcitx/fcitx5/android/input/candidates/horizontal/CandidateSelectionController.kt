@@ -121,6 +121,8 @@ internal class CandidateSelectionController(private val host: Host,
     /** Never defer a mutable ViewHolder index. Native keys ahead of the tap may already have changed the list. */
     private fun dispatchCandidate(ticket: CandidateTicket, actionId: Int? = null, actionText: String? = null) {
         if (!candidateTicketCurrent(ticket)) return dropCandidateAction(actionId, actionText, "ticket-stale")
+        val selectionCode = host.lastCode
+        val shown = if (actionId == null) host.engineTexts.toList() else emptyList()
         host.service.postFcitxJob {
             if (!candidateTicketCurrent(ticket)) return@postFcitxJob dropCandidateAction(actionId, actionText, "ticket-stale-async")
             val client = clientPreeditCached.toString()
@@ -140,15 +142,18 @@ internal class CandidateSelectionController(private val host: Host,
                 // 等下一次落屏并进去，这样连选两个字得到「成隆」而不是只剩「隆」。
                 if (!committed) return@postFcitxJob dropCandidateAction(null, null, "engine-rejected")
                 if (BuildConfig.DEBUG) android.util.Log.i("CandidatePaging", "selected index=" + ticket.index)
-                if (NativeCommitSignal.seq == commitSeqBefore) {
+                val partial = NativeCommitSignal.seq == commitSeqBefore
+                if (partial) {
                     host.service.stashPendingPartialText(ticket.text)
                 }
                 // R1: the text is committed first; learning is queued on the ranking writer thread
                 // so a lazy load or trim scan can never sit between the tap and `commitText`.
-                if (host.lastCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
+                // A partial choice must neither learn the whole code nor penalize its full matches.
+                if (!partial && selectionCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
                     runCatching {
+                        notePassedOver(ticket.index, ticket.text, selectionCode, shown)
                         UserCandidateRanker.get(host.context)
-                            .recordAsync(ticket.text, host.lastCode, UserCandidateRanker.Kind.SELECT)
+                            .recordAsync(ticket.text, selectionCode, UserCandidateRanker.Kind.SELECT)
                     }
                 }
                 host.service.characterAction(
@@ -242,12 +247,11 @@ internal class CandidateSelectionController(private val host: Host,
      * B4: every visible word above the one the user picked counts as passed over. Three passes
      * halve its weight; picking it clears the pending count. Kept to a few entries per tap.
      */
-    private fun notePassedOver(index: Int, selected: String) {
+    private fun notePassedOver(index: Int, selected: String, code: String = host.lastCode,
+                               shown: List<String> = if (index < 0) NineKeyLocalCandidates.texts() else host.engineTexts.toList()) {
         if (!PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) return
-        val code = host.lastCode
         if (code.isEmpty()) return
         val ranker = runCatching { UserCandidateRanker.get(host.context) }.getOrNull() ?: return
-        val shown = if (index < 0) NineKeyLocalCandidates.texts() else host.engineTexts.toList()
         val position = if (index < 0) -1 - index else index
         // 三.4: learn per-app, so a word picked in one app does not jump in another.
         val pkg = runCatching { host.service.currentInputEditorInfo?.packageName }.getOrNull()
@@ -496,7 +500,6 @@ internal class CandidateSelectionController(private val host: Host,
             ?: return { host.requestRender() }
         return {
             if (candidateTicketCurrent(ticket)) {
-                notePassedOver(index, text)
                 recordTelemetry(index, text, TelemetryLayer.ENGINE)
                 dispatchCandidate(ticket)
             } else host.requestRender()

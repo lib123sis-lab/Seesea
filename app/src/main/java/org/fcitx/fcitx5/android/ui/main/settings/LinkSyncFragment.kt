@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.ui.main.settings
 
+import org.fcitx.fcitx5.android.data.localsend.ReceivedDownloads
 import org.fcitx.fcitx5.android.data.localsend.TransferRate
 import org.fcitx.fcitx5.android.data.localsend.label
 import android.app.ProgressDialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -14,7 +13,6 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.EditText
 import android.widget.Toast
-import androidx.preference.PreferenceViewHolder
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -25,10 +23,6 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.localsend.DeviceNameRules
-import org.fcitx.fcitx5.android.data.localsend.WindowsRelease
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import java.io.File
 import org.fcitx.fcitx5.android.data.localsend.LocalSendProtocol
 import org.fcitx.fcitx5.android.data.localsend.LocalSendSender
 import org.fcitx.fcitx5.android.data.localsend.NearbyReceiverService
@@ -98,6 +92,7 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
                 val enabled = value == true
                 LocalSendSettings.setAllowed(ctx, enabled)
                 if (enabled) {
+                    requestLegacyDownloadsAccess()
                     resumeNearby()
                 } else {
                     handler.removeCallbacks(ticker)
@@ -113,31 +108,32 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
             }
         })
 
-        preferenceScreen.addPreference(object : Preference(ctx) {
-            override fun onBindViewHolder(holder: PreferenceViewHolder) {
-                super.onBindViewHolder(holder)
-                holder.itemView.setOnLongClickListener {
-                    copyWindowsLink(R.string.nearby_windows_copied)
-                    true
-                }
-            }
-        }.apply {
-            key = "nearby_windows"
-            isIconSpaceReserved = false
-            title = text(R.string.nearby_windows_releases)
-            summary = text(R.string.nearby_windows_hint)
-            setOnPreferenceClickListener {
-                downloadWindows()
-                true
-            }
-        })
-
         val selfName = Preference(ctx).apply {
             key = "link_sync_self_name"
             isIconSpaceReserved = false
             setOnPreferenceClickListener { editSelfName(); true }
         }
         preferenceScreen.addPreference(selfName)
+        preferenceScreen.addPreference(Preference(ctx).apply {
+            key = "nearby_downloads"
+            title = text(R.string.receive_directory)
+            summary = ReceivedDownloads.label(ctx)
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                val current = ReceivedDownloads.tree(ctx)
+                fun choose() {
+                    runCatching { directoryPicker.launch(current) }
+                        .onFailure { toast(text(R.string.receive_directory_failed)) }
+                }
+                if (current == null) choose()
+                else glassDialogBuilder(ctx).setTitle(R.string.receive_directory)
+                    .setMessage(ReceivedDownloads.label(ctx))
+                    .setPositiveButton(R.string.receive_change) { _, _ -> choose() }
+                    .setNeutralButton(R.string.receive_reset) { _, _ -> setDirectory(null) }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+                true
+            }
+        })
         val devices = ResourceModelPreferences.category(ctx, text(R.string.nearby_choose))
         preferenceScreen.addPreference(devices)
         val status = ResourceModelPreferences.status(ctx, text(R.string.nearby_hint))
@@ -162,93 +158,31 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         status.isVisible = false
     }
 
-    private var savingWindows: CompletableDeferred<Uri?>? = null
-    private val saveWindows = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")
-    ) { savingWindows?.complete(it) }
+    private val legacyDownloads = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (!it) toast(text(R.string.receive_directory_failed))
+    }
 
-    private fun downloadWindows() {
-        if (savingWindows != null) return
+    private fun requestLegacyDownloadsAccess() {
         val ctx = requireContext()
-        val destination = CompletableDeferred<Uri?>()
-        savingWindows = destination
-        val progress = ProgressDialog(ctx).apply {
-            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
-            setTitle(R.string.nearby_windows_releases)
-            setMessage(text(R.string.nearby_windows_progress, 1, WindowsRelease.sourceCount))
-            max = 100
-            setCanceledOnTouchOutside(false)
-        }
-        val job = viewLifecycleOwner.lifecycleScope.launch {
-            var stage: File? = null
-            try {
-                progress.show()
-                val release = withContext(Dispatchers.IO) {
-                    val temp = File.createTempFile("seesea-win-", ".part", ctx.cacheDir)
-                    stage = temp
-                    WindowsRelease.fetch(temp) { line, percent ->
-                        handler.post {
-                            if (progress.isShowing) {
-                                progress.setMessage(ctx.getString(R.string.nearby_windows_progress, line + 1, WindowsRelease.sourceCount))
-                                progress.progress = percent
-                            }
-                        }
-                    }
-                }
-                progress.dismiss()
-                saveWindows.launch(release.name)
-                val uri = destination.await() ?: return@launch
-                withContext(Dispatchers.IO) {
-                    val stream = ctx.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException()
-                    stream.use { output ->
-                        checkNotNull(stage).inputStream().use { input ->
-                            if (input.copyTo(output, 65536) != release.size) throw java.io.IOException()
-                        }
-                    }
-                }
-                toast(text(R.string.nearby_windows_saved))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (isResumed) glassDialogBuilder(ctx)
-                    .setTitle(R.string.nearby_windows_error)
-                    .setMessage(R.string.nearby_windows_retry)
-                    .setPositiveButton(R.string.nearby_windows_source) { _, _ ->
-                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WindowsRelease.PAGE))) }
-                            .onFailure { copyWindowsLink(R.string.nearby_windows_fallback) }
-                    }
-                    .setNeutralButton(R.string.nearby_windows_copy) { _, _ ->
-                        copyWindowsLink(R.string.nearby_windows_copied)
-                    }
-                    .setNegativeButton(android.R.string.cancel, null).show()
-            } finally {
-                progress.dismiss()
-                stage?.delete()
-                savingWindows = null
-            }
-        }
-        progress.setOnCancelListener { job.cancel() }
+        if (Build.VERSION.SDK_INT < 29 && ReceivedDownloads.tree(ctx) == null &&
+            ctx.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) legacyDownloads.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 
-    private fun copyWindowsLink(message: Int) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val link = try {
-                withContext(Dispatchers.IO) { WindowsRelease.latest().urls.first() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                WindowsRelease.PAGE
-            }
-            if (isResumed) copyResolvedLink(message, link)
-        }
+    private val directoryPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+        if (it != null) setDirectory(it)
     }
 
-    private fun copyResolvedLink(message: Int, link: String) {
-        val copied = runCatching {
-            val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText(text(R.string.nearby_windows_releases), link))
-        }.isSuccess
-        toast(text(if (copied) message else R.string.nearby_windows_copy_failed))
+    private fun setDirectory(tree: Uri?) {
+        val app = requireContext().applicationContext
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) { runCatching { ReceivedDownloads.select(app, tree) } }
+            if (!isAdded) return@launch
+            if (saved.isFailure) toast(text(R.string.receive_directory_failed))
+            else if (tree == null) requestLegacyDownloadsAccess()
+            findPreference<Preference>("nearby_downloads")?.summary = ReceivedDownloads.label(app)
+        }
     }
 
     private var connecting: TransferApproval? = null
@@ -336,7 +270,7 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         // Activity context, not applicationContext: AppCompat per-app locales are applied to
         // the activity context, so the app context would format this row in the system language.
         row.selfName.title = LocalSendSettings.alias(app).ifBlank {
-            text(if (resources.configuration.smallestScreenWidthDp >= 600) R.string.nearby_tablet else R.string.nearby_phone)
+            text(R.string.receive_my_device)
         }
         row.selfName.summary = if (enabled) text(R.string.nearby_visible, Build.MODEL) else text(R.string.nearby_unavailable)
         if (!enabled) {
@@ -395,6 +329,8 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         setChildrenEnabled(category, enabled)
     }
 
+    private var historyPage = 0
+
     private fun refreshHistory(category: TransferHistoryPreference, force: Boolean) {
         val revision = LocalSendTransferLog.revision
         if (!force && (loadedRevision == revision || historyLoad?.isActive == true)) return
@@ -417,7 +353,9 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
                         gravity = android.view.Gravity.CENTER_VERTICAL
                     })
                 }
-                entries.forEach { entry ->
+                val page = TransferHistoryPage(entries, historyPage)
+                historyPage = page.index
+                page.items.forEach { entry ->
                     val summary = listOf(entry.peerAlias, sizeLabel(entry.bytes))
                         .filter(String::isNotBlank).joinToString(" · ")
                     TransferHistoryPreference.addRow(body, entry, summary,
@@ -439,6 +377,12 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
                                 }.show()
                         })
                 }
+                if (page.count > 1) body.addView(SettingsPager(ctx).apply {
+                    bind(page.index, page.count) {
+                        historyPage = it
+                        refreshHistory(category, true)
+                    }
+                }, -1, -2)
                 if (entries.isNotEmpty()) historyButton(body, text(R.string.history_clear_title)) {
                     glassDialogBuilder(ctx).setTitle(R.string.history_clear_title)
                         .setNegativeButton(android.R.string.cancel, null)

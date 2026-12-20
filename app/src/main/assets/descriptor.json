@@ -1,5 +1,5 @@
 {
-    "sha256": "3e11db9d8a30e5ef14e8190d40878fffe5c9a568be1732adffb8d6f97c578717",
+    "sha256": "dc94be1bd059b4e1d38048180c0537aa29696e04e00813227c0cb99eb08d20f5",
     "files": {
         "README.md": "44f14481e629d9e10ae43dc91151ac0fefa271dc0fb52c4944ec3f2add5d9dbc",
         "corrector": "",
@@ -322,7 +322,7 @@
         "licenses/wenetspeech-wu-Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
         "manifest.json": "f2d2bb173e629b01b5702311b6a6708dcae8ba67d6c65955d0bf66e6dbf369e4",
         "ninekey": "",
-        "ninekey/initials-priority.txt": "09603c98a26f2048f509af971aa57dedce3ea7fa1ff5d6cafb817576df959d4d",
+        "ninekey/initials-priority.txt": "1edde6eb240930a676bc497517b3106d989d6a4093e0397be87a7270ace44d73",
         "ninekey/initials-ranked.tsv": "10b514f5b975ebfdb9e6ec54d8df19892e8aeb90c5c54c48c3fa69c47f0e47ba",
         "ninekey/t9-abbrev.tsv": "fb3909c79155d1a940e68ab12d1d71eb0d666194f39d4c350743ac7950b4ae37",
         "ninekey/t9-chars.tsv": "c336eb23c8e5d268d8658d298099632f99f9c8e0bffa098cacfe0f4bc77520e9",
@@ -334,7 +334,7 @@
         "pinyin": "",
         "pinyin/abbrev-letters.tsv": "935b8e70727d6dfb03281717be8f3d310aa0e6dabb8b6bb7d4ff0cd2ff8b2b8c",
         "pinyin/syllable-chars.tsv": "a95be30b2f937cd8ecfb0573f0ad99a1d427f83f3f655cf7ebe07c338bed8ce9",
-        "release-notes.txt": "792634e274f55f5d3b1e3924caa93e50de8c17d0f275e051a3023729031ef96c",
+        "release-notes.txt": "cb21603b19deb1e9114c8a333f2ffead129de2e8150956fdebf9a27a609b8909",
         "usr": "",
         "usr/share": "",
         "usr/share/fcitx5": "",

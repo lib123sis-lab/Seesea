@@ -9,7 +9,16 @@ class CommonReadingsTest {
         val path = listOf(java.io.File("src/main/assets"), java.io.File("app/src/main/assets"))
             .first { it.isDirectory }.resolve("lexicon/readings.tsv")
         val lexicon = path.useLines { org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.parse(it) }
-        val db = CommonReadings.build(lexicon.rows.asSequence(), emptyList(), lexicon.scores)
+        val priorities = path.parentFile.parentFile.resolve("ninekey/initials-priority.txt").readLines()
+        val db = CommonReadings.build(lexicon.rows.asSequence(), priorities, lexicon.scores)
+        for ((code, target) in mapOf("jiemo" to "芥末", "swy" to "三文鱼", "cljs" to "查理九世",
+                "tingqingchunde" to "挺青春的", "daiqujian" to "待取件", "shoushiwu" to "手势舞")) {
+            assertTrue(code, target in db.lookup(code, false).words)
+        }
+        assertTrue("沃集鲜" in db.lookup("wojixian", false).exact)
+        for (key in listOf("huyishi", "hys")) {
+            assertTrue(key, "湖一师" in db.lookup(key, false).words)
+        }
         for ((code, prefix, expected) in listOf(Triple("haolehaole", "还", "好了好了"),
                 Triple("wbmb", "我把", "我不明白"), Triple("mlnb", "茉莉", "茉莉奶白"))) {
             val hits = db.lookup(code, true)

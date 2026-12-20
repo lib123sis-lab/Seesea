@@ -78,7 +78,7 @@ internal object CandidateWarmup {
             org.fcitx.fcitx5.android.data.lm.WordBigramProvider.install(app)
         }
         warm(ledger, "common-readings") { CommonReadings.install(app) }
-        warm(ledger, "jieba-pos") { JiebaPos.load { path -> app.assets.open(path) } }
+        warm(ledger, "jieba-pos") { JiebaPos.install { path -> app.assets.open(path) } }
         warm(ledger, "spell-lexicon") { SpellSuggest.defaultLexicon() }
         warm(ledger, "context-scorer") { ContextScorerLoader.open(app) }
         warm(ledger, "nine-key-emoji") { NineKeyEmoji.load(app) }

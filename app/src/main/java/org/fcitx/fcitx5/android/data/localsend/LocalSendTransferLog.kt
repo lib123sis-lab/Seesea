@@ -33,7 +33,7 @@ object LocalSendTransferLog {
     private const val MAX_ENTRIES = 80
 
     /** Number of newest rows the settings page renders. */
-    const val UI_ROWS = 8
+    const val UI_ROWS = MAX_ENTRIES
 
     private val lock = Any()
 
@@ -42,16 +42,17 @@ object LocalSendTransferLog {
 
     private fun receivedDir(context: Context) = File(context.getExternalFilesDir(null) ?: context.filesDir, "received")
 
-    fun recordReceived(context: Context, batch: String, sender: String, file: File) = synchronized(lock) {
+    fun recordReceived(context: Context, batch: String, sender: String, file: File,
+                       uri: Uri? = null, size: Long = file.length()) = synchronized(lock) {
         if (!LocalSendSettings.savesHistory(context)) return@synchronized
         val rows = read(context)
-        rows.add(0, Entry(UUID.randomUUID().toString(), batch, 0, file.name, file.length(),
-            Status.SUCCESS, sender, System.currentTimeMillis(), received = true))
+        rows.add(0, Entry(UUID.randomUUID().toString(), batch, 0, file.name, size,
+            Status.SUCCESS, sender, System.currentTimeMillis(), received = true, original = uri?.toString()))
         write(context, rows.take(MAX_ENTRIES))
     }
 
     fun fileUri(context: Context, entry: Entry): Uri? {
-        if (!entry.received) return entry.original?.let(Uri::parse)?.takeIf { it.scheme == "content" }
+        if (!entry.received || entry.original != null) return entry.original?.let(Uri::parse)?.takeIf { it.scheme == "content" }
         val root = receivedDir(context).canonicalFile
         val file = File(root, entry.name).canonicalFile
         if (file.parentFile != root || !file.isFile || file.length() != entry.bytes) return null

@@ -27,7 +27,9 @@ class ReceivedFileOpenReceiver : BroadcastReceiver() {
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
         val app = context.applicationContext
         val file = File(path)
-        val opened = runCatching { openLocation(app, file) }
+        val opened = runCatching {
+            if (!file.exists()) { ReceivedDownloads.open(app); true } else openLocation(app, file)
+        }
             .onFailure { Timber.tag(TAG).w(it, "cannot open received file location") }
             .getOrDefault(false)
         if (!opened) {

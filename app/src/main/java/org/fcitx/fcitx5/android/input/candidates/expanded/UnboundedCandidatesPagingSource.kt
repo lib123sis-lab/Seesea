@@ -47,6 +47,8 @@ class UnboundedCandidatesPagingSource(
     private val liveReading: String = "",
     private val focusedChoices: List<String> = emptyList(),
     private val continuation: String? = null,
+    private val rejectComposition: ((String) -> Boolean)? = null,
+    private val deferComposition: ((String) -> Boolean)? = null,
 ) : PagingSource<Int, CandidateEntry>() {
 
     // The live native page bypasses the strip snapshot when editing a syllable.
@@ -189,7 +191,8 @@ class UnboundedCandidatesPagingSource(
                 return LoadResult.Error(t)
             }
             val rawEntries = candidates.mapIndexedNotNull { indexInPage, text ->
-                if (shouldSkip(text)) null else CandidateEntry(loadStart + indexInPage, text)
+                if (shouldSkip(text) || rejectComposition?.invoke(text) == true) null
+                else CandidateEntry(loadStart + indexInPage, text)
             }
             // D4: inside a Chinese composition the engine also offers latin spill
             // (`hangzhou`/`hang`/`han` under `xian`). Those must not be interleaved with hanzi;
@@ -218,7 +221,14 @@ class UnboundedCandidatesPagingSource(
                 ExpandedPageState.publishTotalItems(pinned.size + engineTotal)
                 val head = if (firstPage) pinnedHead else emptyList()
                 val tail = if (firstPage) pinnedTail else emptyList()
-                val rows = head + entries + tail
+                val items = head + entries
+                val order = deferComposition?.let { defer ->
+                    org.fcitx.fcitx5.android.input.candidates.BackupPriority.order(items.size, { i ->
+                        val id = items[i].index
+                        id >= 0 || org.fcitx.fcitx5.android.input.candidates.horizontal.isCommonIndex(id)
+                    }) { i -> defer(items[i].text) }
+                }
+                val rows = (order?.map { items[it] } ?: items) + tail
                 val prevKey = if (loadStart > engineBudget) loadStart - engineBudget else null
                 return LoadResult.Page(balance(rows), prevKey, nextKey)
             }

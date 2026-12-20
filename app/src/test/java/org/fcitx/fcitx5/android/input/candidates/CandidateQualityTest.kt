@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.input.candidates
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class CandidateQualityTest {
+    private fun order(words: List<String>, made: Set<Int>, protected: Set<Int> = emptySet(),
+                      known: Set<String> = emptySet()) = CandidateQuality.order(words,
+        listOf("沃集鲜", "安吉县"), { it in made }, { it !in made }, { it in protected }, { it in known })
+        ?.toList() ?: words.indices.toList()
+
+    @Test fun shippedDictionaryCanComposeAConflictingSplit() {
+        val packed = java.io.File("src/main/assets/lexicon/full.slx").inputStream().use { PackedReadings.read(it) }
+        val table = NineKeyFull.fromPacked(packed, emptyMap())
+        val assembled = mutableListOf<String>()
+        org.fcitx.fcitx5.android.input.candidates.sentence.SentenceWordSources.extraWords(
+            syllables = listOf("wo", "ji", "xi", "an"), tableEntries = table::exactEntries,
+            collectCombination = { assembled.add(it) })
+        assertTrue("我既西安" in assembled)
+        val exact = table.spelledWords("wojixian", 32)
+        assertTrue("沃集鲜" in exact)
+        val words = listOf("沃集鲜") + assembled + "沃"
+        val ids = CandidateQuality.order(words, exact, { it in 1..assembled.size },
+            { it == words.lastIndex }, { false }, { false })!!
+        assertFalse("我既西安" in ids.map(words::get))
+        assertEquals(listOf("沃集鲜", "沃"), ids.take(2).map(words::get))
+    }
+
+    @Test fun preferEverydayEndingsAndRetainSupportedJoins() {
+        val pairs = listOf("我既煤油", "我既美油", "我既没有", "我急没有")
+        assertEquals(listOf("我既没有"), CandidateQuality.joins(pairs, emptyList(), listOf("没有")) { false })
+        assertEquals(listOf("我在西安"), CandidateQuality.joins(listOf("我在西岸", "我在西安"),
+            emptyList(), listOf("西安")) { false })
+        assertEquals(listOf("行吧行吧"), CandidateQuality.joins(listOf("我既西安", "行吧行吧"),
+            listOf("沃集鲜"), listOf("西安")) { it == "行吧行吧" })
+        assertSame(pairs, CandidateQuality.joins(pairs, emptyList(), emptyList()))
+    }
+
+    @Test fun usefulBackupsRetainNativeTickets() {
+        val words = arrayOf("沃集鲜", "我极限", "我吉祥", "我", "沃", "卧")
+        val ids = intArrayOf(-10, 0, 1, 7, 12, 23)
+        org.fcitx.fcitx5.android.input.candidates.horizontal.ReadingPresentation.preferUsableBackups(
+            words, ids, listOf("沃集鲜"), -110..-100, { false }, { it == "我" })
+        assertEquals(listOf("沃集鲜", "我", "沃"), words.take(3))
+        assertEquals(listOf(-10, 7, 12, 0, 1, 23), ids.toList())
+    }
+
+    @Test fun correctedHeadDoesNotExemptLowerTickets() {
+        val words = listOf("沃集鲜", "我及", "我既西安", "我急西岸", "我", "沃")
+        assertEquals(listOf(0, 4, 5, 1, 3), order(words, setOf(2, 3)))
+        assertEquals(listOf(0, 1, 2, 4, 5, 3), order(words, setOf(2, 3), setOf(1, 2)))
+    }
+
+    @Test fun protectedAndNativeTicketsStaySelectable() {
+        val words = listOf("沃集鲜", "我既西安", "沃", "安吉县")
+        assertEquals(listOf(0, 2, 3, 1), order(words, emptySet()))
+        assertEquals(words.indices.toList(), order(words, setOf(1), setOf(1)))
+        assertEquals(words.indices.toList(), order(words, setOf(1), known = setOf("我既西安")))
+    }
+
+    @Test fun digitCollisionsAndPrefixesSurvive() {
+        val words = listOf("沃集鲜", "我既西安", "安吉县", "沃", "沃集")
+        assertEquals(listOf(0, 2, 3, 4), order(words, setOf(1, 2)))
+    }
+
+    @Test fun noExactLeaderNoPruning() {
+        for (head in listOf("我在西安", "我既没有", "我既然", "行吧行吧")) {
+            val words = listOf(head, "我既西安", "我")
+            assertEquals(words.indices.toList(), order(words, setOf(1)))
+        }
+        assertTrue(CandidateQuality.supported("行吧行吧"))
+    }
+
+    @Test fun preservesAllPositionsBeyondTheWindow() {
+        val words = listOf("沃集鲜", "我及") + List(30) { "沃" } + "我既西安"
+        val ids = order(words, setOf(words.lastIndex))
+        assertEquals(words.indices.toList(), ids.sorted())
+        assertEquals(words.lastIndex, ids.last())
+    }
+}

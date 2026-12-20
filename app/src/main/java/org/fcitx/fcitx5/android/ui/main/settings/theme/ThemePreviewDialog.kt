@@ -204,7 +204,8 @@ class ThemePreviewDialog : DialogFragment() {
 
         val binders = mutableListOf<() -> Unit>()
         refreshControls = { binders.forEach { it() } }
-        if (SceneryPhoto.supported(baseTheme)) {
+        val universe = CelestialBackdrop.isUniverse(baseTheme)
+        if (universe || SceneryPhoto.supported(baseTheme)) {
             val choices = com.google.android.material.button.MaterialButtonToggleGroup(ctx).apply {
                 isSingleSelection = true
                 isSelectionRequired = true
@@ -222,15 +223,17 @@ class ThemePreviewDialog : DialogFragment() {
             val solid = option(R.string.theme_deck_color)
             val photo = option(R.string.theme_deck_photo)
             controls.addView(choices, LinearLayout.LayoutParams(-1, -2))
-            val water = if (SceneryPhoto.hasWater(baseTheme.name)) {
+            fun motionEnabled() = if (universe) styleDraft.celestialMotion else styleDraft.waterMotion
+            val motion = if (universe || SceneryPhoto.hasWater(baseTheme.name)) {
                 com.google.android.material.materialswitch.MaterialSwitch(ctx).apply {
-                    setText(R.string.theme_water_motion)
+                    setText(if (universe) R.string.theme_celestial_motion else R.string.theme_water_motion)
                     setTextColor(onSurface)
                     textSize = 15f
                     minHeight = dp(48)
                     setOnCheckedChangeListener { _, enabled ->
-                        if (styleDraft.waterMotion != enabled) {
-                            styleDraft = styleDraft.copy(waterMotion = enabled)
+                        if (motionEnabled() != enabled) {
+                            styleDraft = if (universe) styleDraft.copy(celestialMotion = enabled)
+                            else styleDraft.copy(waterMotion = enabled)
                             previewUi.previewKeycaps(styleDraft)
                         }
                     }
@@ -239,35 +242,19 @@ class ThemePreviewDialog : DialogFragment() {
             } else null
             fun syncPhoto() {
                 choices.check(if (styleDraft.sceneryPhoto) photo else solid)
-                water?.visibility = if (styleDraft.sceneryPhoto) android.view.View.VISIBLE else android.view.View.GONE
-                water?.isChecked = styleDraft.waterMotion
+                motion?.visibility = if (styleDraft.sceneryPhoto) android.view.View.VISIBLE else android.view.View.GONE
+                motion?.isChecked = motionEnabled()
             }
             choices.addOnButtonCheckedListener { _, id, checked ->
                 if (checked && styleDraft.sceneryPhoto != (id == photo)) {
-                    styleDraft = styleDraft.copy(sceneryPhoto = id == photo)
+                    styleDraft = styleDraft.copy(sceneryPhoto = id == photo,
+                        celestialMotion = id == photo && styleDraft.celestialMotion)
                     syncPhoto()
                     previewUi.previewKeycaps(styleDraft)
                 }
             }
             syncPhoto()
             binders.add { syncPhoto() }
-        }
-        if (CelestialBackdrop.isUniverse(baseTheme)) {
-            val motion = com.google.android.material.materialswitch.MaterialSwitch(ctx).apply {
-                setText(R.string.theme_celestial_motion)
-                setTextColor(onSurface)
-                textSize = 15f
-                minHeight = dp(48)
-                isChecked = styleDraft.celestialMotion
-                setOnCheckedChangeListener { _, enabled ->
-                    if (styleDraft.celestialMotion != enabled) {
-                        styleDraft = styleDraft.copy(celestialMotion = enabled)
-                        previewUi.previewKeycaps(styleDraft)
-                    }
-                }
-            }
-            controls.addView(motion, LinearLayout.LayoutParams(-1, -2))
-            binders.add { motion.isChecked = styleDraft.celestialMotion }
         }
         (baseTheme as? Theme.Custom)?.takeIf { it.backgroundImage?.videoLoop == true }?.let { custom ->
             val video = VideoRangeControls(ctx) { start, end ->

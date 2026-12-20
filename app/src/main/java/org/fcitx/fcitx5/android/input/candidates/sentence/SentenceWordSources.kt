@@ -138,6 +138,18 @@ internal object SentenceWordSources {
             if (heads.isEmpty()) continue
             val tails = exactWords(syllables.subList(split, syllables.size), tableEntries, MAX_COMPOSE_WORDS)
             if (tails.isEmpty()) continue
+            if (syllables.size >= 5) {
+                val model = org.fcitx.fcitx5.android.data.lm.WordBigramProvider.get()
+                val pos = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
+                val selected = longPairs(heads, tails, excluded.isEmpty(), pos::posOf) { left, right ->
+                    model != null && model.isLoaded && model.bigram(left, right) < 0f
+                }
+                for (word in selected) {
+                    if (word !in excluded) out.add(word)
+                    if (out.size >= maxAdded) return out.toList()
+                }
+                continue
+            }
             for (head in heads) {
                 for (tail in tails) {
                     if (out.size >= maxAdded) return out.toList()
@@ -147,6 +159,24 @@ internal object SentenceWordSources {
             }
         }
         return out.toList()
+    }
+
+    // Check the actual boundary. A frequent pair elsewhere in the sentence cannot
+    // justify every homophone. Keep one fallback per split only without a whole phrase.
+    internal fun longPairs(
+        heads: List<String>, tails: List<String>, fallback: Boolean,
+        tag: (String) -> String?, linked: (String, String) -> Boolean,
+    ): List<String> {
+        val supported = ArrayList<String>()
+        for (left in heads) for (right in tails) {
+            if (left == right || linked(left, right)) supported.add(left + right)
+        }
+        if (supported.isNotEmpty() || !fallback) return supported
+        val left = heads.first()
+        val right = if (left.last() in "去到回") {
+            tails.firstOrNull { tag(it) == "ns" || tag(it) == "v" }
+        } else null
+        return listOf(left + (right ?: tails.first()))
     }
 
     private fun exactWords(

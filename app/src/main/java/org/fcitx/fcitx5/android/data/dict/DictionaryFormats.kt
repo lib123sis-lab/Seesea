@@ -15,17 +15,14 @@ import java.util.zip.InflaterInputStream
  * Every parser runs before publication. A truncated record rejects the whole file.
  */
 internal object DictionaryFormats {
-    const val MAX_INPUT = 128 * 1024 * 1024
-    const val MAX_ROWS = 1_000_000
-    private const val MAX_EXPANDED = 192 * 1024 * 1024
     private const val QQ_MAGIC = 0x7d1ea609
     private const val BAIDU_MAGIC = 0x74706962 // bipt
     private const val SCEL_START = 0x1540
 
-    fun copyLimited(source: InputStream, file: File, limit: Int = MAX_INPUT, checkCancelled: () -> Unit = {}) {
+    fun copyLimited(source: InputStream, file: File, limit: Long = Long.MAX_VALUE, checkCancelled: () -> Unit = {}) {
         file.outputStream().buffered().use { output ->
             val block = ByteArray(32 * 1024)
-            var total = 0
+            var total = 0L
             while (true) {
                 checkCancelled()
                 val n = source.read(block)
@@ -39,7 +36,7 @@ internal object DictionaryFormats {
 
     fun map(file: File): ByteBuffer = file.inputStream().use {
         val size = it.channel.size()
-        require(size in 1..MAX_EXPANDED.toLong())
+        require(size in 1L..Int.MAX_VALUE.toLong())
         // Avoid pinning a mapping for tiny imports and small decompression scratch files.
         if (size <= 8192) {
             val bytes = ByteArray(size.toInt())
@@ -65,32 +62,67 @@ internal object DictionaryFormats {
     fun decode(file: File, emit: (UserDictEntry) -> Unit) = decode(file, {}, emit)
 
     fun decode(file: File, checkCancelled: () -> Unit, emit: (UserDictEntry) -> Unit) {
-        require(file.length() in 4..MAX_INPUT.toLong())
-        val buffer = map(file)
-        when (buffer.int) {
-            SCEL_START -> cell(buffer, emit)
-            BAIDU_MAGIC -> baidu(buffer, emit)
-            QQ_MAGIC -> qpyd(file, buffer, checkCancelled, emit)
-            else -> error("Unrecognized dictionary header")
+        require(file.length() >= 4L)
+        file.inputStream().use { stream ->
+            val buffer = BinaryReader(stream.channel)
+            when (buffer.int) {
+                SCEL_START -> cell(buffer, emit)
+                BAIDU_MAGIC -> baidu(buffer, emit)
+                QQ_MAGIC -> qpyd(file, buffer, checkCancelled, emit)
+                else -> error("Unrecognized dictionary header")
+            }
         }
     }
 
-    private fun ByteBuffer.u16() = short.toInt() and 65535
-    private fun ByteBuffer.utf16(bytes: Int): String {
-        require(bytes in 2..4096 && bytes % 2 == 0 && bytes <= remaining())
-        val data = slice()
-        data.limit(bytes)
-        position(position() + bytes)
-        return Charsets.UTF_16LE.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(data).toString()
+    /** Absolute positions stay 64-bit even when the input spans multiple ByteBuffer windows. */
+    internal class BinaryReader(private val channel: FileChannel) {
+        private val size = channel.size()
+        private val window = ByteBuffer.allocate(65536).order(ByteOrder.LITTLE_ENDIAN).apply { limit(0) }
+        private var base = 0L
+        private var cursor = 0L
+        fun position() = cursor
+        fun position(at: Long) { require(at in 0..size); cursor = at }
+        fun limit() = size
+        fun remaining() = size - cursor
+        fun hasRemaining() = cursor < size
+
+        private fun read(at: Long, n: Int): ByteBuffer {
+            require(at >= 0 && n in 0..window.capacity() && n <= size - at)
+            if (at < base || at - base + n > window.limit()) {
+                base = at
+                window.clear()
+                do {
+                    require(channel.read(window, base + window.position()) > 0)
+                } while (window.position() < n)
+                window.flip()
+            }
+            window.position((at - base).toInt())
+            return window
+        }
+
+        fun getInt(at: Long) = read(at, 4).int
+        fun offsetAt(at: Long) = getInt(at).toLong() and 0xffffffffL
+        fun get(at: Long) = read(at, 1).get()
+        fun get() = get(cursor).also { cursor++ }
+        fun get(dest: ByteArray) { read(cursor, dest.size).get(dest); cursor += dest.size }
+        val int get() = getInt(cursor).also { cursor += 4 }
+        fun u16() = (read(cursor, 2).short.toInt() and 65535).also { cursor += 2 }
+        fun utf16(bytes: Int): String {
+            require(bytes in 2..4096 && bytes % 2 == 0)
+            val data = read(cursor, bytes).slice()
+            data.limit(bytes)
+            cursor += bytes
+            return Charsets.UTF_16LE.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(data).toString()
+        }
     }
 
-    private fun cell(data: ByteBuffer, emit: (UserDictEntry) -> Unit) {
+    private fun cell(data: BinaryReader, emit: (UserDictEntry) -> Unit) {
         val groups = data.getInt(0x120)
         val expected = data.getInt(0x124)
         val phrases = data.getInt(0x5c)
-        require(groups in 0..MAX_ROWS && expected in groups..MAX_ROWS)
-        require(phrases in 0..MAX_ROWS - expected && expected + phrases > 0)
-        data.position(SCEL_START)
+        require(groups >= 0 && expected >= groups && expected <= data.limit() / 6)
+        require(phrases in 0..data.limit() / 25 && expected + phrases > 0)
+        data.position(SCEL_START.toLong())
         val count = data.int
         require(count in 1..1024 || count == 0 && groups == 0 && phrases > 0)
         val codes = arrayOfNulls<String>(maxOf(count, 413) + 26)
@@ -124,9 +156,9 @@ internal object DictionaryFormats {
         }
         require(seen == expected)
         if (phrases > 0) {
-            val start = data.getInt(0x60)
-            val end = data.getInt(0x6c)
-            require(start == data.position() && end in start..data.limit() && data.getInt(0x64) == end - start)
+            val start = data.offsetAt(0x60)
+            val end = data.offsetAt(0x6c)
+            require(start == data.position() && end in start..data.limit() && data.offsetAt(0x64) == end - start)
             repeat(phrases) {
                 val at = data.position()
                 val size = data.u16()
@@ -156,13 +188,13 @@ internal object DictionaryFormats {
         // Deletion tables are metadata, never user words or instructions to delete local data.
         if (data.hasRemaining()) {
             val removed = if (data.getInt(0x74) > 0) {
-                require(data.getInt(0x78) == data.position() && data.getInt(0x7c) == data.remaining())
+                require(data.offsetAt(0x78) == data.position() && data.offsetAt(0x7c) == data.remaining())
                 data.getInt(0x74)
             } else {
                 require(data.utf16(12) == "DELTBL")
                 data.u16()
             }
-            require(removed in 0..MAX_ROWS)
+            require(removed in 0..data.remaining() / 4)
             repeat(removed) { data.utf16(data.u16() * 2) }
         } else require(data.getInt(0x74) == 0)
         require(!data.hasRemaining())
@@ -199,22 +231,22 @@ internal object DictionaryFormats {
     private val finals = ("uang iang iong ang eng ian iao ing ong uai uan ai an ao ei en er ua ie " +
         "in iu ou ia ue ui un uo a e i o u v").split(' ')
 
-    private fun baidu(data: ByteBuffer, emit: (UserDictEntry) -> Unit) {
+    private fun baidu(data: BinaryReader, emit: (UserDictEntry) -> Unit) {
         require(data.int == 0x77736462 && data.int == 1) // bdsw, version 1
-        val counts = IntArray(3) { data.getInt(0x70 + it * 4).also { n -> require(n in 0..MAX_ROWS) } }
-        require(counts.sum() in 1..MAX_ROWS)
+        val counts = IntArray(3) { data.getInt(0x70L + it * 4).also { n -> require(n in 0..data.limit() / 4) } }
+        require(counts.sumOf { it.toLong() } in 1..data.limit() / 4)
         val mobile = data.getInt(0x40) == 0
-        if (mobile) require(counts[0] == counts.sum() && data.getInt(0x250) == counts[0])
+        if (mobile) require(counts[1] == 0 && counts[2] == 0 && data.getInt(0x250) == counts[0])
         data.position(0x350)
         for (section in counts.indices) {
-            val start = data.getInt(0x40 + section * 16)
-            val length = data.getInt(0x44 + section * 16)
+            val start = data.offsetAt(0x40L + section * 16)
+            val length = data.offsetAt(0x44L + section * 16)
             if (counts[section] == 0) {
-                require(length == 0)
+                require(length == 0L)
                 continue
             }
             val end = if (mobile) {
-                require(length == 0)
+                require(length == 0L)
                 data.limit()
             } else {
                 require(start == data.position() && length in 1..data.remaining())
@@ -258,35 +290,38 @@ internal object DictionaryFormats {
         require(!data.hasRemaining())
     }
 
-    private fun qpyd(file: File, header: ByteBuffer, checkCancelled: () -> Unit, emit: (UserDictEntry) -> Unit) {
-        val start = header.getInt(0x38)
+    private fun qpyd(file: File, header: BinaryReader, checkCancelled: () -> Unit, emit: (UserDictEntry) -> Unit) {
+        val start = header.offsetAt(0x38)
         val count = header.getInt(0x44)
-        require(count in 1..MAX_ROWS && start in 0x60 until header.limit())
+        require(count > 0 && start in 0x60 until header.limit())
         val temp = File.createTempFile("qpyd-", ".raw", file.parentFile)
         try {
             file.inputStream().use { stream ->
                 stream.channel.position(start.toLong())
-                InflaterInputStream(stream.buffered()).use { copyLimited(it, temp, MAX_EXPANDED, checkCancelled) }
+                InflaterInputStream(stream.buffered()).use { copyLimited(it, temp, count * 520L, checkCancelled) }
             }
-            val data = map(temp)
-            var offset = count * 10
-            require(offset <= data.limit())
-            repeat(count) { i ->
-                val row = i * 10
-                val codeBytes = data.get(row).toInt() and 255
-                val wordBytes = data.get(row + 1).toInt() and 255
-                require(data.getInt(row + 6) == offset && codeBytes > 0)
-                data.position(offset)
-                val code = buildString {
-                    repeat(codeBytes) {
-                        val c = (data.get().toInt() and 255).toChar()
-                        if (c != '\'' && c != ' ') append(c.lowercaseChar())
+            temp.inputStream().use { input ->
+                val data = BinaryReader(input.channel)
+                val index = BinaryReader(input.channel)
+                var offset = count * 10L
+                require(offset <= data.limit())
+                repeat(count) { i ->
+                    val row = i * 10L
+                    val codeBytes = index.get(row).toInt() and 255
+                    val wordBytes = index.get(row + 1).toInt() and 255
+                    require(index.offsetAt(row + 6) == offset && codeBytes > 0)
+                    data.position(offset)
+                    val code = buildString {
+                        repeat(codeBytes) {
+                            val c = (data.get().toInt() and 255).toChar()
+                            if (c != '\'' && c != ' ') append(c.lowercaseChar())
+                        }
                     }
+                    emit(UserDictEntry(data.utf16(wordBytes), code))
+                    offset = data.position()
                 }
-                emit(UserDictEntry(data.utf16(wordBytes), code))
-                offset = data.position()
+                require(offset == data.limit())
             }
-            require(offset == data.limit())
         } finally {
             temp.delete()
         }

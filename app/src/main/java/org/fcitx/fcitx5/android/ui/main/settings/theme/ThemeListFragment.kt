@@ -117,6 +117,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
         }
     }
 
+    private var overview: GalleryOverview? = null
     private var imageLabel: TextView? = null
     private var blurRow: androidx.appcompat.widget.SwitchCompat? = null
 
@@ -143,7 +144,6 @@ class ThemeListFragment : GlassDynamicListFragment() {
     }
 
     private fun LinearLayout.candidateImageControls() {
-        galleryImageRow(::chooseCandidateImage) { imageLabel = it }
         if (Build.VERSION.SDK_INT >= 31) {
             val toggle = androidx.appcompat.widget.SwitchCompat(context).apply {
                 id = R.id.candidate_bar_blur
@@ -155,7 +155,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
                 isChecked = CandidateBarBackgroundStore.blurEnabled(context)
                 setOnCheckedChangeListener { _, value -> CandidateBarBackgroundStore.setBlurEnabled(context, value) }
             }
-            addView(toggle, -1, -2)
+            addView(toggle, LinearLayout.LayoutParams(-1, 0, 1f))
             blurRow = toggle
         }
         refreshBackgroundSummary()
@@ -258,6 +258,13 @@ class ThemeListFragment : GlassDynamicListFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
+        if (section == null) {
+            val root = GalleryOverview(requireContext())
+            overview = root
+            updateSelectedThemes()
+            ThemeManager.addOnChangedListener(onThemeChangeListener)
+            return root
+        }
         themeListAdapter = object : ThemeListAdapter() {
             override fun onAddNewTheme() = addTheme()
             override fun onSelectTheme(theme: Theme) = previewTheme(theme)
@@ -268,7 +275,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
             override fun onLongPressTheme(theme: Theme) = showThemeActions(theme)
         }
         // Built-in sections have no dependency on user JSON files.
-        if (section == null || section == GallerySection.Custom) ThemeManager.refreshThemes()
+        if (section == GallerySection.Custom) ThemeManager.refreshThemes()
         updateSelectedThemes()
         ThemeManager.addOnChangedListener(onThemeChangeListener)
         return ResponsiveThemeListView(requireContext()).apply {
@@ -359,25 +366,20 @@ class ThemeListFragment : GlassDynamicListFragment() {
                     header(R.string.theme_gallery_dark)
                     cards(gradients.filter { it.isDark })
                 }
-                else -> {
-                    add(ThemeListAdapter.Item.Panel {
-                        galleryControls(ThemeManager.appearanceMode, ::chooseAppearance)
-                        galleryFont { navigateWithAnim(SettingsRoute.FontLibrary) }
-                        candidateImageControls()
-                    })
-                    header(R.string.theme_group_characters)
-                    characters.forEach { (light, dark) -> add(ThemeListAdapter.Item.Feature(light, dark)) }
-                    header(R.string.theme_gallery_all)
-                    add(ThemeListAdapter.Item.Panel {
-                        galleryLinks(presets.size, scenery.size + landmarks.size, ::openSection)
-                    })
-
-                }
+                null -> Unit
             }
         }
     }
 
     private fun updateSelectedThemes(activeTheme: Theme? = null) {
+        if (section == null) {
+            val root = overview ?: return
+            val character = characterVariant(PenguinTheme.Light, PenguinTheme.Dark)
+            root.populate(character, ::chooseAppearance, { navigateWithAnim(SettingsRoute.FontLibrary) },
+                ::chooseCandidateImage, { imageLabel = it }, { candidateImageControls() },
+                { previewTheme(character) }, ::openSection)
+            return
+        }
         val active = activeTheme ?: ThemeManager.activeTheme
         var light: Theme? = null
         var dark: Theme? = null
@@ -529,6 +531,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
     }
 
     override fun onDestroyView() {
+        overview = null
         imageLabel = null
         blurRow = null
         ThemeManager.removeOnChangedListener(onThemeChangeListener)

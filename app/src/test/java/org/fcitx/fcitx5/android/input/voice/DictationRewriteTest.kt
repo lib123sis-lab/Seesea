@@ -7,6 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DictationRewriteTest {
+    @Test fun localStyleDraftsKeepFactsAndHaveDistinctWording() {
+        val text = "我觉得请你明天确认一下这个问题。"
+        assertEquals(text, DictationRewrite.styled(text, -1))
+        for (mode in listOf(2, 4, 5)) {
+            val result = DictationRewrite.styled(text, mode)
+            assertTrue(result, result != text && "明天" in result)
+        }
+        assertTrue("我觉得" in DictationRewrite.styled("我认为他会到。", 1))
+        assertTrue("缓缓" in DictationRewrite.styled("他慢慢地走来。", 6))
+        assertTrue("此时" in DictationRewrite.styled("在这个时候我们出发。", 3))
+        assertEquals("原话请你确认", DictationRewrite.styled("原话请你确认", 5))
+    }
     @Test fun formalDeliveryKeepsBothRecipientsThroughModelAndDraftChecks() {
         val original = "那个，麻烦你把文件发给王老师，不要发给李老师。"
         val draft = DictationRewrite.clean(original)

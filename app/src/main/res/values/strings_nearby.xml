@@ -42,4 +42,9 @@
     <string name="nearby_clip_limit">Choose fewer items. The text limit is 256 KiB.</string>
     <string name="nearby_history_clear">Clear all</string>
     <string name="nearby_history_save">Automatically save transfer history</string>
+    <string name="nearby_downloads">Open received files</string>
+    <string name="nearby_export_old">Export older received files</string>
+    <string name="nearby_export_hint">Copy completed private transfers from this app to Download/Seesea. Other apps may see them. Originals are retained.</string>
+    <string name="nearby_export_result">Available in Downloads: %1$d. Failed: %2$d.</string>
+    <string name="nearby_private_fallback">Private storage · Export from Nearby devices</string>
 </resources>

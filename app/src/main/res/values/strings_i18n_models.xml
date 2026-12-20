@@ -16,8 +16,8 @@
     <!-- Keyboard settings -->
     <string name="i18n_models_kb_background_saved">Candidate bar background saved</string>
     <string name="i18n_models_kb_background_failed">The image could not be read or saved. Try again.</string>
-    <string name="i18n_models_kb_background_present">Custom image selected; tap to replace or reset</string>
-    <string name="i18n_models_kb_background_default">Theme background; tap to choose an image</string>
+    <string name="i18n_models_kb_background_present">Custom image</string>
+    <string name="i18n_models_kb_background_default">Theme</string>
     <string name="i18n_models_kb_background">Candidate bar background</string>
     <string name="i18n_models_kb_choose_image">Choose a photo</string>
     <string name="i18n_models_kb_restore_default">Restore default</string>

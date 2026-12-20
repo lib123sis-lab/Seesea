@@ -16,6 +16,7 @@ object AndroidBackupPreferences {
         "nine-key-segmentation" to setOf("locks"),
         "input-toolbar" to setOf("hidden", "order", "grid-hidden", "grid-order", "autoAfterCommit"),
         LegacyToolbarVisibilitySchema.STORE to LegacyToolbarVisibilitySchema.KEYS,
+        "key_customizations" to setOf("entries"),
         "handwriting-menu" to setOf("order", "hidden")
     )
 

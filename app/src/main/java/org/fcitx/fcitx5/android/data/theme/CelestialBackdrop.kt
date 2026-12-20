@@ -15,7 +15,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Draw only inside the existing deck. A hidden ImageView stops drawing, hence stops the clock. */
-internal class CelestialBackdrop(base: Drawable, body: String, private val asset: String) :
+internal class CelestialBackdrop(base: Drawable, body: String, private val asset: String,
+    internal val animate: Boolean = true) :
     DrawableWrapper(base) {
     companion object {
         // Day/night changes can copy a built-in palette. Match immutable identity only,
@@ -24,7 +25,7 @@ internal class CelestialBackdrop(base: Drawable, body: String, private val asset
             ThemeManager.UniverseThemes.any { it.name == theme.name && it.backgroundAsset == theme.backgroundAsset }
 
         fun enabled(theme: Theme, style: KeycapStyle, allowMotion: Boolean) =
-            allowMotion && style.celestialMotion && isUniverse(theme)
+            allowMotion && style.sceneryPhoto && style.celestialMotion && isUniverse(theme)
     }
 
     private var frameDelay = 42L
@@ -68,6 +69,10 @@ internal class CelestialBackdrop(base: Drawable, body: String, private val asset
                     invalidateSelf()
                 }
             }
+            return
+        }
+        if (!animate) {
+            render(canvas, photo, 0.0)
             return
         }
         val now = SystemClock.uptimeMillis()

@@ -5,6 +5,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import org.fcitx.fcitx5.android.data.update.UpdateChecks
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
@@ -26,6 +30,12 @@ import org.fcitx.fcitx5.android.utils.InputMethodUtil
 import org.fcitx.fcitx5.android.utils.navigateWithAnim
 
 private class MenuRow(context: Context) : Preference(context) {
+    var badge = false
+        set(value) {
+            if (field == value) return
+            field = value
+            notifyChanged()
+        }
     init {
         layoutResource = R.layout.home_menu_row
         widgetLayoutResource = 0
@@ -36,6 +46,10 @@ private class MenuRow(context: Context) : Preference(context) {
         super.onBindViewHolder(holder)
         val row = holder.itemView
         row.setTag(R.id.home_menu_labels, true)
+        row.findViewById<TextView>(android.R.id.title).apply {
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (badge) R.drawable.update_badge else 0, 0)
+        }
+        ViewCompat.setStateDescription(row, if (badge) context.getString(R.string.check_available) else null)
         row.findViewById<android.widget.TextView>(android.R.id.summary)?.apply {
             // A recycled two-line nearby row must never leave an empty subtitle gap.
             visibility = if (HomeLayout.showSummary(key.orEmpty()) && !text.isNullOrBlank())
@@ -84,6 +98,12 @@ class MainFragment : PaddingPreferenceFragment() {
         override fun onReceive(context: Context, intent: Intent) = refreshImeRow()
     }
     private enum class ImeHomeState { Disabled, Enabled, Current }
+    private val checkListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshBadge() }
+
+    private fun refreshBadge() {
+        findPreference<MenuRow>("about")?.badge = UpdateChecks.showBadge(requireContext())
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         // The artwork is edge to edge. Rows own their horizontal margins on this page.
@@ -97,6 +117,8 @@ class MainFragment : PaddingPreferenceFragment() {
 
     override fun onStart() {
         super.onStart()
+        UpdateChecks.prefs(requireContext()).registerOnSharedPreferenceChangeListener(checkListener)
+        refreshBadge()
         if (!imeStateReceiverRegistered) {
             ContextCompat.registerReceiver(
                 requireContext(),
@@ -122,6 +144,7 @@ class MainFragment : PaddingPreferenceFragment() {
     }
 
     override fun onStop() {
+        UpdateChecks.prefs(requireContext()).unregisterOnSharedPreferenceChangeListener(checkListener)
         if (imeStateReceiverRegistered) {
             requireContext().unregisterReceiver(imeStateReceiver)
             imeStateReceiverRegistered = false

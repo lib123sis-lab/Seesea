@@ -53,7 +53,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
 
     }
 
-    private enum class RestoreAction { PINS, IMAGES, FILES, TOOLBAR, KEYBOARD, LEARNING, LEARNING_RECORDS, TELEMETRY, DICTIONARY, PACKS, APPEARANCE, CLIPBOARD }
+    private enum class RestoreAction { PINS, IMAGES, FILES, TOOLBAR, CUSTOM_KEYS, KEYBOARD, LEARNING, LEARNING_RECORDS, TELEMETRY, DICTIONARY, PACKS, APPEARANCE, CLIPBOARD }
 
     /** Which archive the user picked; the learning ZIP merged into user data must stay importable. */
     private enum class ArchiveShape { MODULAR, LEGACY_LEARNING, UNKNOWN }
@@ -215,6 +215,9 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                     runCatching { AndroidPersonalFileRestore.eligibility(inspection,
                         NativeBackupFingerprint.compute(File(context.applicationInfo.nativeLibraryDir))) }.getOrDefault(false)
                 }
+                val customKeys = if (rows.any { it.root == BackupRoot.PREFERENCES }) withContext(Dispatchers.IO) {
+                    runCatching { AndroidToolbarSettingsRestore.plan(inspection, customOnly = true) }.getOrNull()
+                } else null
                 val canRestoreToolbar = rows.any { it.root == BackupRoot.PREFERENCES } && withContext(Dispatchers.IO) {
                     runCatching { AndroidToolbarSettingsRestore.plan(inspection); true }
                         .onFailure { android.util.Log.w("BackupRestore", "toolbar plan failed: " + it, it) }
@@ -244,7 +247,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                         runCatching { AndroidKeyboardSettingsRestore.plan(inspection, clipboard) }.getOrNull()
                 }
                 val actions = selectRestoreActions(rows, hasAppearance || themes.isNotEmpty() || stylePlan != null,
-                    clipboardPlan != null || BackupTypingControls.hasClipboard(controls), canRestoreFiles, canRestoreToolbar, canRestoreKeyboard,
+                    clipboardPlan != null || BackupTypingControls.hasClipboard(controls), canRestoreFiles, canRestoreToolbar, customKeys != null, canRestoreKeyboard,
                     canRestoreLearningRecords, canRestoreTelemetry)
                 // Known now: split the remainder of the budget evenly over the prompts still to come.
                 val nowMs = android.os.SystemClock.uptimeMillis()
@@ -301,6 +304,12 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                         AndroidToolbarSettingsRestore.apply(context, plan)
                     }
                     context.toast(context.getString(R.string.i18n_models_backup_toolbar_done, restored))
+                }
+                if (RestoreAction.CUSTOM_KEYS in actions) {
+                    coroutine.ensureActive()
+                    withContext(NonCancellable + Dispatchers.Main.immediate) {
+                        AndroidToolbarSettingsRestore.apply(context, requireNotNull(customKeys))
+                    }
                 }
                 if (RestoreAction.KEYBOARD in actions) {
                     coroutine.ensureActive()
@@ -410,7 +419,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
 
     private suspend fun selectRestoreActions(rows: List<BackupEntry>, hasAppearance: Boolean,
                                            hasClipboard: Boolean, canRestoreFiles: Boolean,
-                                           canRestoreToolbar: Boolean, canRestoreKeyboard: Boolean,
+                                           canRestoreToolbar: Boolean, canRestoreCustom: Boolean, canRestoreKeyboard: Boolean,
                                            canRestoreLearningRecords: Boolean,
                                            canRestoreTelemetry: Boolean): Set<RestoreAction> = suspendCancellableCoroutine { continuation ->
         val choices = buildList {
@@ -427,6 +436,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
             if (canRestoreLearningRecords) add(context.getString(R.string.i18n_models_backup_choice_learning_records) to RestoreAction.LEARNING_RECORDS)
             if (canRestoreTelemetry) add(context.getString(R.string.i18n_models_backup_choice_telemetry) to RestoreAction.TELEMETRY)
             if (canRestoreKeyboard) add(context.getString(R.string.i18n_models_backup_choice_keyboard) to RestoreAction.KEYBOARD)
+            if (canRestoreCustom) add(context.getString(R.string.key_custom_title) to RestoreAction.CUSTOM_KEYS)
             if (canRestoreToolbar) add(context.getString(R.string.i18n_models_backup_choice_toolbar) to RestoreAction.TOOLBAR)
         }
         val checked = BooleanArray(choices.size) { true }

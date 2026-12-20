@@ -443,9 +443,13 @@ class LocalSendServer(
             reportProgress(tag, received, total, transferred)
         }
         synchronized(session) { session.received.add(target) }
-        runCatching { onStored(session.id, session.sender.alias, target) }
-        runCatching { onFileReceived(target) }
-        respond(connection, 200, "{\"sessionId\":\"${session.id}\"}")
+        // A verified local file is durable. A slow public Downloads copy must not time out the peer.
+        try {
+            respond(connection, 200, "{\"sessionId\":\"${session.id}\"}")
+        } finally {
+            runCatching { onStored(session.id, session.sender.alias, target) }
+            runCatching { onFileReceived(target) }
+        }
     }
 
     private fun readHead(input: InputStream): String? {
@@ -521,7 +525,7 @@ class LocalSendServer(
         private const val MAX_HEAD = 16 * 1024
 
         /** 单个传输上限 2 GiB；超过直接 413，避免附近设备写满存储。 */
-        private const val MAX_TRANSFER_BYTES = 2L * 1024 * 1024 * 1024
+        private const val MAX_TRANSFER_BYTES = LocalSendProtocol.SESSION_BYTES
         private const val EMPTY_JSON = "{}"
 
         /** Both paths must already be canonical. A sibling with the same name prefix is outside. */

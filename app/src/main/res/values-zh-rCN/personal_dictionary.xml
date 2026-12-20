@@ -5,8 +5,8 @@
     <string name="personal_position_hint">填写 1–99，留空自动排序</string>
     <string name="personal_position_error">请输入 1 到 99 的整数</string>
     <string name="personal_import_library">导入词库</string>
-    <string name="personal_dictionary_hint">支持 SCEL、QCEL、QPYD、BDICT、BCD 和 UTF-8 TSV，可多选，每个文件最多 128 MiB、100 万条。\nTSV 每行填写词语、拼音和可选的候选位置，用制表符分隔。</string>
-    <string name="personal_library_invalid">请检查词库格式。单文件最多 128 MiB、100 万条。</string>
+    <string name="personal_dictionary_hint">支持 SCEL、QCEL、QPYD、BDICT、BCD 和 UTF-8 TSV，可多选。\nTSV 每行填写词语、拼音和可选的候选位置，用制表符分隔。</string>
+    <string name="personal_library_invalid">无法导入，请检查词库格式和可用存储空间。</string>
     <string name="personal_rank">第 %1$d 位</string>
     <string name="personal_rank_auto">自动排序</string>
     <string name="personal_remove_library">删除词库</string>

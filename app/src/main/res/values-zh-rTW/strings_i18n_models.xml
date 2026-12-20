@@ -16,8 +16,8 @@
     <!-- 鍵盤設定 -->
     <string name="i18n_models_kb_background_saved">候選欄背景已儲存</string>
     <string name="i18n_models_kb_background_failed">圖片無法讀取或儲存，請重試</string>
-    <string name="i18n_models_kb_background_present">已選擇自訂圖片；點按更換或還原預設</string>
-    <string name="i18n_models_kb_background_default">使用主題背景；點按選擇圖片</string>
+    <string name="i18n_models_kb_background_present">自訂圖片</string>
+    <string name="i18n_models_kb_background_default">跟隨主題</string>
     <string name="i18n_models_kb_background">候選欄背景</string>
     <string name="i18n_models_kb_choose_image">選擇圖片</string>
     <string name="i18n_models_kb_restore_default">還原預設</string>

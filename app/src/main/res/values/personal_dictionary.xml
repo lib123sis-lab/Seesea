@@ -5,8 +5,8 @@
     <string name="personal_position_hint">Enter 1–99 or leave blank for automatic ranking</string>
     <string name="personal_position_error">Enter a whole number from 1 to 99</string>
     <string name="personal_import_library">Import</string>
-    <string name="personal_dictionary_hint">Import SCEL, QCEL, QPYD, BDICT, BCD or UTF-8 TSV (select multiple files, up to 128 MiB and 1,000,000 entries each).\nTSV columns are phrase, pinyin and optional position.</string>
-    <string name="personal_library_invalid">Cannot import this file. Check the format, 128 MiB limit and 1,000,000-entry limit.</string>
+    <string name="personal_dictionary_hint">Import SCEL, QCEL, QPYD, BDICT, BCD or UTF-8 TSV files. Multiple selection is supported.\nTSV columns are phrase, pinyin and optional position.</string>
+    <string name="personal_library_invalid">Cannot import this file. Check the format and available storage.</string>
     <string name="personal_rank">Position %1$d</string>
     <string name="personal_rank_auto">Automatic</string>
     <string name="personal_remove_library">Delete dictionary</string>

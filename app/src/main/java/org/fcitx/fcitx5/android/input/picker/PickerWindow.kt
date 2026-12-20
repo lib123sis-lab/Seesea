@@ -215,7 +215,7 @@ class PickerWindow(
         val bordered = followKeyBorder && keyBorder
         pickerPagesAdapter = PickerPagesAdapter(
             theme, keyActionListener, popupActionListener, data,
-            density, key.name, bordered, isEmoji
+            density, key.name, bordered, key
         ).apply {
             imageActionListener = { path -> sendSticker(path) }
         }

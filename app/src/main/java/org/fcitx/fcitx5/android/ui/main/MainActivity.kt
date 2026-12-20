@@ -10,7 +10,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
 import android.content.SharedPreferences
-import android.content.res.Configuration
 import android.os.PowerManager
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
@@ -71,12 +70,6 @@ class MainActivity : AppCompatActivity() {
         override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
             if (f !is DialogFragment) applySettingsBackground(v)
         }
-    }
-
-    private fun penguinEnabled(): Boolean {
-        val hasPreviousTheme = listOf("normal_mode_theme", "light_mode_theme", "dark_mode_theme", "follow_system_dark_mode")
-            .any(appearancePreferences::contains)
-        return appearancePreferences.getBoolean("penguin_theme_enabled", !hasPreviousTheme)
     }
 
     internal fun applySettingsBackground(view: View) {
@@ -163,16 +156,15 @@ class MainActivity : AppCompatActivity() {
             org.fcitx.fcitx5.android.data.theme.ThemeManager.activeTheme, dark)
 
     private fun updateAppearance() {
-        val systemDark = application.resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val saver = getSystemService(PowerManager::class.java).isPowerSaveMode
-        val appearance = SettingsAppearance.mode(penguinEnabled(), appearancePreferences.getString("penguin_appearance", "Auto"),
-            appearancePreferences.getString("original_theme_appearance", "Auto"))
-        val dark = SettingsAppearance.dark(appearance, systemDark, saver)
-        val imeVisible = isImeVisible()
-        if (!imeVisible) {
-            delegate.localNightMode = if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        // Follow the keyboard's resolved system, power and per-family overrides.
+        val dark = ThemeManager.activeTheme.isDark
+        val mode = if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        if (delegate.localNightMode != mode) {
+            delegate.localNightMode = mode
+            // AppCompat schedules recreation for a live day/night transition.
+            if (::binding.isInitialized) return
         }
+        val imeVisible = isImeVisible()
         if (::binding.isInitialized && (battleCatSettingsStyle(dark) != appliedCharacterStyle ||
                 appliedPalette != SettingsPalette.resolve(ThemeManager.activeTheme, dark))) {
             if (imeVisible) {

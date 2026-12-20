@@ -292,7 +292,6 @@
     <string name="clipboard_sync_share_open_sync">Open Nearby devices</string>
     <string name="clipboard_sync_share_send">Send</string>
     <string name="clipboard_sync_share_cancel">Cancel</string>
-    <string name="clipboard_sync_share_too_many">A share can send up to 8 items; the first 8 were kept.</string>
     <string name="clipboard_sync_share_empty">Nothing to send.</string>
     <string name="clipboard_sync_share_preparing">Preparing content…</string>
 

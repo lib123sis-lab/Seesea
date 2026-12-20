@@ -76,16 +76,29 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
             val label = if (first) R.string.hy_input else R.string.hy_target
             val current = if (first && options.editorAuto) -1 else if (first) a else b
             fun name(n: Int) = if (n == -1) getString(R.string.hy_detect) else options.names[n]
-            sheet(label) { _, body ->
-                val languages = options.editorLanguages
-                (if (first) listOf(-1) + languages else languages).forEach { n ->
-                    button(body, name(n), n == current) {
-                        if (first) options.setEditorDirection(if (n < 0) a else n, b, n < 0)
-                        else options.setEditorDirection(a, n, options.editorAuto)
-                        refresh()
-                    }
-                }
+            modal?.dismiss()
+            val dialog = BottomSheetDialog(ctx)
+            modal = dialog
+            val body = dialog.settingsPanel(label)
+            fun choose(n: Int) {
+                if (first) options.setEditorDirection(if (n < 0) a else n, b, n < 0)
+                else options.setEditorDirection(a, n, options.editorAuto)
+                dialog.dismiss()
+                refresh()
             }
+            if (first) button(body, name(-1), current == -1) { choose(-1) }
+            lateinit var order: PillLanguageOrder
+            order = PillLanguageOrder(options.names, options.editorLanguages, selectable = false,
+                current = current, pick = ::choose, changed = { options.setEditorOrder(order.tags()) })
+            body.addView(order.view(dialog.context), LinearLayout.LayoutParams(-1, 0, 1f))
+            body.addView(androidx.appcompat.widget.AppCompatButton(dialog.context).apply {
+                setText(R.string.hy_restore)
+                setOnClickListener { order.reset(); options.setEditorOrder(order.tags()) }
+            })
+            dialog.setOnDismissListener { if (modal === dialog) modal = null }
+            dialog.setContentView(body)
+            body.layoutParams = body.layoutParams.apply { height = (resources.displayMetrics.heightPixels * .78f).toInt() }
+            dialog.showSettingsSheet()
         }
         screen.addPreference(translationEditor(a, b, ::language))
         // Keep the full list available to accessibility services. Let the measured width,
@@ -105,13 +118,6 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }
             }
-        })
-        screen.addPreference(Preference(ctx).apply {
-            isPersistent = false
-            isIconSpaceReserved = false
-            setTitle(R.string.hy_editor_order)
-            summary = options.editorLanguages.take(3).joinToString("、") { options.names[it] } + "…"
-            setOnPreferenceClickListener { manage(editor = true); true }
         })
         val records = object : Preference(ctx) {
             init {
@@ -392,12 +398,12 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
     private fun button(body: LinearLayout, name: String, checked: Boolean = false, click: () -> Unit) =
         historyButton(body, name, checked, click)
 
-    private fun manage(editor: Boolean = false) {
+    private fun manage() {
         modal?.dismiss()
         val dialog = BottomSheetDialog(requireContext())
         modal = dialog
-        val body = dialog.settingsPanel(if (editor) R.string.hy_editor_order else R.string.hy_languages)
-        val order = PillLanguageOrder(options.names, if (editor) options.editorLanguages else options.active, selectable = !editor)
+        val body = dialog.settingsPanel(R.string.hy_languages)
+        val order = PillLanguageOrder(options.names, options.active)
         val list = order.view(dialog.context)
         body.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         val actions = LinearLayout(dialog.context).apply { gravity = android.view.Gravity.END }
@@ -415,7 +421,7 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
             val tags = order.tags()
             if (tags.size < 2) Toast.makeText(dialog.context, R.string.hy_few, Toast.LENGTH_SHORT).show()
             else {
-                if (editor) options.setEditorOrder(tags) else options.select(tags)
+                options.select(tags)
                 dialog.dismiss()
                 refresh()
             }

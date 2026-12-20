@@ -317,4 +317,3 @@ if __name__ == "__main__":
             raise ValueError("Invalid fixture header")
         with Path(sys.argv[2]).open(encoding="utf-8") as stream:
             print(json.dumps(score(rows, map(json.loads, stream), "--by-source" in sys.argv[3:]), indent=2))
-

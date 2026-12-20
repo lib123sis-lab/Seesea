@@ -38,6 +38,10 @@ Android 6.0 及以上，ARM64。完整安装包约 817 MB，内置离线模型�
 
 ## 获取源码
 
+主分支已同步 Seesea 0.72（1542）的开发源码，改进全拼、简拼和分段候选排序，优化南看海主题、接收文件目录、传输记录分页和版本检查。正式版及其配套源码包仍为 0.72（1432）。旧包名用户请继续使用 0.71 迁移入口。
+
+Windows 本地构建可使用 PowerShell 7.2 以上版本执行 `pwsh -File tools/release/build-local.ps1`。该入口不写入 Gradle 构建缓存，成功后校验并清理重复的资源副本。需要保留中间文件时添加 `-KeepCopies`。
+
 [0.72 完整源码](https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-0.72-source.zip) 包含模型与词库。使用 Git 检出时请启用 Git LFS。签名和本地赞助配置由发布者单独提供。
 
 ```sh

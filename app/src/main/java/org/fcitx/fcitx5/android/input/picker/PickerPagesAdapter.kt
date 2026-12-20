@@ -25,8 +25,10 @@ class PickerPagesAdapter(
     private val density: PickerPageUi.Density,
     recentlyUsedFileName: String,
     private val bordered: Boolean = false,
-    private val isEmoji: Boolean = false
+    private val picker: PickerWindow.Key
 ) : RecyclerView.Adapter<PickerPagesAdapter.ViewHolder>() {
+
+    private val isEmoji = picker == PickerWindow.Key.Emoji
 
     class ViewHolder(val ui: PickerPageUi) : RecyclerView.ViewHolder(ui.root)
 
@@ -89,6 +91,11 @@ class PickerPagesAdapter(
     }
 
     private fun showRecentPage(ui: PickerPageUi) {
+        // Manual symbol keys are not word candidates, including the recent tab.
+        if (picker == PickerWindow.Key.Symbol) {
+            ui.setItems(recentlyUsed.items)
+            return
+        }
         val recent = visibleItems(recentlyUsed.items)
         val ordered = if (!isEmoji) recent else {
             val rank = RecentEmoji.usageOrdered(ui.root.context).withIndex().associate { it.value to it.index }
@@ -184,6 +191,12 @@ class PickerPagesAdapter(
             showRecentPage(holder.ui)
         } else {
             holder.ui.popupActionListener = popupActionListener
+            if (picker == PickerWindow.Key.Symbol) {
+                // Preserve the complete fixed layout despite old hide records. No word
+                // action listener: native key previews and long-press variants still work.
+                holder.ui.setItems(pages[position])
+                return
+            }
             holder.ui.setItems(visibleItems(pages[position]), isEmoji) { anchor, item ->
                 if (StickerAssets.isImageItem(item)) toggleStickerPin(holder.ui, item)
                 else if (isEmoji && org.fcitx.fcitx5.android.input.popup.EmojiModifier.produceSkinTones(item) != null) {

@@ -1,0 +1,9 @@
+<resources>
+    <string name="seesea_site">Official website</string>
+    <string name="seesea_repository">Source repository</string>
+    <string name="check_days">Every %1$d day(s)</string>
+    <string name="check_frequency">Check frequency</string>
+    <string name="check_automatically">Automatically check for updates</string>
+    <string name="check_available">Update available</string>
+    <string name="confirm_update">Update</string>
+</resources>

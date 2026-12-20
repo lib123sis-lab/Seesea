@@ -16,7 +16,9 @@ import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.translation.HyPrompt
 
-internal class PillLanguageOrder(private val names: List<String>, active: List<Int>, private val selectable: Boolean = true) :
+internal class PillLanguageOrder(private val names: List<String>, active: List<Int>, private val selectable: Boolean = true,
+    private val current: Int? = null, private val pick: ((Int) -> Unit)? = null,
+    private val changed: (() -> Unit)? = null) :
     RecyclerView.Adapter<PillLanguageOrder.Row>() {
     private val selected = active.toMutableList()
     private val all = HyPrompt.languages
@@ -31,6 +33,7 @@ internal class PillLanguageOrder(private val names: List<String>, active: List<I
         if (from !in selected.indices || to !in selected.indices || from == to) return false
         selected.add(to, selected.removeAt(from))
         notifyItemMoved(from, to)
+        changed?.invoke()
         return true
     }
     private val helper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
@@ -91,6 +94,11 @@ internal class PillLanguageOrder(private val names: List<String>, active: List<I
     override fun onBindViewHolder(row: Row, position: Int) {
         val id = rows()[position]
         row.label.text = names[id]
+        if (pick != null) {
+            row.label.isSelected = id == current
+            row.label.setTypeface(null, if (id == current) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            row.label.setOnClickListener { pick.invoke(id) }
+        }
         row.check?.apply {
             setOnCheckedChangeListener(null)
             isChecked = id in selected

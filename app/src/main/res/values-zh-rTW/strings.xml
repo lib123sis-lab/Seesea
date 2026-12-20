@@ -298,7 +298,6 @@
     <string name="clipboard_sync_share_open_sync">開啟附近裝置</string>
     <string name="clipboard_sync_share_send">傳送</string>
     <string name="clipboard_sync_share_cancel">取消</string>
-    <string name="clipboard_sync_share_too_many">一次最多傳送 8 項，已保留前 8 項。</string>
     <string name="clipboard_sync_share_empty">沒有可傳送的內容。</string>
     <string name="clipboard_sync_share_preparing">正在準備內容…</string>
 

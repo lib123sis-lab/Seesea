@@ -147,6 +147,40 @@ internal object ReadingPresentation {
      * Keep the exact leader and offer its native partial selections before longer
      * guesses. Only move live native tickets on a private render snapshot.
      */
+    /** Reserve real engine selections for partial input after an attested leader.
+     * Never build a prefix from a substring: its native ticket must consume the right span. */
+    fun preferUsableBackups(
+        words: Array<String>, ids: IntArray, verified: Collection<String>, generated: IntRange,
+        protected: (String) -> Boolean, matchesFirst: (String) -> Boolean
+    ) {
+        if (words.size < 3 || words.size != ids.size || words[0].length !in 3..10) return
+        val leader = words[0]
+        val confirmed = leader in verified
+        if (!confirmed && (ids[0] !in generated || leader.length != 4)) return
+        val end = minOf(words.size, 24)
+        for (slot in 1..2) {
+            val text = words[slot]
+            if (protected(text)) return
+            if (text in verified || leader.startsWith(text) || text.length <= 1 ||
+                !text.all { it in '㐀'..'鿿' } ||
+                (ids[slot] < 0 && ids[slot] !in generated && ids[slot] !in nativeAlternativeIndices)) continue
+            val range = slot + 1 until end
+            val from = range.firstOrNull { i ->
+                ids[i] >= 0 && words[i].length in 2 until leader.length && leader.startsWith(words[i])
+            } ?: range.firstOrNull { i ->
+                ids[i] >= 0 && words[i].length == 1 &&
+                    (leader.startsWith(words[i]) || (confirmed && matchesFirst(words[i])))
+            } ?: return
+            if ((slot + 1..from).any { protected(words[it]) }) return
+            val word = words[from]
+            val ticket = ids[from]
+            words.copyInto(words, slot + 1, slot, from)
+            ids.copyInto(ids, slot + 1, slot, from)
+            words[slot] = word
+            ids[slot] = ticket
+        }
+    }
+
     fun preferMatchingPrefixes(
         code: String, words: Array<String>, tickets: IntArray,
         reading: (String) -> String?, protected: (String) -> Boolean,

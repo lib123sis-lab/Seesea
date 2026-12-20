@@ -486,6 +486,15 @@ internal class StripCandidateQueries(private val host: Host) {
         }
     }
 
+    private var backupPool: List<String> = emptyList()
+    private var backupScores: Map<String, Double> = emptyMap()
+
+    fun sentenceScores(code: String, pool: List<String>): Map<String, Double> {
+        if (code != sentenceDecodePreedit) return emptyMap()
+        backupPool = pool
+        return backupScores
+    }
+
     private var sentenceDecodeJob: Job? = null
     private var sentenceDecodePreedit = ""
     private var sentenceDecodeGeneration = -1
@@ -532,6 +541,8 @@ internal class StripCandidateQueries(private val host: Host) {
     }
 
     private fun clearSentenceDecode() {
+        backupPool = emptyList()
+        backupScores = emptyMap()
         sentenceDecodeJob?.cancel()
         sentenceDecodeJob = null
         sentenceDecodePreedit = ""
@@ -576,6 +587,26 @@ internal class StripCandidateQueries(private val host: Host) {
                 return@launch
             }
             decodedSentences = words
+            val model = org.fcitx.fcitx5.android.data.lm.NeuralLm.get()
+            if (model != null && !PasswordFieldPolicy.isPassword(host.service.currentInputEditorInfo)) {
+                launch rerank@{
+                    delay(100)
+                    if (!isCurrent()) return@rerank
+                    val pool = backupPool
+                    val scores = withContext(Dispatchers.Default) {
+                        org.fcitx.fcitx5.android.input.candidates.sentence.SentenceBackupOrder.scores(
+                            pool, model::containsToken
+                        ) { tokens ->
+                            ensureActive()
+                            model.score(tokens)
+                        }
+                    }
+                    if (scores.isNotEmpty() && isCurrent() && NineKeyLexicon.generation() == lexiconGeneration) {
+                        backupScores = scores
+                        host.requestRender()
+                    }
+                }
+            }
             if (words.isNotEmpty()) host.requestRender()
 
             if (preedit.length !in 10..48 || preedit.any { it !in 'a'..'z' && it != '\'' }) return@launch
@@ -643,12 +674,13 @@ internal class StripCandidateQueries(private val host: Host) {
         val words = LinkedHashSet<String>(SentenceWordSources.MAX_EXTRA_WORDS)
         for (path in paths) {
             if (path.size !in SentenceWordSources.MIN_SYLLABLES..SentenceWordSources.MAX_SYLLABLES) continue
+            val pairs = if (path.size == 4) ArrayList<String>() else null
             val extra = runCatching {
                 SentenceWordSources.extraWords(
                     syllables = path,
                     limit = SentenceWordSources.MAX_EXTRA_WORDS,
                     tableEntries = snapshot.full::exactEntries,
-                    collectCombination = { combinations.add(it) },
+                    collectCombination = { (pairs ?: combinations).add(it) },
                     hotwordWords = { pinyin ->
                         HotwordCandidates.lookup(pinyin, SentenceWordSources.MAX_PER_SOURCE)
                     },
@@ -660,6 +692,13 @@ internal class StripCandidateQueries(private val host: Host) {
                     },
                 )
             }.getOrDefault(emptyList())
+            if (!pairs.isNullOrEmpty()) {
+                val readings = org.fcitx.fcitx5.android.input.candidates.CommonReadings.current
+                val whole = readings.exactWords(letters)
+                val endings = readings.exactWords(path[2] + path[3])
+                combinations.addAll(org.fcitx.fcitx5.android.input.candidates.CandidateQuality.joins(
+                    pairs, whole, endings))
+            }
             for (word in extra) {
                 if (words.add(word) && words.size >= SentenceWordSources.MAX_EXTRA_WORDS) {
                     return words.toList()

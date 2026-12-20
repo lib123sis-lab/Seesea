@@ -14,8 +14,75 @@ import org.fcitx.fcitx5.android.data.theme.CelestialBackdrop
 import org.fcitx.fcitx5.android.data.theme.SceneryPhoto
 import org.fcitx.fcitx5.android.data.theme.KeycapStyle
 import java.io.File
+import android.view.View
+import android.widget.LinearLayout
+import androidx.core.view.allViews
+import org.fcitx.fcitx5.android.data.theme.KeyboardAppearance
+import org.fcitx.fcitx5.android.data.theme.PenguinTheme
 
 class ThemeGalleryInstrumentedTest {
+    @Test fun overviewKeepsShortcutsAndSingleColumnInsideTheWindow() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val context = androidx.appcompat.view.ContextThemeWrapper(
+                instrumentation.targetContext, org.fcitx.fcitx5.android.R.style.Theme_FcitxSettingsTheme
+            )
+            val root = GalleryOverview(context)
+            val opened = mutableListOf<GallerySection>()
+            root.populate(PenguinTheme.Light, {}, {}, {}, {}, {
+                addView(androidx.appcompat.widget.SwitchCompat(context), LinearLayout.LayoutParams(-1, 0, 1f))
+            }, {}) { opened.add(it) }
+            val density = context.resources.displayMetrics.density
+            for ((w, h) in listOf(320 to 480, 640 to 240, 768 to 960)) {
+                val width = (w * density).toInt()
+                val height = (h * density).toInt()
+                root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, width, height)
+                assertFalse(root.canScrollVertically(1))
+                val actions = root.allViews.filter { it.isClickable }.toList()
+                assertEquals(12, actions.size)
+                val links = actions.takeLast(5)
+                val controls = root.getChildAt(0) as LinearLayout
+                val settings = controls.getChildAt(0)
+                val hero = controls.getChildAt(1)
+                assertTrue(hero.isClickable && hero.top > settings.bottom)
+                assertTrue(hero.parent !== links.first().parent)
+                if (w <= h) assertTrue(controls.bottom < root.getChildAt(1).top)
+                assertTrue(links.zipWithNext().all { (a, b) ->
+                    a.parent === b.parent && a.left == b.left && a.right == b.right && a.bottom <= b.top
+                })
+                opened.clear()
+                actions.forEach { item ->
+                    val bounds = android.graphics.Rect(0, 0, item.width, item.height)
+                    root.offsetDescendantRectToMyCoords(item, bounds)
+                    assertTrue("$w x $h ${item.javaClass.simpleName} $bounds", bounds.width() > 0 && bounds.height() >= (if (h < 280) 36 else 44) * density)
+                    assertTrue(android.graphics.Rect(0, 0, width, height).contains(bounds))
+                    item.performClick()
+                }
+                assertEquals(GallerySection.values().toList(), opened)
+            }
+        }
+    }
+
+    @Test fun universeImagesRemainVisibleWhenMotionIsOff() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val context = instrumentation.targetContext
+            for (theme in ThemeManager.UniverseThemes) {
+                fun deck(style: KeycapStyle, motion: Boolean = true) =
+                    KeyboardAppearance(theme, style, false, 0f).backdrop(context, allowMotion = motion)
+                val still = KeycapStyle(sceneryPhoto = true)
+                val animated = still.copy(celestialMotion = true)
+                assertFalse(deck(KeycapStyle()) is CelestialBackdrop)
+                assertFalse(deck(animated.copy(sceneryPhoto = false)) is CelestialBackdrop)
+                assertFalse((deck(still) as CelestialBackdrop).animate)
+                assertFalse((deck(animated, false) as CelestialBackdrop).animate)
+                assertTrue((deck(animated) as CelestialBackdrop).animate)
+            }
+        }
+    }
+
     @Test fun customPhotoAndBuiltInHaveIdenticalSliderRangesAndLabels() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {

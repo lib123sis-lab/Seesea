@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.data.dict
 
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -13,9 +14,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DictionaryPackTest {
-    @Test fun fileCapIsInclusiveAndResetsForEveryStream() = withFolder { dir ->
+    @Test fun readerHandlesWindowBoundariesAndUnsignedOffsets() = withFolder { dir ->
+        java.io.RandomAccessFile(File(dir, "windows"), "rw").use { file ->
+            val tail = Int.MAX_VALUE + 100L
+            file.writeInt(0x00000080)
+            file.seek(65535)
+            file.write("湖一师".toByteArray(Charsets.UTF_16LE))
+            file.seek(tail)
+            file.writeByte(42)
+            val reader = DictionaryFormats.BinaryReader(file.channel)
+            assertEquals(2147483648L, reader.offsetAt(0))
+            reader.position(65535)
+            assertEquals("湖一师", reader.utf16(6))
+            reader.position(tail)
+            assertEquals(42, reader.get().toInt())
+            assertFalse(reader.hasRemaining())
+        }
+    }
+
+    @Test fun streamsPastFormerFileCap() = withFolder { dir ->
         val cap = 128 * 1024 * 1024
-        assertEquals(cap, DictionaryFormats.MAX_INPUT)
         fun generated(length: Int) = object : java.io.InputStream() {
             var left = length
             override fun read(): Int = error("bulk copy expected")
@@ -29,9 +47,8 @@ class DictionaryPackTest {
         assertEquals(cap.toLong(), file.length())
         assertEquals(cap, DictionaryFormats.map(file).limit())
         val next = File(dir, "next")
-        assertThrows(IllegalArgumentException::class.java) {
-            DictionaryFormats.copyLimited(generated(cap + 1), next)
-        }
+        DictionaryFormats.copyLimited(generated(cap + 1), next)
+        assertEquals(cap + 1L, next.length())
         DictionaryFormats.copyLimited(generated(7), next)
         assertEquals(7L, next.length())
     }
@@ -55,12 +72,28 @@ class DictionaryPackTest {
 
     private fun withFolder(block: (File) -> Unit) {
         val dir = Files.createTempDirectory("pack-test").toFile()
-        try {
-            block(dir)
-        } finally {
-            DictionaryPacks.restore(dir, emptyList())
-            dir.deleteRecursively()
+        // use preserves the original test failure if cleanup also fails.
+        Closeable {
+            try {
+                DictionaryPacks.restore(dir, emptyList())
+            } finally {
+                deleteTestFolder(dir)
+            }
+        }.use { block(dir) }
+    }
+
+    private fun deleteTestFolder(dir: File) {
+        if (dir.deleteRecursively()) return
+        // On Windows a read-only mapping can outlive its channel and block deletion.
+        // Only request collection after a failed delete, once the test block has returned.
+        if (File.separatorChar == '\\') {
+            System.gc()
+            repeat(10) {
+                Thread.sleep(25)
+                if (dir.deleteRecursively()) return
+            }
         }
+        fail("Could not remove dictionary test directory: $dir")
     }
 
     @Test fun deduplicatesPairsNotWordsAndConfirmsHashCollisions() = withFolder { dir ->
@@ -84,7 +117,7 @@ class DictionaryPackTest {
 
     @Test fun largeDictionaryKeepsLateResultsAndDropsRepeatedPairs() = withFolder { dir ->
         val source = File(dir, "many")
-        val rows = DictionaryFormats.MAX_ROWS
+        val rows = 1_000_010
         val result = DictionaryPack.build(source, "many") { add ->
             repeat(rows - 2) { add(UserDictEntry("词$it", "ci")) }
             add(UserDictEntry("词0", "ci"))

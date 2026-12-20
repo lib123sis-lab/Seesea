@@ -280,6 +280,8 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
             enablePlaceholders = false
         ),
         pagingSourceFactory = {
+            val rankLive = liveReading.isNotEmpty() && !singleCharOnly &&
+                segmentEdit.tappedSegment == null && focusedChoices.isEmpty()
             UnboundedCandidatesPagingSource(
                 fcitx,
                 offset = offset,
@@ -290,6 +292,8 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                 chineseComposition = chineseComposition,
                 singleCharOnly = singleCharOnly,
                 liveReading = liveReading,
+                rejectComposition = if (rankLive) horizontalCandidate.qualityFor(liveReading) else null,
+                deferComposition = if (rankLive) horizontalCandidate.deferFor(liveReading) else null,
                 focusedChoices = focusedChoices,
                 continuation = if (chineseComposition && focusedChoices.isEmpty() &&
                     segmentEdit.tappedSegment == null && segmentEdit.currentLayoutKey() == LAYOUT_26_KEY

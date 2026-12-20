@@ -45,7 +45,7 @@ class AndroidBackupPreferencesTest {
         ))
         assertEquals(mapOf("Penguin" to false, "Voice" to true), decoded["toolbar-visibility-v1"])
         assertEquals(1, defaultReads)
-        assertEquals(setOf("input-tools", "nine-key-segmentation", "input-toolbar", "toolbar-visibility-v1", "handwriting-menu"), requested.toSet())
+        assertEquals(setOf("input-tools", "nine-key-segmentation", "input-toolbar", "toolbar-visibility-v1", "handwriting-menu", "key_customizations"), requested.toSet())
         assertTrue(text.contains("layout")); assertTrue(text.contains("autoAfterCommit")); assertTrue(text.contains("\"mode\""))
         assertFalse(text.contains("SYNTHETIC_")); assertFalse(text.contains("online-consent"))
         assertFalse(text.contains("handwriting-local-capture")); assertFalse(text.contains("\"pid\""))

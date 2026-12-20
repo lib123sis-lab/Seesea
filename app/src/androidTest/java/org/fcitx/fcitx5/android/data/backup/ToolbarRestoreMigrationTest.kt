@@ -13,6 +13,27 @@ import org.junit.Test
 
 /** Real target-UID preferences and restore transaction, isolated from the user's toolbar. */
 class ToolbarRestoreMigrationTest {
+    @Test fun customKeysRoundTrip() {
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val context = IsolatedCandidateTestContext(instrument.targetContext)
+        try {
+            val name = "key_customizations"
+            val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val entries = "a\t甲,乙\tt:测试\nb\t\ta:voice"
+            assertTrue(prefs.edit().putString("entries", entries).commit())
+            val bytes = AndroidBackupPreferences.capture(emptyList()) {
+                context.getSharedPreferences(it, Context.MODE_PRIVATE)
+            }
+            val values = BackupPreferenceRules.decode(bytes,
+                mapOf(name to AndroidToolbarSettingsRestore.customRules), skipUnknown = true)
+            assertTrue(prefs.edit().clear().commit())
+            instrument.runOnMainSync {
+                assertEquals(1, AndroidToolbarSettingsRestore.apply(context, AndroidToolbarSettingsRestore.Plan(values)))
+            }
+            assertEquals(entries, prefs.getString("entries", null))
+            assertEquals(2, org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore.load(context).size)
+        } finally { context.close() }
+    }
     @Test fun restoredLayoutSurvivesFirstToolbarRead() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = IsolatedCandidateTestContext(instrumentation.targetContext)

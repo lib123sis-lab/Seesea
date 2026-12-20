@@ -97,6 +97,7 @@ object LocalSendProtocol {
         )
     }
 
+    const val SESSION_BYTES = 2L * 1024 * 1024 * 1024
     const val MAX_CLIPBOARD_BYTES = 256 * 1024
     const val MAX_INLINE_MESSAGE_BYTES = 16 * 1024
 

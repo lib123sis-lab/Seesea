@@ -55,6 +55,7 @@ object AndroidBackupRestoreRules {
             "nine-key-segmentation" to mapOf("locks" to segmentationLocks),
             "input-toolbar" to mapOf("order" to order, "grid-order" to order, "hidden" to hidden, "grid-hidden" to hidden, "autoAfterCommit" to bool),
             LegacyToolbarVisibilitySchema.STORE to LegacyToolbarVisibilitySchema.KEYS.associateWith { bool },
+            "key_customizations" to AndroidToolbarSettingsRestore.customRules,
             "handwriting-menu" to mapOf("order" to order, "hidden" to hidden)
         )
         check(extras.mapValues { it.value.keys } == AndroidBackupPreferences.extraKeys) { "导出与恢复偏好清单不一致" }

@@ -122,6 +122,31 @@ internal object DictationRewrite {
         return draft.takeIf { it.any(Char::isLetter) && safe(text, it) } ?: text
     }
 
+    // Conservative, local alternatives remain available while the model loads or if it
+    // returns an unchanged draft. Always review, never silently overwrite the dictation.
+    fun styled(original: String, style: Int): String {
+        if (!shouldRun(original, style)) return original
+        val base = clean(original)
+        if (correction.containsMatchIn(original)) return base
+        val rules = when (style) {
+            1 -> listOf("我认为" to "我觉得", "请您" to "麻烦你", "我们可以" to "咱们可以",
+                "因此" to "所以", "目前" to "现在", "是否可以" to "能不能", "此外" to "另外")
+            2 -> listOf("我觉得" to "我认为", "请你" to "请您", "麻烦你" to "烦请您",
+                "能不能" to "是否可以", "所以" to "因此", "另外" to "此外", "谢谢你" to "感谢您")
+            3 -> listOf("我想跟你说一下" to "我想说", "我个人认为" to "我认为", "进行讨论" to "讨论",
+                "进行确认" to "确认", "在这个时候" to "此时", "因为这个原因" to "因此")
+            4 -> listOf("我觉得" to "我认为", "可以看出" to "可见", "这个问题" to "该问题",
+                "这个方法" to "该方法", "所以" to "因此", "有关系" to "有关", "比如" to "例如")
+            5 -> listOf("我觉得" to "我认为", "请你" to "烦请您", "麻烦你" to "烦请您",
+                "看一下" to "查看", "确认一下" to "确认", "回复一下" to "回复", "谢谢你" to "感谢您")
+            6 -> listOf("这个时候" to "此刻", "渐渐地" to "渐渐", "慢慢地" to "缓缓",
+                "夜色降临" to "夜幕降临", "天黑了" to "天色暗了", "风吹过" to "风拂过")
+            else -> emptyList()
+        }
+        val draft = rules.fold(base) { text, (from, to) -> text.replace(from, to) }
+        return if (draft != base && safe(original, draft)) draft else base
+    }
+
     fun shouldRun(text: String, style: Int): Boolean {
         if (style !in 0..6 || text.none(Char::isLetter)) return false
         if (quoted.containsMatchIn(text) || garbledAmount.containsMatchIn(text)) return false

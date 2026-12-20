@@ -25,7 +25,14 @@ object AndroidToolbarSettingsRestore {
     private const val INPUT_TOOLBAR = "input-toolbar"
     private const val VISIBILITY = LegacyToolbarVisibilitySchema.STORE
     private const val HANDWRITING = "handwriting-menu"
-    private val stores = listOf(INPUT_TOOLBAR, VISIBILITY, HANDWRITING)
+    private const val CUSTOM = "key_customizations"
+    internal val customRules = mapOf("entries" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+        predicate = { raw ->
+            val codec = org.fcitx.fcitx5.android.data.keycustom.KeyCustomSpecs
+            val entries = codec.parseTable(raw as String)
+            codec.format(entries) == raw && entries.all { codec.validate(it) == null }
+        }))
+    private val stores = listOf(INPUT_TOOLBAR, VISIBILITY, HANDWRITING, CUSTOM)
     private val layoutKeys = setOf("order", "grid-order", "hidden", "grid-hidden")
 
     private val orderRule = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING, maxStringLength = 65536,
@@ -41,6 +48,7 @@ object AndroidToolbarSettingsRestore {
     private val boolRule = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.BOOLEAN)
 
     private fun rulesFor(store: String): Map<String, BackupPreferenceRules.Rule> = when (store) {
+        CUSTOM -> customRules
         INPUT_TOOLBAR -> mapOf(
             "order" to orderRule,
             "grid-order" to orderRule,
@@ -57,12 +65,13 @@ object AndroidToolbarSettingsRestore {
         internal val size: Int get() = values.values.sumOf { it.size }
     }
 
-    fun plan(backup: InspectedBackup): Plan {
+    fun plan(backup: InspectedBackup, customOnly: Boolean = false): Plan {
         val bytes = readPayload(backup)
         val allowed = AndroidBackupPreferences.allowedKeys()
         val decoded = BackupPreferenceValues.decode(bytes, allowed, skipUnknown = true)
         val values = linkedMapOf<String, Map<String, Any>>()
         for (store in stores) {
+            if ((store == CUSTOM) != customOnly) continue
             val incoming = decoded[store].orEmpty()
             if (incoming.isEmpty()) continue
             val rules = rulesFor(store)

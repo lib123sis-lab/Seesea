@@ -45,6 +45,7 @@ internal class NeuralLm private constructor(
 ) {
 
     val isLoaded: Boolean get() = vocabulary.isNotEmpty()
+    internal fun containsToken(word: String) = (vocabulary[word] ?: 0) > 0
 
     /**
      * Average log10 P(word | prefix) for [words]; `null` when the model cannot score the sequence.

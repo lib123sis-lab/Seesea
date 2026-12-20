@@ -278,6 +278,10 @@ internal class NineKeyFull private constructor(
         reverseIndex = null
     }
 
+    // Never rebuild the reverse index on a render or paging callback after memory trim.
+    internal fun readyWordLookup(): ((String) -> Boolean)? =
+        reverseIndex?.let { { word: String -> reverseIndex?.let { it[word] != null } ?: true } }
+
     fun pinyinOf(word: String): String? = pinyinByWord[word]
 
     /**

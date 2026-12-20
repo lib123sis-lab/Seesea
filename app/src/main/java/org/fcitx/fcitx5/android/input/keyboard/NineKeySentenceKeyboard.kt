@@ -1857,7 +1857,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         alternate?.let(shortcutWords::add)
         shortcutWords.addAll(tail)
         shortcutWords.addAll(alternatives)
-        val (orderedPublished, allSegmentChips, focusedTail) = NineKeyPublication.assemble(
+        val (assembledWords, allSegmentChips, focusedTail) = NineKeyPublication.assemble(
             buffer, recalledWords, move, literalLabel, commonIndex,
             freeReading && !narrowed && !lockedReading && shortcuts.isEmpty() && available,
             hiddenWords(), shortcutWords, carried?.word,
@@ -1865,6 +1865,17 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 if (carried == null) emptySet() else
                     (PinnedCandidates.words(context, buffer) + learnedShortcuts + shortcuts.map { it.value }).toSet())
         )
+        val qualityOrder = if (freeReading && !narrowed && !lockedReading && !focusedTail &&
+            carried == null && shortcuts.isEmpty() && learnedLeader == null && move == null &&
+            frequentExact.isNotEmpty() && PinnedCandidates.words(context, buffer).isEmpty()) {
+            org.fcitx.fcitx5.android.input.candidates.CandidateQuality.order(
+                assembledWords, frequentExact,
+                { assembledWords[it] in dpSentences && assembledWords[it] !in baseWords },
+                { assembledWords[it] in baseWords },
+                { assembledWords[it] in learnedShortcuts || assembledWords[it] in shortcutWords ||
+                    allSegmentChips.any { chip -> chip.word == assembledWords[it] } })
+        } else null
+        val orderedPublished = qualityOrder?.map { assembledWords[it] } ?: assembledWords
         // Correct the hint after final ranking without changing native commit spans.
         val compact = if ((selectedKey == null || selectedMixed.isNotEmpty()) && overrideText == null && pickedSegmentation == null &&
             shortcuts.isEmpty() && buffer.length >= 2) {
@@ -2069,8 +2080,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         candidatePool.store(
             NineKeyCandidatePool(
                 stamp = lastPublishSignature ?: publishSignature(buffer),
-                words = if (!focusedTail && unchangedGrid && prefixes.isEmpty() && shortcuts.isEmpty() && exactChars.isEmpty() && common.words.isEmpty() && alternatives.isEmpty()) HiddenCandidates.filterWords(displayWords) else orderedPublished,
-                sentences = if (narrowed || focusedTail) emptyList() else dpSentences,
+                words = if (qualityOrder == null && !focusedTail && unchangedGrid && prefixes.isEmpty() && shortcuts.isEmpty() && exactChars.isEmpty() && common.words.isEmpty() && alternatives.isEmpty()) HiddenCandidates.filterWords(displayWords) else orderedPublished,
+                sentences = if (narrowed || focusedTail) emptyList() else if (qualityOrder == null) dpSentences
+                    else dpSentences.filter { it in orderedPublished },
                 otherWords = if (narrowed || focusedTail) emptyList() else otherWords,
                 emoji = if (exactChars.isEmpty()) emoji else emptyList(),
                 formatChips = formatChips,

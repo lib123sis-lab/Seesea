@@ -55,7 +55,7 @@ internal class DictionaryPack private constructor(
         }
     }
 
-    // Keep only packed hashes and offsets, not up to 1,000,000 live strings. Compare
+    // Keep only packed hashes and offsets, not live strings. Compare
     // the original UTF-8 bytes on a hash match so collisions never drop valid terms.
     private class PairIndex(private val file: File, private val out: DataOutputStream) : java.io.Closeable {
         private var slots = LongArray(4096)
@@ -103,7 +103,6 @@ internal class DictionaryPack private constructor(
     }
 
     companion object {
-        const val MAX_BYTES = 192 * 1024 * 1024
         private const val MAGIC = 0x53504431 // SPD1
         private const val KEYMAP = "22233344455566677778889999"
         private const val TRAILER = 12
@@ -113,7 +112,7 @@ internal class DictionaryPack private constructor(
         private fun posting(code: String, offset: Int): Long =
             (code.hashCode().toLong() shl 32) or offset.toLong()
 
-        private fun valid(entry: UserDictEntry): Boolean =
+        internal fun valid(entry: UserDictEntry): Boolean =
             entry.word.isNotBlank() && entry.word.codePointCount(0, entry.word.length) <= UserDictStore.MAX_PHRASE_LENGTH &&
                 entry.word.none { it.isISOControl() || it == '\uFFFD' } &&
                 entry.code.length in 1..UserDictStore.MAX_CODE_LENGTH && entry.code.all { it in 'a'..'z' } &&
@@ -135,7 +134,7 @@ internal class DictionaryPack private constructor(
                 translation = text(translationSize))
         }
 
-        fun build(target: File, name: String, produce: ((UserDictEntry) -> Unit) -> Unit): Summary {
+        fun build(target: File, name: String, created: Long = System.currentTimeMillis(), produce: ((UserDictEntry) -> Unit) -> Unit): Summary {
             val checksum = CRC32()
             var count = 0
             var total = 0
@@ -144,12 +143,12 @@ internal class DictionaryPack private constructor(
             val label = name.filterNot(Char::isISOControl).take(160).toByteArray()
             DataOutputStream(CheckedOutputStream(target.outputStream().buffered(65536), checksum)).use { out ->
                 out.writeInt(MAGIC)
-                out.writeLong(System.currentTimeMillis())
+                out.writeLong(created)
                 out.writeShort(label.size)
                 out.write(label)
                 PairIndex(target, out).use { pairs ->
                     produce row@{ raw ->
-                        require(++total <= DictionaryFormats.MAX_ROWS)
+                        total++
                         val entry = raw.copy(word = raw.word.trim(), code = raw.code.trim().lowercase())
                         if (valid(entry)) {
                             if (count >= letters.size) {
@@ -161,8 +160,8 @@ internal class DictionaryPack private constructor(
                             if (!pairs.add(code, word)) return@row
                             val translation = entry.translation.toByteArray()
                             val at = out.size()
-                            require(at + 6 + code.size + word.size + translation.size +
-                                (count + 1) * 16 + TRAILER <= MAX_BYTES)
+                            require(at + 6L + code.size + word.size + translation.size +
+                                (count + 1L) * 16 + TRAILER <= Int.MAX_VALUE)
                             letters[count] = posting(entry.code, at)
                             numeric[count] = posting(digits(entry.code), at)
                             out.writeByte(code.size)
@@ -197,7 +196,7 @@ internal class DictionaryPack private constructor(
             require(name.length <= 160 && name.none(Char::isISOControl))
             val index = data.getInt(trailer)
             val count = data.getInt(trailer + 4)
-            require(count in 1..DictionaryFormats.MAX_ROWS && index >= data.position() && index == trailer - count * 16)
+            require(count in 1..trailer / 16 && index >= data.position() && index == trailer - count * 16)
             if (verify) {
                 val crc = CRC32()
                 val copy = data.duplicate()

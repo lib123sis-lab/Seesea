@@ -1,0 +1,8 @@
+<resources>
+    <string name="receive_directory">Default receive folder</string>
+    <string name="receive_change">Change folder</string>
+    <string name="receive_reset">Reset to Download/Seesea</string>
+    <string name="receive_directory_failed">Cannot save in this folder. Choose another folder.</string>
+    <string name="receive_my_device">My device</string>
+    <string name="receive_private">Saved in app storage</string>
+</resources>

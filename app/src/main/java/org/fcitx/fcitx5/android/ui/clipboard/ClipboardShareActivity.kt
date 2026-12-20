@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.OpenableColumns
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -46,7 +45,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.fcitx.fcitx5.android.data.localsend.LocalSendOutbox
 import org.fcitx.fcitx5.android.design.DesignTokens
 
 /** System share and keyboard clipboard use the same explicit recipient and transfer path. */
@@ -68,7 +66,6 @@ class ClipboardShareActivity : AppCompatActivity() {
             true
         }.getOrDefault(false)
 
-        const val MAX_ITEMS = 8
         const val PREF_UI = "clipboard-sync-ui"
         const val PREF_LAST_PEER = "last_send_peer"
         const val PHASE_PREPARING = 0
@@ -77,12 +74,6 @@ class ClipboardShareActivity : AppCompatActivity() {
         const val PHASE_DONE = 3
     }
 
-    private data class SharedItem(
-        val uri: android.net.Uri?,
-        val name: String,
-        val size: Long,
-        val message: String? = null
-    )
     private class ProgressRow(
         val bar: LinearProgressIndicator,
         val percent: TextView
@@ -99,7 +90,6 @@ class ClipboardShareActivity : AppCompatActivity() {
     private var explicitTarget = false
     private var preparation: Job? = null
     private var phase = PHASE_PREPARING
-    private var dropped = 0
     private var sendError: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -240,82 +230,11 @@ class ClipboardShareActivity : AppCompatActivity() {
         renderPreparing()
         preparation = lifecycleScope.launch {
             val sources = withContext(Dispatchers.IO) {
-                runCatching { collectSources(intent) }.getOrDefault(emptyList<SharedItem>() to 0)
+                runCatching { SharedSources.collect(this@ClipboardShareActivity, intent) }.getOrDefault(emptyList<SharedItem>())
             }
-            items.addAll(sources.first)
-            dropped = sources.second
+            items.addAll(sources)
             phase = PHASE_READY
             renderReady()
-        }
-    }
-
-    private fun collectSources(intent: Intent?): Pair<List<SharedItem>, Int> {
-        if (intent == null) return emptyList<SharedItem>() to 0
-        val found = ArrayList<SharedItem>()
-        val messages = mutableListOf<String>()
-        var omitted = 0
-        fun atLimit(): Boolean {
-            if (found.size + messages.size < MAX_ITEMS) return false
-            omitted++
-            return true
-        }
-        fun addUri(uri: android.net.Uri) {
-            if (uri.scheme != "content" || atLimit()) return
-            val name = LocalSendOutbox.resolveName(contentResolver, uri, found.size)
-            found.add(SharedItem(uri, name, querySize(uri)))
-        }
-
-        fun addText(text: CharSequence) {
-            if (text.isNotEmpty() && !atLimit()) messages.add(text.toString())
-        }
-
-        val clip = intent.clipData
-        if (clip != null) {
-            for (i in 0 until clip.itemCount) {
-                val item = clip.getItemAt(i)
-                val uri = item.uri
-                if (uri != null) {
-                    addUri(uri)
-                } else {
-                    item.text?.let { addText(it) }
-                    item.htmlText?.let { html ->
-                        if (item.text == null) addText(android.text.Html.fromHtml(html, 0))
-                    }
-                }
-            }
-        }
-        if (found.isEmpty()) {
-            if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
-                @Suppress("DEPRECATION")
-                val streams = intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)
-                streams?.forEach { if (it is android.net.Uri) addUri(it) }
-            } else {
-                @Suppress("DEPRECATION")
-                val stream = intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)
-                if (stream is android.net.Uri) addUri(stream)
-            }
-            if (found.isEmpty()) {
-                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { addText(it) }
-            }
-        }
-        if (messages.isNotEmpty()) {
-            val text = messages.joinToString("\n")
-            found.add(SharedItem(null, getString(R.string.nearby_text), text.toByteArray().size.toLong(), text))
-        }
-        return found to omitted
-    }
-
-    private fun querySize(uri: android.net.Uri): Long {
-        if (uri.scheme != "content") return -1L
-        return try {
-            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
-                if (it.moveToFirst()) {
-                    val index = it.getColumnIndex(OpenableColumns.SIZE)
-                    if (index >= 0 && !it.isNull(index)) it.getLong(index) else -1L
-                } else -1L
-            } ?: -1L
-        } catch (_: Exception) {
-            -1L
         }
     }
 
@@ -368,13 +287,7 @@ class ClipboardShareActivity : AppCompatActivity() {
         }
 
         content.addView(itemSummaryCard())
-        if (dropped > 0) {
-            content.addView(
-                body(getString(R.string.clipboard_sync_share_too_many)).apply {
-                    setPadding(0, dp(4), 0, dp(4))
-                }
-            )
-        }
+
         sendError?.let { message ->
             content.addView(
                 TextView(this).apply {

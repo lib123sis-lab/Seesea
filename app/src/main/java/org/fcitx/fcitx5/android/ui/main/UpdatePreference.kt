@@ -23,10 +23,12 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.update.AndroidRelease
 import org.fcitx.fcitx5.android.data.update.UpdateService
 import org.fcitx.fcitx5.android.data.update.UpdatePlan
+import org.fcitx.fcitx5.android.data.update.UpdateChecks
+import org.fcitx.fcitx5.android.ui.common.glassDialogBuilder
 
 internal class UpdatePreference(private val host: Fragment) : Preference(host.requireContext()) {
     private var task: Job? = null
-    private var pending: AndroidRelease.Update? = null
+    private var dialog: androidx.appcompat.app.AlertDialog? = null
     private var ready: File? = null
 
     init {
@@ -42,7 +44,6 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
         observer = host.lifecycleScope.launch {
             UpdateService.status.collect { state ->
                 if (state == null) return@collect
-                pending = null
                 ready = state.ready
                 if (!state.running && state.ready == null) reset(state.message)
                 else {
@@ -54,6 +55,9 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
     }
 
     override fun onDetached() {
+        dialog?.dismiss()
+        dialog = null
+        task?.cancel()
         observer?.cancel()
         super.onDetached()
     }
@@ -74,22 +78,20 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
             install(file)
             return
         }
-        val update = pending
         task = host.viewLifecycleOwner.lifecycleScope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (update == null) checkLatest() else UpdateService.start(context, update)
+                checkLatest()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 ensureActive()
-                reset(context.getString(if (update == null) R.string.update_offline else R.string.update_failed))
+                reset(context.getString(R.string.update_offline))
             }
         }
         task?.start()
     }
 
     private fun reset(message: String?) {
-        pending = null
         ready = null
         setTitle(R.string.update_check)
         val current = context.getString(R.string.current_version) + " " + AndroidRelease.installedLabel
@@ -100,7 +102,9 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
         setTitle(R.string.update_checking)
         setSummary(R.string.update_cancel)
         val update = withContext(Dispatchers.IO) { AndroidRelease.latest() }
-        if (!update.newerThan(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)) {
+        val newer = update.newerThan(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        UpdateChecks.record(context, newer)
+        if (!newer) {
             reset(context.getString(R.string.update_current))
         } else if ("arm64-v8a" !in Build.SUPPORTED_ABIS) {
             reset(context.getString(R.string.update_abi, update.label))
@@ -113,13 +117,25 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
                     options.firstOrNull { it.base == hash }
                 }
             }
-            pending = update
-            title = context.getString(R.string.update_download, update.label, Formatter.formatFileSize(context, delta?.size ?: update.asset.size))
-            summary = (if (delta != null) context.getString(R.string.update_delta,
+            reset(null)
+            val message = (if (delta != null) context.getString(R.string.update_delta,
                 Formatter.formatFileSize(context, update.asset.size)) + "\n" else "") +
                 context.getString(R.string.update_notes) + "\n" +
-                update.notes.ifBlank { context.getString(R.string.update_no_notes) } +
+                UpdateChecks.brief(update.notes)
+                    .ifBlank { context.getString(R.string.update_no_notes) } +
                 "\n\n" + context.getString(R.string.update_mirror)
+            dialog = glassDialogBuilder(context)
+                .setTitle(context.getString(R.string.update_download, update.label,
+                    Formatter.formatFileSize(context, delta?.size ?: update.asset.size)))
+                .setMessage(message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.confirm_update) { _, _ ->
+                    try {
+                        UpdateService.start(context, update)
+                    } catch (_: RuntimeException) {
+                        reset(context.getString(R.string.update_failed))
+                    }
+                }.show()
         }
     }
 

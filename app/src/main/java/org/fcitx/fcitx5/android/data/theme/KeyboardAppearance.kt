@@ -30,8 +30,9 @@ internal data class KeyboardAppearance(
             return SceneryPhoto(backgroundDrawable(keyBorder), name, backgroundAsset, style,
                 allowMotion && style.waterMotion && SceneryPhoto.hasWater(name))
         }
-        if (this is Theme.Builtin && backgroundAsset != null && CelestialBackdrop.enabled(this, style, allowMotion)) {
-            return CelestialBackdrop(style.toned(backgroundDrawable(keyBorder)), name, backgroundAsset)
+        if (this is Theme.Builtin && backgroundAsset != null && style.sceneryPhoto && CelestialBackdrop.isUniverse(this)) {
+            return CelestialBackdrop(style.toned(backgroundDrawable(keyBorder)), name, backgroundAsset,
+                CelestialBackdrop.enabled(this, style, allowMotion))
         }
         if (this !is Theme.Custom || backgroundImage == null) return style.toned(backgroundDrawable(keyBorder))
         val brightness = backgroundImage.brightness * style.brightness / 100

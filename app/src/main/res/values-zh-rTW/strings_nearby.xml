@@ -42,4 +42,9 @@
     <string name="nearby_clip_limit">所選文字超過 256 KiB，請減少選取項目</string>
     <string name="nearby_history_clear">清空</string>
     <string name="nearby_history_save">自動儲存傳輸記錄</string>
+    <string name="nearby_downloads">開啟接收資料夾</string>
+    <string name="nearby_export_old">匯出舊接收檔案</string>
+    <string name="nearby_export_hint">將本應用私有目錄中已接收的檔案複製到 Download/Seesea。其他應用可能看到這些檔案，原件保留。</string>
+    <string name="nearby_export_result">下載目錄中已有 %1$d 個檔案，失敗 %2$d 個。</string>
+    <string name="nearby_private_fallback">已儲存在應用內，請到多端互聯匯出</string>
 </resources>

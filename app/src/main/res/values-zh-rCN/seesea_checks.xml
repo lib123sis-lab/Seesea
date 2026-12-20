@@ -1,0 +1,9 @@
+<resources>
+    <string name="seesea_site">官网地址</string>
+    <string name="seesea_repository">源仓库</string>
+    <string name="check_days">每 %1$d 天</string>
+    <string name="check_frequency">检查周期</string>
+    <string name="check_automatically">自动检查更新</string>
+    <string name="check_available">有新版本</string>
+    <string name="confirm_update">更新</string>
+</resources>

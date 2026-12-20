@@ -237,7 +237,7 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
         review.addView(ScrollView(materialContext).apply { addView(draft) }, LinearLayout.LayoutParams(-1, 0, 1f))
         review.addView(actions)
         review.visibility = View.VISIBLE
-        val prepared = DictationRewrite.clean(original)
+        val prepared = DictationRewrite.styled(original, style)
         var selected = false
         var currentDraft = original
         fun showDraft(value: String) {
@@ -273,7 +273,10 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
             currentDraft = value
             draft.text = value
         }
-        if (prepared != original) showDraft(prepared)
+        if (prepared != original) {
+            showDraft(prepared)
+            status.text = context.getString(R.string.hy_dictation_review)
+        }
         val client = org.fcitx.fcitx5.android.input.translation.TranslationClient(context.applicationContext) { value, _ ->
             if (token != generation) return@TranslationClient
             // Once the draft is ready, review and undo only need the text.
@@ -283,10 +286,12 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                 if (!valid()) {
                     preserveDraft()
                 } else {
-                    val best = DictationRewrite.choose(original, prepared, value)
+                    val model = DictationRewrite.choose(original, DictationRewrite.clean(original), value)
+                    val best = if (model == original || model == DictationRewrite.clean(original)) prepared else model
                     if (best == original) {
                         status.text = context.getString(R.string.hy_dictation_kept)
-                        accept(original)
+                        draft.text = original
+                        companionArt?.showPhase(ToolPhase.READING)
                     } else {
                         status.text = context.getString(R.string.hy_dictation_review)
                         companionArt?.showPhase(ToolPhase.READING)
@@ -297,7 +302,7 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
         }
         rewriteClient = client
         if (DictationRewrite.needsModel(original, prepared, style)) {
-            client.request(lang, lang, prepared, style, dictation = true)
+            client.request(lang, lang, DictationRewrite.clean(original), style, dictation = true)
         } else {
             status.text = context.getString(R.string.hy_dictation_review)
             companionArt?.showPhase(ToolPhase.READING)

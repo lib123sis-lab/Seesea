@@ -25,6 +25,60 @@ import java.util.UUID
 class PickerSearchPopupInstrumentedTest {
     @get:Rule val activityRule = ActivityTestRule(MainActivity::class.java)
 
+    @Test fun symbolPagesIgnoreOldHidesAndNeverConsumeLongPressForWordActions() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val activity = activityRule.activity
+            val storeKey = "g30_test_${UUID.randomUUID()}"
+            val parent = FrameLayout(activity)
+            activity.addContentView(parent, FrameLayout.LayoutParams(900, 600))
+            val hidden = org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
+            val added = listOf("?", ":", ";", "_", "^", "→").filter { hidden.hide(it) }
+            try {
+                val actions = mutableListOf<PopupAction>()
+                val popup = PopupActionListener { actions.add(it) }
+                val adapter = PickerPagesAdapter(
+                    ThemeManager.activeTheme, KeyActionListener { _, _ -> }, popup,
+                    PickerData.Symbol,
+                    PickerPageUi.Density.High, storeKey, picker = PickerWindow.Key.Symbol
+                )
+                val recycler = RecyclerView(activity).apply {
+                    layoutManager = LinearLayoutManager(activity)
+                    this.adapter = adapter
+                }
+                parent.addView(recycler, FrameLayout.LayoutParams(900, 600))
+                recycler.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+                recycler.layout(0, 0, 900, 600)
+                val holder = recycler.findViewHolderForAdapterPosition(0) as PickerPagesAdapter.ViewHolder
+                fun checkPage(index: Int, expected: List<String>) {
+                    adapter.onBindViewHolder(holder, index)
+                    val keys = holder.ui.root.allViews.filterIsInstance<TextKeyView>()
+                        .filter { it.isEnabled }.toList()
+                    assertEquals(expected, keys.map { it.mainText.text.toString() })
+                    for (key in keys) assertFalse(key.mainText.text.toString(), key.performLongClick())
+                }
+                adapter.insertRecent("?")
+                checkPage(0, listOf("?"))
+                var index = 1
+                for ((_, symbols) in PickerData.Symbol) {
+                    for (page in symbols.toList().chunked(PickerPageUi.Density.High.pageSize)) {
+                        checkPage(index++, page)
+                    }
+                }
+                assertEquals(adapter.itemCount, index)
+                checkPage(0, listOf("?"))
+                assertTrue(hidden.all().containsAll(added))
+            } finally {
+                added.forEach { hidden.restore(it) }
+                (parent.parent as? android.view.ViewGroup)?.removeView(parent)
+                FcitxApplication.getInstance().directBootAwareContext
+                    .getSharedPreferences("picker_recently_used", Context.MODE_PRIVATE).edit()
+                    .remove(storeKey).remove("$storeKey.seeded").remove("$storeKey.pinned").commit()
+            }
+        }
+    }
+
     @Test fun sameHolderSwitchesBetweenRecentAndCategoryWithoutLosingPopup() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
@@ -38,7 +92,7 @@ class PickerSearchPopupInstrumentedTest {
                 val adapter = PickerPagesAdapter(
                     ThemeManager.activeTheme, KeyActionListener { _, _ -> }, popup,
                     listOf(PickerData.Category("synthetic") to arrayOf("👍")),
-                    PickerPageUi.Density.Medium, storeKey, isEmoji = true
+                    PickerPageUi.Density.Medium, storeKey, picker = PickerWindow.Key.Emoji
                 )
                 val recycler = RecyclerView(activity).apply {
                     layoutManager = LinearLayoutManager(activity)

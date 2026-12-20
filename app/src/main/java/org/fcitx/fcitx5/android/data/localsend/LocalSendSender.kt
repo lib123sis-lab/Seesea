@@ -47,7 +47,72 @@ object LocalSendSender {
         return LocalSendFingerprint.hex(digest.digest())
     }
 
+    // Receivers bound a prepare message and a single session. Split on bytes, never
+    // on a file count, and keep the original indices for progress and history.
+    internal fun sessions(files: List<File>): List<IntRange> {
+        val ranges = ArrayList<IntRange>()
+        var start = 0
+        var bytes = 0L
+        var metadata = 0L
+        files.forEachIndexed { index, file ->
+            val length = file.length()
+            val cost = 512L + 6L * file.name.length
+            if (index > start && (length > LocalSendProtocol.SESSION_BYTES - bytes ||
+                    metadata + cost > 4_000_000L)) {
+                ranges.add(start until index)
+                start = index
+                bytes = 0
+                metadata = 0
+            }
+            bytes += length
+            metadata += cost
+        }
+        if (files.isNotEmpty()) ranges.add(start until files.size)
+        return ranges
+    }
+
     fun send(
+        peer: LocalSendProtocol.Device,
+        self: LocalSendProtocol.Device,
+        files: List<File>,
+        onProgress: (fileIndex: Int, sentBytes: Long, totalBytes: Long) -> Unit = { _, _, _ -> },
+        isCancelled: () -> Boolean = { false },
+        identity: SelfSignedCertificate.Identity? = null,
+        textPreview: String? = null,
+        connections: LocalSendConnections? = null,
+        onAwaitingApproval: () -> Unit = {},
+    ): Result {
+        require(files.isNotEmpty()) { "no files to send" }
+        val ranges = sessions(files)
+        if (ranges.size == 1) return sendSession(peer, self, files, onProgress, isCancelled,
+            identity, textPreview, connections, onAwaitingApproval)
+        val all = ArrayList<FileResult>()
+        var failure: Throwable? = null
+        var cancelled = false
+        for (range in ranges) {
+            if (isCancelled()) { cancelled = true; break }
+            val result = try {
+                sendSession(peer, self, files.subList(range.first, range.last + 1),
+                    { i, done, total -> onProgress(range.first + i, done, total) },
+                    isCancelled, identity, textPreview, connections, onAwaitingApproval)
+            } catch (error: IOException) {
+                failure = error
+                break
+            }
+            all.addAll(result.files)
+            failure = failure ?: result.failure
+            if (result.cancelled) { cancelled = true; break }
+        }
+        val sent = all.count { it.status == FileStatus.SUCCESS }
+        while (all.size < files.size) {
+            all.add(FileResult(LocalSendPayload.displayName(files[all.size]),
+                if (cancelled) FileStatus.CANCELLED else FileStatus.SKIPPED, failure?.message))
+        }
+        return Result(sent, if (cancelled) all.count { it.status == FileStatus.FAILED } else files.size - sent,
+            cancelled, failure).also { it.files = all }
+    }
+
+    private fun sendSession(
         peer: LocalSendProtocol.Device,
         self: LocalSendProtocol.Device,
         files: List<File>,

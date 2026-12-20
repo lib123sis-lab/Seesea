@@ -106,6 +106,16 @@ class SeeseaLexiconTest {
             assertNotNull(word, table.pinyinOf(word))
         }
         assertTrue("满意" in table.spelledWords("manyi", 32))
+        assertTrue("沃集鲜" in table.spelledWords("wojixian", 32))
+        val order = org.fcitx.fcitx5.android.input.candidates.horizontal.FullSpellingOrder
+        for ((code, head, expected) in listOf(Triple("yigebuluo", "一哥部落", "一个部落"),
+            Triple("yigexuexiao", "一哥学校", "一个学校"),
+            Triple("lianggebuluo", "两个不落", "两个部落"))) {
+            val ranked = order.apply(code, arrayOf(head, expected), intArrayOf(0, 8),
+                emptyList(), { table.spelledWords(it, 32) }, { false })
+            assertEquals(code, expected, ranked.first[0])
+            assertEquals(code, 8, ranked.second[0])
+        }
     }
 
     @Test fun invalidHeaderTruncatedOrCorruptNeverPublishes() {

@@ -18,11 +18,11 @@ class PortableBackupTest {
             "waterMotion:Thames" to 1, "celestialMotion:Earth" to 1, "celestialMotion:Halley" to 1, "celestialMotion:Aquarius" to 1, "tone:夏日" to -100, "tone:山" to 100, "blur:山" to 42, "opacity:海" to 35,
             "roundness:雪" to 0, "photoBlur:雪" to 99, "brightness:海" to 40), true, true, emptyMap())
 
-    @Test fun indexedPackQuotaMatchesInstalledLibrary() {
+    @Test fun libraryAcceptsLargeAndNumerousSegments() {
         val mib = 1024L * 1024
         DictionaryPacks.validateSizes(listOf(192 * mib, 192 * mib, 128 * mib))
-        for (sizes in listOf(listOf(192 * mib + 1), listOf(192 * mib, 192 * mib, 128 * mib + 1),
-            List(129) { 1L }, listOf(0L), listOf(Long.MAX_VALUE))) {
+        DictionaryPacks.validateSizes(List(129) { 193 * mib })
+        for (sizes in listOf(listOf(0L), listOf(Long.MAX_VALUE))) {
             assertThrows(IllegalArgumentException::class.java) { DictionaryPacks.validateSizes(sizes) }
         }
     }

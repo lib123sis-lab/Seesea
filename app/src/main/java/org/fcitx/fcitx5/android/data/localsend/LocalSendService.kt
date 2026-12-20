@@ -132,7 +132,11 @@ class LocalSendService private constructor(context: Context) {
                 TransferProgressNotification.update(app, tag, false, bytes, total, success)
             },
             onStored = { batch, sender, file ->
-                LocalSendTransferLog.recordReceived(app, batch, sender, file)
+                val size = file.length()
+                val uri = runCatching { ReceivedDownloads.publish(app, file, keepOriginal = false) }
+                    .onFailure { Timber.tag(TAG).w(it, "Received file retained in private storage") }
+                    .getOrNull()
+                LocalSendTransferLog.recordReceived(app, batch, sender, file, uri, size)
             },
             onFilesReceived = { sessionId, files ->
                 // One LocalSend session = one notification: single file by name, several by count.

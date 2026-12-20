@@ -15,7 +15,7 @@ import androidx.annotation.RequiresApi
 /** Each saved theme name has independent surface settings. Text and touch bounds stay intact. */
 internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val roundness: Int = 0,
     val brightness: Int = 100, val photoBlur: Int = 0, val tone: Int = 0, val celestialMotion: Boolean = false,
-    val sceneryPhoto: Boolean = false, val waterMotion: Boolean = false, val photoMotion: Boolean = false) {
+    val sceneryPhoto: Boolean = celestialMotion, val waterMotion: Boolean = false, val photoMotion: Boolean = false) {
     companion object {
         const val MIN_OPACITY = 35
         private const val MAX_BLUR_DP = 3f
@@ -31,7 +31,8 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
                 store.getInt("photoBlur:$name", 0).coerceIn(0, 100),
                 store.getInt("tone:$name", 0).coerceIn(-100, 100),
                 store.getInt("celestialMotion:$name", 0) == 1,
-                store.getInt("sceneryPhoto:$name", 0) == 1,
+                // Older universe presets only stored the motion flag.
+                store.getInt("sceneryPhoto:$name", store.getInt("celestialMotion:$name", 0)) == 1,
                 store.getInt("waterMotion:$name", 0) == 1,
                 store.getInt("photoMotion:$name", 0) == 1,
             )

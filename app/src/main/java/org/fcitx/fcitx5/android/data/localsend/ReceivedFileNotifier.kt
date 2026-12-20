@@ -58,8 +58,12 @@ internal object ReceivedFileNotifier {
             ensureChannel(context)
             val text = ReceivedFilesText.of(files.map { it.name })
             val title = context.getString(text.titleRes, *text.titleArgs.toTypedArray())
-            val body = context.getString(text.textRes, *text.textArgs.toTypedArray())
-            val open = PendingIntent.getBroadcast(
+            val body = context.getString(text.textRes, *text.textArgs.toTypedArray()) + " · " +
+                if (files.any { it.exists() }) context.getString(R.string.receive_private)
+                else ReceivedDownloads.label(context)
+            val open = if (files.none { it.exists() }) PendingIntent.getActivity(
+                context, notificationId(sessionId), ReceivedDownloads.folderIntent(context), OPEN_PENDING_INTENT_FLAGS
+            ) else PendingIntent.getBroadcast(
                 context,
                 notificationId(sessionId),
                 ReceivedFileOpenReceiver.intent(context, files.first().absolutePath),

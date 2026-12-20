@@ -12,6 +12,20 @@ import org.junit.Test
  * the whole-run filter and the lattice lookup adapter, without touching Android or the tables.
  */
 class SentenceWordSourcesTest {
+    @Test fun longPairsRespectActualJoinAndPreferCompleteDestination() {
+        val tails = listOf("上坂", "上班", "上半")
+        val tags = mapOf("上班" to "v")
+        fun pairs(fallback: Boolean) = SentenceWordSources.longPairs(
+            listOf("我想去"), tails, fallback, tags::get) { _, _ -> false }
+        assertEquals(listOf("我想去上班"), pairs(true))
+        assertTrue(pairs(false).isEmpty())
+        assertEquals(listOf("我想吃苹果"), SentenceWordSources.longPairs(
+            listOf("我想", "我向", "我乡"), listOf("吃苹果"), true, tags::get) { _, _ -> false })
+        assertEquals(listOf("我先去北京"), SentenceWordSources.longPairs(
+            listOf("我想去", "我先去"), listOf("北京", "背景"), false, tags::get
+        ) { left, right -> left == "我先去" && right == "北京" })
+    }
+
 
     private val zhongguodianxin = listOf("zhong", "guo", "dian", "xin")
     private val nihao = listOf("ni", "hao")

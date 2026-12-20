@@ -10,4 +10,5 @@
     <cache-path name="updates" path="updates/" />
     <external-files-path name="nearby-received" path="received/" />
     <files-path name="nearby-internal" path="received/" />
+    <external-path name="nearby-public" path="Download/Seesea/" />
 </paths>

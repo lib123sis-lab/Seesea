@@ -1,0 +1,8 @@
+<resources>
+    <string name="receive_directory">默认接收目录</string>
+    <string name="receive_change">更改目录</string>
+    <string name="receive_reset">恢复为 Download/Seesea</string>
+    <string name="receive_directory_failed">无法写入此目录，请选择其他目录</string>
+    <string name="receive_my_device">我的设备</string>
+    <string name="receive_private">已保存在应用内</string>
+</resources>
