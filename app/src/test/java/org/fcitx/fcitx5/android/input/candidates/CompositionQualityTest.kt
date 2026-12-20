@@ -5,6 +5,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CompositionQualityTest {
+    @Test fun verifiedPredicateOutranksUnsupportedPairsWithoutDeletingChoices() {
+        val classical = filter("将奈之何")
+        assertTrue(classical.defer("将乃至和"))
+        assertTrue(classical.defer("将来之和"))
+        assertFalse(classical.defer("将奈之何"))
+        assertFalse(classical.defer("将来"))
+        val order = listOf("常觉亏欠", "长角奎前", "猖獗亏欠", "常", "猖獗")
+        val quality = filter(order.first())
+        val ids = BackupPriority.order(order.size, { it > 0 }, { quality.defer(order[it]) })
+        assertNotNull(ids)
+        assertEquals(listOf(0, 3, 4, 1, 2), ids!!.toList())
+        for (word in order) assertFalse(quality.reject(word))
+        assertFalse(filter("常觉亏欠", exact = false).weakSplice("长角奎前"))
+        assertFalse(CompositionQuality("常觉亏欠", false, listOf("常觉亏欠"), { true }).weakSplice("猖獗亏欠"))
+        assertFalse(CompositionQuality("常觉亏欠", false, listOf("常觉亏欠"), { false }, { true }).weakSplice("长角奎前"))
+    }
+    @Test fun colloquialCompletionsRemainSelectableBehindSupportedChoices() {
+        for ((head, other, predicate) in listOf(
+            Triple("我不明白", "玩不明白", "明白"), Triple("我不明白", "我便明白", "明白"),
+            Triple("你不清楚", "弄不清楚", "清楚"), Triple("他没看见", "她没看见", "看见")
+        )) {
+            val q = CompositionQuality(head, true, emptyList(), { it == predicate }, { false })
+            assertEquals(other, other == "我便明白", q.speculativeInitial(other))
+            assertFalse(q.reject(other))
+            assertFalse(q.speculativeInitial(head))
+            assertFalse(CompositionQuality(head, true, listOf(other), { true }).speculativeInitial(other))
+            assertFalse(CompositionQuality(head, true, emptyList(), { true }).speculativeInitial(other))
+            assertFalse(CompositionQuality(head, false, emptyList(), { it == predicate }).speculativeInitial(other))
+            assertFalse(CompositionQuality(head, true, emptyList(), { it == predicate }, { true }).speculativeInitial(other))
+        }
+    }
     @Test fun incompleteBoundaryCannotBePromotedAgain() {
         val q = filter("我明天去上班")
         assertTrue(q.defer("我明天去上"))
@@ -55,6 +86,23 @@ class CompositionQualityTest {
         assertNull(sentence.prefixSlot(words) { it == 1 })
         assertTrue(sentence.reject("我先去被"))
         assertFalse(sentence.reject("我想去"))
+    }
+
+    @Test fun shortModalPrefersARealNativePrefix() {
+        val q = filter("我想睡觉", exact = false)
+        val words = listOf("我想睡觉", "我相", "我想", "我")
+        assertEquals(2, q.prefixSlot(words) { true })
+        assertNull(q.prefixSlot(words) { it != 2 })
+    }
+
+    @Test fun coldStartWaitsOnlyForMatchingPrefixes() {
+        val typed = "womingtianqushangban"
+        val echo = org.fcitx.fcitx5.android.input.preedit.PendingSpelling
+        for (i in 0 until typed.length) assertTrue(echo.behind(typed, typed.take(i)))
+        assertFalse(echo.behind(typed, typed))
+        assertFalse(echo.behind(typed, "woxiang"))
+        assertFalse(echo.behind("wo", typed))
+        assertFalse(echo.behind("", ""))
     }
 
     @Test fun packedReadingsRetainAlternatives() {

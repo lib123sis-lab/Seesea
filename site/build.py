@@ -20,7 +20,7 @@ def release(repo, tag=None):
         assert data['tag_name'] == tag and not data['draft'] and not data['prerelease']
     return data
 
-# /latest is reserved for users running the legacy 0.70 updater.
+# Latest tracks stable. Link the 0.71 migration release separately.
 readme = (root.parent/'README.md').read_text(encoding='utf8')
 origin = 'https://github.com/lib123sis-lab/'
 def linked_tag(repo, ext):

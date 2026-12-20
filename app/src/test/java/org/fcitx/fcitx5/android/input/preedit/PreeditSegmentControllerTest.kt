@@ -7,6 +7,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreeditSegmentControllerTest {
+    @Test fun gridStartsOnFirstReadingAndResetsOnReopen() {
+        val c = controller()
+        c.updateGrid("nihao")
+        assertEquals(0, c.focusedIndex)
+        assertTrue(c.select(1))
+        c.updateGrid("nihao")
+        assertEquals(1, c.focusedIndex)
+        c.updateGrid("")
+        c.updateGrid("nihao")
+        assertEquals(0, c.focusedIndex)
+    }
 
     private val syllables = setOf("ni", "hao", "wo", "shi", "zhong", "guo")
     private fun controller() = PreeditSegmentController { text ->

@@ -11,6 +11,23 @@ class CommonReadingsTest {
         val lexicon = path.useLines { org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.parse(it) }
         val priorities = path.parentFile.parentFile.resolve("ninekey/initials-priority.txt").readLines()
         val db = CommonReadings.build(lexicon.rows.asSequence(), priorities, lexicon.scores)
+        for ((code, word) in mapOf("daiquji" to "待取件", "jjywe" to "津津有味",
+            "yuqiongqianlim" to "欲穷千里目", "womingtianqushangb" to "我明天去上班")) {
+            assertEquals(code, word, db.continuation(code)?.word)
+        }
+        val full = "jinjinyouwei"
+        for (n in 7 until full.length) {
+            val suggestion = db.continuation(full.take(n))
+            assertEquals("津津有味", suggestion?.word)
+            assertEquals(9, suggestion?.lastStart)
+        }
+        for (code in listOf("jinjin", "jinjinyouwu", "jjyw", full, "5465469"))
+            assertNull(db.continuation(code))
+        assertEquals("津津有味", db.lookup("jjyw", false).wholePhrase("jjyw"))
+        val conflict = CommonReadings.build(sequenceOf("津津有味\tjin jin you wei", "津津有道\tjin jin you dao"),
+            emptyList(), mapOf("津津有味" to 116, "津津有道" to 110))
+        assertNull(conflict.continuation("jinjinyou"))
+        assertEquals("津津有味", conflict.continuation("jinjinyouw")?.word)
         for ((code, target) in mapOf("jiemo" to "芥末", "swy" to "三文鱼", "cljs" to "查理九世",
                 "tingqingchunde" to "挺青春的", "daiqujian" to "待取件", "shoushiwu" to "手势舞")) {
             assertTrue(code, target in db.lookup(code, false).words)
@@ -20,7 +37,13 @@ class CommonReadingsTest {
             assertTrue(key, "湖一师" in db.lookup(key, false).words)
         }
         for ((code, prefix, expected) in listOf(Triple("haolehaole", "还", "好了好了"),
-                Triple("wbmb", "我把", "我不明白"), Triple("mlnb", "茉莉", "茉莉奶白"))) {
+                Triple("wbmb", "我把", "我不明白"), Triple("mlnb", "茉莉", "茉莉奶白"),
+                Triple("jiangnaizhihe", "将乃至和", "将奈之何"),
+                Triple("ruzhinaihe", "如之奈和", "如之奈何"),
+                Triple("changjuekuiqian", "猖獗亏欠", "常觉亏欠"),
+                Triple("changjuebuan", "猖獗不安", "常觉不安"),
+                Triple("xinyoukuiqian", "心有亏钱", "心有亏欠"),
+                Triple("zongjuedekuiqian", "总觉得亏钱", "总觉得亏欠"))) {
             val hits = db.lookup(code, true)
             val phrase = hits.wholePhrase(code)
             assertEquals(code, expected, phrase)

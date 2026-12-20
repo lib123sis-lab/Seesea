@@ -110,6 +110,19 @@ class UnboundedCandidatesPagingSource(
             }
             focusedEntries.orEmpty()
         }
+        // Native tickets consume the first syllable. Never append them to an
+        // explicit non-initial edit, which replaces just the highlighted character.
+        if (pinnedIndices.any(FocusedOptions::isEdit)) {
+            val edits = pinned.filter { FocusedOptions.isEdit(it.index) }
+            val start = (params.key ?: 0).coerceIn(0, edits.size)
+            val end = minOf(edits.size, start + pageSize)
+            ExpandedPageState.publishTotalItems(edits.size)
+            return LoadResult.Page(
+                data = edits.subList(start, end),
+                prevKey = if (start == 0) null else maxOf(0, start - pageSize),
+                nextKey = if (end == edits.size) null else end
+            )
+        }
         val pinnedSet = pinned.mapTo(HashSet(pinned.size * 2 + 1)) { it.text }
         val pinnedHead = pinned.filterNot { ExpandedSuperset.isEmojiText(it.text) }
         val pinnedTail = pinned.filter { ExpandedSuperset.isEmojiText(it.text) }
@@ -123,7 +136,8 @@ class UnboundedCandidatesPagingSource(
                 return LoadResult.Error(t)
             }
             val filtered = all.mapIndexedNotNull { index, text ->
-                if (shouldSkip(text)) null else CandidateEntry(index, text)
+                if (shouldSkip(text) || rejectComposition?.invoke(text) == true) null
+                else CandidateEntry(index, text)
             }.let { entries ->
                 if (entries.any { ExpandedDedup.hasCjk(it.text) }) {
                     entries.filterNot { ExpandedDedup.isPureLatin(it.text) }
@@ -155,6 +169,13 @@ class UnboundedCandidatesPagingSource(
                         ExpandedSyllableChars.merge(engine = rows, chars = extraChars)
                     } else {
                         rows
+                    }
+                }.let { rows ->
+                    // Apply the same weak-boundary rule before slicing pages, preserving tickets.
+                    val defer = deferComposition
+                    if (defer == null) rows else {
+                        val (strong, weak) = rows.partition { it.text.length == 1 || !defer(it.text) }
+                        strong + weak
                     }
                 }.let { rows ->
                     // Keep the original ticket and pagination order, even on later pages.
@@ -250,6 +271,7 @@ class UnboundedCandidatesPagingSource(
     private fun pinnedEntries(): List<CandidateEntry> =
         pinnedTexts.mapIndexedNotNull { index, text ->
             if (text.isBlank() || text in shownTexts || HiddenCandidates.isHidden(text) ||
+                (pinnedIndices.getOrNull(index)?.let { it >= 0 } == true && rejectComposition?.invoke(text) == true) ||
                 (singleCharOnly && !ExpandedSingleCharFilter.isSingleChar(text))
             ) {
                 null

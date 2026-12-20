@@ -71,7 +71,7 @@ internal object ReadingPresentation {
     fun merge(
         matches: CommonReadings.Matches, original: List<String>, positions: Map<String, Int>,
         tickets: IntArray, base: Int, protectFirst: Boolean, validSyllable: Boolean, code: String = "",
-        partialLeader: String? = null, allowCorrection: Boolean = false
+        partialLeader: String? = null, allowCorrection: Boolean = false, secondary: String? = null
     ): Pair<Array<String>, IntArray> {
         val merged = matches.merge(original, protectFirst).toMutableList()
         // A high-confidence application initialism only breaks an ambiguous
@@ -130,6 +130,28 @@ internal object ReadingPresentation {
                 merged.removeAll(guesses.toSet())
                 merged.addAll(guesses)
             }
+        }
+        // A third-syllable suggestion is optional. Preserve the user's literal/native lead.
+        if (!protectFirst && secondary != null && secondary in matches.abbreviated &&
+            matches.exact.isEmpty() && merged.isNotEmpty()) {
+            val lead = original.firstOrNull()
+            if (lead != null && merged.first() == secondary && lead != secondary && merged.remove(lead))
+                merged.add(0, lead)
+            if (merged.first() != secondary && merged.remove(secondary)) merged.add(1, secondary)
+        }
+        // An unfinished yo/ya/ma should not turn a phrase into an interjection.
+        if (!protectFirst && secondary != null && merged.getOrNull(1) == secondary &&
+            merged.first().length > 1 && merged.first().last() in "哟呀呦嘛" &&
+            listOf("yo", "ya", "ma").any { code.endsWith(it) }) {
+            val fragment = merged.first()
+            val prefix = fragment.dropLast(1)
+            // Keep a native partial-selection ticket ahead of the proposed completion.
+            // Do not synthesize a prefix, which would consume the rest of the input.
+            if (prefix in original && prefix in merged) {
+                merged.remove(fragment)
+                merged.remove(prefix)
+                merged.add(0, prefix)
+            } else merged.add(0, merged.removeAt(1))
         }
         val replacements = HashMap<String, Int>()
         matches.words.forEachIndexed { slot, word ->

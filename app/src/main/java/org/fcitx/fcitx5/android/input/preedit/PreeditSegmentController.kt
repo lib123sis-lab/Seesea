@@ -39,6 +39,10 @@ internal class PreeditSegmentController(
     var focusedIndex: Int = -1
         private set
 
+    // The unedited engine grid contains choices from the start of the composition.
+    // Preserve a manual selection on repeated emissions within the same opening.
+    fun updateGrid(text: String) = update(text, caret = 0)
+
     fun update(newPreedit: String, caret: Int = newPreedit.length) {
         // The expanded-window offset stream re-publishes the same composition on every frame.
         // Recomputing the focus from the caret there would yank the user's segment selection

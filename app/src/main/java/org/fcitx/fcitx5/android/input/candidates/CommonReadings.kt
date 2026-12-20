@@ -11,6 +11,42 @@ internal class CommonReadings private constructor(private val scores: Map<String
     // syllable or the first two initials. Index those two possibilities only.
     private val mixed = HashMap<String, MutableList<Entry>>()
 
+    internal data class Continuation(val word: String, val lastStart: Int)
+    // Built with the dictionary, never from user text. A collision has no unique completion.
+    private val continuations = HashMap<String, Continuation?>()
+    fun continuation(code: String): Continuation? =
+        if (code.length in 5..39 && full[code].isNullOrEmpty()) continuations[code] else null
+
+    private fun indexCompletion(word: String, reading: String, typed: String) {
+        if (word.length !in 3..10 || typed.length > 40 || word.any { it !in '㐀'..'鿿' }) return
+        val score = scores[word] ?: 0
+        // Short, frequent homophones need more input. Long phrases can be unique
+        // even if the frequency table has no entry for the whole sentence.
+        if (word.length == 4 && score in 1..99) return
+        val syllables = reading.split(' ')
+        fun register(key: String, start: Int, last: Int) {
+            val item = Continuation(word, last)
+            for (size in start until key.length) {
+                val prefix = key.take(size)
+                if (prefix !in continuations) continuations[prefix] = item
+                else if (continuations[prefix] != item) continuations[prefix] = null
+            }
+        }
+        val last = typed.length - syllables.last().length
+        val start = when (word.length) {
+            3 -> maxOf(5, last + 1)
+            4 -> maxOf(7, syllables[0].length + syllables[1].length + 1)
+            else -> maxOf(9, last - syllables[word.length - 2].length + 1)
+        }
+        register(typed, start, last)
+        // Only one mixed path per word. The compressed head must already
+        // include every preceding initial, never infer an omitted syllable.
+        if (word.length in 4..8 && syllables.last().length >= 3) {
+            val mixedHead = syllables.dropLast(1).joinToString("") { it.take(1) }
+            register(mixedHead + syllables.last(), maxOf(5, mixedHead.length + 2), mixedHead.length)
+        }
+    }
+
     private fun mixedWords(code: String, nine: Boolean): List<String> {
         if (code.length !in 4..40) return emptyList()
         val bucket = mixed[code.take(2)] ?: return emptyList()
@@ -411,6 +447,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
         if (heads.length != word.length) return
         val entry = Entry(word, normalized.toString())
         val letters = spelling.toString()
+        indexCompletion(word, entry.reading, letters)
         val initials = heads.toString()
         val fullDigits = digits(letters)
         val initialDigits = digits(initials)

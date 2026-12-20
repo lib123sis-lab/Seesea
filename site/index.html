@@ -26,7 +26,9 @@
 <article><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24a14 14 0 0 1 28 0Z" fill="currentColor"/><path d="m9 13-4-7m18 7 4-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="18" r="1.6" fill="white"/><circle cx="22" cy="18" r="1.6" fill="white"/></svg><h3>Android 输入法</h3><small>@@version@@</small></div>
 <p>Android 6.0 及以上 · ARM64 · seesea.ime</p>
 <a class="download" data-apk href="@@apk@@">下载正式版 <span>@@apksize@@　↓</span></a><p class="note" id="speed">下载慢时可切换下方线路。安装前请核对文件校验值。</p>@@apklinks@@
-<details id="migration"><summary>已装 0.70？下载 0.71 过渡版与迁移说明</summary><p>已装同号旧构建可手动覆盖安装，系统不会提示同号更新。已安装 0.70 正式版？先在旧版「关于」检查更新，或<a data-apk href="@@bridge@@">下载 0.71 过渡版</a>覆盖安装。导出 ZIP 到下载目录，再检查更新安装 0.72。调试版请直接导出 ZIP 后安装 0.72。</p>
+<details><summary>0.74（1622）更新内容</summary><ul><li>拼音输入更连贯，减少旧候选回跳、错误拼接和多余尾字。</li><li>三字词、成语和常用长句支持提前补全，改善全拼、简拼和混拼衔接。</li><li>增补文言、诗词和日常表达，优化展开候选和分段选字。</li><li>支持从适配的旧版增量更新，校验失败可回退完整安装包。</li></ul></details>
+<p class="note">已安装 0.72 的用户可在「关于 → 检查更新」升级到 0.74。匹配原版安装包时优先下载增量补丁，校验失败时回退到完整 APK。</p>
+<details id="migration"><summary>已装 0.70？下载 0.71 过渡版与迁移说明</summary><p>已装同号旧构建可手动覆盖安装，系统不会提示同号更新。已安装 0.70 正式版？请手动<a data-apk href="@@bridge@@">下载 0.71 过渡版</a>覆盖安装。导出 ZIP 到下载目录，再检查更新安装 0.72，再从 0.72 更新至 0.74。调试版请直接导出 ZIP 后安装 0.74。</p>
 <p>在系统设置中启用新版，打开「备份与恢复」导入 ZIP。确认个人资料恢复后再移除旧版。</p>@@bridgelinks@@</details></article>
 <article id="windows"><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M2 4h13v12H2zm15 0h13v12H17zM2 18h13v12H2zm15 0h13v12H17z"/></svg><h3>Windows 互联</h3><small>@@winver@@</small></div>
 <p>Windows 10 / 11 · x64 单文件客户端。运行 EXE，即可在同一局域网与 Android 手机、平板双向互传剪贴板内容和文件。</p>
@@ -35,7 +37,7 @@
 <p class="note">原站、国内备用镜像和提速下载提供同一个正式版 APK。支持并行下载的浏览器会自动加速并校验分段。手动选择第三方代理后，请核对文件校验值。<a href="SHA256SUMS.txt">查看全部校验值 ↗</a></p>
 </section>
 <section id="source"><h2>开发者资源</h2>
-<p class="note"><a href="https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-ec7d172-to-dbbd86d.patch">源码差异补丁</a> · <a href="https://github.com/lib123sis-lab/Seesea/blob/main/docs/UPDATES.md">更新与镜像接入</a> · <a href="https://github.com/lib123sis-lab/Seesea/tree/main/app/src/main/assets">全部资源</a> · <a href="https://github.com/lib123sis-lab/Seesea/blob/main/app/src/main/assets/voice/model-bilingual.zip">语音模型</a> · <a href="https://github.com/lib123sis-lab/Seesea/blob/main/app/src/main/assets/translation/Hy-MT2-1.8B-1.25Bit.gguf">翻译模型</a>。模型已随 APK 提供。构建时请用含大文件的完整源码。</p>
+<p class="note"><a href="https://github.com/lib123sis-lab/Seesea/releases/download/v0.72/Seesea-ec7d172-to-dbbd86d.patch">0.72 源码差异补丁</a> · <a href="https://github.com/lib123sis-lab/Seesea/blob/main/docs/UPDATES.md">更新与镜像接入</a> · <a href="https://github.com/lib123sis-lab/Seesea/tree/main/app/src/main/assets">全部资源</a> · <a href="https://github.com/lib123sis-lab/Seesea/blob/main/app/src/main/assets/voice/model-bilingual.zip">语音模型</a> · <a href="https://github.com/lib123sis-lab/Seesea/blob/main/app/src/main/assets/translation/Hy-MT2-1.8B-1.25Bit.gguf">翻译模型</a>。模型已随 APK 提供。构建时请用含大文件的完整源码。</p>
 <div class="list"><article><a data-parallel href="@@code@@">仅阅读代码 <span>ZIP · @@codesize@@　↓</span></a>@@codelinks@@</article>
 <article><a data-parallel href="@@src@@">完整源码 <span>ZIP · @@srcsize@@　↓</span></a>@@srclinks@@</article>
 <article><a data-parallel href="@@deps@@">上游依赖源码 <span>ZIP · @@depssize@@　↓</span></a>@@depslinks@@</article>
@@ -46,5 +48,5 @@
 <details><summary>如何与 Windows 互传剪贴板内容和文件？</summary><p>让 Android 设备和电脑连接同一局域网，打开 Windows 客户端，在两端开启多端互联。在附近设备中选择接收方，发送剪贴板内容或文件，并在接收端确认。</p></details>
 <details><summary>如何校验下载的文件？</summary><p>在 Windows 下载目录中打开 PowerShell，运行下面的命令，按实际文件名替换引号中的内容。将结果与本页对应的 SHA-256 逐位比较。若不一致，请勿安装，改用 GitHub 原站重新下载。</p><code>Get-FileHash "文件名" -Algorithm SHA256</code></details>
 </section></main>
-<footer>Seesea<a href="https://github.com/lib123sis-lab/Seesea/issues">问题反馈 ↗</a></footer>
+<footer>Seesea<a href="https://github.com/lib123sis-lab/Seesea/blob/v0.74/DATA-RIGHTS.md">数据使用声明 ↗</a><a href="https://github.com/lib123sis-lab/Seesea/issues">问题反馈 ↗</a></footer>
 </body></html>

@@ -73,10 +73,60 @@ internal class CompositionQuality(
         return known(pair) && pos.has(pair)
     }
 
+    // A modal followed by a verb has stronger support than an unattested noun
+    // substitution. Defer rather than delete: a place, name or colloquial use can be intended.
+    internal fun weakPredicate(word: String, tag: (String) -> String?): Boolean {
+        if (initials || head.length !in 4..20 || word.length != head.length ||
+            word == head || word in verified || !word.regionMatches(0, head, 0, head.length - 2) ||
+            head[head.length - 3] !in "想要会能去来得该" || known(word)) return false
+        val target = head.takeLast(2)
+        val alternative = word.takeLast(2)
+        if (tag(target) != "v" || tag(alternative) != "n" || known(word.takeLast(3))) return false
+        return !joined(word) && !subjectPair(word.dropLast(2).takeLast(1), alternative)
+    }
+
+    // A productive negative predicate may also form a valid verb complement.
+    // Keep both, but prefer the anchored personal reading and attested alternatives.
+    internal fun speculativeInitial(word: String): Boolean {
+        if (!initials || head.length !in 4..8 || word.length != head.length ||
+            head[0] !in "我你他她您" || head[1] !in "不没" ||
+            word == head || !word.regionMatches(2, head, 2, head.length - 2) ||
+            word in verified || word.any { it !in '㐀'..'鿿' }) return false
+        // Changing the subject to a verb can form a natural complement (玩不明白).
+        if (word[0] != head[0] || word[1] !in "便并被把必别本") return false
+        if (!known(head) && !known(head.substring(2))) return false
+        return !known(word) && !org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(word) &&
+            !joined(word)
+    }
+
+    // Prefer verified predicate phrases to unsupported 2+2 homophone splices.
+    // Preserve attested alternatives, near-identical technical terms and names.
+    internal fun weakSplice(word: String): Boolean {
+        if (initials || head.length != 4 || head !in verified || word.length != 4 ||
+            word in verified || word.any { it !in '㐀'..'鿿' }) return false
+        val classical = head.endsWith("之何") || head.endsWith("奈何")
+        if (classical) {
+            if (word[1] == head[1] || word[3] == head[3]) return false
+        } else if (head[1] !in "觉感有到得" || word[0] == head[0] || word[1] == head[1]) return false
+        if (known(word)) return false
+        val pos = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
+        if (pos.has(word) || joined(word)) return false
+        val left = word.take(2)
+        val right = word.takeLast(2)
+        if (classical) return !known(right) && !pos.has(right)
+        return pos.posOf(left) == "a" || (!known(right) && !pos.has(right) && !known(left))
+    }
+
     fun defer(word: String): Boolean {
         if (word.length !in 2..16 || word in verified ||
             word.any { it !in '㐀'..'鿿' }) return false
         val pos = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
+        if (speculativeInitial(word) || weakSplice(word) || weakPredicate(word, pos::posOf)) return true
+        // With a dictionary-backed repeated reading, reserve the leading places for
+        // real pairs. E.g. 仅仅 / 紧紧 before an accidental 金近. Keep all tickets.
+        if (!initials && word.length == 2 && head.length == 2 && head in verified &&
+            head[0] == head[1] && word[0] != word[1] && !known(word) && !pos.has(word) &&
+            !subjectPair(word.take(1), word.takeLast(1))) return true
         // A subjectless double negative is grammatical in context, but weak
         // as an isolated abbreviation competing with a known personal phrase.
         if (initials && word.length == head.length && head.startsWith("我不") &&
@@ -187,7 +237,8 @@ internal class CompositionQuality(
     // Only move an existing native selection. A synthesized substring would consume
     // the whole preedit and lose the remaining syllables.
     fun prefixSlot(words: List<String>, slot: Int = 1, native: (Int) -> Boolean): Int? {
-        if (initials || head.length < 5 || slot !in 1..2 || words.size <= slot + 1 ||
+        val shortModal = head.length == 4 && head[0] in "我你他她您" && head[1] in "想要能会"
+        if (initials || (head.length < 5 && !shortModal) || slot !in 1..2 || words.size <= slot + 1 ||
             !native(slot) || words[slot].length >= head.length || head.startsWith(words[slot])) return null
         if (slot == 2 && (!head.startsWith(words[1]) || words[slot].length != 2 ||
                 words[slot][0] != head[0] || head[0] !in "我你他她您")) return null

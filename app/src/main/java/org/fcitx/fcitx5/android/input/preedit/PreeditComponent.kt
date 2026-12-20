@@ -111,36 +111,67 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     // never becomes a composition, selection target, or engine commit ticket.
     private var pendingKeys = ""
     internal val awaitingTypedKeys: Boolean get() = pendingKeys.isNotEmpty()
+    private var onPreviewTimeout: (() -> Unit)? = null
+    private var acknowledged = 0
     private val expireKeys = Runnable {
+        val refresh = onPreviewTimeout
         clearPendingKeys()
         if (panel.preedit.toString().isNotEmpty()) updatePanel()
+        refresh?.invoke()
+    }
+
+    internal fun awaitingSuffix(native: String) = PendingSpelling.behind(pendingKeys, native)
+
+    private fun armPreviewTimeout() {
+        ui.root.removeCallbacks(expireKeys)
+        // Bound the fallback by idle time, not by the duration of a cold engine startup.
+        ui.root.postDelayed(expireKeys, if (pendingKeys.length < 5) 750L else 1800L)
     }
 
     internal fun clearPendingKeys() {
         if (pendingKeys.isEmpty()) return
         pendingKeys = ""
+        acknowledged = 0
+        onPreviewTimeout = null
         ui.root.removeCallbacks(expireKeys)
         if (!hasComposition) hide(PreeditLifecycle.currentGeneration)
     }
 
-    internal fun previewTypedKey(key: Char?) {
-        if (key == null || !pinyinEngine || hasComposition ||
+    internal fun previewTypedKey(key: Char?, refresh: () -> Unit) {
+        if (key == null || !pinyinEngine || renderedFromLocal && hasComposition ||
             NineKeyLocalCandidates.preview() != null || !ui.root.isAttachedToWindow) {
             clearPendingKeys()
             return
         }
-        if (pendingKeys.length >= 24) return
+        // Continue an in-flight burst even after the engine acknowledged its first keys.
+        // Never speculate across a caret edit, an apostrophe or selected Han characters.
+        if (pendingKeys.isEmpty() && hasComposition) {
+            val raw = nativeCompositionForCursor ?: return
+            if (panel.preedit.cursor in 0 until raw.length || raw.any { it !in 'a'..'z' && it != ' ' }) return
+            pendingKeys = raw.replace(" ", "")
+            acknowledged = pendingKeys.length
+        }
+        if (pendingKeys.length >= 48) {
+            clearPendingKeys()
+            return
+        }
+        onPreviewTimeout = refresh
         pendingKeys += key
         ui.updateLocal(pendingKeys)
         ui.root.visibility = View.VISIBLE
-        ui.root.removeCallbacks(expireKeys)
-        ui.root.postDelayed(expireKeys, 750L)
+        armPreviewTimeout()
     }
 
     private fun updatePanel() {
         if (pendingKeys.isNotEmpty() && NineKeyLocalCandidates.preview() == null) {
             val native = panel.preedit.toString().replace(" ", "").replace("'", "")
-            if (native.isNotEmpty() && native.length < pendingKeys.length && pendingKeys.startsWith(native)) return
+            if (awaitingSuffix(native)) {
+                if (native.length > acknowledged) {
+                    acknowledged = native.length
+                    armPreviewTimeout()
+                }
+                return
+            }
         }
         clearPendingKeys()
         val generation = PreeditLifecycle.currentGeneration

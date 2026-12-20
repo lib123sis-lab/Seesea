@@ -141,7 +141,7 @@ internal class SegmentRewriteController(private val host: Host) {
             Timber.d("expanded-segment intermediate preedit skipped: %s", text)
             return
         }
-        segmentController.update(text)
+        segmentController.updateGrid(text)
         val segments = segmentController.segments
         if (segments.size < 2) {
             segmentQuery = null
@@ -468,6 +468,7 @@ internal class SegmentRewriteController(private val host: Host) {
         segmentPreedit = ""
         segmentQuery = null
         bumpCompositionRevision(replacement.preedit)
+        tappedSegment = newFocus
         val ready = withTimeoutOrNull(REWRITE_CONFIRM_TIMEOUT_MS) {
             val page = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                 host.adapter.onPagesUpdatedFlow.first()
@@ -529,6 +530,11 @@ internal class SegmentRewriteController(private val host: Host) {
     }
 
     fun detach() {
+        headerGeneration++
+        focusedEdits = emptyList()
+        segmentPreedit = ""
+        segmentQuery = null
+        segmentController.updateGrid("")
         tappedSegment = null
         compositionRevision++
         // M-34：窗口已离开，任何在途重写都不再拥有本视图；下一次附着不能被旧标志冻结。

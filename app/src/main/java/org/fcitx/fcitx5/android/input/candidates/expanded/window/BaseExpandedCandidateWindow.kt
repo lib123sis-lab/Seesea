@@ -280,7 +280,12 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
             enablePlaceholders = false
         ),
         pagingSourceFactory = {
-            val rankLive = liveReading.isNotEmpty() && !singleCharOnly &&
+            val qualityReading = liveReading.ifEmpty {
+                preeditOverride.orEmpty().takeIf { chineseComposition && it.length >= 3 &&
+                    segmentEdit.currentLayoutKey() == LAYOUT_26_KEY &&
+                    it == service.currentPreeditCode.lettersOnly() }.orEmpty()
+            }
+            val rankLive = qualityReading.isNotEmpty() && !singleCharOnly &&
                 segmentEdit.tappedSegment == null && focusedChoices.isEmpty()
             UnboundedCandidatesPagingSource(
                 fcitx,
@@ -292,8 +297,8 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                 chineseComposition = chineseComposition,
                 singleCharOnly = singleCharOnly,
                 liveReading = liveReading,
-                rejectComposition = if (rankLive) horizontalCandidate.qualityFor(liveReading) else null,
-                deferComposition = if (rankLive) horizontalCandidate.deferFor(liveReading) else null,
+                rejectComposition = if (rankLive) horizontalCandidate.qualityFor(qualityReading) else null,
+                deferComposition = if (rankLive) horizontalCandidate.deferFor(qualityReading) else null,
                 focusedChoices = focusedChoices,
                 continuation = if (chineseComposition && focusedChoices.isEmpty() &&
                     segmentEdit.tappedSegment == null && segmentEdit.currentLayoutKey() == LAYOUT_26_KEY
@@ -395,9 +400,12 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
             val ranked = if (focus != null) horizontalCandidate.currentRankedTexts() else emptyList()
             val edits = if (focus != null && focus > 0 && range != null && range.last < code.length) {
                 val reading = code.substring(range)
-                val chars = org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars.charsForPrefix(reading, 24)
+                val syllables = org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars
+                val chars = syllables.charsForPrefix(reading, FocusedOptions.MAX_EDITS)
+                val exact = syllables.exactCharactersIfReady(reading).orEmpty().toSet()
                 if (!attached || segmentEdit.tappedSegment != focus || service.currentPreeditCode.lettersOnly() != code) return@launch
-                FocusedOptions.edits(ranked, focus, ranges.size, chars, HiddenCandidates::isHidden)
+                FocusedOptions.edits(ranked, focus, ranges.size, chars, exact,
+                    FocusedOptions.MAX_EDITS, HiddenCandidates::isHidden)
             } else emptyList()
             segmentEdit.focusedEdits = edits
             val choices = if (focus != null && edits.isEmpty()) {

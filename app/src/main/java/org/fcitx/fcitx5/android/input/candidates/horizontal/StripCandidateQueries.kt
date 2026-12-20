@@ -491,13 +491,16 @@ internal class StripCandidateQueries(private val host: Host) {
 
     fun sentenceScores(code: String, pool: List<String>): Map<String, Double> {
         if (code != sentenceDecodePreedit) return emptyMap()
-        backupPool = pool
+        if (pool != backupPool) {
+            backupPool = pool.toList()
+            backupScores = emptyMap()
+        }
         return backupScores
     }
 
     private var sentenceDecodeJob: Job? = null
     private var sentenceDecodePreedit = ""
-    private var sentenceDecodeGeneration = -1
+    private var decodeTicket: DecodeTicket? = null
     private var decodedSentences: List<String> = emptyList()
     var nativeSentenceAlternatives = NativeSentencePresentation.Empty
     private var prefixJob: Job? = null
@@ -541,6 +544,7 @@ internal class StripCandidateQueries(private val host: Host) {
     }
 
     private fun clearSentenceDecode() {
+        decodeTicket = null
         backupPool = emptyList()
         backupScores = emptyMap()
         sentenceDecodeJob?.cancel()
@@ -553,24 +557,27 @@ internal class StripCandidateQueries(private val host: Host) {
     fun decodedSentenceWords(preedit: String): List<String> {
         if (preedit.length < 2) return emptyList()
         val lexiconGeneration = NineKeyLexicon.generation()
-        if (sentenceDecodePreedit == preedit && sentenceDecodeGeneration == lexiconGeneration) {
-            return decodedSentences
-        }
-        clearSentenceDecode()
-        sentenceDecodePreedit = preedit
-        sentenceDecodeGeneration = lexiconGeneration
         val session = host.service.inputSessionId
         val connection = host.service.currentInputConnection
         val editGeneration = host.service.directEditGeneration
+        val ticket = DecodeTicket(preedit, lexiconGeneration, session, editGeneration, connection)
+        if (decodeTicket?.matches(ticket) == true) return decodedSentences
+        clearSentenceDecode()
+        if (connection == null) return emptyList()
+        decodeTicket = ticket
+        sentenceDecodePreedit = preedit
         fun isCurrent(): Boolean =
-            connection != null && host.service.currentInputConnection === connection &&
+            decodeTicket === ticket && host.service.currentInputConnection === connection &&
                 host.service.inputSessionId == session && host.service.directEditGeneration == editGeneration &&
                 sentenceDecodePreedit == preedit && host.panelPreedit == preedit &&
                 !host.englishMode && !host.preeditHadCommittedPart && !NineKeyLocalCandidates.hasLocalChips() &&
                 NineKeyLocalCandidates.preedit() == null && sentenceDecodeEnabled()
 
         sentenceDecodeJob = host.service.lifecycleScope.launch {
-            delay(75)
+            // The frame gate already skipped intermediate echoes of a burst.
+            // Retain a longer debounce on short, ambiguous prefixes.
+            delay(if (preedit.length >= 12) 24L else 75L)
+            if (!isCurrent()) return@launch
             val words = try {
                 SentenceCandidates.decode(preedit)
             } catch (cancelled: CancellationException) {
@@ -601,7 +608,7 @@ internal class StripCandidateQueries(private val host: Host) {
                             model.score(tokens)
                         }
                     }
-                    if (scores.isNotEmpty() && isCurrent() && NineKeyLexicon.generation() == lexiconGeneration) {
+                    if (scores.isNotEmpty() && pool === backupPool && isCurrent() && NineKeyLexicon.generation() == lexiconGeneration) {
                         backupScores = scores
                         host.requestRender()
                     }
@@ -620,7 +627,8 @@ internal class StripCandidateQueries(private val host: Host) {
                 text.length >= 5 && text.all { it in '㐀'..'鿿' } &&
                     RemainderCandidateFilter.pinyinOf(text) == query
 
-            val nativeSentences = host.engineBaseTexts.asSequence().distinct()
+            val enginePage = host.engineBaseTexts
+            val nativeSentences = enginePage.asSequence().distinct()
                 .filter(::matchesLongReading).toList()
             if (nativeSentences.isEmpty()) return@launch
             val additional = if (nativeSentences.size == 1) {
@@ -636,7 +644,8 @@ internal class StripCandidateQueries(private val host: Host) {
                 emptyList()
             }
             if (!isCurrent() || NineKeyLexicon.generation() != lexiconGeneration) return@launch
-            val known = host.engineBaseTexts.toHashSet()
+            if (!enginePage.contentEquals(host.engineBaseTexts)) return@launch
+            val known = enginePage.toHashSet()
             // This native lookup compares each complete candidate's dictionary reading with the query.
             val alternatives = additional.asSequence()
                 .filter { it.length >= 5 && it.all { ch -> ch in '㐀'..'鿿' } }
@@ -655,6 +664,7 @@ internal class StripCandidateQueries(private val host: Host) {
                 }
             }
             if (!isCurrent() || NineKeyLexicon.generation() != lexiconGeneration) return@launch
+            if (!enginePage.contentEquals(host.engineBaseTexts)) return@launch
             nativeSentenceAlternatives = presentation
             host.requestRender()
         }

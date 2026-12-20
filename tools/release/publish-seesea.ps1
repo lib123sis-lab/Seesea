@@ -13,9 +13,9 @@ $bridge=$version -eq '0.71' -and $code -eq '1422'
 $initial=$version -eq '0.72' -and $code -eq '1432'
 if ($bridge -ne $meta[0].StartsWith("package: name='org.fcitx.fcitx5.android' ") -or
     (($bridge -or $initial) -and $Preview)){throw 'Migration package or channel mismatch'}
-$tag=if($bridge -or $initial){"v$version"}else{"v$version-$code"}
-# Keep /latest on the migration release while 0.70 clients rely on it.
-$latest=if($bridge){'--latest'}else{'--latest=false'}
+$tag=if(!$Preview){"v$version"}else{"v$version-$code"}
+# Latest follows the current stable APK. Keep the migration package linked separately.
+$latest=if(!$bridge -and !$initial -and !$Preview){'--latest'}else{'--latest=false'}
 $name="Seesea-$version-arm64-v8a.apk"
 if ([IO.Path]::GetFileName($apkPath) -cne $name) {throw "Use $name"}
 $cert=& "$bt/apksigner.bat" verify --print-certs $apkPath
