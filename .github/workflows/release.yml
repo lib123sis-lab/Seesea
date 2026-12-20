@@ -59,7 +59,9 @@ jobs:
           set -euo pipefail
           chmod +x ./gradlew
           ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample :lib:lexicon:jar --max-workers=2
-          ./gradlew :lib:lexicon:test :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace --max-workers=2
+          # Keep timing tests isolated from release optimization and dex workers.
+          ./gradlew :lib:lexicon:test :app:testDebugUnitTest --no-parallel --no-daemon --stacktrace --max-workers=1
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace --max-workers=2
 
       - name: Stage APK
         shell: bash
