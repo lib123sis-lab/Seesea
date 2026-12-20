@@ -364,6 +364,7 @@ private fun LinearLayout.galleryRow(rowId: Int, title: Int, open: () -> Unit): T
             color(androidx.appcompat.R.attr.colorPrimary), 30)),
             null, rounded(-1, 12))
         id = rowId
+        setOnClickListener { open() }
         val accent = color(androidx.appcompat.R.attr.colorPrimary)
         val icon = if (rowId == R.id.library_open) TextView(context).apply {
             text = "Aa"

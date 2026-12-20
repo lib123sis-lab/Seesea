@@ -178,7 +178,7 @@ class ManualSettingsInstrumentedTest {
             CandidateBarBackgroundStore.setBlurEnabled(app, false)
             click("home_theme")
             page(org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeListFragment::class.java)
-            await("candidate background in themes") { current()?.view?.findViewById<View>(R.id.candidate_bar_background) != null }
+            await("candidate background in themes") { current()?.view?.findViewById<View>(R.id.candidate_bar_background)?.isClickable == true }
             for (enabled in listOf(true, false, true)) {
                 main { current()?.view?.findViewById<View>(R.id.candidate_bar_blur)?.performClick() }
                 await("candidate blur preference=$enabled") { CandidateBarBackgroundStore.blurEnabled(app) == enabled }
