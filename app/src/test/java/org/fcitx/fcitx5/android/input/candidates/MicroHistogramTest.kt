@@ -91,6 +91,16 @@ class MicroHistogramTest {
     }
 
     @Test
+    fun longEngineQueueKeepsSubMillisecondResolutionAndCountsOverflows() {
+        val histogram = MicroHistogram(8192)
+        repeat(94) { histogram.add(500L) }
+        repeat(5) { histogram.add(1_021_810L) }
+        histogram.add(Long.MAX_VALUE)
+        assertEquals(1_022_000L, histogram.p95Micros())
+        assertEquals(1L, histogram.overflows)
+    }
+
+    @Test
     fun negativeDurationsAreIgnored() {
         val histogram = MicroHistogram()
         histogram.add(-1L)

@@ -24,12 +24,34 @@ import org.fcitx.fcitx5.android.utils.setup
 import org.fcitx.fcitx5.android.utils.addCategory
 import org.fcitx.fcitx5.android.utils.addPreference
 import org.fcitx.fcitx5.android.utils.formatDateTime
-import org.fcitx.fcitx5.android.utils.navigateWithAnim
+import org.fcitx.fcitx5.android.utils.settingsNavigationSource
+import org.fcitx.fcitx5.android.utils.sectionEntryMotion
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.PreferenceGroup
 
 class AboutFragment : PaddingPreferenceFragment() {
+
+    // Compact only this screen. Keep wrapping and a 48 dp target at large font scales.
+    override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val density = resources.displayMetrics.density
+        val hit = resources.getDimensionPixelSize(R.dimen.seesea_touch_target)
+        listView.addOnChildAttachStateChangeListener(object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewDetachedFromWindow(view: android.view.View) = Unit
+            override fun onChildViewAttachedToWindow(view: android.view.View) {
+                val title = view.findViewById<TextView>(android.R.id.title) ?: return
+                val detail = view.findViewById<TextView>(android.R.id.summary) ?: return
+                val block = title.parent as? android.widget.RelativeLayout ?: return
+                val inset = (4 * density + .5f).toInt()
+                view.minimumHeight = hit
+                block.minimumHeight = hit
+                block.setPaddingRelative(block.paddingStart, inset, block.paddingEnd, inset)
+                title.textSize = 17f
+                detail.textSize = 14f
+            }
+        })
+    }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
@@ -63,7 +85,7 @@ class AboutFragment : PaddingPreferenceFragment() {
                 openLink("$repo/issues")
             }
             addPreference(R.string.i18n_license_title) {
-                navigateWithAnim(SettingsRoute.AppLicenses)
+                this@AboutFragment.settingsNavigationSource()?.navigate(SettingsRoute.AppLicenses, sectionEntryMotion)
             }
             addPreference(R.string.seesea_repository, R.string.github_repo) { openLink(repo) }
             if (DeveloperSupportSheet.available(context)) {

@@ -11,6 +11,22 @@ import java.io.File
 import java.util.zip.ZipInputStream
 
 class BackupExportPreparationTest {
+    @Test fun legacyStyleExportMatchesLiveValuesWithoutChangingStore() {
+        val styles = mapOf("opacity:Saturn" to 20, "brightness:Saturn" to 120,
+            "celestialMotion:Saturn" to 1, "photoMotion:Saturn" to 3)
+        assertEquals(mapOf("opacity:Saturn" to 35, "brightness:Saturn" to 100,
+            "celestialMotion:Saturn" to 1, "photoMotion:Saturn" to 0), PortableAppearance.exportStyles(styles))
+        assertEquals(20, styles["opacity:Saturn"])
+    }
+
+    @Test fun legacyPositionsAreNormalizedOnlyForExport() {
+        val raw = """{"entries":[{"word":"测试","code":"","position":2,"weight":10}]}"""
+        assertTrue(runCatching { PortableDictionary.validate(raw) }.isFailure)
+        val normalized = requireNotNull(PortableDictionary.export(raw)).decodeToString()
+        assertTrue(PortableDictionary.validate(normalized))
+        assertTrue("测试" in normalized)
+    }
+
     @org.junit.Before fun installContract() {
         org.fcitx.fcitx5.android.input.learning.CorrectionLearningBootstrap.install()
     }

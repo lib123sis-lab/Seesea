@@ -46,6 +46,28 @@ internal object NineKeyExpandedExtras {
         return table[key].orEmpty().take(32).map { it.word }
     }
 
+    /** Interleave at most two already recalled short initials after the leading
+     * grid rows. Mirrored strip entries retain their relative order. Move complete
+     * pairs so an expanded-only label never borrows another candidate's action. */
+    fun interleaveInitials(
+        cells: List<Pair<String, Int>>, exact: List<String>, mirrored: Set<String>
+    ): List<Pair<String, Int>> {
+        if (cells.size <= 12 || exact.isEmpty()) return cells
+        var result: MutableList<Pair<String, Int>>? = null
+        var slot = 10
+        for (word in exact) {
+            if (word in mirrored) continue
+            val from = (result ?: cells).indexOfFirst { it.first == word }
+            // Entries already near the front need no additional space.
+            if (from <= slot) continue
+            val ordered = result ?: cells.toMutableList().also { result = it }
+            ordered.add(slot, ordered.removeAt(from))
+            if (slot == 14) break
+            slot = 14
+        }
+        return result ?: cells
+    }
+
     /** Expanded-only exact initials consume the full current short code, never a stale run. */
     fun consumesWholeShortRun(
         code: String, current: String, word: String, strip: List<String>, expanded: List<String>,

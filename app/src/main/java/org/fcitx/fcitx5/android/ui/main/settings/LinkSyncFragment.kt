@@ -78,6 +78,19 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
 
     private fun text(id: Int, vararg args: Any): String = requireContext().getString(id, *args)
 
+    override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        // Discovery updates are real state changes, not a second page entrance.
+        listView.itemAnimator = null
+    }
+
+    private fun bindSelf(row: Preference, enabled: Boolean) {
+        row.title = LocalSendSettings.alias(requireContext().applicationContext).ifBlank {
+            text(R.string.receive_my_device)
+        }
+        row.summary = if (enabled) text(R.string.nearby_visible, Build.MODEL) else text(R.string.nearby_unavailable)
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         rows = null
         shownDevices = emptyList()
@@ -156,6 +169,12 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         selfName.isVisible = allowed
         devices.isVisible = allowed
         status.isVisible = false
+        loadedRevision = -1L
+        if (allowed) {
+            bindSelf(selfName, LocalSendSettings.isEnabled(ctx))
+            refreshDevices(devices, emptyList(), true)
+            refreshHistory(history, true)
+        }
     }
 
     private val legacyDownloads = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -236,7 +255,8 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         historyLoad?.cancel()
         composer?.dismiss()
         composer = null
-        rows = null
+        // PreferenceFragment keeps its screen when its view is recreated.
+        loadedRevision = -1L
         super.onDestroyView()
     }
 
@@ -252,6 +272,7 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
             peersJob?.cancel()
             historyLoad?.cancel()
             historyLoad = null
+            loadedRevision = -1L
             row.history.isVisible = false
             row.saveHistory.isVisible = false
             row.history.render(null)
@@ -259,20 +280,12 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
             shownDevices = emptyList()
             return
         }
-        refreshHistory(row.history, force)
+        refreshHistory(row.history, false)
         val enabled = LocalSendSettings.isEnabled(app)
-        if (force) {
-            shownDevices = emptyList()
-            // Clearing the rows too makes the caches below rebuild even when the fresh peer list is
-            // empty (an empty list would otherwise match the just-reset cache and keep old rows).
-            row.devices.removeAll()
-        }
+        if (enabled && row.devices.preferenceCount == 0) refreshDevices(row.devices, emptyList(), true)
         // Activity context, not applicationContext: AppCompat per-app locales are applied to
         // the activity context, so the app context would format this row in the system language.
-        row.selfName.title = LocalSendSettings.alias(app).ifBlank {
-            text(R.string.receive_my_device)
-        }
-        row.selfName.summary = if (enabled) text(R.string.nearby_visible, Build.MODEL) else text(R.string.nearby_unavailable)
+        bindSelf(row.selfName, enabled)
         if (!enabled) {
             row.devices.removeAll()
             row.status.isVisible = true
@@ -338,13 +351,26 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         val app = ctx.applicationContext
         val owner = rows ?: return
         historyLoad?.cancel()
+        val enabled = LocalSendSettings.savesHistory(app)
+        owner.saveHistory.isVisible = true
+        if (enabled && !category.isVisible) {
+            category.render { body ->
+                body.addView(android.widget.TextView(body.context).apply {
+                    setText(R.string.loading)
+                    minHeight = resources.getDimensionPixelSize(R.dimen.seesea_touch_target)
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                })
+            }
+        }
+        category.isVisible = enabled
         historyLoad = lifecycleScope.launch {
-            val enabled = LocalSendSettings.savesHistory(app)
-            val entries = if (enabled) withContext(Dispatchers.IO) { LocalSendTransferLog.recent(app) } else emptyList()
+            val entries = if (enabled) LocalSendTransferLog.cachedRecent() ?: withContext(Dispatchers.IO) {
+                LocalSendTransferLog.warmRecent(app)
+                LocalSendTransferLog.cachedRecent().orEmpty()
+            } else emptyList()
+            if (rows !== owner || !LocalSendSettings.allowed(app) ||
+                enabled != LocalSendSettings.savesHistory(app)) return@launch
             loadedRevision = revision
-            if (rows !== owner || !LocalSendSettings.allowed(app)) return@launch
-            owner.saveHistory.isVisible = true
-            category.isVisible = enabled
             category.render(if (!enabled) null else { body ->
                 if (entries.isEmpty()) {
                     body.addView(android.widget.TextView(ctx).apply {

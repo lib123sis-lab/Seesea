@@ -20,11 +20,23 @@ internal class CandidateLabel(context: Context) : TextView(context) {
 
     init { includeFontPadding = false }
 
+    // Flexbox may remeasure a recycled chip at the previous word's width.
+    // Reserve enough width for a short label even when fallback glyphs differ.
+    private fun measureLabel(widthSpec: Int, heightSpec: Int, value: String) {
+        val available = MeasureSpec.getSize(widthSpec) - compoundPaddingLeft - compoundPaddingRight
+        val natural = if (available > 0 && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED &&
+            value.length in 1..4 && value.all { it in '㐀'..'鿿' })
+            paint.measureText(value) / textScaleX.coerceAtLeast(.01f) else 0f
+        val fit = if (natural > available && available > 1) ((available - 1) / natural).coerceIn(.5f, 1f) else 1f
+        if (textScaleX != fit) textScaleX = fit
+        super.onMeasure(widthSpec, heightSpec)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val value = text.toString()
         if (value == lastValue && lastHeight == heightMeasureSpec &&
             lastSize == textSize && lastFace === typeface) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            measureLabel(widthMeasureSpec, heightMeasureSpec, value)
             return
         }
         if (fallback && typeface === lastFace) {
@@ -50,6 +62,6 @@ internal class CandidateLabel(context: Context) : TextView(context) {
         lastHeight = heightMeasureSpec
         lastSize = textSize
         lastFace = typeface
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        measureLabel(widthMeasureSpec, heightMeasureSpec, value)
     }
 }

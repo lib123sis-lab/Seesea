@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.BuildConfig
+import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.data.DataManager
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
@@ -86,7 +87,15 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
         up: Boolean,
         timestamp: Int
     ) = withFcitxContext {
-        if (up || preparePinyinLiteral(key)) sendKeyToFcitxString(key, states.toInt(), code, up, timestamp)
+        val start = if (BuildConfig.DEBUG) System.nanoTime() else 0L
+        val ready = up || preparePinyinLiteral(key)
+        val prepared = if (BuildConfig.DEBUG) System.nanoTime() else 0L
+        if (ready) sendKeyToFcitxString(key, states.toInt(), code, up, timestamp)
+        if (BuildConfig.DEBUG) {
+            val done = System.nanoTime()
+            NineKeyPerf.recordMicros("engine.prepare", (prepared - start) / 1000)
+            NineKeyPerf.recordMicros("engine.native", (done - prepared) / 1000)
+        }
     }
 
     private fun preparePinyinLiteral(key: String): Boolean {

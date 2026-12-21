@@ -5,6 +5,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CompositionQualityTest {
+    @Test fun conversationalQuestionsPreferUsefulPrefixesOverUnattestedJoins() {
+        val tags = mapOf("晚上" to "t", "吃" to "v", "喝" to "vg", "买" to "v", "去" to "v")
+        fun weak(head: String, other: String) = filter(head).weakQuestionBackup(other, tags::get)
+        assertTrue(weak("今天晚上吃啥", "今天晚上刺杀"))
+        assertTrue(weak("明天晚上喝啥", "明天晚上河沙"))
+        assertTrue(weak("你想买啥", "逆向买啥"))
+        assertTrue(weak("你想买啥", "尼向麦沙"))
+        assertTrue(weak("你想买啥", "你像买啥"))
+        assertFalse(weak("你想买啥", "你要买啥"))
+        assertFalse(weak("你想买啥", "他想买啥"))
+        assertTrue(weak("你想去哪", "倪巷去拿"))
+        assertFalse(weak("你想买啥", "你想卖吗"))
+        assertFalse(weak("你想去哪", "你想去拿"))
+        assertFalse(weak("今天晚上吃啥", "今天晚上"))
+        assertFalse(weak("今晚吃啥", "今晚痴傻"))
+        assertFalse(weak("今天晚上吃饭", "今天晚上吃啥"))
+        for (q in listOf(CompositionQuality("你想买啥", false, listOf("逆向买啥"), { false }),
+                CompositionQuality("你想买啥", false, emptySet(), { true }),
+                CompositionQuality("你想买啥", false, emptySet(), { false }, { true }),
+                filter("你想买啥", initials = true))) {
+            assertFalse(q.weakQuestionBackup("逆向买啥", tags::get))
+        }
+    }
+
     @Test fun verifiedPredicateOutranksUnsupportedPairsWithoutDeletingChoices() {
         val classical = filter("将奈之何")
         assertTrue(classical.defer("将乃至和"))
@@ -93,6 +117,22 @@ class CompositionQualityTest {
         val words = listOf("我想睡觉", "我相", "我想", "我")
         assertEquals(2, q.prefixSlot(words) { true })
         assertNull(q.prefixSlot(words) { it != 2 })
+    }
+
+    @Test fun previewSurvivesRapidDeleteAndRetypeWithoutMaskingOtherSessions() {
+        val echo = org.fcitx.fcitx5.android.input.preedit.PendingSpelling
+        val old = "womingtianqushangban"
+        val erased = echo.erasedSource(old, "")
+        assertEquals(old, echo.erasedSource(old.dropLast(1), erased))
+        val replacement = old.dropLast(3) + "hai"
+        for (n in 0..old.length) assertTrue(echo.behind(replacement, old.take(n), erased))
+        assertTrue(echo.behind(old.dropLast(2), old, erased))
+        assertFalse(echo.behind(old.dropLast(2), old.dropLast(2), erased))
+        assertFalse(echo.behind(replacement, replacement, erased))
+        assertFalse(echo.behind(old, old, erased))
+        assertFalse(echo.behind(replacement, "woxiang", erased))
+        assertFalse(echo.behind("", old, erased))
+        assertEquals(replacement, echo.erasedSource(replacement, erased))
     }
 
     @Test fun coldStartWaitsOnlyForMatchingPrefixes() {

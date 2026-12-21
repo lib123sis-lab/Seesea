@@ -12,7 +12,7 @@ cd4bded92e887e5e01dd65e3bb4d5e98e509f06090a1ec17a80ba7ef9b086d25  .gitignore
 b59391d80b32cdd95b9cec5bfc15aa840fe8aa38f33bc05641febc8f53c32b4e  CONTRIBUTING.md
 5332dd325f499522f4c7956dc5a1757db26bcfb219230d15f9cd4f16acb35d80  DATA-RIGHTS.md
 1ccf09bf2f598308df4bed9cd8e9657dc5cd0973d2800318f2e241486e2edf3f  LICENSE
-ffc87f7de17142ed828dadb9935b3303298a1ca0e3a609795f4a799b3c40d4f8  README.md
+e36c787279097a74d9403f997ef28ff8dbbfc6cc343f645237acf655c7772dc2  README.md
 0568f846b324f1cd1c4d6578366f48f82a68c6b58f49c24cd1670085208684be  RESOURCE_LICENSES.md
 6fb983bb787060ee3b36dcece83b8e388e23cceb5ebdb257c90cfc0fc34b7489  app/build.gradle.kts
 e01d40c0f80b6bc2504a8d32b18f43c45bfbad4dffdaf6cedbab19271fd3eda1  app/bundled-voice.gradle.kts
@@ -144,7 +144,7 @@ b7837a7141af948ee38eef18c40b5183852f8827601cf1e8ead76c2f25fbadd2  app/src/androi
 69de610082a7cf740742a91f26eab61ca12f9d8d040f816ec7bcbe34aa2b9312  app/src/androidTest/java/org/fcitx/fcitx5/android/ui/main/PreferenceGlassDialogTest.kt
 e4cda62674f30d3598035c97dd7bf9064dc1c22e3525215e6362fdce8667c712  app/src/androidTest/java/org/fcitx/fcitx5/android/ui/main/ProgressSettingsGlassTest.kt
 85e6ee9cb2882757ed035012c70deb56acf3dc91fa8491096d7848dab1011c81  app/src/androidTest/java/org/fcitx/fcitx5/android/ui/main/SettingsBlurFragmentTest.kt
-d068eacbad67a31b4fcda111b0a2f24479eba377288cb90aa8c62851435cfafb  app/src/androidTest/java/org/fcitx/fcitx5/android/ui/main/SettingsMotionTest.kt
+397c021fdf411fa4ed2f84bc8babb388f2b2a98b9298d89209ca2eac92880111  app/src/androidTest/java/org/fcitx/fcitx5/android/ui/main/SettingsMotionTest.kt
 c2b16d3b44736a33c066c11ef703c21e9ac3e491b804095042e729bd3c0db8bc  app/src/androidTest/java/org/fcitx/fcitx5/android/ui/main/StandaloneSettingsGlassTest.kt
 2b47e83935cadabd9037a38b6830b46f1afb4f79bb6f4ba72552817dc0a53dae  app/src/androidTest/java/org/fcitx/fcitx5/android/ui/main/SupportRoutingTest.kt
 7e2c70a7a44f6a2cb3b5389188fcd0ec90726a5f2b293b65b354c580d32fb879  app/src/androidTest/java/org/fcitx/fcitx5/android/ui/main/settings/DictionaryResourceActionsInstrumentedTest.kt
@@ -166,13 +166,13 @@ f89cbee3e6acfd506123ac9e0b8e884acc22ebccb83a50e5934fff2b403a8138  app/src/debug/
 1c32c3e46c4e774654adff440a0e396bdb0d11e9a3c3d2317d5c2989837b9bb1  app/src/main/assets/corrector/README.md
 766edba45893af7cacf24eeb84e38f2ff63cd1342c628231aa269cc5cbf9f23c  app/src/main/assets/corrector/same_pinyin.tsv
 b5e0a8335f2bf83a07d65e64cb0e2e537c7ee47ef0fc06d751e87fca152c92fd  app/src/main/assets/corrector/same_stroke.tsv
-5b24371f0e5725cffe34741c5effb7588eca9f91d4964bc9241753ce6ac865ca  app/src/main/assets/descriptor.json
+23c79f328d3a1b1b35fcb1b65bdb64dcdbfd0005bf9711dbb3f54bd83b8ed436  app/src/main/assets/descriptor.json
 5b024952be8720fb2748df2ad73154d71ab9b162a99bc776cda36aec668d3f9d  app/src/main/assets/dictionaries/BUILD-INFO.json
 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  app/src/main/assets/dictionaries/LICENSE-GPL-3.0.txt
 3562bbbc6157a335baafd4b6ec0081de9d2a5ec387e13263340a5719a5f50540  app/src/main/assets/dictionaries/SOURCES.md
 529073ea4e0889e39cfe913c0fc10bfd809881eedcbdab5aef07f6950c1dc12b  app/src/main/assets/dictionaries/builtin-extra.json
 7ed2539cd5a752a9de97a893af3639dd68fa5e31611a7dbf7a3f6f895f1571f9  app/src/main/assets/dictionaries/bundled-wusong.json
-32f11cedd0c6c833041299e2816c0705969e3ce130e6f861e556a863fcfd0fbc  app/src/main/assets/dictionaries/common-readings.tsv
+a1d16c755f4e9da2bf3a00e11ae0e7b5d291d2ff5c7384c213d0d40657de0567  app/src/main/assets/dictionaries/common-readings.tsv
 babe85a2dab5c7698d5963e961002dc5010d8550847210530f1b72deaa685ec3  app/src/main/assets/dictionaries/core-daily-phrases.txt
 1db09cfbcaeaacb886fd5902f52d144e215ae693bb0f066191edec7081f93cb8  app/src/main/assets/dictionaries/daily-customphrase
 7e87fa038dd03139e489c04e566f8de93f0f97eb950bf7deb2ee6e7e7051aedd  app/src/main/assets/dictionaries/daily-vocabulary.tsv
@@ -470,11 +470,11 @@ a26107838af2a0f6c34ed036e7fc67377845014e3be793f4af0f5435ddb6879b  app/src/main/a
 6b1f661beeaea2253f56b82655656003701486b21326ac3e73d431952b46e801  app/src/main/assets/langmodel/zh-bigram.bin
 23d0e7370606c63cd5655977f8b794efe405835c74bd2dae0b727cb2bbfe900b  app/src/main/assets/lexicon/abbreviation-conflicts.json
 bd7efba91c2914252d801d4add24a75d91ca3e58b8283438437056eadffae865  app/src/main/assets/lexicon/defaults-v043.txt
-15919d0cd8b3befc978ac8d7c0527261414891adfa9f337d7e3948ee6fcf3922  app/src/main/assets/lexicon/full.slx
+93eed5097a9956310d8851b6cd83e7d09434739d2e4d5f852d5c7ef2b77c9e70  app/src/main/assets/lexicon/full.slx
 aa14e6fc78dfdf2ee650d47a89e2d2d308696d8c8573efb89b2350c779854d83  app/src/main/assets/lexicon/legacy-v042-defaults.txt
 5aaf3caf5a0d365b44c0b69fca2444aae8e690812be740dbba02cd2fc49800b1  app/src/main/assets/lexicon/manifest-v043.json
-75c378773b183f6999d1594da6d245929d2a92a687924b34adc6f4e59020d781  app/src/main/assets/lexicon/manifest.json
-8bc5eb1e0285d1e9576fc10e76c93b2a49480ab87c6dfcccf5f1b902fe2cac3f  app/src/main/assets/lexicon/readings.tsv
+d64d531521f29b6ad9a51cd415f178d0c638f2195e654e77f60bfa1e4141b399  app/src/main/assets/lexicon/manifest.json
+119a34c4506f4b5660780d517f3f2dcb3f54aa422e9dbba8122a8f241fa44f1b  app/src/main/assets/lexicon/readings.tsv
 bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6  app/src/main/assets/licenses/APACHE-2.0.txt
 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  app/src/main/assets/licenses/GPL-3.0.txt
 a190dc9c8043755d90f8b0a75fa66b9e42d4af4c980bf5ddc633f0124db3cee7  app/src/main/assets/licenses/LGPL-2.1.txt
@@ -513,7 +513,7 @@ a7954c568a5b3df3a3115f8a20b287db18b1e6dcfbcffcac68c24427e54854ba  app/src/main/a
 3d936ce2a6422a949b472fac730bab78df60190dc72c061cc6a044c37d0031e2  app/src/main/assets/ranking/word-lm-vocab.txt
 6c568291be07e7eb562693d2d23443c2c661039f90b525944eadc95bf40b6195  app/src/main/assets/ranking/word-trigram.bin
 4cace79f8ace8b6b61e37cb188170c9313e3aa7be17b095c649ca28e1db7ebfe  app/src/main/assets/ranking/word-trigram.meta.json
-aad8a1b332178a1173096e601ffc8930454aaba94259b645f9b864f01fc11546  app/src/main/assets/release-notes.txt
+4a7ca7f230edd98c243cfcf1ddc77eb54fc7d7310ee291b5c910746adc4cf919  app/src/main/assets/release-notes.txt
 917f4c6ebc5ed8082a6e83908391607dcf18279ca7230f6bc9005d1d65ae1a88  app/src/main/assets/theme/adelie/portrait.png
 f686310d5ac25822ffb65de68a32a90e4b6384c4281b59d43a52b936fb6cace7  app/src/main/assets/theme/adelie/sway.png
 b1c71ac378f8a2d55bdaa4663f2667d1d18d29af451549a32b4d9d11eb9a99c6  app/src/main/assets/theme/credits.txt
@@ -821,7 +821,7 @@ a30bd4b496248c0e0fe2829e8be16fa796d06a511f639fe4ed98fe205d3b1dc4  app/src/main/j
 da92b4b4251537431a3026ebca1462818af4ace86db38b3a6290409301bd0a2b  app/src/main/java/org/fcitx/fcitx5/android/core/CapabilityFlag.kt
 8e991a15c18e8d3728044c567753b0dbdaca88423277f69a7d827c6a36827887  app/src/main/java/org/fcitx/fcitx5/android/core/DebugBus.kt
 173e63fcbb2b3da968153a2797625b858840cd9d2cec34c98fbd83e304cfbfb8  app/src/main/java/org/fcitx/fcitx5/android/core/DefaultFuzzyPinyin.kt
-11624a50f23a9eed18037bfd0d5953ed41d40000fd41b30aa305670e07ab488f  app/src/main/java/org/fcitx/fcitx5/android/core/Fcitx.kt
+a44ea664cba9aca3a7c510ce14a075356c9d0f12be9ccd7d5206bb53d75eb37a  app/src/main/java/org/fcitx/fcitx5/android/core/Fcitx.kt
 70b3f6858359d01e5278dee4d12781bfb0c723fab2e6777814b5e86c19b66a88  app/src/main/java/org/fcitx/fcitx5/android/core/FcitxAPI.kt
 f73e866542489d8153ef0f3cc5e6c15294e685473a0cad6a0c3622e631d5d27c  app/src/main/java/org/fcitx/fcitx5/android/core/FcitxDispatcher.kt
 acbb5b88ce2673dc7834be7b0c4c2651ea89e6bef464599205d21b48f688cdc6  app/src/main/java/org/fcitx/fcitx5/android/core/FcitxEvent.kt
@@ -865,7 +865,7 @@ f9f53a3bab664bcc6394dcf0eca7004da6870f6e56f165aa30b75774a81d2aa9  app/src/main/j
 265ee459ed1a269b1f61e21daa223463ffac79b926649e91b60a89ecaebd53b0  app/src/main/java/org/fcitx/fcitx5/android/data/backup/AndroidKeyboardSettingsRestore.kt
 8684664ddac6cdcb9248ac2937d02268c1adc90a5b3e2597100b33df857be62c  app/src/main/java/org/fcitx/fcitx5/android/data/backup/AndroidLearningDataRestore.kt
 c2b05147844670842c7eb6fd585d13264ab6a3dcc9ab0ca6a3b63ee76e70e1be  app/src/main/java/org/fcitx/fcitx5/android/data/backup/AndroidPersonalFileRestore.kt
-da0f9ecb655fc5c2d8aa70e825b77b458089300283b587fb8eb3c06c54a3c4de  app/src/main/java/org/fcitx/fcitx5/android/data/backup/AndroidPortableBackup.kt
+426d1d11535463050de93f5cd58a92d8f27efe311950a98b1b526f156ffb09d2  app/src/main/java/org/fcitx/fcitx5/android/data/backup/AndroidPortableBackup.kt
 71f4d952f7b45272b41fc236254924d65f60a3924a128c5b5d6b99400716ecdb  app/src/main/java/org/fcitx/fcitx5/android/data/backup/AndroidThemeBackup.kt
 feeeb74ceb891938341b7dbdd851d00e47a358196ce8955ec3701c2d93a4dc6f  app/src/main/java/org/fcitx/fcitx5/android/data/backup/AndroidToolbarSettingsRestore.kt
 2342c50863dea9df3ec1866c228bd41914b33a2ba3f7a1895639bf695f09797d  app/src/main/java/org/fcitx/fcitx5/android/data/backup/AutoCleanup.kt
@@ -907,8 +907,8 @@ e3e8acb7654d6f52bfb9886112f58066eca7eef4c271ba17867adc9f5cde1540  app/src/main/j
 45882ec38318697f0301edbfaa5bfd982b173e993ad7451723f5f5845dccb8ac  app/src/main/java/org/fcitx/fcitx5/android/data/backup/PersonalFileRestore.java
 f2eaed0cf46ef365f1e1bff92a970335b26da97aa0c4933c98c2d3608f218cb5  app/src/main/java/org/fcitx/fcitx5/android/data/backup/PersonalRestoreWriteGate.java
 24223ddb00c706f7bc0f97d2f7be18111411852c7cce43c8adf448b8b037cc73  app/src/main/java/org/fcitx/fcitx5/android/data/backup/PinnedClipboardRestore.kt
-d06d08880e3531d61daaeea6206f216fc02eede119f6a3c1a8f7f8a456fc6a95  app/src/main/java/org/fcitx/fcitx5/android/data/backup/PortableAppearance.kt
-0f487b40c28bdc4d224b5dcea95f3d5d26b0ea0b588c8bbc16119e5a79f4f67b  app/src/main/java/org/fcitx/fcitx5/android/data/backup/PortableDictionary.kt
+57db7062e127b289544afb52ad42fbcc97dfaad8073df25dad8203abdaf6464b  app/src/main/java/org/fcitx/fcitx5/android/data/backup/PortableAppearance.kt
+a37349262bf0bb2633012f759c57c9c38539f621c9bcb4fdb8bf5c8cda27ba8f  app/src/main/java/org/fcitx/fcitx5/android/data/backup/PortableDictionary.kt
 e4bf88617d5033fe04892cc4450fe31c0d9715dcb3618947e008f8008eb8fe1c  app/src/main/java/org/fcitx/fcitx5/android/data/backup/RestorePersonalWords.kt
 51e62e8a19fb8f75ba02364906691c59273eb325a032816b1ad95fde6f344e05  app/src/main/java/org/fcitx/fcitx5/android/data/backup/ToolbarSettingsRestore.kt
 64fcc92403634d9d38110fa0190ab9bc68d9b3aaa5ffae32044e47b4e2bce85b  app/src/main/java/org/fcitx/fcitx5/android/data/clipboard/ClipActionPolicy.kt
@@ -1017,7 +1017,7 @@ de20977a1ba6bd7c8b8434f1e9ced040d773bd7c77d3752f8d12300bbf86b6b2  app/src/main/j
 655c7acd3c71ce40fe3270bf110152f24df7afb7d97d29d5496aa0a3080d3975  app/src/main/java/org/fcitx/fcitx5/android/data/localsend/LocalSendServer.kt
 27906d837f43b65371d784e5a61ae588ac6bb92c719ded982363eb739ea5b27b  app/src/main/java/org/fcitx/fcitx5/android/data/localsend/LocalSendService.kt
 e4a5a200a63ba5bf0908510161b713eb740d7bcc550cc4c41a5923316d6321e8  app/src/main/java/org/fcitx/fcitx5/android/data/localsend/LocalSendSettings.kt
-2e7fa84aeb2c211f9e17c51acb26c44d546521386c20fee7b981ec7b21b3a3d8  app/src/main/java/org/fcitx/fcitx5/android/data/localsend/LocalSendTransferLog.kt
+fb4ed9aa2844bde1c9dccccf2872fb164ffdab99278acd2b95ce70716a8e9c8c  app/src/main/java/org/fcitx/fcitx5/android/data/localsend/LocalSendTransferLog.kt
 e88a96124b40a5eb5d5509c5f1e9c0339b766a4c3d075bfad1dfef4474037238  app/src/main/java/org/fcitx/fcitx5/android/data/localsend/MiniJson.kt
 69acdb78fd54df8fef1cd2729392d1c24816627b68081f784c1d7bf3ee84cf66  app/src/main/java/org/fcitx/fcitx5/android/data/localsend/NearbyReceiverService.kt
 d7965101ecc9909081fe7344fb510010633a74c5bd0a550e901973c8fc191d39  app/src/main/java/org/fcitx/fcitx5/android/data/localsend/ReceivedDownloads.kt
@@ -1226,7 +1226,7 @@ c65a63bc9234acfc368d1bb5a76584eecbc2b02a679b276734851c2cba76334a  app/src/main/j
 b29d84bfd4b3ee65e41d8e87f7d465a491456a310a45f550eb31e22acbe67d86  app/src/main/java/org/fcitx/fcitx5/android/input/PasswordFieldPolicy.kt
 8b2846d1b0ad1833f93f61f42fd57532858c06f3bb8b7984d5c55cf7789e2e9e  app/src/main/java/org/fcitx/fcitx5/android/input/PinyinRecovery.kt
 a87ff266e32ae097b7cd8d5a7af7fbe36555d76feeb7139e2224f3064c5b75c9  app/src/main/java/org/fcitx/fcitx5/android/input/QueuedOperation.kt
-227f8659d8311245b9ab245074844c7ce798929d3ed1cda255543b85c77e3727  app/src/main/java/org/fcitx/fcitx5/android/input/SearchKeyDispatch.kt
+2ec9fd812a9881335f16da1abdf5941c4a71d97c8875d120e8e6f02fbf59728b  app/src/main/java/org/fcitx/fcitx5/android/input/SearchKeyDispatch.kt
 e5717ea66f96413aa97427c2da7c68b599efc918307931aed0e78d0a5bb3142f  app/src/main/java/org/fcitx/fcitx5/android/input/SoftKeyEvents.kt
 4e6e25216aab36f3bc341b64c3edc8b7e90b8166354a211ab257328c194f1067  app/src/main/java/org/fcitx/fcitx5/android/input/StartupFrameMonitor.kt
 1c7717b9714b48a72e1c3f38044ae2b5ed43c1cd9f67ccf65dff2b21e3371461  app/src/main/java/org/fcitx/fcitx5/android/input/StartupWorkPolicy.kt
@@ -1243,7 +1243,7 @@ d38d47957614f06302eebc62c410ec2754ecd6e09870e2bee187c1eb685b87eb  app/src/main/j
 416f29445c425f6d0a0418aab4140e9d8bd1d01774f18ac5917f0d768d6772f6  app/src/main/java/org/fcitx/fcitx5/android/input/bar/AdaptiveBackdropBlur.kt
 87d3c84f2853444192fb31cdc4a4ab57d9904074c2285af56bfc209e33a74612  app/src/main/java/org/fcitx/fcitx5/android/input/bar/BackdropController.kt
 e9d385de02baa4fcdfa9adc330d134604b2bbcb62c2ddc0725b3d62bbe96e1d2  app/src/main/java/org/fcitx/fcitx5/android/input/bar/CandidateBarBackgroundView.kt
-1f105b4be068345cd4a10817a74fad8a8b23defeb9b20472c261a2ea7c231a15  app/src/main/java/org/fcitx/fcitx5/android/input/bar/CandidateStripPolicy.kt
+cc0bd5b53abd260da91b7b229aa64facac173310f9cf1a64726ba233ee62a9cf  app/src/main/java/org/fcitx/fcitx5/android/input/bar/CandidateStripPolicy.kt
 485e0b3718d3b77c744f94aed3a22474f8a0eed9a6a295d8947fec724955b1c5  app/src/main/java/org/fcitx/fcitx5/android/input/bar/ClipboardSuggestionGate.kt
 ee0a16c8ad64315d2c360106018db10c1fed06dce6e1277e9ceaa84fcea580f2  app/src/main/java/org/fcitx/fcitx5/android/input/bar/ComposingCandidatePolicy.java
 75e0c398ca4074e640a7bc2e478b9ced425b2bc718fa73cd149707ddb16be1c8  app/src/main/java/org/fcitx/fcitx5/android/input/bar/EmojiIdlePolicy.kt
@@ -1277,7 +1277,7 @@ bd154ec2add30fb13061850f06e5cb9ad667de5d13511108dd9c8b5963235a7e  app/src/main/j
 3457bdc4614faa4a0ed71913b979bfd43e10a06ba6f4fcaf8951cdf57c160456  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateChipText.kt
 780c9b7c33833a0ea5f4488b4484c12416ea95384dac5ee579a0b872a3fb5c2f  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateFeature.kt
 d4fd07ecea6505bcea6bf26a1cea6b20ed7899ce72a7c8d4e5291aaf94909438  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateItemUi.kt
-75d576dcb13a6e2b6db25813d1b4472604e189bf072bf202b620faab7bc817b5  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateLabel.kt
+072fe5634fa677cf1bd961730c33d2d7844edacb5a892d0d114d4bbcb25c0ef5  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateLabel.kt
 cb118b6ffda8b6eaed1723db90b422073c66895d508be70a2ed83ba333521796  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateLayers.kt
 0ebd4f963ac21f0baa19786fdd48080865cfa3370c26074771714ba5d9613015  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateMerge.kt
 929bd58c69b171b2f02ba3567457e86612a20c190cd28b10cc45e458263acf93  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateModel.kt
@@ -1295,9 +1295,9 @@ adb1ccc78cfd80f170a42b19fb473099e15aa7ae35715de910185cd9e2e7bb39  app/src/main/j
 55db9977c7267ed12019df18b733a375b8d4955809db1c087872002e9ae60491  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateViewHolder.kt
 784a743b150a55ae50156ed2ed5e883f113475106b4f39bbbaaa9379fcea4936  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CandidateWarmup.kt
 fa2fed00c6591e72e1f0002a675f6c1f0981bc84cbd1e3addb5e08b59f90a6d6  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CommonPhrases.kt
-5adf5c8379c50211852ae68c273546c3bc978a1db550f2570e24c0e2837b9250  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CommonReadings.kt
+0160aa7087d54b89748aa1e1a443acd25211eea7d9190ce33654e66419fbd707  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CommonReadings.kt
 68bcecd67a38922f5a59177cdf77480afa54c2000faa5896a4efa3e5c081b1cb  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CompositeCandidateScore.kt
-9854caa8549aa45dd2bee4d416f8aa58703fd71dab62ce367226d3ec08af208a  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CompositionQuality.kt
+b0ca2153d97f9d2c526dc6dde3de221ea16d61dcc90a90ab3d6a4e4fef1aff32  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/CompositionQuality.kt
 6340eba7c954f8e085b27c6f19f80caee5628339322cb09ca7b5709d71aaf57c  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/ContextCorrection.kt
 df28612d05ee67e9803c4ca9efad84cc0aba7ccaa00c0f699037b3c3b4fc5c31  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/DateTimeSuggestions.kt
 85717cffceaeeda42bc11bf71ca79d9c081f0bf697bbcd3841818dee74a89b2a  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/EmailChipPaging.kt
@@ -1331,7 +1331,7 @@ b5ada171abfa7fa1d81c5c389724d1f01df9d6f4fe272bf8cc1ee8068ac0cda6  app/src/main/j
 1980c9ce38d76359f82db075f96e9df02b414d9a2851553c0a5c5e0ee234b513  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyChoicePolicy.kt
 04994beaf32fbeda6403a6c3290951e7d420cb5a824ec140e200e669a48e8c84  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyEmoji.kt
 d4b4bd708ae30343ba7449f778150471e14a6e837289ec854ecab8543811799d  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyExactReading.kt
-6daa602738c013f1a9f3c198e3ba0f245c9132a70c84e138e948bf6fc106e6b8  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyExpandedExtras.kt
+7c579202d0e257c4953cf29641e22440e8b88706d2504a0419767a2918ba88c9  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyExpandedExtras.kt
 607cfb62640d92a815237f5a4ee17692c03ec79f0cde16ee8456ec02b07014d4  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyFormatCandidates.kt
 f298b69263e0564fb243f033c015c97e86106f6cec19ab6d668336fe690e4092  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyFull.kt
 bfbec315eac4f985330c1b92231033cc4125d110ddcdd975506940998962874f  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyFuzzy.kt
@@ -1342,7 +1342,7 @@ bfbec315eac4f985330c1b92231033cc4125d110ddcdd975506940998962874f  app/src/main/j
 4fd84d16aa9017e52b52d6a28c26a5f152426d58080c70c77cb68cdd4d46f1ed  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyLiteralLetters.kt
 145fedebbf34e7ca217b66bbf91517241a82d0e59722dfd0adf2800536b0cfa9  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyLocalCandidates.kt
 6bf6be65ab43f5367849c2b93580a686033adb9f64a5aa4989bb8eceaf66a7f5  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyNeighborTolerance.kt
-234568f543050eeb0fe62fcd3b2ff68ac07e3559354c66f01cce758699b1c190  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyPerf.kt
+c9cce00ab230971febc3677ab39be7da35a22dc03473cab809b3f344fd0bb5db  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyPerf.kt
 412a309def18c3c236f1f5b8f3ea6260384d76c6407451b5f7bc8d02b0842bbb  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyPhraseBoost.kt
 eb95324e64aa4c2aef1a21ebf35c73a5fabf3bd0fcc1ed535f63033ac71b5303  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyPrefixChoices.kt
 ce2587110d6568d264f05c5514c0309abebff98eff8a454c0e90bb84c7f1622c  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/NineKeyPreviewText.kt
@@ -1370,10 +1370,10 @@ f40580a52c1ab2715352ec584261baca913bd720f5cf11e00e622d9c8763bd9a  app/src/main/j
 2acd10b260793f52ec4e2b50de1732622fda25729d30bc878a19aabc0cb376d0  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/ReadingSlots.kt
 d5d0f194a31d72685475df9831a867b7ec7f40dba6b0e3015ca5b570f8e84d3d  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/RemainderCandidateFilter.kt
 e6dd141a0326dfe2176986e0eda905e16c052ad911962e5d430ce55368bf6c66  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/SharedCandidateOrder.kt
-965ff653282953dc40b9f572da68df6047eec6cf75dfb587cc18efd46c031a7b  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/SingleSyllableChars.kt
+f518f4e74cec8dac961e00d39a1b8980ec30135e47e599c3ba11cb3dfb18ddc6  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/SingleSyllableChars.kt
 cdd1c4dc4b8ab2f6d051f3a25c11d6c7e4ca264826b2bedd616714087cf76c0c  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/StartupTrace.kt
 9aed85c9ced5993e668235315431db1bae3249e6170178254b2c7cf2ce9b8588  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/SwipeDecoder.kt
-9ca0425e6e72aa8d3fe3e05780e88327cedf9cd2edf694123d33063f358c3097  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/SyllableCharIndex.kt
+32c37048780ed64521ceab96bde4fa2e0cd5a86cacedcd914cf5c905ea7a1566  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/SyllableCharIndex.kt
 095f91722775dbe51c6edd3350dfd1beb6a25648972f3db27b87b5b014c1f259  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/UnitConversionSuggestions.kt
 578d5a2e21df87f852b95ad2462d33d5cd12c1646c6c2110288f241408b44f86  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/UserShortcutIndex.kt
 3d8b3b25cb7ac68c2b7747085a0205939c75ecaaa25ff5ce7a323028b79dbb2b  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/CandidateEntry.kt
@@ -1395,7 +1395,7 @@ ee019c9d5c41cce295be3d392d160fa643e2b8e8cf5c5daf01902e842ff801ca  app/src/main/j
 a6ac22a817ca292eafca7bac7cb87887fd67ed1a89fe8ed2ded60bbc500acff3  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/decoration/FlexboxHorizontalDecoration.kt
 c01063162df16140147b07762398b4c3e62211b9cbf46b1a1ecfa8e717c8f128  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/decoration/FlexboxVerticalDecoration.kt
 ffd66d32b967a0df4e4201f4ce39dbaa92060f669ea8f3abe259e5a7a371ccbd  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/decoration/GridDecoration.kt
-b39c66fd9cdb25f80a4ebf486a614fbf676687252c1009fdf4e6c51adc4ab2dd  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/window/BaseExpandedCandidateWindow.kt
+cb0c5161facfb64aa9644de9917061d1c2a00f569d084ff2b775d49221bc9ce7  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/window/BaseExpandedCandidateWindow.kt
 ae5af14aeff20f82de31932d7de67be27753bbb666a62e44ffe332b1736ef98d  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/window/ExpandedGridPages.kt
 a60b507655a9d99aaa45ce2c5541c7383e9ef96fcd2276ca1b6a7e754d5cd2c9  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/window/FlexboxExpandedCandidateWindow.kt
 2a743f59aab42806caab74d4993699e044445ece21a16e57e7ba688ae7bd4771  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/expanded/window/GridExpandedCandidateWindow.kt
@@ -1429,18 +1429,18 @@ d9a25bcd3e0487a8afedbfd0abb01d36b89b97af974691332f250db7b7b9a97c  app/src/main/j
 88660e05a75f2729611941636389a204e94b5f9cf3a872b4ded727577a4731db  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/EnglishContractions.kt
 54054de417ff3d07f97de502b609455d1bef4c87f213a8d803f35c74489bc9a9  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/FirstCandidateWidth.kt
 ba4d1d567dda9d15862f113dae240cbc3490a80f68652ec7808e509c6134d746  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/FullSpellingOrder.kt
-d773f71d092700312f9e39bde0d99d13c4bc282ee1caeaccc69fc08309a81ca3  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateComponent.kt
+d98c29005609ad39b27dcc8b5e75b100422de22eda2c04d0e8d29325fbc08eae  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateComponent.kt
 a2d8034ff6f2b477be3eeb9893b05bb0320f93550fe8942e92bacb9497606383  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateViewAdapter.kt
 4ec7c495ae596c55896199c5f1aecd586c02114389e5f45a402304abd1effd21  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/InitialCandidateStrip.kt
 41bd2a8fee1bc6c18d56713260d064bf1ac3999c0422c92d312685c141b8041b  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/LocalCandidateTap.kt
 82059237cd7c252a441f0e5d85090551874c4ba7fe77400c042b235972fc6e9a  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/LongReadingGuard.kt
 cf7cf62eb155fabcce37b4cb267d359794f7e107246bff395ef84023e40fae41  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/PinyinSupplement.kt
-921e68079eb0fe982caca4a90b12702370d28b7bd459bd387beb2d361b8ba58a  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/ReadingBoundary.kt
+d4106d66e4cb99c82d1f5af48b397a31c0549cbf331a85b25f85acd6517915a2  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/ReadingBoundary.kt
 eabb088ee3ed0f7ab35b648572c333ae4ba23b57fdad90173eeed1e8e650ae55  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/ReadingPresentation.kt
 a76523072679a5a025bc0403e1f92773fafa47af02755c5524ebe3c312a264f9  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/SegmentContinuation.kt
 939c53e80aa8f48b5d4b3edfc9ac47431bb56c5a5b0f6bfcc1609a0c71e869a5  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/StableStrip.kt
 7d92e65190be932af12828a2583f8ad41030ce90ef7a528dc7ecef2180604ea5  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/StripCandidateQueries.kt
-5422e5745ea7813e5f8db2bed3187b2a8b4f026c541b6ebc47a3d1c18ba8e8e5  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/StripCandidateRanking.kt
+8b93e8d2ab2838082f4d033b1460c286a1ba9ef2d021b674e1877661afbd24d5  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/StripCandidateRanking.kt
 0123988b693cdbb68359b1c98d3c54d37cb81ea5337366bfa11ff06ff6778793  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/StripContactQueries.kt
 6e0fd49e48911354832bf66ce40712a888d93f183201e2a2a067eb8b7ab1f2aa  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/StripPageSlice.kt
 980479d0770b54a7b6b4d573c82991f44a9bff33b1d90ae3e0c55a66d8991c0f  app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/StripPagingController.kt
@@ -1521,7 +1521,7 @@ cc9bf63dab6a56307715c085f5069bcd2430bf076e4a0312da2f5a4f3d27138a  app/src/main/j
 81548dde16ee6674132e59a3f4814b23bc118894624bb42c103c439fd0040152  app/src/main/java/org/fcitx/fcitx5/android/input/inline/InlineSuggestionPolicy.kt
 3f275ae444c57509da956f41e6ca062e4985ebfa2ca351f789f48377e1f34839  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BackspaceRepeatCurve.kt
 4e3ec024ce50a575616e9758be84467016c674a50037f5b04b51b5fe89a03782  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/BaseKeyboard.kt
-e85f491f990b08a077585765cceca980a08e68d7cbf506e9160f9272a3a087b1  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
+0c5ff72cd8676d19d4362b8ede61695b16f4fc34946c95af7625e4db7ae367a6  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CommonKeyActionListener.kt
 7397e97ca7c400b1d13c286d6c1c8fab2e40530d7fdaa79f09ca1c4676a4bfc7  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CursorDragPolicy.kt
 b6c9137de320ff0a58066dcb09f098f2d7268a158c55fc64e4e60af68aa7cb7a  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CursorTouchpad.kt
 dafa14094ba098bfda7cf7fddd1e24b70ffb5b5ac7e2f035f9ac37ce32879503  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CustomGestureView.kt
@@ -1556,7 +1556,7 @@ d76b5e52d4001f1cd06b8a7fb9fb050fe968db63fa35f1d7c13150103c29b45e  app/src/main/j
 1e98aceb54a8be08daeb7943599e5cb2129254e31313b6b2f04b9c3e27ea1bf5  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NineKeyPublication.kt
 892b225eb5912495a7777529555ba9afbff00a04718ab2967e3cdec2bddd1f87  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NineKeySelection.kt
 eda586b0cd7ed8a5beeaee931f95c88d706350a5776f4913b397fc647c9bba79  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NineKeySentenceDecoder.kt
-c4d791a3003134a5f2bdc8ecc4537edc64b803154d75966cdb4fc9031c904203  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NineKeySentenceKeyboard.kt
+5b84850ee0359282aa6c124f2577883f4a5cb08cc14b3d419c232d7449a21b32  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NineKeySentenceKeyboard.kt
 583e6c5df986e3984e247d7d22031782fdde62c9dd00ca8273e97f289d601c9e  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NineKeySentencePlans.kt
 d301ec5644639507cb5a298d92a28250c477fa38e2015d68606b322bce7746b5  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NineKeySessionBuffer.kt
 ccc1593e7b5bbc17ee1bdada14870e712d10af6825e556ccd9cdb1774170faa0  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/NineKeySideColumn.kt
@@ -1649,8 +1649,8 @@ e1fb84517a32f4b04471b92b31f2bec6a141d1482154eb54229d3c4f891f3cf5  app/src/main/j
 4aab5fb09ac6ab914137d69c9612b5aa7e09171e693b7b924463ed8c96b8673d  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/NineKeySyllableEditor.kt
 0b7aa3ce03fafeec412d2711d80f45ff7e76be3e8e313ce05f0b07ccf7f2c139  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/NineKeySyllableReselect.kt
 6834d2541104971a641c0d6f6cdbc80e00f5814393bd683b7c5e6ad9764c98a5  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PartialCommitRange.kt
-7c280061d9edd7882b3d465e03ff2c34e0a75368dfe1d87801178507d70b28ad  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PendingSpelling.kt
-53ff3a5e68cbcd1fee2dcf771fe2f6e6b5d8c27e169b4f4a00009fac4b081f17  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PreeditComponent.kt
+3dbf6e9c3e192e9439babe83d5313af6f6a3cf6327f1867ecffe3894bf5bdcbf  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PendingSpelling.kt
+4a3fe46f47517ae28e07787b0ea4d0ac1e86ef0f47864514be6af49cb4ef8315  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PreeditComponent.kt
 1fccc9ab78a739b389682b8723f8694a12db39af6ac7340809db9008f78d16e6  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PreeditEchoGate.kt
 11d8cf9271e96ba210365ed166168dc7f7b157e365e1706ef8b742ec0c063b60  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PreeditLifecycle.kt
 d80670b155c299f46d871a09c20db88aeb0398d4a58cd90f73de6f2507775185  app/src/main/java/org/fcitx/fcitx5/android/input/preedit/PreeditSegmentController.kt
@@ -1769,7 +1769,7 @@ cbcb684af0855561b17574856d7ae238fdebc7a42b23a9e07a1e6f9095b9e9fb  app/src/main/j
 ad1181f20aa73b9a691a339b034a26e9a21d72ae75f8acfac0aa2d53ea97e355  app/src/main/java/org/fcitx/fcitx5/android/ui/common/SettingsGlassDecoration.kt
 b6132b7761dcb88343a98aa667c8020fa9b199262a3ba7925016691f2976f7eb  app/src/main/java/org/fcitx/fcitx5/android/ui/common/SettingsPreferenceCorners.kt
 01b1abfeeae5d6b88f7e5b761249360ace252be77bffe68d12c93362425ceba3  app/src/main/java/org/fcitx/fcitx5/android/ui/common/ThemeSelectPreference.kt
-79b432edff09ddd6dd468db8547290a8beacb41ec55e9ab563e47e615184f976  app/src/main/java/org/fcitx/fcitx5/android/ui/main/AboutFragment.kt
+5b08a46e5b8368776911534e68e4060e35f295b9445d724121c21d62704e599e  app/src/main/java/org/fcitx/fcitx5/android/ui/main/AboutFragment.kt
 8ab2f689280a29d66611bd64386202bf1676d5261d990425742a70e390f15076  app/src/main/java/org/fcitx/fcitx5/android/ui/main/CandidatePhotoFrame.kt
 6ee5f69455ab57bc629af15d972b1c2d4949e2b8468688c388a66d00662b87db  app/src/main/java/org/fcitx/fcitx5/android/ui/main/ClipboardEditActivity.kt
 bfaae86b98fadd4bc594a1f8f8a5e4b4f11fa09af4e298910424ae7732112109  app/src/main/java/org/fcitx/fcitx5/android/ui/main/CropImageActivity.kt
@@ -1778,7 +1778,7 @@ bfaae86b98fadd4bc594a1f8f8a5e4b4f11fa09af4e298910424ae7732112109  app/src/main/j
 1832ace8fbe9a858780d8d1a4d1e7450fafc5f33604c46bf2d74c9f3daa3fd28  app/src/main/java/org/fcitx/fcitx5/android/ui/main/HomeLayout.kt
 89a9758c5c63945b94249315042191f4d081f42d8b41bd544dad1c9b9916c3b4  app/src/main/java/org/fcitx/fcitx5/android/ui/main/HomeMasthead.kt
 c09bb07f349a5b5f0d9c79d4e040c26514b2cdbe738c9cfa389452337347e987  app/src/main/java/org/fcitx/fcitx5/android/ui/main/MainActivity.kt
-a12b0504538dd803f19dfc59cc0ee964b25ad101737afc8d7b9041f9697acbc6  app/src/main/java/org/fcitx/fcitx5/android/ui/main/MainFragment.kt
+cfb0b981a0c2829cb9fc6aa80f3136f7295a0e49ecc81a0a1c420601fb9703cd  app/src/main/java/org/fcitx/fcitx5/android/ui/main/MainFragment.kt
 c44e63fba92ba3bc32b25c8bca2b03a07c248be336a27794a61eabe193de7c98  app/src/main/java/org/fcitx/fcitx5/android/ui/main/MainViewModel.kt
 54e980f939f968b92255b678ba4a3bc13da586f296c995d8051c1fd02269865a  app/src/main/java/org/fcitx/fcitx5/android/ui/main/RecentEntries.kt
 68d7cc09447c4a66357f86c000b521b7eea49533a3cdc8060fb45c32d9741188  app/src/main/java/org/fcitx/fcitx5/android/ui/main/SettingsAppearance.java
@@ -1815,7 +1815,7 @@ ab5ad13202103e53d22fda07054d6e0a0283f9b75b048c4dac04e3874db318c2  app/src/main/j
 4fe24cedbb94be957d888e93c02b80e6e28014b1e8d0698b663760c184a8a944  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/KeyPreferenceUi.kt
 35e86cd046aa4eaeebee8807d570fed5c2aa3746877b13359676ee238da25320  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/LanguageAndInputFragment.kt
 43271b25d029d846ceea8a920083037b72bcc89661927d6efa5ddf904da83959  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/LanguagePageAdapter.kt
-11a6f6911593dfdaa8a64b112f2cd4c88e2dfd0a9a5a2c5db16e90328708afb3  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/LinkSyncFragment.kt
+9f14d3de0e2da5b611457dd950a9cac342b6a71971f0fc5d2524567522f6c925  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/LinkSyncFragment.kt
 7adb193adf310524e40bc0b5187c6ddb90b68db2d13e91e2f78f109531f0ac87  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/ListFragment.kt
 7e617950f9602757141a819afe12c29756d1efee48fa45cc4305a0260730d8b4  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/LocalSendTransferFeedback.kt
 c026ddcbe30404ef40bebab4cf475f379b1aa7fba045af7e5c8925bae4fcac7e  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/ManagedPreferenceFragment.kt
@@ -1931,7 +1931,7 @@ c8f61fdfc7d68cfb766c0416d30620f21ca0485ce745e753227b158123674e91  app/src/main/j
 820fb487e4cd2a560867858ff341c21682092658e90e821c92d2fcbf043b0de4  app/src/main/java/org/fcitx/fcitx5/android/utils/MainThreadBudget.kt
 5e0fa408da08eb5e4d37ec0b128111ce289587f18bdc0d81ceb2eaae9448d072  app/src/main/java/org/fcitx/fcitx5/android/utils/Menu.kt
 bf46c156ae87b686f46ade31996e6631033fac45b33d5b3c076455c8245491e4  app/src/main/java/org/fcitx/fcitx5/android/utils/NaiveDustman.kt
-3691cc945bd7b5840732e4d09bde429a4e5df5d8fa193c1762869d1aa0732902  app/src/main/java/org/fcitx/fcitx5/android/utils/NavController.kt
+5099d932653dd838d6bb38c8075ad809ba3e36335b218a01a898e5244bea1ca7  app/src/main/java/org/fcitx/fcitx5/android/utils/NavController.kt
 2dc412a4200085e0e3262120872c7dcf62de0e10e7e938e325e46fd338ffb5c1  app/src/main/java/org/fcitx/fcitx5/android/utils/NavigationBarHeight.kt
 de940416819d41eaf956f883e6996240db33362d2256dc4c78ee61b47f26fd8d  app/src/main/java/org/fcitx/fcitx5/android/utils/NostalgicSerializer.kt
 9cffda5b745538ab721e3ebb4a6438342fe9214a91f63748cd2280d6eca4c7c7  app/src/main/java/org/fcitx/fcitx5/android/utils/PackageInfo.kt
@@ -2013,6 +2013,7 @@ a64bcbc41135e1ebfb8fd12c00b53b16b65b5e761c060e3c34c1dda72d49b4ab  app/src/main/p
 63267000b3047ef62772e6c3f637687db73798f566f6d28f38b162e214925faa  app/src/main/play/release-notes/en-US/default.txt
 0984c1eeea0f51cbdca7cdb133276a6128b81cd02bdaeb492b86411a2e463a53  app/src/main/res/anim/theme_editor_exit.xml
 9e69f3e2e6960de723793202db439ce93195e47ed7b4916ef085994477a21b8a  app/src/main/res/animator/settings_enter.xml
+ebd444435f6cbb332cbfa3640583e146628daa4c8c00677b958189384344f368  app/src/main/res/animator/settings_home_enter.xml
 75e2514dabf2d6951a2e398d422dd69a3a6642b784b2a842deb204318cef0d19  app/src/main/res/animator/settings_return.xml
 2ede8ab2a924d01fdd19e007549f2e581299fc3002d00d126bb3c5916ebc9822  app/src/main/res/color/seesea_icon_tint.xml
 5c4cd32e1539eb09e923d0ea652b968f5bb2dc16820d9bc722913e201ad93dfe  app/src/main/res/color/seesea_segment_text.xml
@@ -2153,6 +2154,7 @@ ea2197929db04131635292c3528007643c1cfbcd78869dbdf6d87ea5669d25e3  app/src/main/r
 0e8cf4b2752716decbd96e19b8a75a65c6fd91396934ab2d9e70f7c5c3fb2b82  app/src/main/res/drawable/symbol_ordinal.xml
 44c0f05105be2125657242e3bb1ccf13c34f8570f6a4616f6d92e036c2e8b1eb  app/src/main/res/drawable/symbol_other.xml
 481fba8cebd684d5a03f112235a89e088e2838cbe4d43b4626f512034fe28acd  app/src/main/res/drawable/update_badge.xml
+f69e64d50e5fa7202197dbd0b652cb845148c1e9c6d99de03e79427639301873  app/src/main/res/interpolator/settings_home_settle.xml
 15e46a6f2f8f766798e6e7243afbc768feb5b090f7b8b26ca3990353b47a58b3  app/src/main/res/interpolator/settings_settle.xml
 d4517c88b18badb3de7eb9889cc9f2fd35a446fda673912b7347d6e438bd8f14  app/src/main/res/layout/activity_clipboard_edit.xml
 ab592ab6b57374a614ac39c0ef0f9cc57023050bc58cfea87ccb8906792b5d7c  app/src/main/res/layout/activity_main.xml
@@ -2180,7 +2182,7 @@ cbdde385196cd52d84d657c7943a1910cbb26f646f6c1104bf7d6a4245c1640e  app/src/main/r
 249c5f6d06886c561fd42651dd4c65d221f3bd42bc973113144c227b9154c61b  app/src/main/res/layout/preference_widget_seesea_arrow.xml
 dc25c0b15bec2039a814c83378c21ded0ec0ea8ff2543b61a69bd5393d654bbf  app/src/main/res/layout/preference_widget_seesea_segments_qwertz.xml
 cd4bfa2146f43a4348526463a9862eebd7ab5b45816becad53a30ac6c0cb9689  app/src/main/res/layout/preference_widget_seesea_switch.xml
-0482038a6cd5f68d1c53a06866df7c151ba7e194239cf69bfaa6f32967287262  app/src/main/res/layout/settings_about_header.xml
+d8d186376f627530f4c7eaa2c8ca84dadaec0aad2cbee4380323824bfa16221e  app/src/main/res/layout/settings_about_header.xml
 3b53c6164aa78bd0395559cec612f89888d9f87833ce25a5024bed3096573e0b  app/src/main/res/layout/v2_preview.xml
 e8b8fb7d18af1e5fef0bddc2d4128efba410359c8721ce221074afd1865c0628  app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
 a98776f63e1584888cc8f1e810d360ba124e3770ebf7fabfde53aef8579755c2  app/src/main/res/mipmap-anydpi-v26/ic_seesea.xml
@@ -2394,7 +2396,7 @@ c85eb192b1c48030cc3acf583036e4624bf4788c18415b0859a60a9cb8888133  app/src/test/j
 b9c9fea2d01badf544784a5bd9fc93c686bf5f82b44936fcf622d6dce2856e06  app/src/test/java/org/fcitx/fcitx5/android/backup/BackupArchiveTest.kt
 2835f0a11f0ae47b25c505d01c9532df1de675cf848b724eb32b6b58c8a3c32d  app/src/test/java/org/fcitx/fcitx5/android/backup/BackupCatalogSymlinkTest.kt
 8fa523857c2f5577170fd83aa26df79199dbb706fbbd0fbd46ec72d04b4ab871  app/src/test/java/org/fcitx/fcitx5/android/backup/BackupDataCatalogTest.kt
-5214357f9537f3d75012221e16c99e75063a25ac31711a2a958d077d1ee94266  app/src/test/java/org/fcitx/fcitx5/android/backup/BackupExportPreparationTest.kt
+0424bb7d632d087cb0c1a7af682c9d32ae02fc8bd875b96d1bef020d2fb35f57  app/src/test/java/org/fcitx/fcitx5/android/backup/BackupExportPreparationTest.kt
 c6ec98aa47d353c31ccf8908a82522b70f43c352aed31128713e717a0fa1ade0  app/src/test/java/org/fcitx/fcitx5/android/backup/BackupImportPreparationTest.kt
 4d9c4446fd87d1b13c367b5688995391f492567490a4682e461606f0c1e3280f  app/src/test/java/org/fcitx/fcitx5/android/backup/BackupLearningStateTest.kt
 23fa0cd13147fa68bbc9a72dad9aeec8387ff7a27d0fc7745d67c05a45b2b50e  app/src/test/java/org/fcitx/fcitx5/android/backup/BackupPinnedClipboardTest.kt
@@ -2533,7 +2535,7 @@ c52cddb7f68ded9fc7cfeb780716a59ccc39d3434ce70fe1f0cf43ed632a22ed  app/src/test/j
 fdcbc8953ec6230acb953049e95c548d4e2fec7f6b08e8307346ef073be6153d  app/src/test/java/org/fcitx/fcitx5/android/input/bar/AdaptiveBackdropBlurTest.kt
 50cfc5f83da893b93f45f7857a8fda492c9c25215944f518e9d8e56b301ac2c1  app/src/test/java/org/fcitx/fcitx5/android/input/bar/CandidateChipTypesTest.kt
 0f0212bb6b1dc8179b08f4ef5a37ad8c315d218567636c335bc4b76143e625bb  app/src/test/java/org/fcitx/fcitx5/android/input/bar/CandidateEmojiTest.kt
-3ae8f9b3eee677d7fc05c79bf8ad48dd0f908036b5d3cc366f3d09de190571ec  app/src/test/java/org/fcitx/fcitx5/android/input/bar/CandidateStripPolicyTest.kt
+f0b8d9e8f54ae3ca411f6ed90132ab940d672d3b8cef2f6f415251da9d6fb2eb  app/src/test/java/org/fcitx/fcitx5/android/input/bar/CandidateStripPolicyTest.kt
 97b094a7f80d6fcb5ff9208f9f3fbe8195c2f6cbcf45ec7acabf3a4da48a3ce2  app/src/test/java/org/fcitx/fcitx5/android/input/bar/ClipboardSuggestionGateTest.kt
 485ca5056872105b983e84f83213428179bcf888f80af8244c21c48604db475a  app/src/test/java/org/fcitx/fcitx5/android/input/bar/EmojiIdlePolicyTest.kt
 fb47616853442a321de68aa0a613039d2efcb54e1bb55690088073645a61ff2c  app/src/test/java/org/fcitx/fcitx5/android/input/bar/SystemCandidateBlurPolicyTest.java
@@ -2560,9 +2562,9 @@ d05bb9bf2d0f025638ba3536ae956bfb1ab8d81847728611440c0b979889abff  app/src/test/j
 13ccb7e7ba009f728db560c6cd69d593b29c17bff2443460c76f533ec1ac9967  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/CandidateTextFilterTest.kt
 b786c308137f70a5e060336efeb9a1318606f5aaf1cf487a3294692a0abdd5dd  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/CandidateVariantCollapseTest.kt
 9df62051d97b8dd06c20a120e013299e14edd296b65b4d45749de2caa372ca68  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/CommonPhrasesTest.kt
-989d8857ddc5c5760eee157ef166b2687648b51743a4f3e8364f26868566d7a0  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/CommonReadingsTest.kt
+900aa53ea06f2dd532ed50c350ff2fc1feea3265c5f5447105a601dd9be717be  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/CommonReadingsTest.kt
 8e25599caa89ff7ae3940713f6eccf4df6af8cd39799e35178f3ec6908f4f250  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/CompositeCandidateScoreTest.kt
-905bce982f73fb01a99dc52b0f55f083b44838e522d15c36e73d9a13d549fea9  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/CompositionQualityTest.kt
+14f136955c336600a0eabaa61e8d3a60b77b3b998e48ac7206dbd497af5b8bc6  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/CompositionQualityTest.kt
 e801bde686b3255975cd54c16d37753de8c6e5edea2a3c1caf0bcbfb07cf1ce3  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/ContactsCandidateSourceTest.kt
 5042b26866fcf8a2574df18c88bd8b66023d7e2a18f325e9a047bc69cb75be5c  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/ContextCorrectionTest.kt
 d18cc2382a8e58967116afded10f72d727d7ce6955fc07fe5a26594aaddda05f  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/CorrectionConfidenceTest.kt
@@ -2590,7 +2592,7 @@ e6e4984e90f789c493a62d39fcf265abc4cb95bf21ec9ab2a83c17afe6a63b9f  app/src/test/j
 f25ebd9816169fb69b188b7ede9d2f143f17fdae38da05d940b9913eff46d2d2  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/KaomojiSuggestionsTest.kt
 9bf563530b880df7946d800c267f61b04f8aa44635d98990e5e34b97bcc2e99e  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/LatinCandidatesBundledDictionaryTest.kt
 b8e4f79ad2d10f7edfe0a5507a75ce5633547a391a65db32a41185bf520e6793  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/LatinCandidatesTest.kt
-63d4eab4a9dcbc1504ceb33f2c97b99dc65ca41c26c2966eb086591cf1fbb0fe  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/MicroHistogramTest.kt
+2fe0b4bdea1c52f0e40c61439a7de3cededaadcaed1897f1cb2ce95b10e2586f  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/MicroHistogramTest.kt
 3b41c0537fd1aa7f5e305f264ab85b129ce8b0d78c95c670ab14ded486e06aa8  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/MixedProductTest.kt
 8c531d69c113d3fc989d0800cf399ba98548eadcceb54e33b179e4a9e783c47a  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/NeighborKeyVariantsTest.kt
 af1edca8400db864a26c733753a48f8f1d857b46b043dc863085037d4401bca7  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/NineKeyAllBinaryBitPackingTest.kt
@@ -2701,7 +2703,7 @@ e21338f006efa43636a28e2d4663032008bc96d8d7ea95e506000e5ce8e85563  app/src/test/j
 cc5622bdc91131c563df78ff6caacf8e6062aa07bf804e50cb83d078da1f9bfb  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/horizontal/FullSpellingOrderTest.kt
 cb921f78b0e6f61114f37d81931fe603c0ee4a3508f4363739c6107adea24ad1  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/horizontal/InitialCandidateStripTest.kt
 f1170a9f0762152fce1580441f3236d227edbe6800e602d2b940f68bfbbc5d61  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/horizontal/LongReadingGuardTest.kt
-4436fb98fddfe4d0ba1abc8431087b76c196657628e2f7a7c975ee4ba6c52147  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/horizontal/ReadingBoundaryTest.kt
+2449207ea8db9a246e3bec2c8a2b1e2aafb1ed93da5f1dbd2cf7a68852c2d3b4  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/horizontal/ReadingBoundaryTest.kt
 daf6785a616f7fb1767f839b75b1d10ae7a4f4befc0346428ca5d172edb6ddee  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/horizontal/ReadingPresentationTest.kt
 7fbefed4e9eb98aca0f87313d08edab2e23ba9327e83e9987f2421825566d4f2  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/horizontal/ReadingSelectionTest.kt
 243d4ea98efada0b8c7e541840358beab107b8c5f5e15f64f60da477a89c1ffa  app/src/test/java/org/fcitx/fcitx5/android/input/candidates/horizontal/SegmentContinuationTest.kt
@@ -2866,7 +2868,7 @@ fdc3f889cc69d9e657f9cd229aeeee8f02b89b84f33688ff598f3367c73abb09  app/src/test/j
 320108ba106db64a7c0e88867b8f71c68ac9ba66a42ec83248bdd468c1b14f36  app/src/test/java/org/fcitx/fcitx5/android/ninekey/NineKeyCandidateMergeTest.kt
 3c81ad80dcf6dbc9dd4111f9c01cdcaf6dbef6570e50f8f459af8e05253005fb  app/src/test/java/org/fcitx/fcitx5/android/ninekey/NineKeyCandidateTierTest.kt
 0386584de03af60a9c085ff35aacf76487d37a1e707ccf1a82afafaf0dd313ed  app/src/test/java/org/fcitx/fcitx5/android/ninekey/NineKeyCommitPipelineTest.kt
-16a67f8c5aa7062e8f454f050596045dfa05295e31608fe74bbc95b2d08a1608  app/src/test/java/org/fcitx/fcitx5/android/ninekey/NineKeyExpandedShortRecallTest.kt
+18a47eb683b77f7c07847511a52238d520af6edcca6f6be3713fe11ffd3e1e04  app/src/test/java/org/fcitx/fcitx5/android/ninekey/NineKeyExpandedShortRecallTest.kt
 20dfa89fc56cff01c81b73a613279a6c848dcdf7311fb9d9bfcad6cdb3d66955  app/src/test/java/org/fcitx/fcitx5/android/ninekey/NineKeyFormatCandidatesTest.kt
 736310ce592485969f1a44c050cd8514d36778fbf0515eaedf69d0e4cec7f61d  app/src/test/java/org/fcitx/fcitx5/android/ninekey/NineKeyGoldenCasesTest.kt
 fed67001034d6b1c386b7a5e4b8b5bca82544f7391049b03a02a46295bbcebc9  app/src/test/java/org/fcitx/fcitx5/android/ninekey/NineKeyInvariantTest.kt
@@ -2939,7 +2941,7 @@ f4f70d7f8028a98ff1a112981f659bc0c971bac4fe839eb5a0dbb94bca191cb3  build-logic/co
 79da23b002486f102e78b22bf6101595d8bbce94ee719891f6cdbe4fe01c24aa  build-logic/convention/src/main/kotlin/NativeLibConventionPlugin.kt
 734408378f172ef5985d6f1a93ce5662a58bfec35670a2af8a5b03aeeb1ee2d6  build-logic/convention/src/main/kotlin/ProjectExtensions.kt
 3ef10bd984fd0f3d5ba6e7cde63458ec7b4b14fa5547142f1225a67cf4b24371  build-logic/convention/src/main/kotlin/Utils.kt
-e325215a2c3cfb6a73ed1d28726143cd0a56c5c2351287344461ec99ca56ee03  build-logic/convention/src/main/kotlin/Versions.kt
+b1a0a09b82397864412417eaa3bff1d6c5b1ce128145e81312425ecbd624bd0e  build-logic/convention/src/main/kotlin/Versions.kt
 128850cfeb97f9b41f9680ffdafb077355d60ca904798e5975c7754f43d9bd31  build-logic/gradle.properties
 cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8  build-logic/gradle/wrapper/gradle-wrapper.jar
 e6c890852840c54cfc57f968f65c6fcabe310ba719e1ff6b2d11126ecb43ac31  build-logic/gradle/wrapper/gradle-wrapper.properties
@@ -2992,7 +2994,7 @@ e5eeaf6d263c493619982fd3638e6135077311d08c961e1fe128f9107d29ebc6  desktop/clipbo
 afc1653b666b64a2386b7b9b914406904f45c20b9571765d8c1121b513313179  desktop/clipboard-sync/vendor/bouncycastle/LICENSE.md
 8869f198f5916d5346f2687dd9beacb4a20dffc04effbfdbd0cf600c5f6c798b  desktop/penguin-melancholy.epub
 2d75a653aaeb4740752fb753f73ef331da5e8ce0830bfb2d6c87c4dac260b59d  docs/INTEGRATION.md
-13de73a19c0bc3cf010b885c73591c2f9767bde8a956da57ec0dd2cf34120c10  docs/RELEASE-CHECKLIST.md
+6d38a08a70f374ace904d67cd9b4f2b6880d58bd979ca9cc9ec8079545ef3994  docs/RELEASE-CHECKLIST.md
 71fb075fe6ff16ef4f7ff447c55d94d63797c398b56207effce04f1d902ae61a  docs/RELEASE70.md
 b64ae9076900fe8c3cde742ab677d88acc70368357301b7e7605063a58c453c7  docs/RELEASE72.md
 6ffe1b95afb064a2578ede93b3258ad6b5ff7d0dec112fabf0ce63f45f6e3ff7  docs/UPDATES.md
@@ -3119,9 +3121,10 @@ f675b6f6d2a925e3c0f326200b91786de6df14011210ba12283c44b5acc93d99  settings.gradl
 9c11fdaf96c01dcdf183f5aeeedcc8b0f08d66db71a4ef7398c47700a25ac13c  site/build.py
 f003968d274cf38ca8825efd358b3872abbb92c734753ba9a81652c3e01ab6ab  site/download-sw.js
 fde6757cb8e7fba07c6c4a745133532287a9b7c7644402e8ea46bad5ad10b119  site/film-poster.jpg
-ddf0eaad29772b52b24fc1d0a2d3cda94c7a962f9879c13245adfa4c673297b0  site/index.html
-19b6e7f2ca965831b186d88dc69d36527f17442335f17bd4b62a4eacb47bd12d  site/parts.json
+6b28e696431a8909532bad32f915bce85525f7e212a02a0b824f24093725d716  site/index.html
+5b46e27355f5c1cdacb1197263100fe3b3d4c43b45b066a7bb31ab083083c118  site/parts.json
 fa17aa57c9c5664fdc1468f5ca06ccb1e494e88705eae8e7b4a740df88590d19  site/style.css
+011c239c2efdac2b4b057c93420ee57da9d5429c06caa041710341d174b811af  site/updates/11824cf466198651e321ac453e4ba4a40f02788cfd9e409884e9e3b54bbd8b01.plan
 3acd32f3e0967b11f2cf0fd794324ee3bf71bcddbe569d801126327004361ad8  site/updates/17e38b17130f09a950ed181b1169a8017d6595893971c6484772360b7de2b500.plan
 d536267c0d1e931dc9004f27c695ffae8d06d384aeb1b298ac7ff9a4402f1fd9  site/updates/606faed0af3d15875d25b34bb0bf044f7b5389c815ab25ba78a29f4bf845b801.plan
 eb89420b6af77f21f3fab927a3daa0d61096248191096c9b7ea91b3cf07600da  site/updates/c2f341191fd02b6563a3ebd4367962caef48ae40f22e92ea6915ce433413bb1b.plan

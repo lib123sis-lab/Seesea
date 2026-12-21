@@ -153,7 +153,9 @@ class CommonKeyActionListener :
             service.noteKeyDispatched(action !is KeyAction.LayoutSwitchAction)
             if (action is FcitxKeyAction || action is SymAction || action is DeleteSelectionAction ||
                 action is KeyAction.LayoutSwitchAction || action is MoveSelectionAction) {
-                horizontalCandidate.onTypingKey((action as? FcitxKeyAction)?.act)
+                horizontalCandidate.onTypingKey((action as? FcitxKeyAction)?.act,
+                    backspace = action is SymAction && action.sym.sym == FcitxKeyMapping.FcitxKey_BackSpace &&
+                        action.states == KeyStates.Virtual && modes.currentMode == InputModeController.Mode.PINYIN)
             }
             if (service.currentInputConnection != null &&
                 (action is FcitxKeyAction || action is SymAction || action is CommitAction)) {

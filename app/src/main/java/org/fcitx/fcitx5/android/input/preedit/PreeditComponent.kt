@@ -110,6 +110,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     // Cold native startup can lag the first few taps. This paint-only preview
     // never becomes a composition, selection target, or engine commit ticket.
     private var pendingKeys = ""
+    private var erasedFrom = ""
     internal val awaitingTypedKeys: Boolean get() = pendingKeys.isNotEmpty()
     private var onPreviewTimeout: (() -> Unit)? = null
     private var acknowledged = 0
@@ -120,7 +121,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         refresh?.invoke()
     }
 
-    internal fun awaitingSuffix(native: String) = PendingSpelling.behind(pendingKeys, native)
+    internal fun awaitingSuffix(native: String) = PendingSpelling.behind(pendingKeys, native, erasedFrom)
 
     private fun armPreviewTimeout() {
         ui.root.removeCallbacks(expireKeys)
@@ -131,10 +132,27 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     internal fun clearPendingKeys() {
         if (pendingKeys.isEmpty()) return
         pendingKeys = ""
+        erasedFrom = ""
         acknowledged = 0
         onPreviewTimeout = null
         ui.root.removeCallbacks(expireKeys)
         if (!hasComposition) hide(PreeditLifecycle.currentGeneration)
+    }
+
+    internal fun previewBackspace(refresh: () -> Unit) {
+        // Only edit a preview that already owns the caret. The engine handles
+        // the last character, selections, partial commits and ordinary deletes.
+        if (pendingKeys.length < 2 || !pinyinEngine || NineKeyLocalCandidates.preview() != null ||
+            !ui.root.isAttachedToWindow) {
+            clearPendingKeys()
+            return
+        }
+        erasedFrom = PendingSpelling.erasedSource(pendingKeys, erasedFrom)
+        pendingKeys = pendingKeys.dropLast(1)
+        acknowledged = minOf(acknowledged, pendingKeys.length)
+        onPreviewTimeout = refresh
+        ui.updateLocal(pendingKeys)
+        armPreviewTimeout()
     }
 
     internal fun previewTypedKey(key: Char?, refresh: () -> Unit) {

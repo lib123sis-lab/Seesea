@@ -107,6 +107,17 @@ object LocalSendTransferLog {
      * full: a multi-file send must show every file, never a truncated tail. Corrupt or
      * missing storage reads as empty.
      */
+    // Only the bounded, immutable UI snapshot can be read on the main thread.
+    // Invalidate before publishing the new revision. Never hold a Context or a View.
+    @Volatile private var snapshot: List<Entry>? = null
+    internal fun cachedRecent(): List<Entry>? = snapshot
+    internal fun warmRecent(context: Context) {
+        if (snapshot != null || !LocalSendSettings.allowed(context) || !LocalSendSettings.savesHistory(context)) return
+        synchronized(lock) {
+            if (snapshot == null) snapshot = readEntries(File(context.filesDir, DIR_NAME)).take(UI_ROWS)
+        }
+    }
+
     fun recent(context: Context, limit: Int = UI_ROWS): List<Entry> = synchronized(lock) {
         if (limit <= 0) return emptyList()
         val all = read(context)
@@ -166,6 +177,10 @@ object LocalSendTransferLog {
                 legacy.deleteRecursively()
             }
         }
+        return readEntries(dir)
+    }
+
+    private fun readEntries(dir: File): MutableList<Entry> {
         val file = File(dir, LOG_FILE)
         if (!file.isFile) return mutableListOf()
         return runCatching {
@@ -193,6 +208,7 @@ object LocalSendTransferLog {
             file.writeText(text)
             tmp.delete()
         }
+        snapshot = null
         revision++
         for (value in dropped) runCatching {
             val uri = Uri.parse(value)

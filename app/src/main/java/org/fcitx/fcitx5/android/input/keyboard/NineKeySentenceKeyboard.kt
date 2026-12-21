@@ -1866,7 +1866,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                     (PinnedCandidates.words(context, buffer) + learnedShortcuts + shortcuts.map { it.value }).toSet())
         )
         val qualityOrder = if (freeReading && !narrowed && !lockedReading && !focusedTail &&
-            carried == null && shortcuts.isEmpty() && learnedLeader == null && move == null &&
+            carried == null && move == null &&
             frequentExact.isNotEmpty() && PinnedCandidates.words(context, buffer).isEmpty()) {
             org.fcitx.fcitx5.android.input.candidates.CandidateQuality.order(
                 assembledWords, frequentExact,
@@ -1875,7 +1875,12 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 { assembledWords[it] in learnedShortcuts || assembledWords[it] in shortcutWords ||
                     allSegmentChips.any { chip -> chip.word == assembledWords[it] } })
         } else null
-        val orderedPublished = qualityOrder?.map { assembledWords[it] } ?: assembledWords
+        val qualityRanked = qualityOrder?.map { assembledWords[it] } ?: assembledWords
+        val orderedPublished = if (buffer.length == 4 && freeReading && unclaimed && !focusedTail &&
+            carried == null && move == null)
+            commonIndex.balanceFourDigits(buffer, qualityRanked, common) { word ->
+                allSegmentChips.any { it.word == word }
+            } else qualityRanked
         // Correct the hint after final ranking without changing native commit spans.
         val compact = if ((selectedKey == null || selectedMixed.isNotEmpty()) && overrideText == null && pickedSegmentation == null &&
             shortcuts.isEmpty() && buffer.length >= 2) {

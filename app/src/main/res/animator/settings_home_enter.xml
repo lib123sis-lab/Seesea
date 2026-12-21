@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home to section only. 400 ms + 500 ms. Honor system animator duration scale. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:ordering="together">
+    <objectAnimator
+        android:propertyName="translationY"
+        android:valueFrom="18dp"
+        android:valueTo="0dp"
+        android:valueType="floatType"
+        android:duration="900"
+        android:interpolator="@interpolator/settings_home_settle" />
+    <objectAnimator
+        android:propertyName="alpha"
+        android:valueFrom="0.88"
+        android:valueTo="1"
+        android:valueType="floatType"
+        android:duration="900"
+        android:interpolator="@interpolator/settings_home_settle" />
+</set>

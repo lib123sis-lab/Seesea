@@ -4,20 +4,20 @@
   "sourceRows": {
     "daily-vocabulary": 597,
     "personal-vocabulary": 1004,
-    "common-readings": 3378,
+    "common-readings": 3393,
     "hotwords": 454,
     "verified-vocabulary": 2956,
     "music-vocabulary": 5466
   },
   "overlayTiers": {
     "A": 286,
-    "B": 3024,
+    "B": 3028,
     "C": 303,
     "D": 7767,
-    "E": 2321
+    "E": 2332
   },
   "overlayDuplicates": 154,
-  "uniqueOverlay": 13701,
+  "uniqueOverlay": 13716,
   "aliases": [
     [
       "233354",
@@ -49,24 +49,24 @@
     ]
   ],
   "rejected": [],
-  "compactRows": 9445,
+  "compactRows": 9460,
   "originalRows": 219379,
   "originalUnique": 219375,
-  "keys": 149386,
-  "fullRows": 222560,
-  "bytes": 5109026,
+  "keys": 149391,
+  "fullRows": 222566,
+  "bytes": 5109220,
   "inputs": {
     "usr/share/fcitx5/pinyin/t9-full.txt": "e96dd918c6b5bfa92ebf8d1c34d4250e95ee5ca1bce1a71f582b4158a3fbd2ec",
     "ranking/jieba-pos.tsv": "a7954c568a5b3df3a3115f8a20b287db18b1e6dcfbcffcac68c24427e54854ba",
     "dictionaries/daily-vocabulary.tsv": "7e87fa038dd03139e489c04e566f8de93f0f97eb950bf7deb2ee6e7e7051aedd",
     "dictionaries/personal-vocabulary.tsv": "5615b15fbe448fa7da8a803cf64a91e2c689f58e53eedf4011a8d329ac9923e3",
-    "dictionaries/common-readings.tsv": "32f11cedd0c6c833041299e2816c0705969e3ce130e6f861e556a863fcfd0fbc",
+    "dictionaries/common-readings.tsv": "a1d16c755f4e9da2bf3a00e11ae0e7b5d291d2ff5c7384c213d0d40657de0567",
     "dictionaries/hotwords.tsv": "418f40ad55568f2bd3a777ab0871cc02a8e1a742f091ea167a311acbbfdc98a7",
     "dictionaries/verified-vocabulary.tsv": "e097c3b883e063010fb351c061461c95731f41f6dfdfb6b33d3b4ee08522b616",
     "dictionaries/music-vocabulary.tsv": "a97678b36e7bab6437dd8a9f7944eafb81f8a5557cdf046ebd318a5bec56417d"
   },
   "outputs": {
-    "full.slx": "15919d0cd8b3befc978ac8d7c0527261414891adfa9f337d7e3948ee6fcf3922",
-    "readings.tsv": "8bc5eb1e0285d1e9576fc10e76c93b2a49480ab87c6dfcccf5f1b902fe2cac3f"
+    "full.slx": "93eed5097a9956310d8851b6cd83e7d09434739d2e4d5f852d5c7ef2b77c9e70",
+    "readings.tsv": "119a34c4506f4b5660780d517f3f2dcb3f54aa422e9dbba8122a8f241fa44f1b"
   }
 }

@@ -752,7 +752,9 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         }
         // 二.7：候选条末尾常驻 😊 入口（显示最近用过的表情），点击展开现有的表情窗。
         // 三.1（m01600 A2）：九键同样保留这个入口，让两套键盘的候选条内容一致。
-        if (allowEmoji && CandidateEmoji.showEntry(host.englishMode)) {
+        // The bar can become visible before the first engine page arrives.
+        // Never leave a standalone picker ticket in the idle adapter.
+        if (allowEmoji && CandidateEmoji.showEntry(host.englishMode, hasCandidates = outTexts.isNotEmpty())) {
             val glyph = CandidateEmoji.entryGlyph(host.recentEmoji)
             if (seen.add(glyph)) {
                 outTexts.add(glyph)

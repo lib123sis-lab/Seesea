@@ -20,6 +20,30 @@ internal object PortableDictionary {
     @Serializable
     private data class Batch(val id: String, val name: String, val createdAt: Long, val keys: List<UserDictKey>)
 
+    // Old stores can retain positions without codes and references to deleted
+    // rows. Mirror the live reader on a copy, never relax archive validation.
+    fun export(raw: String): ByteArray? {
+        require(raw.length <= MAX_BYTES && raw.toByteArray().size <= MAX_BYTES) { "个人词典超过 16 MiB" }
+        val snapshot = Json.decodeFromString<Snapshot>(raw)
+        val entries = snapshot.entries.map { row ->
+            row.copy(weight = row.weight.coerceIn(UserDictStore.MIN_WEIGHT, UserDictStore.MAX_WEIGHT),
+                position = row.position?.takeIf { row.code.isNotEmpty() && it in 1..99 },
+                translation = TranslationTerms.normalize(row.translation))
+        }
+        val keys = entries.mapTo(hashSetOf()) { it.key }
+        val batches = snapshot.batches.mapNotNull { batch ->
+            val active = batch.keys.filter(keys::contains).distinct()
+            if (active.isEmpty()) null else batch.copy(keys = active)
+        }
+        val clean = if (entries == snapshot.entries && batches == snapshot.batches) raw else
+            Json.encodeToString(Snapshot.serializer(), snapshot.copy(entries = entries, batches = batches))
+        return try {
+            if (validate(clean)) clean.toByteArray() else null
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("个人词典或导入批次校验失败", e)
+        }
+    }
+
     fun validate(raw: String): Boolean {
         require(raw.length <= MAX_BYTES && raw.toByteArray().size <= MAX_BYTES)
         val snapshot = Json.decodeFromString<Snapshot>(raw)

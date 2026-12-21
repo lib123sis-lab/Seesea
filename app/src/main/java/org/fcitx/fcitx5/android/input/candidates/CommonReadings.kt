@@ -11,7 +11,12 @@ internal class CommonReadings private constructor(private val scores: Map<String
     // syllable or the first two initials. Index those two possibilities only.
     private val mixed = HashMap<String, MutableList<Entry>>()
 
-    internal data class Continuation(val word: String, val lastStart: Int)
+    internal data class Continuation(val word: String, val lastStart: Int, val reading: String)
+    // Two phrases can share a spoken three-syllable stem, e.g. 常觉亏欠 / 常觉愧疚.
+    // Keep them as alternatives only. A third match or a different stem cancels the pair.
+    private val shared = HashMap<String, List<String>>()
+    fun sharedEndings(code: String): List<String> =
+        if (full[code].isNullOrEmpty()) shared[code].orEmpty() else emptyList()
     // Built with the dictionary, never from user text. A collision has no unique completion.
     private val continuations = HashMap<String, Continuation?>()
     fun continuation(code: String): Continuation? =
@@ -25,11 +30,19 @@ internal class CommonReadings private constructor(private val scores: Map<String
         if (word.length == 4 && score in 1..99) return
         val syllables = reading.split(' ')
         fun register(key: String, start: Int, last: Int) {
-            val item = Continuation(word, last)
+            val item = Continuation(word, last, reading)
             for (size in start until key.length) {
                 val prefix = key.take(size)
-                if (prefix !in continuations) continuations[prefix] = item
-                else if (continuations[prefix] != item) continuations[prefix] = null
+                val previous = continuations[prefix]
+                if (previous == null && prefix !in continuations) continuations[prefix] = item
+                else if (previous != item) {
+                    if (previous != null && size == last && last == previous.lastStart && key == typed &&
+                        word.length == 4 && previous.word.length == 4 && word.take(2) == previous.word.take(2) &&
+                        reading.substringBeforeLast(' ') == previous.reading.substringBeforeLast(' ')) {
+                        shared[prefix] = listOf(previous.word, word)
+                    } else if (prefix in shared && word !in shared.getValue(prefix)) shared.remove(prefix)
+                    continuations[prefix] = null
+                }
             }
         }
         val last = typed.length - syllables.last().length
@@ -47,7 +60,8 @@ internal class CommonReadings private constructor(private val scores: Map<String
         }
     }
 
-    private fun mixedWords(code: String, nine: Boolean): List<String> {
+    private inline fun mixedWords(code: String, nine: Boolean, onMatch: (String) -> Unit,
+                                  onPartial: (String, String?) -> Unit): List<String> {
         if (code.length !in 4..40) return emptyList()
         val bucket = mixed[code.take(2)] ?: return emptyList()
         val result = ArrayList<String>(4)
@@ -56,10 +70,12 @@ internal class CommonReadings private constructor(private val scores: Map<String
             // Each set bit is a reachable input offset. Consume one initial or
             // a whole syllable, without enumerating 2^n spelling variants.
             var offsets = 1L
+            var previousFull = 0L
             var start = 0
             while (start < reading.length && offsets != 0L) {
                 val end = reading.indexOf(' ', start).let { if (it < 0) reading.length else it }
                 var next = 0L
+                var fullEnds = 0L
                 while (offsets != 0L) {
                     val at = offsets.countTrailingZeroBits()
                     offsets = offsets and (offsets - 1)
@@ -68,13 +84,30 @@ internal class CommonReadings private constructor(private val scores: Map<String
                         val c = reading[pos]
                         val i = at + pos - start
                         if (i >= code.length || code[i] != (if (nine) KEYS[c - 'a'] else c)) break
+                        // Reuse reachable offsets. Require a mixed head and two or more
+                        // letters of the final syllable without indexing permutations.
+                        if (!nine && end == reading.length && i == code.lastIndex && pos > start &&
+                            pos + 1 < end && code.length >= 7 && word.length in 4..8 &&
+                            at > word.length - 1 && at < start - (word.length - 1) &&
+                            word.all { it in '㐀'..'鿿' }) {
+                            // Keep the penultimate syllable only when the matcher actually
+                            // consumed it in full. An initial cannot rule out a homophone.
+                            val previous = if (previousFull and (1L shl at) != 0L)
+                                reading.substring(0, start - 1).substringAfterLast(' ') else null
+                            onPartial(word, previous)
+                        }
+                        if (!nine && pos + 1 == end && pos > start) fullEnds = fullEnds or (1L shl (i + 1))
                         if (pos == start || pos + 1 == end) next = next or (1L shl (i + 1))
                     }
                 }
+                previousFull = fullEnds
                 offsets = next
                 start = end + 1
             }
-            if ((offsets and (1L shl code.length)) != 0L && word !in result) result.add(word)
+            if ((offsets and (1L shl code.length)) != 0L) {
+                if (!nine) onMatch(reading)
+                if (word !in result) result.add(word)
+            }
             if (result.size == (if (nine && code.length <= 6) 16 else 4)) break
         }
         return result
@@ -264,6 +297,37 @@ internal class CommonReadings private constructor(private val scores: Map<String
 
     // Keep the decoder's best path, but place unsupported long splices after
     // shorter alternatives. Only inspect the visible end of a potentially large list.
+    // Make one distinct four-initial phrase visible on a crowded T9 page.
+    // Retain both leaders, all exact readings and the original commit tickets.
+    fun balanceFourDigits(code: String, words: List<String>, hits: Matches,
+                          segment: (String) -> Boolean = { false }): List<String> {
+        if (code.length != 4 || code.any { it !in '2'..'9' } || words.size < 4 ||
+            hits.contextual || words[2] in hits.exact) return words
+        val priority = hits.priorityInitials.firstOrNull { it.length == 4 && initialsOf(it, code) != null }
+        val limit = minOf(16, words.size)
+        val from = if (priority != null) {
+            (3 until limit).firstOrNull { words[it] == priority }
+        } else {
+            // Two phrases starting with the same pair compete for one visible
+            // slot. Require independent frequency evidence for a different pair.
+            val second = words[1]
+            if (second.length != 4 || words[2].length != 4 ||
+                !second.regionMatches(0, words[2], 0, 2)) return words
+            (3 until limit).filter { i ->
+                val candidate = words[i]
+                candidate.length == 4 && (scores[candidate] ?: 0) >= 100 &&
+                    !candidate.regionMatches(0, second, 0, 2) &&
+                    !candidate.regionMatches(0, words[0], 0, 2) && initialsOf(candidate, code) != null
+            }.maxByOrNull { scores[words[it]] ?: 0 }
+        } ?: return words
+        if (segment(words[from])) return words
+        // Keep the first literal segment in reach. Inserting a whole phrase
+        // after it preserves both the prefix action and its syllable span.
+        val slot = if (segment(words[2])) 3 else 2
+        if (from <= slot || words[slot] in hits.exact || segment(words[slot])) return words
+        return words.toMutableList().apply { add(slot, removeAt(from)) }
+    }
+
     fun orderAlternatives(words: List<String>, completion: String?, matches: Matches, protected: Set<String>): List<String> {
         if (words.size < 2) return words
         val head = words.first()
@@ -544,7 +608,9 @@ internal class CommonReadings private constructor(private val scores: Map<String
 
     data class Matches(val exact: List<String>, val abbreviated: List<String>, val alternatives: List<String>,
                        val priorityInitials: List<String> = emptyList(), val repeatedKey: String? = null, val contextual: Boolean = false,
-                       val correction: String? = null, val gridOnly: List<String> = emptyList()) {
+                       val correction: String? = null, val gridOnly: List<String> = emptyList(),
+                       val mixedCompletion: String? = null, val mixedPenultimate: String? = null,
+                       val uniqueMixedReading: String? = null) {
         // A complete syllable also looks like an abbreviation (chan -> ch + an).
         // Preserve real homographs such as xian / xi an, but never fabricate a typo.
         // Only a complete multi-character spelling may displace a shorter prefix.
@@ -570,7 +636,9 @@ internal class CommonReadings private constructor(private val scores: Map<String
 
         fun excluding(blocked: Set<String>) = if (blocked.isEmpty()) this else Matches(
             exact.filterNot(blocked::contains), abbreviated.filterNot(blocked::contains), alternatives.filterNot(blocked::contains),
-            priorityInitials.filterNot(blocked::contains), repeatedKey?.takeUnless(blocked::contains), contextual, correction?.takeUnless(blocked::contains), gridOnly.filterNot(blocked::contains)
+            priorityInitials.filterNot(blocked::contains), repeatedKey?.takeUnless(blocked::contains), contextual, correction?.takeUnless(blocked::contains), gridOnly.filterNot(blocked::contains),
+            mixedCompletion?.takeUnless(blocked::contains), mixedPenultimate?.takeUnless { mixedCompletion in blocked },
+            uniqueMixedReading?.takeUnless { abbreviated.singleOrNull() in blocked }
         )
         val words = (exact + abbreviated + alternatives).distinct()
 
@@ -606,7 +674,19 @@ internal class CommonReadings private constructor(private val scores: Map<String
         val base = if (nine && code.length in 3..8 && exact.size < 5)
             SharedCandidateOrder.reserveInitial(ranked, initialWords(code), 5 - exact.size, priority.size, scores)
         else ranked
-        val extra = mixedWords(code, nine)
+        var partial: String? = null
+        var ambiguous = false
+        var penultimate: String? = null
+        var matched: String? = null
+        val extra = mixedWords(code, nine, { reading ->
+            matched = if (matched == null || matched == reading) reading else ""
+        }) { word, previous ->
+            if (partial == null) {
+                partial = word
+                penultimate = previous
+            } else if (partial != word) ambiguous = true
+            else if (penultimate != previous) penultimate = null
+        }
         val supplemented = SharedCandidateOrder.supplement(base, if (extra.size > 4) extra.subList(0, 4) else extra, scores)
         val abbreviated = if (nine && code.length in 4..6 && exact.size < 5)
             SharedCandidateOrder.numericAlternatives(supplemented, initialWords(code), scores,
@@ -766,8 +846,14 @@ internal class CommonReadings private constructor(private val scores: Map<String
             }
             tail.sortedByDescending { scores[it] ?: 0 }.take(4)
         } else extra.drop(4)
+        val unique = if (!ambiguous && exact.isEmpty() && extra.isEmpty() && base.isEmpty() &&
+            code !in continuations) partial else null
         val hits = Matches(exact, abbreviated, alternatives.take(alternativeLimit), priority, repeatedKey,
-            correction = correction, gridOnly = gridOnly)
+            correction = correction, gridOnly = gridOnly,
+            mixedCompletion = unique, mixedPenultimate = if (unique != null) penultimate else null,
+            uniqueMixedReading = matched?.takeIf { it.isNotEmpty() && code.length >= 7 &&
+                exact.isEmpty() && base.isEmpty() && extra.size == 1 && extra.first().length in 4..8 &&
+                abbreviated == extra && code !in continuations })
         synchronized(recent) { recent[key] = hits }
         return hits
     }

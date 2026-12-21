@@ -5,12 +5,93 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommonReadingsTest {
+    @Test fun completeMixedEvidenceRequiresASingleReading() {
+        val phrase = "将奈之何\tjiang nai zhi he"
+        val db = CommonReadings.build(sequenceOf(phrase))
+        assertEquals("jiang nai zhi he", db.lookup("jiangnzhihe", false).uniqueMixedReading)
+        assertNull(db.lookup("jiangnzhihe", false).excluding(setOf("将奈之何")).uniqueMixedReading)
+        assertNull(db.lookup("jiangnaizhihe", false).uniqueMixedReading)
+        assertNull(db.lookup("jnzh", false).uniqueMixedReading)
+        for (other in listOf("江南之鹤\tjiang nan zhi he", "将奈之何\tjiang nan zhi he"))
+            assertNull(CommonReadings.build(sequenceOf(phrase, other)).lookup("jiangnzhihe", false).uniqueMixedReading)
+    }
+
+    @Test fun mixedCompletionRemembersOnlyFullyConsumedSyllables() {
+        val db = CommonReadings.build(sequenceOf("我明天去上班\two ming tian qu shang ban"))
+        val hit = db.lookup("wmtqshangba", false)
+        assertEquals("我明天去上班", hit.mixedCompletion)
+        assertEquals("shang", hit.mixedPenultimate)
+        assertNull(hit.excluding(setOf("我明天去上班")).mixedPenultimate)
+        val abbreviated = db.lookup("womingtqsba", false)
+        assertEquals("我明天去上班", abbreviated.mixedCompletion)
+        assertNull(abbreviated.mixedPenultimate)
+    }
+
+    @Test fun mixedTailRequiresUniqueEvidenceAndAllPreviousSyllables() {
+        val rows = listOf("津津有味\tjin jin you wei", "我不明白\two bu ming bai")
+        val db = CommonReadings.build(rows.asSequence())
+        assertEquals("津津有味", db.lookup("jjyouwe", false).mixedCompletion)
+        assertEquals("我不明白", db.lookup("wobmingba", true).mixedCompletion)
+        for (code in listOf("womingba", "wobmingbai", "wobmingb", "962646422"))
+            assertNull(code, db.lookup(code, false).mixedCompletion)
+        assertNull(db.lookup("jjyouwe", false).excluding(setOf("津津有味")).mixedCompletion)
+        for (other in listOf("我不明摆\two bu ming bai", "我不明吧\two bu ming ba")) {
+            assertNull(CommonReadings.build((rows + other).asSequence()).lookup("wobmingba", false).mixedCompletion)
+        }
+    }
+
+    @Test fun sharedEndingsRequireMatchingStemsAndNeverOverrideAnExactReading() {
+        val rows = listOf("常觉亏欠\tchang jue kui qian", "常觉愧疚\tchang jue kui jiu")
+        val db = CommonReadings.build(rows.asSequence())
+        assertNull(db.continuation("changjuekui"))
+        assertEquals(listOf("常觉亏欠", "常觉愧疚"), db.sharedEndings("changjuekui"))
+        assertTrue(db.sharedEndings("changjueku").isEmpty())
+        assertEquals("常觉亏欠", db.continuation("changjuekuiq")?.word)
+        for (extra in listOf("常觉亏\tchang jue kui", "常觉亏损\tchang jue kui sun")) {
+            assertTrue(CommonReadings.build((rows + extra).asSequence()).sharedEndings("changjuekui").isEmpty())
+        }
+    }
+
+    @Test fun crowdedFourDigitStripOnlyMovesAnExistingVerifiedChoice() {
+        val db = CommonReadings.build(sequenceOf("春风化雨\tchun feng hua yu", "出发很远\tchu fa hen yuan"),
+            frequencies = mapOf("春风化雨" to 109, "出发很远" to 99))
+        val words = listOf("此", "充分发挥", "充分发言", "出发很远", "春风化雨")
+        val hit = db.lookup("2349", false)
+        assertEquals(listOf("此", "充分发挥", "春风化雨", "充分发言", "出发很远"),
+            db.balanceFourDigits("2349", words, hit))
+        assertSame(words, db.balanceFourDigits("2349", words, hit) { it == "春风化雨" })
+        val prefix = db.balanceFourDigits("2349", words, hit) { it == words[2] }
+        assertEquals(words.take(3), prefix.take(3))
+        assertEquals("春风化雨", prefix[3])
+        assertSame(words, db.balanceFourDigits("2349", words, hit.copy(exact = listOf(words[3]))) { it == words[2] })
+        assertSame(words, db.balanceFourDigits("2349", words, hit.copy(contextual = true)))
+        assertSame(words, db.balanceFourDigits("2349", words, hit.copy(exact = listOf(words[2]))))
+        assertSame(words, db.balanceFourDigits("cfhy", words, hit))
+        val absent = words.dropLast(1)
+        assertSame(absent, db.balanceFourDigits("2349", absent, hit))
+    }
+
     @Test fun wholeWordsOutrankAStalePrefixUsingShippedReadings() {
         val path = listOf(java.io.File("src/main/assets"), java.io.File("app/src/main/assets"))
             .first { it.isDirectory }.resolve("lexicon/readings.tsv")
         val lexicon = path.useLines { org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.parse(it) }
         val priorities = path.parentFile.parentFile.resolve("ninekey/initials-priority.txt").readLines()
         val db = CommonReadings.build(lexicon.rows.asSequence(), priorities, lexicon.scores)
+        for ((code, choices) in mapOf(
+            "9262" to listOf("早啊", "亚麻", "早", "要啊", "亚纳", "我不明白"),
+            "5599" to listOf("柳浪闻莺", "经济增长", "经济效益", "吉利星愿", "津津有味"))) {
+            val ranked = db.balanceFourDigits(code, choices, db.lookup(code, true))
+            assertEquals(choices.take(2), ranked.take(2))
+            assertEquals(choices.last(), ranked[2])
+            assertEquals(choices.sorted(), ranked.sorted())
+        }
+        for ((code, word) in mapOf("huankao" to "缓考", "shenqinghuankao" to "申请缓考",
+            "huankaoshenqing" to "缓考申请", "huankaoshenqingbiao" to "缓考申请表",
+            "jinji" to "紧急")) {
+            val matches = db.lookup(code, false)
+            assertEquals(code, word, matches.exact.firstOrNull())
+            assertEquals(code, word, matches.merge(listOf("皇考", "换"), false).first())
+        }
         for ((code, word) in mapOf("daiquji" to "待取件", "jjywe" to "津津有味",
             "yuqiongqianlim" to "欲穷千里目", "womingtianqushangb" to "我明天去上班")) {
             assertEquals(code, word, db.continuation(code)?.word)

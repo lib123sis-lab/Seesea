@@ -27,7 +27,8 @@ import org.fcitx.fcitx5.android.data.pinyin.KbkyFirstCandidateMigration
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.utils.InputMethodUtil
-import org.fcitx.fcitx5.android.utils.navigateWithAnim
+import org.fcitx.fcitx5.android.utils.settingsNavigationSource
+import org.fcitx.fcitx5.android.utils.sectionEntryMotion
 
 private class MenuRow(context: Context) : Preference(context) {
     var badge = false
@@ -69,7 +70,10 @@ private fun PaddingPreferenceFragment.entry(group: PreferenceGroup, id: String,
         setTitle(titleId)
         if (HomeLayout.showSummary(id)) setSummary(R.string.home_nearby_summary)
         setIcon(iconId)
-        setOnPreferenceClickListener { navigateWithAnim(route); true }
+        setOnPreferenceClickListener {
+            this@entry.settingsNavigationSource()?.navigate(route, sectionEntryMotion)
+            true
+        }
     })
 }
 
@@ -131,6 +135,9 @@ class MainFragment : PaddingPreferenceFragment() {
         // onResume reads the current IME, including changes made in system settings.
         // M-45: one-shot kbky first-candidate repair; no UI, never invents a phrase.
         val migrationContext = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            org.fcitx.fcitx5.android.data.localsend.LocalSendTransferLog.warmRecent(migrationContext)
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             if (withContext(Dispatchers.IO) { KbkyFirstCandidateMigration.applied(migrationContext) }) {
                 return@launch

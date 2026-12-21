@@ -31,6 +31,20 @@ class NineKeyExpandedShortRecallTest {
         assertFalse(NineKeyExpandedExtras.consumesWholeShortRun("55", "55", "洛克", listOf("洛克"), lk, lk))
         assertFalse(NineKeyExpandedExtras.consumesWholeShortRun("55", "55", "洛克", emptyList(), emptyList(), lk))
     }
+    @Test fun reserveOnlyExistingExpandedInitialsWithoutChangingTickets() {
+        val items = (0..60).map { "词$it" to (-it - 1) }
+        val result = NineKeyExpandedExtras.interleaveInitials(items,
+            listOf("词40", "词1", "隐藏", "词59", "词50", "词55"), setOf("词40"))
+        assertEquals(items.take(10), result.take(10))
+        assertEquals(items[59], result[10])
+        assertEquals(items[50], result[14])
+        assertEquals(items.toSet(), result.toSet())
+        assertEquals(items.size, result.size)
+        assertEquals(items.filterNot { it.first in setOf("词59", "词50") },
+            result.filterNot { it.first in setOf("词59", "词50") })
+        assertEquals(items, NineKeyExpandedExtras.interleaveInitials(items, listOf("未知"), emptySet()))
+    }
+
     @Test fun bundledShortInitialsReachExpandedCandidates() {
         val asset = listOf(File("src/main/assets/ninekey/t9-hotword-initials.tsv"),
             File("app/src/main/assets/ninekey/t9-hotword-initials.tsv")).first { it.isFile }

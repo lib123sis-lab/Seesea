@@ -47,6 +47,8 @@ import org.fcitx.fcitx5.android.input.candidates.CandidateViewHolder
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
 import org.fcitx.fcitx5.android.input.candidates.expanded.FocusedOptions
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
+import org.fcitx.fcitx5.android.input.candidates.NineKeyExpandedExtras
+import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
 import org.fcitx.fcitx5.android.input.candidates.expanded.CandidateGrid
 import org.fcitx.fcitx5.android.input.candidates.expanded.ExpandedWordWidth
 import org.fcitx.fcitx5.android.input.candidates.expanded.ExpandedCandidateLayout
@@ -670,7 +672,13 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                             .onFailure { Timber.w(it, "attach keyboard for empty candidates failed") }
                         return@collect
                     }
-                    val remaining = ExpandedDedup.dropShownPairs(surfaceTexts.zip(surfaceIndices), shownTexts)
+                    val unseen = ExpandedDedup.dropShownPairs(surfaceTexts.zip(surfaceIndices), shownTexts)
+                    val remaining = if (nineKeyActive && !emailActive && currentCode != null &&
+                        currentCode.length in 2..3 && exact?.code != currentCode && unseen.size > 12) {
+                        val table = NineKeyLexicon.current()?.shortHotwords
+                        if (table == null) unseen else NineKeyExpandedExtras.interleaveInitials(
+                            unseen, NineKeyExpandedExtras.shortInitials(table, currentCode), originalTexts)
+                    } else unseen
                     surfaceTexts = remaining.map { it.first }
                     surfaceIndices = remaining.map { it.second }
                     if (nineKeyActive || emailActive) {

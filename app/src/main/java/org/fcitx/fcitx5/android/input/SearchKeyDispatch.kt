@@ -2,6 +2,8 @@
 package org.fcitx.fcitx5.android.input
 
 import androidx.lifecycle.lifecycleScope
+import org.fcitx.fcitx5.android.BuildConfig
+import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -184,9 +186,17 @@ internal class SearchKeyDispatch(private val ime: FcitxInputMethodService, priva
     private fun send(key: FcitxKeyAction) {
         val session = ime.inputSessionId
         val editor = ime.currentInputConnection ?: return
+        val queued = if (BuildConfig.DEBUG) System.nanoTime() else 0L
         ime.postFcitxJob {
-            if (session == ime.inputSessionId && editor === ime.currentInputConnection)
+            if (session == ime.inputSessionId && editor === ime.currentInputConnection) {
+                val started = if (BuildConfig.DEBUG) System.nanoTime() else 0L
                 sendKey(key.act, key.states.states, key.code)
+                if (BuildConfig.DEBUG) {
+                    val sent = System.nanoTime()
+                    NineKeyPerf.recordMicros("engine.queue", (started - queued) / 1000)
+                    NineKeyPerf.recordMicros("engine.job", (sent - started) / 1000)
+                }
+            }
         }
     }
 }

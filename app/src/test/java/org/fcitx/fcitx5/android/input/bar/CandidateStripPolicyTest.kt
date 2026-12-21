@@ -156,6 +156,8 @@ class CandidateStripPolicyTest {
     @Test
     fun emojiEntryChipOnlyForChineseStrip() {
         // 二.7：中文 26 键常驻 😊 入口；九键本地候选与英文布局都不放行。
+        assertEquals(false, CandidateEmoji.showEntry(false, hasCandidates = false))
+        assertEquals(true, CandidateEmoji.showEntry(false, hasCandidates = true))
         assertEquals(true, CandidateEmoji.showEntry(false, false))
         assertEquals(false, CandidateEmoji.showEntry(true, false))
         assertEquals(false, CandidateEmoji.showEntry(false, true))

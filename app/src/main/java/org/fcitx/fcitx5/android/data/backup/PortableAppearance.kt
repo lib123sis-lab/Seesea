@@ -27,7 +27,26 @@ internal data class PortableAppearance(
         for ((key, value) in styles) {
             val name = key.substringAfter(':', "")
             require(name.isNotBlank() && name.length <= 128 && name.none(Char::isISOControl))
-            val range = when (key.substringBefore(':')) {
+            require(value in range(key, name)) { "主题参数超出范围" }
+        }
+        return this
+    }
+
+    fun files() = buildSet {
+        if (background) add(BACKGROUND)
+        fonts.keys.forEach { add("$it.font") }
+    }
+
+    companion object {
+        // Match KeycapStyle.load on older preference values. Only normalize
+        // local exports. Imported archives must still pass checked() as-is.
+        fun exportStyles(raw: Map<String, *>): Map<String, Int> = raw.mapValues { (key, value) ->
+            val limit = range(key, key.substringAfter(':', ""))
+            require(value is Int) { "主题参数类型异常" }
+            if (limit == 0..1) (if (value == 1) 1 else 0) else value.coerceIn(limit)
+        }
+
+        private fun range(key: String, name: String): IntRange = when (key.substringBefore(':')) {
                 "blur", "roundness", "photoBlur" -> 0..100
                 "opacity" -> 35..100
                 "brightness" -> 40..100
@@ -47,17 +66,7 @@ internal data class PortableAppearance(
                 }
                 else -> throw IllegalArgumentException("Unknown keycap property")
             }
-            require(value in range)
-        }
-        return this
-    }
 
-    fun files() = buildSet {
-        if (background) add(BACKGROUND)
-        fonts.keys.forEach { add("$it.font") }
-    }
-
-    companion object {
         const val BACKGROUND = "candidate-bar-background.png"
         private val FONT = Regex("[0-9a-f]{64}")
         fun decode(bytes: ByteArray, assets: Set<String>) =

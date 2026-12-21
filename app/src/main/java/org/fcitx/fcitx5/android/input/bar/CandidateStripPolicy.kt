@@ -188,8 +188,9 @@ internal object CandidateEmoji {
      * The 😊 entry chip only belongs to the Chinese 26-key strip: nine-key local candidates and
      * English t9 batches keep the strip entirely candidate-driven.
      */
-    fun showEntry(englishMode: Boolean, nineKeyLocalActive: Boolean = false): Boolean =
-        !englishMode && !nineKeyLocalActive
+    fun showEntry(englishMode: Boolean, nineKeyLocalActive: Boolean = false,
+                  hasCandidates: Boolean = true): Boolean =
+        hasCandidates && !englishMode && !nineKeyLocalActive
 
     /** True when a tapped/held chip index is the 😊 entry (it opens the picker, not a commit). */
     fun isEntry(index: Int): Boolean = index == ENTRY_INDEX

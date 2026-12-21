@@ -65,7 +65,7 @@ internal object NineKeyPerf {
     /** [notePublish] 的计数：每 [PERF_LOG_EVERY] 次发布打一轮分位小结。 */
     private val publishCount = AtomicInteger()
 
-    private class MutableStats {
+    private class MutableStats(bucketCount: Int = MicroHistogram.BUCKET_COUNT) {
         var samples: Int = 0
 
         /** [record] 路径累加毫秒。 */
@@ -79,7 +79,7 @@ internal object NineKeyPerf {
 
         /** [recordMicros] 路径的最慢微秒，与 [maxMs] 分开存，避免又混单位。 */
         var maxMicros: Long = 0L
-        val histogram = MicroHistogram()
+        val histogram = MicroHistogram(bucketCount)
     }
 
     /** 一次性读取构建/设备属性；由 [NineKeyLexicon] 的加载线程调用。 */
@@ -209,7 +209,15 @@ internal object NineKeyPerf {
         // release 构建里没人看这些数字，直接跳过；debug 构建保留以便真机定位。
         if (!debuggable) return
         if (label.isBlank() || durationMicros < 0L) return
-        val entry = microStats.getOrPut(label) { MutableStats() }
+        val entry = microStats.getOrPut(label) {
+            // A burst can queue behind many native decodes. Preserve the 250 µs
+            // resolution and the original range for existing UI budget checks.
+            MutableStats(when (label) {
+                "engine.queue" -> 8192
+                "engine.native", "engine.job" -> 2048
+                else -> MicroHistogram.BUCKET_COUNT
+            })
+        }
         synchronized(entry) {
             entry.samples++
             entry.totalMicros += durationMicros
@@ -313,7 +321,7 @@ internal object NineKeyPerf {
          * 这种门禁，上界判定更严格，不会把 16.2ms 的样本报成通过。
          */
         val p95Micros: Long = 0L,
-        /** 超出直方图量程（>64ms）的样本数；这些样本必然是超预算的，单独计数。 */
+        /** 超出各标签直方图量程（默认 64ms）的样本数；这些样本必然是超预算的，单独计数。 */
         val overflows: Long = 0L,
         /**
          * [recordMicros] 路径的累计微秒。存在理由：微秒样本曾被累加进 [totalMs]，
@@ -337,17 +345,17 @@ internal object NineKeyPerf {
 }
 
 /**
- * 微秒直方图：0.25ms 一档、0–64ms 共 [BUCKET_COUNT] 档，更慢的样本落到 [overflows]。
+ * 微秒直方图：0.25ms 一档、默认 0–64ms 共 [BUCKET_COUNT] 档，更慢的样本落到 [overflows]。
  *
  * 存在的理由：总纲要求「按键到候选首帧 P95≤16ms」，而只记计数/总和/最大值的统计算不出分位。
  * 保样本列表再排序会给按键热路径加一次分配和一次排序，所以用定长计数桶：一次自增即可，
- * 内存是每个标签 2KB 的 LongArray，且只在 debuggable 构建里累加。
+ * 默认每个标签使用 2KB 的 LongArray，且只在 debuggable 构建里累加。
  *
  * 纯 Kotlin、无 Android 依赖，可以直接在 JVM 单测里验证分位语义。
  */
-internal class MicroHistogram {
+internal class MicroHistogram(bucketCount: Int = BUCKET_COUNT) {
 
-    private val buckets = LongArray(BUCKET_COUNT)
+    private val buckets = LongArray(bucketCount)
     private var total = 0L
 
     /** 真实样本的最大值（微秒）；分位读数用它收敛，避免报出超过实测最大值的档位上界。 */
@@ -360,8 +368,8 @@ internal class MicroHistogram {
         if (durationMicros < 0L) return
         total++
         if (durationMicros > maxMicros) maxMicros = durationMicros
-        val bucket = (durationMicros / BUCKET_MICROS).toInt()
-        if (bucket >= BUCKET_COUNT) overflows++ else buckets[bucket]++
+        val bucket = durationMicros / BUCKET_MICROS
+        if (bucket >= buckets.size) overflows++ else buckets[bucket.toInt()]++
     }
 
     /**
@@ -378,14 +386,14 @@ internal class MicroHistogram {
         if (total <= 0L) return 0L
         val index = percentileIndex(total)
         var seen = 0L
-        for (bucket in 0 until BUCKET_COUNT) {
+        for (bucket in buckets.indices) {
             seen += buckets[bucket]
             if (seen > index) {
                 return minOf((bucket + 1) * BUCKET_MICROS, maxMicros)
             }
         }
         // 第 95 百分位落在超量程样本里：量程上界已经表示「必然超预算」，保持保守读数。
-        return minOf(BUCKET_COUNT * BUCKET_MICROS, maxMicros)
+        return minOf(buckets.size * BUCKET_MICROS, maxMicros)
     }
 
     companion object {

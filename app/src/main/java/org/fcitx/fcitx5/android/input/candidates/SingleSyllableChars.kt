@@ -80,6 +80,9 @@ internal object SingleSyllableChars {
     fun exactCharacters(query: String): List<String> = index().all(syllable(query))
 
     /** Non-blocking view of the exact readings for the keyboard's current frame. */
+    fun conflictingInitial(typed: Char, expected: Char, other: Char): Boolean =
+        index?.conflictingInitial(typed, expected, other) == true
+
     fun exactCharactersIfReady(query: String): List<String>? = index?.all(syllable(query))
 
     /** Characters whose reading starts with [prefix] (used for single-letter input like `h`). */

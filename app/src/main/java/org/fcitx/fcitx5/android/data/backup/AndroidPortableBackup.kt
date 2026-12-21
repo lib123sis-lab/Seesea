@@ -13,7 +13,7 @@ import java.io.File
 
 internal object AndroidPortableBackup {
     fun dictionary(context: Context) = SharedPreferencesUserDictStorage(context).read()
-        ?.takeIf { it.isNotBlank() && PortableDictionary.validate(it) }?.toByteArray()
+        ?.takeIf { it.isNotBlank() }?.let(PortableDictionary::export)
 
     fun appearance(context: Context): Pair<ByteArray, List<BackupSource>> {
         val assets = linkedMapOf<String, File>()
@@ -22,7 +22,7 @@ internal object AndroidPortableBackup {
         var selected: String? = null
         for ((id, label) in AppearanceFonts.entries(context)) {
             val file = File(context.filesDir, if (id == "appearance-font") id else "appearance-fonts/$id")
-            require(file.canonicalFile == file.absoluteFile)
+            require(file.canonicalFile == file.absoluteFile) { "导入字体路径异常" }
             val sha = if (id == "appearance-font") BackupArchive.hash(file, 32L * 1024 * 1024).second else id
             assets["$sha.font"] = file
             fonts[sha] = label.filterNot(Char::isISOControl).take(160).ifBlank { sha.take(10) }
@@ -30,15 +30,15 @@ internal object AndroidPortableBackup {
         }
         val image = File(context.filesDir, PortableAppearance.BACKGROUND)
         if (image.isFile) {
-            require(image.canonicalFile == image.absoluteFile)
+            require(image.canonicalFile == image.absoluteFile) { "候选栏背景路径异常" }
             assets[image.name] = image
         }
         val prefs = ThemeManager.prefs
         val family = prefs.keyboardFontFamily.getValue()
         val state = PortableAppearance(
             if (family == KeyboardFontFamily.Imported && selected == null) KeyboardFontFamily.Default else family,
-            prefs.keyboardFontPercent.getValue(),
-            context.getSharedPreferences("keycap-style", Context.MODE_PRIVATE).all.mapValues { it.value as Int },
+            prefs.keyboardFontPercent.getValue().coerceIn(85, 115),
+            PortableAppearance.exportStyles(context.getSharedPreferences("keycap-style", Context.MODE_PRIVATE).all),
             CandidateBarBackgroundStore.blurEnabled(context), image.name in assets, fonts, selected,
             CandidateBarBackgroundStore.toolbarBlur(context)
         ).checked()

@@ -117,11 +117,31 @@ internal class CompositionQuality(
         return pos.posOf(left) == "a" || (!known(right) && !pos.has(right) && !known(left))
     }
 
+    // Keep a coherent verb + interrogative after a time expression or a
+    // personal modal. A dictionary entry for each half alone is weak evidence.
+    internal fun weakQuestionBackup(word: String, tag: (String) -> String?): Boolean {
+        if (initials || head.length !in 4..10 || head.last() !in "啥哪谁" ||
+            word.length != head.length || word == head || word in verified) return false
+        val split = head.length - 2
+        val modal = split == 2 && head[0] in "我你他她您" && head[1] in "想要能会"
+        if (!modal && tag(head.substring(split - 2, split)) != "t") return false
+        if (tag(head[split].toString())?.startsWith("v") != true) return false
+        val weak = if (word.regionMatches(0, head, 0, split)) {
+            word.last() !in "啥哪谁吗呢吧呀啊了" && word[split] != head[split]
+        } else {
+            // The decoder may replace both halves at once. Do not promote a
+            // second unrelated splice when the first one is moved back.
+            modal && (word[0] !in "我你他她您" || word[1] !in "想要能会")
+        }
+        return weak && !known(word) && tag(word) == null && !joined(word)
+    }
+
     fun defer(word: String): Boolean {
         if (word.length !in 2..16 || word in verified ||
             word.any { it !in '㐀'..'鿿' }) return false
         val pos = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
-        if (speculativeInitial(word) || weakSplice(word) || weakPredicate(word, pos::posOf)) return true
+        if (speculativeInitial(word) || weakSplice(word) || weakPredicate(word, pos::posOf) ||
+            weakQuestionBackup(word, pos::posOf)) return true
         // With a dictionary-backed repeated reading, reserve the leading places for
         // real pairs. E.g. 仅仅 / 紧紧 before an accidental 金近. Keep all tickets.
         if (!initials && word.length == 2 && head.length == 2 && head in verified &&

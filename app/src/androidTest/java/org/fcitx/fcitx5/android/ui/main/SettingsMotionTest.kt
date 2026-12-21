@@ -12,6 +12,20 @@ import org.junit.Assert.assertSame
 import androidx.preference.Preference
 
 class SettingsMotionTest {
+    @Test fun homeEntryAddsHalfASecondWithoutDelayingTheTap() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val normal = AnimatorInflater.loadAnimator(context, R.animator.settings_enter) as AnimatorSet
+        val home = AnimatorInflater.loadAnimator(context, R.animator.settings_home_enter) as AnimatorSet
+        assertEquals(2, home.childAnimations.size)
+        for (anim in home.childAnimations) {
+            assertEquals(0L, anim.startDelay)
+            assertEquals(normal.childAnimations.first().duration + 500L, anim.duration)
+            val curve = requireNotNull(anim.interpolator)
+            org.junit.Assert.assertTrue(curve.getInterpolation(.1f) < .1f)
+            org.junit.Assert.assertTrue(curve.getInterpolation(.8f) > .94f)
+        }
+    }
+
     @Test fun repeatedTapsOnOutgoingViewPushOnlyOneDestination() {
         val runner = InstrumentationRegistry.getInstrumentation()
         val activity = runner.startActivitySync(android.content.Intent(runner.targetContext,

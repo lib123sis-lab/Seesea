@@ -27,6 +27,28 @@ internal class SyllableCharIndex(
     var cacheHits: Int = 0
         private set
 
+    // Build once with the in-memory syllable table. Include every reading of
+    // a polyphone and abstain unless both sides have positive evidence.
+    private val nasal = java.util.BitSet()
+    private val lateral = java.util.BitSet()
+    init {
+        for ((key, words) in table) {
+            val bits = when (key.firstOrNull()) {
+                'n' -> nasal
+                'l' -> lateral
+                else -> continue
+            }
+            for (word in words) word.singleOrNull()?.let { bits.set(it.code) }
+        }
+    }
+
+    fun conflictingInitial(typed: Char, expected: Char, other: Char): Boolean {
+        if (expected == other || typed != 'n' && typed != 'l') return false
+        val wanted = if (typed == 'n') nasal else lateral
+        val alternate = if (typed == 'n') lateral else nasal
+        return wanted[expected.code] && !wanted[other.code] && alternate[other.code]
+    }
+
     fun hasReading(query: String): Boolean = table.containsKey(query)
 
     fun keys(): Set<String> = table.keys
