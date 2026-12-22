@@ -153,6 +153,9 @@ f89cbee3e6acfd506123ac9e0b8e884acc22ebccb83a50e5934fff2b403a8138  app/src/debug/
 1c5e9e1b75f606deb8d660959436054ca58a6971186b26f6b0a7103960fdbaa8  app/src/debug/java/org/fcitx/fcitx5/android/input/handwriting/HandwritingEvalSet.kt
 9ed04c0ef04b4af3458057383a00b8b1c0cb48f728091427a2cb3e58fe4f2fba  app/src/debug/java/org/fcitx/fcitx5/android/input/handwriting/HandwritingEvalStore.kt
 4a06b3f7da0d368790c81a180b5860440f216383e0f475d70232af8f5e1881c2  app/src/debug/java/org/fcitx/fcitx5/android/probe/VoiceModelProbeActivity.kt
+4573cf0a26893be986551f153547494a71d6e0b9a47cb0fe0b554ebd233a8449  app/src/debug/res/values-zh-rCN/handwriting_evaluation.xml
+d02d4eb211701a1c3820b7df92a140874412f9597e580c65e061712d63a8caf5  app/src/debug/res/values-zh-rTW/handwriting_evaluation.xml
+d137c53fa4c15ef4bffa778ffc072dcd3a874d3016e753baddc70907173eb350  app/src/debug/res/values/handwriting_evaluation.xml
 92b3133f81025ca0179f905094a8ae18475a126881f6fb27f7c47a6915075969  app/src/main/AndroidManifest.xml
 44f14481e629d9e10ae43dc91151ac0fefa271dc0fb52c4944ec3f2add5d9dbc  app/src/main/assets/README.md
 1c32c3e46c4e774654adff440a0e396bdb0d11e9a3c3d2317d5c2989837b9bb1  app/src/main/assets/corrector/README.md

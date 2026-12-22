@@ -1,0 +1,18 @@
+<resources>
+    <string name="i18n_input_hw_eval_title">手寫評測採集</string>
+    <string name="i18n_input_hw_eval_progress">第 %1$d/%2$d 字 · 第 %3$d/3 次</string>
+    <string name="i18n_input_hw_eval_hint">請在下方寫出大字。每次採集後畫布會自動清空。</string>
+    <string name="i18n_input_hw_eval_clear">清除</string>
+    <string name="i18n_input_hw_eval_skip">略過此字</string>
+    <string name="i18n_input_hw_eval_save">儲存並繼續</string>
+    <string name="i18n_input_hw_eval_run">評測並匯出</string>
+    <string name="i18n_input_hw_eval_run_empty">還沒有取樣，先手寫幾個字。</string>
+    <string name="i18n_input_hw_eval_run_progress">正在評測 %1$d/%2$d…</string>
+    <string name="i18n_input_hw_eval_run_failed">報告檔案寫入失敗。</string>
+    <string name="i18n_input_hw_eval_empty">請先書寫。</string>
+    <string name="i18n_input_hw_eval_saved">已儲存 %1$s</string>
+    <string name="i18n_input_hw_eval_save_failed">樣本儲存失敗。</string>
+    <string name="i18n_input_hw_eval_collect">採集樣本</string>
+    <string name="i18n_input_hw_eval_collect_started">採集模式：每個字寫 3 遍，樣本儲存到 samples-&lt;date&gt;.json。</string>
+    <string name="i18n_input_hw_eval_done">全部字元採集完成。再次長按標題可繼續。</string>
+</resources>
