@@ -42,7 +42,7 @@ python tools/native70/audit.py --rebuilt path/to/independent-build/arm64-v8a
 | 1 | c2pinned | app/src/main/cpp/pinned，旧构建哈希见 docs/archive/PROJECT_STATUS-history-20261111.md |
 | 1 | seesea_hy | [生成脚本](../../tools/hy-native/Build.ps1) 使用 llama.cpp 1e411d8f5a1e23525fa3265dfb4bd76265465397 |
 | 2 | onnxruntime、onnxruntime4j_jni | ONNX Runtime Android 1.22.0 为项目记录的依赖，需核对原始 AAR |
-| 2 | onnxrt117xx、sherpa-onnx-jni | [双运行库记录](../development-v058/apk-budget-20261124.md)，语音侧 ORT 1.17.1，项目使用 sherpa-onnx 1.12.15 类库。实际 JNI ELF 的 DT_NEEDED 指向 libonnxrt117xx.so，保留独立运行库 |
+| 2 | onnxrt117xx、sherpa-onnx-jni | 0.76 的 Qwen3-ASR 使用静态链接的 sherpa-onnx 2.0.4，JNI 不依赖 libonnxrt117xx.so。包中仍包含独立运行库。参见 [语音模型与许可](../../app/src/main/assets/voice/NOTICE.txt)。 |
 
 2026-12-18 在本机对照历史递归树、六份源码归档、工作树与 0.69.3 Debug 安装包，全部哈希检查通过。NDK 与 JNA 两项实测还原通过。其余组件仍需独立从来源重建或匹配上游制品，尤其是历次重编译的 JNI 和拼音库。上述核验只覆盖文件对应关系。
 

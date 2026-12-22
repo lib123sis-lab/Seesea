@@ -159,6 +159,6 @@
     "libspell.so": "962ea683675d4db0b1606166547da3e377d90b1563f8f35eca9a31a26a83e4be",
     "libtable.so": "3ce9dbe7ab97647d5e03d47bd388548cf2cb4b992c67dfdc278bda68308d6ccf",
     "libunicode.so": "6fdc1c6c0ce2e0c61c7a0ca191463c76937dbbd05938f961f75e19aee847cc30",
-    "libsherpa-onnx-jni.so": "256050a7cbf37f9804689286dd9ce46da648630f3e2c157b36856951a1d28416"
+    "libsherpa-onnx-jni.so": "98d8000a40d5593fe0d1d9f513d6ef383c10a912a000a2158fd0869058d981bd"
   }
 }
