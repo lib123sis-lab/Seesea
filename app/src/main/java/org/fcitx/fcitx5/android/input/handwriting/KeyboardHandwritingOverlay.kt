@@ -3,7 +3,9 @@ package org.fcitx.fcitx5.android.input.handwriting
 
 import org.fcitx.fcitx5.android.data.pinyin.HandwritingPinyin
 
-import android.content.Intent
+import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
+import org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex
+
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -22,12 +24,9 @@ import org.fcitx.fcitx5.android.input.InputToolPreferences
 import org.fcitx.fcitx5.android.input.PasswordFieldPolicy
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingFusion
-import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingModelStore
 import org.fcitx.fcitx5.android.input.handwriting.offline.NeuralModel
 import org.fcitx.fcitx5.android.input.handwriting.offline.RecognitionWorker
 import org.fcitx.fcitx5.android.input.preedit.PreeditLifecycle
-import org.fcitx.fcitx5.android.ui.main.MainActivity
-import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.utils.localizedResources
 
 /** Explicit, temporary handwriting surface above a still-attached keyboard. */
@@ -35,9 +34,10 @@ internal class KeyboardHandwritingOverlay(
     private val service: FcitxInputMethodService,
     private val host: FrameLayout,
     private val candidateHost: FrameLayout,
+    private val showStrip: (View, Boolean) -> Unit,
     private val theme: Theme,
     private val tapTargetAt: (InkPad, Float, Float) -> View?,
-    /** §11 M-28：底排行高（px），画板高度 = 键盘高 − 该值，露出真实符号/空格/⌫。 */
+    /** Top edge of the bottom row, relative to the keyboard, in pixels. */
     private val bottomRowTop: () -> Int,
     private val isKeyboard: () -> Boolean,
     private val isPreeditEmpty: () -> Boolean,
@@ -47,15 +47,30 @@ internal class KeyboardHandwritingOverlay(
     private val main = Handler(Looper.getMainLooper())
     private val tool = InputToolPreferences.Tool.HANDWRITING
     private var active = false
+    val isOpen get() = active
     private var inkRevision = 0L
     private var worker: RecognitionWorker<NeuralModel>? = null
     private var stripTouched = false
     private var shownWords = emptyList<String>()
     private var candidateScroll: HorizontalScrollView? = null
     private var pad: InkPad? = null
+    private val resizePad = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        val height = bottomRowTop().coerceAtMost(host.height)
+        val canvas = pad
+        if (height > 0 && canvas != null && canvas.layoutParams.height != height) {
+            canvas.layoutParams = canvas.layoutParams.apply { this.height = height }
+        }
+    }
     private var candidates: LinearLayout? = null
     private var opening: KeyboardHandwritingGate.State? = null
-    private val recognizeTask = Runnable { recognize() }
+    private val recognizeTask = Runnable { recognize(false) }
+    private val previewTask = Runnable { recognize(true) }
+    private var previewTrack: List<org.fcitx.fcitx5.android.input.handwriting.offline.ZinniaModel.Match>? = null
+    private var previousWord = ""
+    private var previousSession = -1L
+    private var previousEdit = -1L
+    private val constrained get() = org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy.powerSave ||
+        context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
     private val toolListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == tool.key || key == InputToolPreferences.HANDWRITING_ON_KEYBOARD) main.post {
             if (active && (opening?.toolRevision != InputToolPreferences.revision(context, tool) ||
@@ -81,18 +96,14 @@ internal class KeyboardHandwritingOverlay(
     fun open(): Boolean {
         if (active) return true
         val current = state()
-        if (!KeyboardHandwritingGate.canOpen(current)) {
-            val reason = if (current.preedit) R.string.keyboard_handwriting_finish_preedit
-                else R.string.keyboard_handwriting_unavailable
-            Toast.makeText(context, strings.getString(reason), Toast.LENGTH_SHORT).show()
-            return false
-        }
+        if (!KeyboardHandwritingGate.canOpen(current)) return false
         opening = current
         active = true
         val recognizer = worker ?: RecognitionWorker(
             {
                 val app = context.applicationContext
-                KeyboardHandwritingModelGate.create(HandwritingModelStore.ready(app)) { NeuralModel(app) }
+                HandwritingPinyin.readingMap()
+                NeuralModel(app)
             }, ContextCompat.getMainExecutor(context)
         ).also { worker = it }
         recognizer.activate()
@@ -101,9 +112,14 @@ internal class KeyboardHandwritingOverlay(
         newPad.background = null
         newPad.clipToOutline = false
         newPad.tapTargetAt = { x, y -> tapTargetAt(newPad, x, y) }
+        newPad.backspace = InkBackspace(newPad, newPad::hasInk,
+            remove = { newPad.undo() },
+            clear = { newPad.clear() },
+            done = { if (!newPad.hasInk()) close() })
         newPad.onKeyTap = { key ->
             val opened = opening
             if (opened != null && isCurrent(KeyboardHandwritingGate.Stamp(opened, inkRevision))) {
+                close()
                 key.performClick()
             }
         }
@@ -111,7 +127,6 @@ internal class KeyboardHandwritingOverlay(
         val chips = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(theme.keyboardColor)
         }
         candidates = chips
         val scroll = object : HorizontalScrollView(context) {
@@ -128,43 +143,22 @@ internal class KeyboardHandwritingOverlay(
         candidateScroll = scroll
         candidateHost.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         val padParams = FrameLayout.LayoutParams(-1, -1)
-        padParams.height = (host.height - bottomRowTop()).coerceAtLeast(0)
+        padParams.height = bottomRowTop().coerceIn(0, host.height)
+        host.addOnLayoutChangeListener(resizePad)
         host.addView(newPad, padParams)
+        // Lay out the overlay before replaying the first touch.
+        val exact = View.MeasureSpec.EXACTLY
+        newPad.measure(View.MeasureSpec.makeMeasureSpec(host.width, exact),
+            View.MeasureSpec.makeMeasureSpec(padParams.height, exact))
+        newPad.layout(0, 0, host.width, padParams.height)
         InputToolPreferences.preferences(context).registerOnSharedPreferenceChangeListener(toolListener)
-        // Check availability without loading a model or touching storage on the UI thread.
-        val stamp = KeyboardHandwritingGate.Stamp(current, inkRevision)
-        val app = context.applicationContext
-        sourceChecks.execute {
-            val ready = runCatching { HandwritingModelStore.ready(app) }.getOrNull()
-            if (ready == true) HandwritingPinyin.readingMap()
-            main.post {
-                if (isCurrent(stamp)) when (ready) {
-                    false -> showDownloadPrompt(stamp)
-                    null -> message(R.string.keyboard_handwriting_error)
-                    true -> Unit
-                }
-            }
-        }
         return true
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density + 0.5f).toInt()
-    private fun control(res: Int, action: () -> Unit) = TextView(context).apply {
-        text = strings.getString(res)
-        contentDescription = text
-        gravity = Gravity.CENTER
-        setTextColor(theme.keyTextColor)
-        textSize = 13f
-        minWidth = dp(48)
-        setPadding(dp(4), 0, dp(4), 0)
-        isClickable = true
-        isFocusable = true
-        setOnClickListener { action() }
-        layoutParams = LinearLayout.LayoutParams(-2, -1)
-    }
-
     private fun message(res: Int) {
         clearCandidates()
+        close()
         Toast.makeText(context, strings.getString(res), Toast.LENGTH_SHORT).show()
     }
 
@@ -172,36 +166,11 @@ internal class KeyboardHandwritingOverlay(
         stripTouched = false
         shownWords = emptyList()
         candidates?.removeAllViews()
-        candidateScroll?.visibility = View.GONE
+        candidateScroll?.let { showStrip(it, false) }
     }
 
     private fun isCurrent(stamp: KeyboardHandwritingGate.Stamp): Boolean =
         active && KeyboardHandwritingGate.isCurrent(stamp, state(), inkRevision)
-
-    private fun showDownloadPrompt(stamp: KeyboardHandwritingGate.Stamp) {
-        candidates?.apply {
-            removeAllViews()
-            addView(control(R.string.i18n_models_hw_download_confirm) {
-                if (isCurrent(stamp)) {
-                    val intent = Intent(context, MainActivity::class.java).apply {
-                        action = Intent.ACTION_RUN
-                        putExtra(MainActivity.EXTRA_SETTINGS_ROUTE, SettingsRoute.HandwritingModels)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
-                    }
-                    runCatching { context.startActivity(intent) }
-                        .onSuccess { close() }
-                        .onFailure { message(R.string.keyboard_handwriting_error) }
-                }
-            })
-            addView(TextView(context).apply {
-                text = strings.getString(R.string.i18n_models_hw_missing)
-                gravity = Gravity.CENTER_VERTICAL
-                setTextColor(theme.keyTextColor)
-                setPadding(dp(8), 0, dp(8), 0)
-            }, LinearLayout.LayoutParams(-2, -1))
-        }
-        candidateScroll?.visibility = View.VISIBLE
-    }
 
     private fun onInkChanged() {
         if (!active) return
@@ -214,10 +183,17 @@ internal class KeyboardHandwritingOverlay(
         worker?.cancelPending()
         main.removeCallbacks(recognizeTask)
         clearCandidates()
-        if (pad?.hasInk() == true) main.postDelayed(recognizeTask, 550L)
+        main.removeCallbacks(previewTask)
+        previewTrack = null
+        val canvas = pad ?: return
+        if (canvas.hasInk()) {
+            val times = canvas.snapshotTimes()
+            if (KeyboardInkTiming.preview(times.size, constrained)) main.postDelayed(previewTask, 220L)
+            main.postDelayed(recognizeTask, KeyboardInkTiming.settle(times))
+        }
     }
 
-    private fun recognize() {
+    private fun recognize(preview: Boolean) {
         val canvas = pad ?: return
         val recognizer = worker ?: return
         val current = state()
@@ -230,11 +206,30 @@ internal class KeyboardHandwritingOverlay(
         val raw = canvas.snapshot()
         val preprocess = HandwritingPreferences.preprocessEnabled(context)
         fun valid() = isCurrent(stamp)
-        var shownCandidate = false
+        val prepared = { if (preprocess) HandwritingPreprocess.preprocess(raw.map { it.toList() })
+            .map { it.toTypedArray() } else raw }
+        if (preview) {
+            recognizer.submit({ model -> model.previewTrack(prepared()) }, { track ->
+                if (valid()) {
+                    previewTrack = track
+                    val words = HandwritingFusion.fuse(HandwritingFusion.track(track), emptyList()).map { it.text }
+                    if (words.isNotEmpty()) render(words, stamp)
+                }
+            }, { /* Final recognition remains scheduled even without the stroke model. */ })
+            return
+        }
+        val cached = previewTrack
+        val allowPersonal = PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)
+        val prior = if (allowPersonal && current.session == previousSession &&
+            current.edit == previousEdit) previousWord else ""
+        val density = context.resources.displayMetrics.density
+        val groups = if (HandwritingPreferences.overlayWriting(context) && !constrained && raw.size >= 2)
+            OverlaySegmentation.segment(canvas.overlayStrokes(),
+                OverlaySegmentation.characterWidth(canvas.width / density, canvas.pageHeightPx / density))
+        else emptyList()
+        var shownCandidate = shownWords.isNotEmpty()
         recognizer.submit({ model ->
-            val ink = if (preprocess) HandwritingPreprocess.preprocess(raw.map { it.toList() })
-                .map { it.toTypedArray() } else raw
-            val result = model.recognizeFused(ink, true) { track ->
+            val result = model.recognizeFused(prepared(), true, { track ->
                 val early = HandwritingFusion.fuse(HandwritingFusion.track(track), emptyList()).map { it.text }
                 if (early.isNotEmpty()) main.post(RecognitionWorker.guardedCallback {
                     if (valid()) {
@@ -242,18 +237,41 @@ internal class KeyboardHandwritingOverlay(
                         render(early, stamp)
                     }
                 })
-            }
-            HandwritingFusion.keyboardWords(result)
+            }, cached)
+            val connected = HandwritingFusion.connected(raw)
+            val whole = if (prior.isNotEmpty() && HandwritingPreferences.rerankEnabled(context)) {
+                HandwritingBigram.prepare(context.applicationContext)
+                HandwritingFusion.keyboardWords(result, connected) { fused ->
+                    val items = fused.map { HandwritingRerankItem(it.text, it.fused.toDouble(), it.share.toDouble()) }
+                    val order = HandwritingRerank.rerank(items, prior, HandwritingBigram.scorer(),
+                        HandwritingPreferences.rerankWeights(context)).map { it.text }
+                    fused.sortedBy { order.indexOf(it.text).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+                }
+            } else HandwritingFusion.keyboardWords(result, connected)
+            // A pause alone can be a slow writer. Preserve the whole-pad leader.
+            val phrases = if (groups.size in 2..5 && whole.none { it.codePointCount(0, it.length) >= groups.size }) {
+                try {
+                    HandwritingOverlayAssembly.assemble(groups.map { group ->
+                        RecognitionWorker.checkCurrentJob()
+                        val strokes = group.strokes.map { it.points.toTypedArray() }
+                        val image = model.recognizeFused(strokes, true, null).image
+                        image?.candidates.orEmpty().map {
+                            HandwritingOverlayAssembly.Item(it.text, it.ctcProbability ?:
+                                (1.0 / (1.0 + kotlin.math.exp(-it.score))))
+                        }
+                    }).map { it.text }
+                } catch (_: IllegalArgumentException) { emptyList() }
+            } else emptyList()
+            val index = if (allowPersonal) UserShortcutIndex.current else null
+            val combined = KeyboardInkTiming.combine(whole, phrases) { index?.containsInkWord(it) == true }
+            HandwritingFusion.supplement(combined, result.additional) { it }.take(HandwritingFusion.SCROLLABLE_LIMIT)
         }, { words ->
             if (valid()) {
                 if (words.isNotEmpty()) render(words, stamp)
                 else if (!shownCandidate) clearCandidates()
             }
-        }, { error ->
-            if (valid()) {
-                if (error is KeyboardHandwritingModelMissing) showDownloadPrompt(stamp)
-                else message(R.string.keyboard_handwriting_error)
-            }
+        }, {
+            if (valid()) message(R.string.i18n_input_hw_recognize_failed)
         })
     }
 
@@ -262,46 +280,45 @@ internal class KeyboardHandwritingOverlay(
         candidates?.apply {
             val engaged = stripTouched || (candidateScroll?.scrollX ?: 0) > 0 ||
                 (0 until childCount).any { getChildAt(it).run { isPressed || isFocused || isAccessibilityFocused } }
-            val next = HandwritingFusion.keyboardUpdate(shownWords, words, engaged)
+            val originals = words.associateBy { NineKeyScript.output(context, it) }
+            val display = originals.keys.toList()
+            val next = HandwritingFusion.keyboardUpdate(shownWords, display, engaged)
             var kept = 0
             while (kept < minOf(childCount, shownWords.size, next.size) && shownWords[kept] == next[kept]) kept++
             if (childCount > kept) removeViews(kept, childCount - kept)
             if (shownWords.isEmpty()) candidateScroll?.scrollTo(0, 0)
             shownWords = next
             next.drop(kept).forEach { word ->
-                val reading = HandwritingPinyin.annotate(word)
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
+                val original = originals[word] ?: word
+                addView(TextView(context).apply {
+                    text = handwritingLabel(word, original)
                     gravity = Gravity.CENTER
-                    contentDescription = listOfNotNull(word, reading).joinToString(" ")
+                    contentDescription = word
                     minimumWidth = dp(48)
-                    setPadding(dp(8), 0, dp(8), 0)
-                    addView(candidateLabel(word, 18f))
-                    if (reading != null) addView(candidateLabel(reading, 10f))
+                    setPadding(dp(12), 0, dp(12), 0)
+                    includeFontPadding = false
+                    maxLines = 2
+                    setTextColor(theme.candidateTextColor)
+                    background = org.fcitx.fcitx5.android.ui.common.candidateSurfaceDrawable(theme, false)
+                    fitHandwritingLabel()
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
                         if (isCurrent(stamp)) {
                             pad?.clear()
                             service.commitText(word)
-                            if (active) opening = state()
+                            close()
+                            if (PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) {
+                                previousSession = service.inputSessionId
+                                previousEdit = service.directEditGeneration
+                                previousWord = original.takeLast(1)
+                            }
                         }
                     }
                 }, LinearLayout.LayoutParams(-2, -1))
             }
         }
-        candidateScroll?.visibility = View.VISIBLE
-    }
-
-    private fun candidateLabel(label: String, size: Float) = TextView(context).apply {
-        text = label
-        gravity = Gravity.CENTER
-        setTextColor(theme.keyTextColor)
-        textSize = size
-        includeFontPadding = false
-        setSingleLine()
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        org.fcitx.fcitx5.android.input.keyboard.KeyboardTypeface.apply(this)
+        candidateScroll?.let { showStrip(it, shownWords.isNotEmpty()) }
     }
 
     fun onEditorStateChanged() {
@@ -310,6 +327,7 @@ internal class KeyboardHandwritingOverlay(
         if (KeyboardHandwritingGate.isCurrent(KeyboardHandwritingGate.Stamp(opened, inkRevision), current, inkRevision)) return
         if (KeyboardHandwritingGate.isCurrent(KeyboardHandwritingGate.Stamp(opened.copy(edit = current.edit), inkRevision), current, inkRevision)) {
             opening = current
+            previousWord = ""
             pad?.clear()
         } else close()
     }
@@ -318,6 +336,9 @@ internal class KeyboardHandwritingOverlay(
     fun close() {
         if (!active) return
         active = false
+        previousWord = ""
+        main.removeCallbacks(previewTask)
+        previewTrack = null
         inkRevision++
         main.removeCallbacks(recognizeTask)
         InputToolPreferences.preferences(context).unregisterOnSharedPreferenceChangeListener(toolListener)
@@ -329,18 +350,8 @@ internal class KeyboardHandwritingOverlay(
         clearCandidates()
         candidates = null
         candidateScroll = null
+        host.removeOnLayoutChangeListener(resizePad)
         if (oldPad != null) host.removeView(oldPad)
         if (oldScroll != null) candidateHost.removeView(oldScroll)
-    }
-
-    internal fun pauseInk() = if (active) pad?.pause() else null
-    internal fun resumeInk(saved: InkPad.Resume) { pad?.resume(saved) }
-
-    private companion object {
-        val sourceChecks = java.util.concurrent.ThreadPoolExecutor(
-            0, 1, 1, java.util.concurrent.TimeUnit.SECONDS,
-            java.util.concurrent.LinkedBlockingQueue(),
-            { task -> Thread(task, "keyboard-handwriting-source").apply { isDaemon = true } },
-        )
     }
 }

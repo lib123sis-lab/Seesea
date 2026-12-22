@@ -116,9 +116,25 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
     }
 
     /** 刷新按钮显示；由 KawaiiBarComponent 在点击后与候选栏重建时调用。 */
-    fun refreshLayoutLabel(nineKey: Boolean) {
-        layoutButton.text = if (nineKey) "九" else "26"
-        layoutButton.contentDescription = "${ctx.getString(R.string.i18n_m2_toolbar_layout)}：${if (nineKey) "九键" else "26 键"}"
+    internal fun refreshLayoutLabel(mode: org.fcitx.fcitx5.android.input.modes.SeeseaKeyboard) {
+        val ink = org.fcitx.fcitx5.android.input.InputToolPreferences.handwritingOnKeyboard(ctx)
+        inkModeButton.isSelected = ink
+        inkModeButton.contentDescription = ctx.getString(if (ink) R.string.ink_mode_pad else R.string.ink_mode_keyboard)
+        val label = ctx.getString(mode.labelRes)
+        layoutButton.text = when (mode.id) {
+            "pinyin_26" -> "26"
+            "pinyin_9" -> "9"
+            "sp_xiaohe" -> ctx.getString(R.string.custom_xh)
+            "sp_ziranma" -> ctx.getString(R.string.custom_zrm)
+            "sp_ms" -> ctx.getString(R.string.custom_ms)
+            else -> label
+        }
+        layoutButton.textSize = if (layoutButton.text.length > 2) 12f else 15f
+        layoutButton.contentDescription = ctx.getString(R.string.i18n_m2_toolbar_layout) + " · " + label
+    }
+
+    val inkModeButton = toolButton(R.drawable.ic_baseline_edit_24).apply {
+        contentDescription = ctx.getString(R.string.ink_mode_keyboard) + " / " + ctx.getString(R.string.ink_mode_pad)
     }
 
     val moreButton = toolButton(R.drawable.ic_baseline_more_horiz_24).apply {
@@ -144,9 +160,10 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
      */
     var leading: View? = null
 
+    private val keyboardModes = org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(ctx)
     private val preferences = ToolbarPreferences.preferences(ctx)
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "hidden" || key == "order") root.post { rebuild() }
+        if (key == "hidden" || key == "order" || key == null || key == org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.KEY_ENABLED) root.post { rebuild() }
     }
     internal var translating = false
         set(value) {
@@ -158,13 +175,14 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
     fun rebuild() {
         val views = mapOf("penguin" to themeButton, "layout" to layoutButton, "clipboard" to clipboardButton, "link" to linkButton,
             "translation" to translationButton, "calculator" to calculatorButton,
-            "voice" to voiceButton, "more" to moreButton, "settings" to settingsButton)
+            "ink-mode" to inkModeButton, "voice" to voiceButton, "more" to moreButton, "settings" to settingsButton)
         val visible = ToolbarPreferences.visibleMain(ctx).toMutableList().apply {
             if (!ThemeManager.isCharacter(theme)) remove("penguin")
             if (translating) {
                 // The language rail already owns the character during translation.
                 remove("penguin")
                 remove("more")
+                remove("ink-mode")
                 remove("translation")
             }
             add("settings")
@@ -194,8 +212,8 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
     init {
         theme.bind(root) { _, _ -> rebuild() }
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { preferences.registerOnSharedPreferenceChangeListener(preferenceListener); rebuild() }
-            override fun onViewDetachedFromWindow(v: View) { preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener) }
+            override fun onViewAttachedToWindow(v: View) { preferences.registerOnSharedPreferenceChangeListener(preferenceListener); keyboardModes.addListener(preferenceListener); rebuild() }
+            override fun onViewDetachedFromWindow(v: View) { preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener); keyboardModes.removeListener(preferenceListener) }
         })
     }
 }

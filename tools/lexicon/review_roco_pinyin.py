@@ -13,17 +13,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data/lexicon/games"
 CANDIDATES = DATA / "review/roco-world-source-candidates.tsv"
-EXISTING = DATA / "roco-world.txt"
+# Use the dated review ledger. The live dictionary also includes unreviewed expansions.
+EXISTING = DATA / "review/roco-primary-reviewed-20261023.tsv"
+
 
 def existing_pinyin():
     result = {}
-    for raw in EXISTING.read_text(encoding="utf-8").splitlines():
-        if not raw.strip():
-            continue
-        word, spelling, weight = raw.rsplit(maxsplit=2)
-        assert weight == "0"
-        result[word] = spelling
+    with EXISTING.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            word = row["word"]
+            if not row["review"] or not row["pinyin"] or word in result:
+                raise ValueError(f"invalid review for {word}")
+            result[word] = row["pinyin"]
     return result
+
 
 def source_rows():
     with CANDIDATES.open(encoding="utf-8", newline="") as source:
@@ -73,7 +76,7 @@ def suggestions(decisions=None, auto_pinyin=True):
             status = reviewed[name]["review_status"]
         elif name in known:
             syllables = known[name]
-            status = "previously_attested"   # original 33-line pack's human annotation
+            status = "previously_attested"   # attested by the dated ledger
         elif not auto_pinyin:
             syllables = ""
             status = "needs_manual_review"

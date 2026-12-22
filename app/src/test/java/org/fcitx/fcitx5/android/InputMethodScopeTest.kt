@@ -7,6 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InputMethodScopeTest {
+    @Test fun doublePinyinIsOptIn() {
+        val available = listOf("pinyin", "shuangpin", "keyboard-us")
+        assertEquals(listOf("pinyin"), InputMethodScope.enabled(emptyList(), available))
+        assertEquals(available, InputMethodScope.enabled(available, available))
+    }
+
     @Test fun supportedEnginesStayInConfiguredOrderAndTableEnginesAreExcluded() {
         assertEquals(listOf("keyboard-us", "pinyin"), InputMethodScope.enabled(
             listOf("keyboard-us", "wbx", "pinyin", "zrm"),

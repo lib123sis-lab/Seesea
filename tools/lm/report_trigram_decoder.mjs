@@ -17,6 +17,9 @@
  * Usage:
  *   node tools/lm/report_trigram_decoder.mjs
  *   node tools/lm/report_trigram_decoder.mjs --sentence 我们需要更多的研究和讨论
+ *   node tools/lm/report_trigram_decoder.mjs --natural --golden app/src/main/assets/eval/golden-candidates.tsv
+ *   --natural keeps dictionary order and reports missing slots without seeding the answer.
+ *   Segmentation still uses the reference text; this only evaluates ranking.
  *   node tools/lm/report_trigram_decoder.mjs --char-slots   # per-character homophones instead
  */
 import fs from 'node:fs';
@@ -49,9 +52,16 @@ function parseArgs(argv) {
     const opts = { sentences: [], charSlots: false, candidates: CANDIDATES };
     for (let i = 2; i < argv.length; i += 1) {
         const arg = argv[i];
-        if (arg === '--sentence') {
+        if (arg === '--models') {
+            opts.models = argv[++i];
+        } else if (arg === '--golden') {
+            opts.sentences = fs.readFileSync(argv[++i], 'utf8').split(/\r?\n/)
+                .map(line => line.split('\t')[1]).filter(word => word && /^[一-鿿]{4,16}$/.test(word));
+        } else if (arg === '--sentence') {
             opts.sentences.push(argv[i + 1]);
             i += 1;
+        } else if (arg === '--natural') {
+            opts.natural = true;
         } else if (arg === '--char-slots') {
             opts.charSlots = true;
         } else if (arg === '--candidates') {
@@ -147,7 +157,7 @@ function loadTrigram(file) {
 
     function entryScore(firstId, secondId, wordId) {
         const context = contextIndex(firstId, secondId);
-        if (context < 0) return 0;
+        if (context < 0) return null;
         let low = contextOffsets[context];
         let high = contextOffsets[context + 1] - 1;
         while (low <= high) {
@@ -157,10 +167,10 @@ function loadTrigram(file) {
             else if (next > wordId) high = mid - 1;
             else return buffer.readInt16LE(entriesOffset + mid * 6 + 4);
         }
-        return 0;
+        return null;
     }
 
-    return { V, C, E, vocab, idOf, hasContext: (a, b) => contextIndex(a, b) >= 0, entryScore };
+    return { V, C, E, vocab, idOf, entryScore };
 }
 
 /* ------------------------------------------------------------------ decoder */
@@ -173,7 +183,7 @@ function makeScorer(bigram, trigram) {
     const bigramScore = (prev, word) => {
         const a = bigram.idOf.get(prev);
         const b = bigram.idOf.get(word);
-        if (a === undefined || b === undefined) return 0;
+        if (a === undefined || b === undefined) return UNSEEN_BIGRAM_PENALTY;
         const raw = (bigram.edges.get(a * bigram.V + b) ?? 0) / 1000;
         return raw === 0 ? UNSEEN_BIGRAM_PENALTY : raw;
     };
@@ -183,9 +193,9 @@ function makeScorer(bigram, trigram) {
         const b = trigram.idOf.get(second);
         const c = trigram.idOf.get(word);
         if (a === undefined || b === undefined || c === undefined) return 0;
-        const raw = trigram.entryScore(a, b, c) / 1000;
-        if (raw !== 0) return TRIGRAM_WEIGHT * raw;
-        return trigram.hasContext(a, b) ? TRIGRAM_WEIGHT * UNSEEN_TRIGRAM_PENALTY : 0;
+        const raw = trigram.entryScore(a, b, c);
+        if (raw === null) return 0;
+        return TRIGRAM_WEIGHT * Math.max(0, Math.min(0, raw / 1000) - UNSEEN_TRIGRAM_PENALTY);
     };
     return { uni, bigramScore, trigramScore };
 }
@@ -228,25 +238,6 @@ function decode(scorer, slots, withTrigram) {
 
 /* ------------------------------------------------------------------ slots */
 
-const DIGIT_OF = {
-    a: '2', b: '2', c: '2',
-    d: '3', e: '3', f: '3',
-    g: '4', h: '4', i: '4',
-    j: '5', k: '5', l: '5',
-    m: '6', n: '6', o: '6',
-    p: '7', q: '7', r: '7', s: '7',
-    t: '8', u: '8', v: '8',
-    w: '9', x: '9', y: '9', z: '9',
-};
-
-function digitsOfSyllable(syllable) {
-    let out = '';
-    for (const ch of syllable.toLowerCase()) {
-        if (DIGIT_OF[ch]) out += DIGIT_OF[ch];
-    }
-    return out;
-}
-
 function loadFullTable(file) {
     const buckets = new Map();
     const digitsOfWord = new Map();
@@ -260,11 +251,10 @@ function loadFullTable(file) {
         const words = [];
         for (let i = 0; i + 1 < tokens.length; i += 2) {
             const word = tokens[i];
-            const pinyin = tokens[i + 1];
             if (!word) continue;
             words.push(word);
             if (!digitsOfWord.has(word)) {
-                digitsOfWord.set(word, pinyin.split("'").map(digitsOfSyllable).join(''));
+                digitsOfWord.set(word, key);
             }
         }
         buckets.set(key, words);
@@ -364,6 +354,7 @@ function slotForWord(word, full, limit) {
 }
 
 function slotsForSentence(sentence, opts, root, full, groups) {
+    if (opts.charSlots && opts.natural) throw new Error('--natural requires word slots');
     if (opts.charSlots) {
         const slots = [];
         for (const ch of sentence) {
@@ -380,6 +371,11 @@ function slotsForSentence(sentence, opts, root, full, groups) {
         return { words: [...sentence], slots };
     }
     const words = tokenize(sentence, root, 6);
+    if (opts.natural) {
+        const slots = words.map(word => [...new Set(full.buckets.get(full.digitsOfWord.get(word)) ?? [])]
+            .slice(0, opts.candidates));
+        return { words, slots };
+    }
     return { words, slots: words.map((word) => slotForWord(word, full, opts.candidates)) };
 }
 
@@ -388,15 +384,16 @@ function slotsForSentence(sentence, opts, root, full, groups) {
 function main() {
     const opts = parseArgs(process.argv);
     const sentences = opts.sentences.length > 0 ? opts.sentences : DEFAULT_SENTENCES;
-    const bigram = loadBigram(BIGRAM);
-    const trigram = loadTrigram(TRIGRAM);
+    const bigram = loadBigram(opts.models ? path.join(opts.models, path.basename(BIGRAM)) : BIGRAM);
+    const trigram = loadTrigram(opts.models ? path.join(opts.models, path.basename(TRIGRAM)) : TRIGRAM);
     const full = loadFullTable(FULL);
     const root = loadDictionary(FULL, 6);
     const groups = loadCharGroups(CHARS);
     const scorer = makeScorer(bigram, trigram);
     console.log(`bigram  ${bigram.V} words, ${bigram.E} edges`);
     console.log(`trigram ${trigram.V} words, ${trigram.C} contexts, ${trigram.E} entries`);
-    let same = 0;
+    let contested = 0, contestedHits = 0;
+    let same = 0, hits = 0, triHits = 0, missing = 0, omitted = 0;
     for (const sentence of sentences) {
         const { words, slots } = slotsForSentence(sentence, opts, root, full, groups);
         console.log(`\nsentence (${slots.length} slots) ${sentence}`);
@@ -405,8 +402,19 @@ function main() {
             const single = slots.map((slot, index) => (slot.length < 2 ? words[index] : null)).filter(Boolean);
             console.log(`  no rivals   ${single.join('、')} (single-candidate slot)`);
         }
+        if (words.join('') !== sentence || !slots.length || slots.some(s => !s.length)) {
+            omitted++;
+            continue;
+        }
+        if (words.some((w,i) => !slots[i].includes(w))) missing++;
         const without = decode(scorer, slots, false)[0];
         const withTri = decode(scorer, slots, true)[0];
+        if (without.text === sentence) hits++;
+        if (withTri.text === sentence) triHits++;
+        if (slots.some(slot => slot.length > 1)) {
+            contested++;
+            if (withTri.text === sentence) contestedHits++;
+        }
         console.log(`  bigram-only ${without.text}  (${without.score.toFixed(3)})`);
         console.log(`  +trigram    ${withTri.text}  (${withTri.score.toFixed(3)})`);
         if (without.text === withTri.text) same += 1;
@@ -415,7 +423,8 @@ function main() {
             .filter(Boolean);
         console.log(`  changed     ${changes.length > 0 ? changes.join(' ') : 'none'}`);
     }
-    console.log(`\nsummary: ${same}/${sentences.length} unchanged top-1`);
+    console.log(JSON.stringify({total: sentences.length, hits, triHits, missing, omitted, contested, contestedHits}));
+    console.log(`\nsummary: ${same}/${sentences.length - omitted} unchanged top-1`);
 }
 
 main();

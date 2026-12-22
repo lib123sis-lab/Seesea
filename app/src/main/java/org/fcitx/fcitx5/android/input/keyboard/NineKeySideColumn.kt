@@ -82,7 +82,6 @@ class NineKeySideColumn(
         private const val SEGMENT_SWIPE_DP = 24f
         private const val EDGE_DRAG_DP = 6f
         private const val CROSSFADE_MS = 120L
-        private const val INITIALS_HINT = "简拼"
         /** 实锤 2：左栏最多铺 4 行音节候选，其余滚动可达。 */
         private const val MAX_SYLLABLE_ROWS = 4
         private const val MIN_WIDTH_DP = 48

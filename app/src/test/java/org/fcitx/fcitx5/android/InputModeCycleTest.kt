@@ -7,15 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InputModeCycleTest {
-    @Test fun shortPressStaysInTheCurrentChineseTriad() {
-        // 26-key: 26 → handwriting → English → 26
-        assertEquals(HANDWRITING, InputModeCycle.shortNext(PINYIN_26, PINYIN_26, true))
-        assertEquals(ENGLISH, InputModeCycle.shortNext(HANDWRITING, PINYIN_26, true))
-        assertEquals(PINYIN_26, InputModeCycle.shortNext(ENGLISH, PINYIN_26, true))
-        // Nine-key: 9 → handwriting → English → 9 (same layout, not 26)
-        assertEquals(HANDWRITING, InputModeCycle.shortNext(PINYIN_9, PINYIN_9, true))
-        assertEquals(ENGLISH, InputModeCycle.shortNext(HANDWRITING, PINYIN_9, true))
-        assertEquals(PINYIN_9, InputModeCycle.shortNext(ENGLISH, PINYIN_9, true))
+    @Test fun globeFollowsEveryEnabledKeyboardInOrder() {
+        val modes = org.fcitx.fcitx5.android.data.keyboard.KeyboardMode.entries.map { it.id }
+        assertEquals(14, modes.size)
+        for (order in listOf(modes, modes.reversed(), listOf("pinyin_9", "pinyin_26"))) {
+            order.forEachIndexed { i, id ->
+                assertEquals(order[(i + 1) % order.size], InputModeCycle.shortNext(id, order))
+            }
+        }
+        assertEquals("wubi", InputModeCycle.shortNext("english", listOf("wubi", "stroke")))
+        assertEquals(null, InputModeCycle.shortNext("wubi", listOf("wubi")))
+        assertEquals(null, InputModeCycle.shortNext("wubi", emptyList()))
     }
 
     @Test fun longPressCyclesBetweenChineseLayouts() {
@@ -27,11 +29,8 @@ class InputModeCycleTest {
     }
 
     @Test fun disabledHandwritingAndPasswordDoNotEnterUnavailableModes() {
-        assertEquals(ENGLISH, InputModeCycle.shortNext(PINYIN_26, PINYIN_26, false))
-        assertEquals(PINYIN_26, InputModeCycle.shortNext(ENGLISH, PINYIN_26, false))
         assertEquals(PINYIN_26, InputModeCycle.longNext(PINYIN_9, false))
         for (current in InputModeCycle.Choice.entries) {
-            assertEquals(ENGLISH, InputModeCycle.shortNext(current, current, true, password = true))
             assertEquals(ENGLISH, InputModeCycle.longNext(current, true, password = true))
         }
     }

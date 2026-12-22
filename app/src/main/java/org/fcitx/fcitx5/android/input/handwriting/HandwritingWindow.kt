@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.handwriting
 
-import org.fcitx.fcitx5.android.data.pinyin.HandwritingPinyin
 
 import org.fcitx.fcitx5.android.data.theme.ToolPhase
 
@@ -14,9 +13,6 @@ import android.content.res.ColorStateList
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.RelativeSizeSpan
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -32,8 +28,6 @@ import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingFusion
-import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingDownloadRecovery
-import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingModelStore
 import org.fcitx.fcitx5.android.input.handwriting.offline.NeuralModel
 import org.fcitx.fcitx5.android.input.handwriting.offline.ZinniaModel
 import org.fcitx.fcitx5.android.input.handwriting.offline.RecognitionWorker
@@ -42,7 +36,6 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.ui.common.materialThemedContext
 import org.fcitx.fcitx5.android.input.modes.InputModeController
 import org.fcitx.fcitx5.android.input.wm.InputWindow
-import org.fcitx.fcitx5.android.input.candidates.CandidateTypography
 import org.fcitx.fcitx5.android.ui.common.candidateSurfaceDrawable
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.fcitx.fcitx5.android.utils.localizedResources
@@ -55,6 +48,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
     private val theme by manager.theme()
     private val windows: InputWindowManager by manager.must()
     private val modes: InputModeController by manager.must()
+    private val keyActions: org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener by manager.must()
     private val materialContext by lazy { materialThemedContext(context, theme) }
     /** Strings follow the app language; views/dialogs keep [context] and [materialContext]. */
     private val strings by lazy { context.localizedResources() }
@@ -124,7 +118,6 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         minWidth = 0; minimumWidth = 0; minHeight = dp(48); minimumHeight = dp(48)
         setPadding(dp(12), 0, dp(12), 0)
         includeFontPadding = false
-        translationY = -dp(8).toFloat()
         insetTop = 0; insetBottom = 0
         isSingleLine = false; maxLines = 2
         setLineSpacing(0f, 1f)
@@ -137,12 +130,6 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         }
         isHapticFeedbackEnabled = false
         setOnClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this); action() }
-    }
-    /** Handwritten candidates carry their pinyin above the characters so homophones can be told apart; polyphones list every common reading. */
-    private fun candidateLabel(text: String): CharSequence {
-        val reading = HandwritingPinyin.annotate(text) ?: return text
-        return SpannableStringBuilder(reading).append('\n').append(text)
-            .apply { setSpan(RelativeSizeSpan(0.55f), 0, reading.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
     }
     private fun control(label: String, description: String, action: () -> Unit) =
         button(label, description, action).also { HandwritingControlStyle.apply(it, theme) }
@@ -198,47 +185,6 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         }, LinearLayout.LayoutParams(-2, -1))
     }
 
-    /**
-     * 手写模型未下载时的入口提示：说明需要下载，并直接给一个「下载」按钮跳到设置页。
-     * 旧行为是等用户写完一笔、识别失败后才出现一句笼统的「识别失败」。
-     */
-    private fun showDownloadPrompt() {
-        if (!::candidateRow.isInitialized) return
-        candidateRow.removeAllViews()
-        candidateRow.addView(TextView(context).apply {
-            themeText(theme) { it.altKeyTextColor }
-            text = strings.getString(R.string.i18n_models_hw_missing)
-            textSize = 12f; gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(dp(6), 0, dp(6), 0)
-        }, LinearLayout.LayoutParams(-2, -1))
-        candidateRow.addView(button(
-            strings.getString(R.string.i18n_models_hw_download_confirm),
-            strings.getString(R.string.i18n_models_hw_download_confirm)
-        ) { openModelSettings() }, LinearLayout.LayoutParams(-2, dp(48)))
-    }
-
-    /** 跳到「设置 → 手写模型」，下载完成回到面板即可直接识别。 */
-    private fun openModelSettings() {
-        runCatching {
-            context.startActivity(android.content.Intent(
-                context,
-                org.fcitx.fcitx5.android.ui.main.MainActivity::class.java
-            ).apply {
-                action = android.content.Intent.ACTION_RUN
-                putExtra(
-                    org.fcitx.fcitx5.android.ui.main.MainActivity.EXTRA_SETTINGS_ROUTE,
-                    org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute.HandwritingModels
-                )
-                addFlags(
-                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                        android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-                )
-            })
-        }.onFailure {
-            HandwritingDownloadRecovery.recordFailure(context, it.message ?: it.javaClass.simpleName)
-            message(strings.getString(R.string.i18n_models_hw_missing))
-        }
-    }
     private fun createPad(): InkPad {
         lateinit var view: InkPad
         view = InkPad(context) {
@@ -253,10 +199,10 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                     if (HandwritingPreferences.overlayWriting(context)) {
                         // Any new stroke keeps pushing the recognition timer back, so writing the
                         // next character never interrupts the stroke in progress. The character
-                        // boundary check runs once the pen has been still for PAUSE_MS.
-                        pad.postDelayed(overlayRecognize, OverlaySegmentation.PAUSE_MS)
+                        // boundary check runs once the pen has been still for the recent writing cadence.
+                        pad.postDelayed(overlayRecognize, pad.overlayPauseMs())
                     } else {
-                        pad.postDelayed(autoRecognize, AdaptiveInputPolicy.handwritingPauseMs)
+                        pad.postDelayed(autoRecognize, maxOf(AdaptiveInputPolicy.handwritingPauseMs, pad.overlayPauseMs()))
                     }
                 } else {
                     companionArt?.showPhase(null)
@@ -276,17 +222,15 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
             contentDescription = strings.getString(R.string.i18n_input_hw_bottom_actions_desc)
             themeBackground(theme) { it.keyboardColor }
             addView(control("", strings.getString(R.string.i18n_input_hw_language_switch_desc)) { modes.nextShort() }
-                .apply { icon = androidx.core.content.ContextCompat.getDrawable(materialContext, R.drawable.ic_baseline_language_24); iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START; iconPadding = 0; setOnLongClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this, longPress = true); modes.nextLong(); true } }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                .apply { icon = androidx.core.content.ContextCompat.getDrawable(materialContext, R.drawable.ic_baseline_language_24); iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START; iconPadding = 0; setOnLongClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this, longPress = true); modes.picker(); true } }, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(control("⌫", strings.getString(R.string.i18n_input_hw_x_desc)) {
                 if (pad.hasInk()) pad.undo() else service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             }.apply {
-                setOnLongClickListener {
-                    org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this, longPress = true)
-                    draft.clear()
-                    pad.clear()
-                    draftMessage()
-                    true
-                }
+                val gesture = InkBackspace(this, { pad.hasInk() || draft.text().isNotEmpty() },
+                    remove = { if (pad.hasInk()) pad.undo() else { draft.undo(); draftMessage() } },
+                    clear = { draft.clear(); pad.clear(); draftMessage() },
+                    done = {}, editorDelete = { service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) })
+                setOnTouchListener { _, event -> gesture.touch(event) }
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         return LinearLayout(context).apply {
@@ -328,6 +272,14 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                 hideWhenOriginal = true
             }, LinearLayout.LayoutParams(dp(32), dp(40)))
             addView(candidateScroll, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(control("", strings.getString(R.string.ink_mode_keyboard)) {
+                modes.toggleHandwritingSurface()
+            }.apply {
+                setOnLongClickListener { keyActions.holdButton("ink-mode") }
+                icon = androidx.core.content.ContextCompat.getDrawable(materialContext, R.drawable.ic_baseline_edit_24)
+                iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                iconPadding = 0
+            }, LinearLayout.LayoutParams(dp(48), -1))
         }.also { message(strings.getString(R.string.i18n_input_hw_empty_hint)) }
     }
 
@@ -425,13 +377,17 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                     uncertain -> image.uncertainCandidates
                     else -> emptyList()
                 }
-                val fused = rerankFused(
+                val ranked = rerankFused(
                     HandwritingFusion.fuse(
                         HandwritingFusion.track(result.track),
                         HandwritingFusion.image(imageCandidates),
                         weights.first, weights.second,
                     ),
                     previous,
+                )
+                val fused = HandwritingFusion.refine(
+                    ranked, imageCandidates, chinese && HandwritingFusion.connected(snapshot),
+                    uncertain || image?.suspectTrace == true,
                 )
                 if (fused.isEmpty() && phaseButtons.isEmpty()) {
                     message(if (manual) strings.getString(R.string.i18n_input_hw_not_confirmed_rewrite) else strings.getString(R.string.i18n_input_hw_not_confirmed_continue))
@@ -442,8 +398,10 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                         }, LinearLayout.LayoutParams(-2, -1),
                     )
                 } else {
-                    if (uncertain) message(strings.getString(R.string.i18n_input_hw_verify_needed))
-                    renderFinal(fused, uncertain)
+                    if (uncertain && phaseButtons.isEmpty())
+                        message(strings.getString(R.string.i18n_input_hw_verify_needed))
+                    val extra = result.additional.map { HandwritingFusion.Fused(it, 0f, 0f, 0f, 0f) }
+                    renderFinal(HandwritingFusion.supplement(fused, extra) { it.text }, uncertain)
                     if (image != null) {
                         AdaptiveInputPolicy.recordRecognitionCost(image.processingMillis())
                     }
@@ -461,19 +419,8 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                 if (phaseButtons.isEmpty()) {
                     companionArt?.showPhase(ToolPhase.ERROR)
                     recognitionNeeded = true
-                    if (HandwritingDownloadRecovery.shouldOfferDownload(
-                            HandwritingModelStore.ready(context), error
-                        )
-                    ) {
-                        // 模型缺失是可操作失败：记录原因并直接给下载入口，而不是笼统的「识别失败」。
-                        HandwritingDownloadRecovery.recordFailure(
-                            context,
-                            error.message ?: error.javaClass.simpleName
-                        )
-                        showDownloadPrompt()
-                    } else {
-                        message(if (error is IllegalArgumentException) strings.getString(R.string.i18n_input_hw_stroke_too_small) else strings.getString(R.string.i18n_input_hw_recognize_failed))
-                    }
+                    message(strings.getString(if (error is IllegalArgumentException)
+                        R.string.i18n_input_hw_stroke_too_small else R.string.i18n_input_hw_recognize_failed))
                     Timber.w(error, "Offline handwriting failed")
                 } else {
                     Timber.w(error, "Raster handwriting failed; keeping %d stroke candidates", phaseButtons.size)
@@ -615,11 +562,11 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
     }
 
     private fun makeFusedCandidate(text: String, uncertain: Boolean) = candidateButton(
-        candidateLabel(draft.text() + text),
+        handwritingLabel(draft.text() + text),
         if (uncertain) strings.getString(R.string.i18n_input_hw_uncertain_candidate, text)
         else strings.getString(R.string.i18n_input_hw_tap_candidate, text),
     ) { if (recognizedCurrent()) commitCandidate(text) }.apply {
-        CandidateTypography.apply(this)
+        fitHandwritingLabel()
         setOnLongClickListener { if (recognizedCurrent()) stage(text); true }
     }
 
@@ -657,6 +604,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         val texts = fused.map { it.text }
         companionArt?.showPhase(if (uncertain || texts.isEmpty()) ToolPhase.REVIEW else ToolPhase.READING)
         if (texts.isEmpty()) return
+        if (phaseButtons.isEmpty() && !uncertain) candidateRow.removeAllViews()
         while (phaseButtons.size < texts.size) {
             val created = makeFusedCandidate(texts[phaseButtons.size], uncertain)
             candidateRow.addView(created, LinearLayout.LayoutParams(-2, -1))
@@ -664,7 +612,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         }
         texts.forEachIndexed { index, text ->
             phaseButtons[index].apply {
-                this.text = candidateLabel(draft.text() + text)
+                this.text = handwritingLabel(draft.text() + text)
                 contentDescription = if (uncertain) strings.getString(R.string.i18n_input_hw_uncertain_candidate, text)
                 else strings.getString(R.string.i18n_input_hw_tap_candidate, text)
                 setOnClickListener {
@@ -688,21 +636,15 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         if(!toolEnabled()) { modes.returnToMode();return }
         toolRevision=InputToolPreferences.revision(context,InputToolPreferences.Tool.HANDWRITING)
         active = true
-        modes.resumeInk(false)?.let { saved ->
+        modes.resumeInk()?.let { saved ->
             saved.segments.forEach(draft::stage)
             if (saved.segments.isNotEmpty()) draftMessage()
             pad.resume(saved)
         }
         characterOwner = SharedCharacterScenes.openTool()
         InputToolPreferences.preferences(context).registerOnSharedPreferenceChangeListener(toolListener)
-        // 入口先查模型：未下载时直接给下载提示，而不是等用户写完一笔再报「识别失败」。
-        if (HandwritingDownloadRecovery.needsDownload(HandwritingModelStore.ready(context))) {
-            OfflineRecognition.releaseNow()
-            showDownloadPrompt()
-        } else {
-            OfflineRecognition.activate(context.applicationContext)
-            HandwritingBigram.prepare(context.applicationContext)
-        }
+        OfflineRecognition.activate(context.applicationContext)
+        HandwritingBigram.prepare(context.applicationContext)
     }
     override fun onDetached() {
         companionArt?.showPhase(null)

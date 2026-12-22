@@ -32,25 +32,24 @@ import androidx.preference.PreferenceGroup
 
 class AboutFragment : PaddingPreferenceFragment() {
 
-    // Compact only this screen. Keep wrapping and a 48 dp target at large font scales.
+    private val fitPage: Boolean
+        get() = resources.configuration.run {
+            orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT &&
+                kotlin.math.abs(fontScale - 1f) < .01f &&
+                kotlin.math.abs(org.fcitx.fcitx5.android.data.theme.ThemeManager.prefs.textScale - 1f) < .01f
+        }
+    override val balanceRows get() = !fitPage
+
     override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val density = resources.displayMetrics.density
-        val hit = resources.getDimensionPixelSize(R.dimen.seesea_touch_target)
-        listView.addOnChildAttachStateChangeListener(object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
-            override fun onChildViewDetachedFromWindow(view: android.view.View) = Unit
-            override fun onChildViewAttachedToWindow(view: android.view.View) {
-                val title = view.findViewById<TextView>(android.R.id.title) ?: return
-                val detail = view.findViewById<TextView>(android.R.id.summary) ?: return
-                val block = title.parent as? android.widget.RelativeLayout ?: return
-                val inset = (4 * density + .5f).toInt()
-                view.minimumHeight = hit
-                block.minimumHeight = hit
-                block.setPaddingRelative(block.paddingStart, inset, block.paddingEnd, inset)
-                title.textSize = 17f
-                detail.textSize = 14f
-            }
-        })
+        if (!fitPage) return
+        listView.apply {
+            itemAnimator = null
+            overScrollMode = android.view.View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isNestedScrollingEnabled = false
+            layoutManager = AboutLayout()
+        }
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {

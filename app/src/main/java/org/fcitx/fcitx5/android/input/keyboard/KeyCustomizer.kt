@@ -26,23 +26,18 @@ object KeyCustomizer {
     fun apply(layout: List<List<KeyDef>>, specs: List<KeyCustomSpec>,
               target: KeyLayout = KeyLayout.PINYIN): List<List<KeyDef>> {
         val byKey = linkedMapOf<String, KeyCustomSpec>()
-        // Legacy rules apply to both letter layouts. An explicit override always wins.
-        for (spec in specs) {
-            if (spec.isEmpty) continue
+        for (spec in org.fcitx.fcitx5.android.data.keycustom.KeyCustomSpecs.splitLegacy(specs)) {
+            if (spec.isEmpty || spec.layout != target) continue
             val name = spec.key.trim().lowercase()
-            if (spec.layout == target) {
-                val face = if (target == KeyLayout.NINE) nineFaces[name] ?: continue else name
-                byKey[face] = spec
-            } else if (target != KeyLayout.NINE && spec.layout == KeyLayout.SHARED) {
-                byKey.putIfAbsent(name, spec)
-            }
+            val face = if (target == KeyLayout.NINE) nineFaces[name] ?: continue else name
+            byKey[face] = spec
         }
         if (byKey.isEmpty()) return layout
         return layout.map { row -> row.map { def -> customize(def, byKey) } }
     }
 
     private fun customize(def: KeyDef, byKey: Map<String, KeyCustomSpec>): KeyDef {
-        val text = (def.appearance as? KeyDef.Appearance.Text)?.displayText ?: return def
+        val text = (def.appearance as? KeyDef.Appearance.Text)?.displayText?.substringBefore("  ") ?: return def
         val spec = byKey[text.trim().lowercase()] ?: return def
         val behaviors = LinkedHashSet(def.behaviors)
         spec.doubleTapText?.takeIf { it.isNotBlank() }?.let {
@@ -178,12 +173,15 @@ object KeyCustomizer {
         return emptyList()
     }
 
-    private fun actionFor(id: String): KeyAction? = when (id) {
+    internal fun actionFor(id: String): KeyAction? = when (id) {
         "clipboard" -> KeyAction.ClipboardAction
         "calculator" -> KeyAction.CalculatorAction
         "voice" -> KeyAction.VoiceAction
         "status" -> KeyAction.StatusAreaAction
-        "symbols" -> KeyAction.FcitxKeyAction("sp")
+        "symbols" -> KeyAction.PickerSwitchAction(org.fcitx.fcitx5.android.input.picker.PickerWindow.Key.Symbol)
+        "link" -> KeyAction.LinkAction
+        "picker" -> KeyAction.ShowInputMethodPickerAction
+        "translation", "layout", "handwriting", "ink-mode", "typing", "theme", "pair" -> KeyAction.ToolAction(id)
         else -> null
     }
 }

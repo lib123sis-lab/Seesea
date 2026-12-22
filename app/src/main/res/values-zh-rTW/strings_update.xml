@@ -15,7 +15,6 @@
     <string name="update_install_failed">無法開啟系統安裝程式</string>
     <string name="update_notes">本次更新</string>
     <string name="update_no_notes">此歷史版本未提供簡介。</string>
-    <string name="migration_backup">遷移資料 · 備份與還原</string>
     <string name="parallel_progress">%1$d 路並行下載 · %2$d%%</string>
     <string name="update_rebuilding">正在重建並驗證安裝包…</string>
     <string name="update_full_retry">增量更新失敗，改用完整安裝包…</string>

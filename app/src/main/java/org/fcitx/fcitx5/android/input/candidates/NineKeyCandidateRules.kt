@@ -250,6 +250,27 @@ internal object NineKeyCandidateRules {
         return out
     }
 
+    /** Promote only initials corroborated by two independent indexes. Never use
+     * bucket position as a frequency estimate for colliding phone digits. */
+    fun confirmedInitials(table: NineKeyLexicon.Snapshot, digits: String): String? {
+        val daily = table.full.dailyShortWords(digits)
+        if (daily.isNotEmpty() && digits.length in 2..4) {
+            val hot = ArrayList<String>()
+            table.shortHotwords.appendWords(digits, hot, 64)
+            val verified = daily.filter { it.length == digits.length && it in hot }
+            if (verified.size == 1) return verified.first()
+            val best = verified.maxByOrNull(table.full::weightOf)
+            if (best != null && verified.count { table.full.weightOf(it) == table.full.weightOf(best) } == 1) {
+                return best
+            }
+        }
+        if (digits.length < 5) return null
+        val explicit = ArrayList<String>()
+        table.abbrev.appendWords(digits, explicit, 2)
+        val word = explicit.singleOrNull()?.takeIf { it.length == digits.length } ?: return null
+        return word.takeIf { indexBucketWords(table.index, digits, 1).firstOrNull() == it }
+    }
+
     /** Keep the original bucket budget intact while admitting verified daily initials. */
     fun wholeInitials(index: NineKeyTable, digits: String, full: NineKeyFull): List<String> {
         val original = indexBucketWords(index, digits, 32)
@@ -366,6 +387,14 @@ internal object NineKeyCandidateRules {
         }
 
     /** `customphrase` -> `digits -> word` pairs; [minAbbreviationLength] lets the user file keep short keys. */
+    internal fun commonPairs(lines: Sequence<String>): Sequence<Pair<String, String>> =
+        lines.mapNotNull { line ->
+            val key = line.substringBefore('\t')
+            val word = line.substringAfter('\t', "")
+            if (word.isBlank() || key.length < 4 || key.any { it !in 'a'..'z' }) null
+            else encodeDigits(key) to word
+        }
+
     fun phrasePairs(
         lines: Sequence<String>,
         minAbbreviationLength: Int = MIN_ABBREVIATION_LENGTH,

@@ -30,6 +30,14 @@ package org.fcitx.fcitx5.android.data.lm
  */
 internal object CharBigramScorer {
 
+    // Only observed whole-word transitions may break a close reading tie.
+    fun contextBonus(previous: String, word: String, table: LmScores? = WordBigramProvider.get()): Double {
+        if (table == null || previous.length !in 1..6 || word.length !in 2..6 ||
+            previous.any { it !in '一'..'鿿' } || word.any { it !in '一'..'鿿' }) return 0.0
+        val log = table.bigram(previous, word).toDouble()
+        return if (log.isFinite() && log < 0) 0.10 * (1.0 + log / 3.0).coerceIn(0.0, 1.0) else 0.0
+    }
+
     private const val MIN_LENGTH = 2
     private const val WORST_LOG_PROBABILITY = -6.0
 

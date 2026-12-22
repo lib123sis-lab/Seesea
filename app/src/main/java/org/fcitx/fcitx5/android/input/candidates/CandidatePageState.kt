@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object CandidatePageState {
 
-    /** Must match [org.fcitx.fcitx5.android.input.candidates.expanded.CandidatesPagingSource]'s page size. */
+    /** Must match [org.fcitx.fcitx5.android.input.candidates.expanded.UnboundedCandidatesPagingSource]'s page size. */
     const val PAGE_SIZE = 48
 
     private val _page = MutableStateFlow(0)

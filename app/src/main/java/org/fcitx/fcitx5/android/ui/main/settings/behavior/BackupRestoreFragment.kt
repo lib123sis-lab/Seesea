@@ -16,6 +16,7 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceViewHolder
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.backup.AutoExportPrefs
+import org.fcitx.fcitx5.android.data.backup.AutoExportDownloads
 import org.fcitx.fcitx5.android.data.backup.AutoExportScheduler
 import org.fcitx.fcitx5.android.data.backup.AutoExportTree
 import org.fcitx.fcitx5.android.ui.common.ErrorPresenter
@@ -131,7 +132,7 @@ class BackupRestoreFragment : PaddingPreferenceFragment() {
         autoExport.addPreference(androidx.preference.SwitchPreferenceCompat(ctx).apply {
             key = "auto_export_enabled"
             title = getString(R.string.i18n_settings_auto_export_enabled)
-            summary = getString(R.string.i18n_settings_auto_export_path, "backups/auto")
+            isIconSpaceReserved = false
             isPersistent = false
             isChecked = AutoExportPrefs.enabled(ctx)
             setOnPreferenceChangeListener { _, value ->
@@ -145,9 +146,14 @@ class BackupRestoreFragment : PaddingPreferenceFragment() {
         autoExport.addPreference(Preference(ctx).apply {
             key = "auto_export_location"
             title = getString(R.string.i18n_settings_auto_export_location)
+            isSingleLineTitle = false
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
-                pickAutoExportDirectory.launch(null)
+                val initial = AutoExportPrefs.customDirectory(ctx) ?: if (android.os.Build.VERSION.SDK_INT >= 26)
+                    android.provider.DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents", "primary:${AutoExportDownloads.PATH}"
+                    ) else null
+                pickAutoExportDirectory.launch(initial)
                 true
             }
             autoExportLocation = this
@@ -171,6 +177,7 @@ class BackupRestoreFragment : PaddingPreferenceFragment() {
         })
         autoExport.addPreference(androidx.preference.ListPreference(ctx).apply {
             key = "auto_export_period"
+            isIconSpaceReserved = false
             title = getString(R.string.i18n_settings_auto_export_period)
             isPersistent = false
             entries = arrayOf(
@@ -190,6 +197,7 @@ class BackupRestoreFragment : PaddingPreferenceFragment() {
         })
         autoExport.addPreference(androidx.preference.ListPreference(ctx).apply {
             key = "auto_export_retention"
+            isIconSpaceReserved = false
             title = getString(R.string.i18n_settings_auto_export_retention)
             isPersistent = false
             entries = arrayOf(7, 14, 30, 90).map { retentionLabel(it) }.toTypedArray()
@@ -206,35 +214,33 @@ class BackupRestoreFragment : PaddingPreferenceFragment() {
         showSchedule(AutoExportPrefs.enabled(ctx))
     }
 
-    /** Shows whether automatic exports go to the app folder or a user-selected SAF folder. */
+    override fun onResume() {
+        super.onResume()
+        refreshAutoExportLocation()
+    }
+
+    /** Keep the path on the location row, even after returning from the system picker. */
     private fun refreshAutoExportLocation() {
         val ctx = context?.applicationContext ?: return
         val custom = AutoExportPrefs.customDirectory(ctx)
         val granted = custom != null && AutoExportTree.hasWriteGrant(ctx, custom)
         val location = when {
             custom == null -> getString(
-                R.string.i18n_settings_auto_export_location_default_summary, "backups/auto"
+                R.string.i18n_settings_auto_export_location_default_summary,
+                if (AutoExportDownloads.available(ctx)) AutoExportDownloads.PATH else "backups/auto"
             )
 
             !granted -> getString(R.string.i18n_settings_auto_export_location_permission_failed)
 
             else -> getString(
                 R.string.i18n_settings_auto_export_location_custom_summary,
-                AutoExportTree.pathSummary(ctx, custom)
+                AutoExportTree.pathSummary(ctx, custom, Int.MAX_VALUE)
             )
         }
-        autoExportEnabled?.summary = location
-        val locationHint = when {
-            custom == null -> getString(R.string.i18n_settings_auto_export_location_hint)
-            !granted -> getString(R.string.i18n_settings_auto_export_location_permission_failed)
-            else -> getString(
-                R.string.i18n_settings_auto_export_location_custom_summary,
-                AutoExportTree.pathSummary(ctx, custom)
-            )
-        }
+        autoExportEnabled?.summary = if (AutoExportPrefs.enabled(ctx)) null else location
         val error = AutoExportPrefs.lastWriteError(ctx)
         autoExportLocation?.summary =
-            if (error.isNullOrBlank()) locationHint else "$locationHint\n$error"
+            if (error.isNullOrBlank()) location else "$location\n$error"
         autoExportLocationReset?.isVisible = custom != null && AutoExportPrefs.enabled(ctx)
     }
 

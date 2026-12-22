@@ -17,7 +17,7 @@ object AdaptiveInputPolicy {
     @Volatile
     var powerSave = false
         private set
-    private var lowRam = false
+    @Volatile private var lowRam = false
     val canPrewarm: Boolean get() = !lowRam && !powerSave &&
         ModelResidency.mayPrewarm(android.os.SystemClock.elapsedRealtime())
     @Volatile private var recognitionMs = 0L
@@ -27,8 +27,6 @@ object AdaptiveInputPolicy {
         get() = maxOf(userHandwritingPauseMs, if (powerSave) 1100L else 700L, recognitionMs.coerceAtMost(1400L))
     val partialUpdateMs: Long
         get() = if (powerSave || lowRam) 350L else 150L
-    val voiceQueuePackets: Int
-        get() = if (lowRam) 75 else 150
     val idleDelayMs: Long
         get() = if (powerSave || lowRam) 5000L else 15000L
 
@@ -42,13 +40,17 @@ object AdaptiveInputPolicy {
         val power = ctx.getSystemService(PowerManager::class.java)
         lowRam = ctx.getSystemService(ActivityManager::class.java).isLowRamDevice
         fun update() {
-            powerSave = power.isPowerSaveMode
+            powerSave = power.isPowerSaveMode || (android.os.Build.VERSION.SDK_INT >= 29 &&
+                power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE)
             if (powerSave) ModelResidency.trim()
             if (BuildConfig.DEBUG) {
                 Log.d("AdaptiveInputPolicy", "powerSave=$powerSave lowRam=$lowRam handDelay=$handwritingPauseMs partialDelay=$partialUpdateMs idleDelay=$idleDelayMs")
             }
         }
         update()
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            runCatching { power.addThermalStatusListener { update() } }
+        }
         ContextCompat.registerReceiver(ctx, object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = update()
         }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_EXPORTED)

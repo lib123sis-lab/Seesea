@@ -24,7 +24,6 @@ import com.google.android.material.card.MaterialCardView
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.ui.common.SettingsPreferenceCorners
 import org.fcitx.fcitx5.android.ui.main.settings.ComponentManagementFragment
-import org.fcitx.fcitx5.android.ui.main.settings.HandwritingModelsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.VoiceModelsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.SuggestionsFragment
 import org.junit.Assert.assertTrue
@@ -211,7 +210,7 @@ class SettingsBlurFragmentTest {
             parent.addView(container)
             val manager = activity.supportFragmentManager
             try {
-                val pages: List<Fragment> = listOf(ComponentManagementFragment(), HandwritingModelsFragment(),
+                val pages: List<Fragment> = listOf(ComponentManagementFragment(),
                     VoiceModelsFragment())
                 for (page in pages) {
                     manager.beginTransaction().replace(container.id, page).commitNow()

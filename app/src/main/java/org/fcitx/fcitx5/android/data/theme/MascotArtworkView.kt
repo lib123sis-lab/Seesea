@@ -556,6 +556,15 @@ class MascotArtworkView @JvmOverloads constructor(context: Context, attrs: Attri
     ).all { Settings.Global.getFloat(context.contentResolver, it, 1f) > 0f }
         .also { cachedAnimatorState = it }
     private fun reconcileMotion() {
+        if (!hostActive || !isAttachedToWindow || !isShown || windowVisibility != VISIBLE ||
+            requiresInputSession && !ThemeManager.inputSessionActive) {
+            removeCallbacks(preloadTask)
+            removeCallbacks(nudgeTick)
+            nudgeStart = 0L
+            nudgeLoggedAt = 0L
+            stopMotion()
+            return
+        }
         resolveScene()
         val allowed=motionAllowed()
         if (allowed && pendingAction != null) runPendingPlay()

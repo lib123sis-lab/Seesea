@@ -16,6 +16,29 @@ import org.junit.Test
  * 两个问题同时存在了整版。这里用纯函数把两段顺序的解析与搬移钉死。
  */
 class ToolbarLayoutTest {
+    @Test fun inkSwitchFollowsHandwritingAndStaysInOnePanel() {
+        val old = listOf("clipboard", "layout")
+        val main = ToolbarLayout.withInk(old, emptyList(), true)
+        assertEquals(old + "ink-mode", main)
+        assertEquals(old, ToolbarLayout.withInk(main, emptyList(), false))
+        assertEquals(main, ToolbarLayout.withInk(main, emptyList(), true))
+        val (after, grid) = ToolbarLayout.moveAcross(main, listOf("manager"), "ink-mode", "grid-order", 0)
+        assertEquals(old, ToolbarLayout.withInk(after.toList(), grid.toList(), true))
+        assertEquals(listOf("ink-mode", "manager"), ToolbarLayout.gridOrder(grid.toList(), old))
+    }
+
+    @Test fun layoutSurvivesDragReloadAndMoveBack() {
+        val (main, grid) = ToolbarLayout.moveAcross(ToolbarLayout.MAIN_DEFAULT,
+            ToolbarLayout.GRID_DEFAULT, "layout", "grid-order", 1)
+        val loaded = ToolbarLayout.mainOrder(main.toList(), grid.toList())
+        assertFalse("layout" in loaded)
+        assertEquals("layout", ToolbarLayout.gridOrder(grid.toList(), loaded)[1])
+        val (back, rest) = ToolbarLayout.moveAcross(loaded, grid.toList(), "layout", "order", 0)
+        assertEquals("layout", ToolbarLayout.mainOrder(back.toList(), rest.toList()).first())
+        assertFalse("layout" in rest)
+        assertTrue(ToolbarLayout.mainOrder(emptyList(), ToolbarLayout.TOOLS).isEmpty())
+    }
+
 
     @Test
     fun mainOrderIncludesTranslationByDefault() {

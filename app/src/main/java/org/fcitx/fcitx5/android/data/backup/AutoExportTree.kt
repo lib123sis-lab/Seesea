@@ -70,7 +70,7 @@ internal object AutoExportTree {
     }
 
     /**
-     * Copies [source] into the selected tree, replacing an older file with the same name and
+     * Copies [source] into the selected tree, preserving older files and
      * pruning the copied archives with the same retention rules as the app-private directory.
      * Returns false when the tree cannot be written (for example after a revoked grant).
      */
@@ -80,7 +80,8 @@ internal object AutoExportTree {
         source: File,
         retentionDays: Int,
         maxBackups: Int,
-        maxTotalBytes: Long
+        maxTotalBytes: Long,
+        publishedUri: (Uri) -> Unit = {}
     ): Boolean {
         val resolver = context.contentResolver
         val treeId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
@@ -90,10 +91,7 @@ internal object AutoExportTree {
         }.getOrNull() ?: return false
         if (!hasWriteGrant(context, treeUri)) return false
 
-        // A retried job must not accumulate duplicate names in the folder.
-        entries(resolver, treeUri, treeId)
-            .firstOrNull { it.name == source.name }
-            ?.let { runCatching { DocumentsContract.deleteDocument(resolver, it.uri) } }
+        if (entries(resolver, treeUri, treeId).any { it.name == source.name }) return false
 
         val created = runCatching {
             DocumentsContract.createDocument(resolver, parent, MIME_ZIP, source.name)
@@ -102,13 +100,19 @@ internal object AutoExportTree {
         val copied = runCatching {
             resolver.openOutputStream(created)?.use { output ->
                 source.inputStream().use { input -> input.copyTo(output) }
-            } != null
+            } == source.length()
         }.getOrDefault(false)
         if (!copied) {
             runCatching { DocumentsContract.deleteDocument(resolver, created) }
             return false
         }
 
+        try {
+            publishedUri(created)
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, created) }
+            return false
+        }
         runCatching { prune(resolver, treeUri, treeId, retentionDays, maxBackups, maxTotalBytes) }
         return true
     }
@@ -137,7 +141,7 @@ internal object AutoExportTree {
                     val mime = if (mimeColumn >= 0) cursor.getString(mimeColumn) else null
                     val name = cursor.getString(nameColumn) ?: continue
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
-                    if (mime != MIME_ZIP && !name.endsWith(".zip", ignoreCase = true)) continue
+                    if (!AutoExportDownloads.automatic.matches(name)) continue
                     val documentId = cursor.getString(idColumn) ?: continue
                     val uri = runCatching {
                         DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
@@ -163,15 +167,11 @@ internal object AutoExportTree {
         maxTotalBytes: Long
     ) {
         val cutoff = System.currentTimeMillis() - retentionDays.coerceAtLeast(1) * DAY_MS
-        var total = 0L
-        entries(resolver, treeUri, treeId)
-            .sortedByDescending { it.modified }
-            .forEachIndexed { index, entry ->
-                total += entry.size
-                val tooOld = entry.modified > 0 && entry.modified < cutoff
-                if (tooOld || index >= maxBackups || (index > 0 && total > maxTotalBytes)) {
-                    runCatching { DocumentsContract.deleteDocument(resolver, entry.uri) }
-                }
+        val items = entries(resolver, treeUri, treeId).map { entry ->
+            BackupChain.Stored(entry.name, entry.modified, entry.size) {
+                check(DocumentsContract.deleteDocument(resolver, entry.uri))
             }
+        }
+        BackupChain.prune(items, cutoff, maxBackups, maxTotalBytes)
     }
 }

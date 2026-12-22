@@ -53,12 +53,6 @@ internal object FirstCandidateWidth {
     }
 }
 
-/** Maximum share of the strip the first candidate may occupy: 60%. */
-internal const val FIRST_CANDIDATE_MAX_FRACTION_NUMERATOR =
-    FirstCandidateWidth.MAX_FRACTION_NUMERATOR
-internal const val FIRST_CANDIDATE_MAX_FRACTION_DENOMINATOR =
-    FirstCandidateWidth.MAX_FRACTION_DENOMINATOR
-
 /**
  * Width (px) reserved for the first candidate.
  *

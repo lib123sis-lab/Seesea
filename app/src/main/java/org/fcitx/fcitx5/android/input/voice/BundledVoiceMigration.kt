@@ -25,13 +25,15 @@ internal object BundledVoiceMigration {
         }
         // Only the old extractor's exact files qualify. Leave backups, custom files and
         // incomplete sets alone. An inability to reclaim space must not lose a live model.
-        if (directory.isDirectory && verified()) {
-            try {
+        try {
+            if (directory.isDirectory && directory.canonicalFile == directory.absoluteFile && verified()) {
                 names.forEach { File(directory, it).delete() }
                 directory.delete() // succeeds only when empty
-            } catch (_: SecurityException) {
-                // Non-fatal: the bundled model is already usable.
             }
+        } catch (_: java.io.IOException) {
+            // Keep the extraction if the filesystem cannot resolve its real path.
+        } catch (_: SecurityException) {
+            // Non-fatal: the bundled model is already usable.
         }
         return model
     }

@@ -32,8 +32,7 @@ public final class NeuralModel implements AutoCloseable {
         OrtSession created=null;
         try {
             byte[] bytes;
-            try (DataInputStream in = new DataInputStream(HandwritingModelStore.INSTANCE.open(context, "rec.onnx"))) {
-                // Both packaged AssetInputStream and local FileInputStream report remaining bytes.
+            try (DataInputStream in = new DataInputStream(context.getAssets().open("handwriting/rec.onnx"))) {
                 // Preserve the streaming path if a future source reports only an estimate.
                 bytes = new byte[in.available()];
                 in.readFully(bytes);
@@ -48,7 +47,7 @@ public final class NeuralModel implements AutoCloseable {
                     bytes = out.toByteArray();
                 }
             }
-            try(BufferedReader r=new BufferedReader(new InputStreamReader(HandwritingModelStore.INSTANCE.open(context, "characters.txt"),"UTF-8"))) {
+            try(BufferedReader r=new BufferedReader(new InputStreamReader(context.getAssets().open("handwriting/characters.txt"),"UTF-8"))) {
                 String line;while((line=r.readLine())!=null)labels.add(line);
             }
             labels.add(" ");
@@ -80,7 +79,10 @@ public final class NeuralModel implements AutoCloseable {
         public long processingMillis(){return preprocessMillis+inferenceMillis+decodeMillis;}
     }
     /** Result of the two-path pass: stroke candidates are ready before the raster pass finishes. */
+    private InkCentroids ink;
+    private boolean inkFailed;
     public static final class Fused {
+        public List<String> additional=Collections.emptyList();
         public final Recognition image;
         public final List<ZinniaModel.Match> track;
         public final boolean shapeLike, rasterOnlyLeader;
@@ -95,11 +97,21 @@ public final class NeuralModel implements AutoCloseable {
      * list back to the UI thread; raster failures degrade to stroke candidates instead of failing.
      */
     public Fused recognizeFused(List<float[][]> strokes,boolean chinese,Consumer<List<ZinniaModel.Match>> onTrack) throws Exception {
+        return recognizeFused(strokes, chinese, onTrack, null);
+    }
+
+    public List<ZinniaModel.Match> previewTrack(List<float[][]> strokes) {
+        RecognitionWorker.checkCurrentJob();
+        return trackCandidates(strokes, true, false);
+    }
+
+    public Fused recognizeFused(List<float[][]> strokes, boolean chinese,
+            Consumer<List<ZinniaModel.Match>> onTrack, List<ZinniaModel.Match> preview) throws Exception {
         RecognitionWorker.checkCurrentJob();
         long started=System.nanoTime();
         List<ZinniaModel.Match> track=Collections.emptyList();
         try {
-            track=trackCandidates(strokes,chinese,false);
+            track=preview!=null ? preview : trackCandidates(strokes,chinese,false);
         } catch(CancellationException cancelled) {
             throw cancelled;
         } catch(RuntimeException|LinkageError failure) {
@@ -140,7 +152,22 @@ public final class NeuralModel implements AutoCloseable {
             String glyph=image.candidates.get(0).text;
             rasterOnlyLeader=glyph.length()==1 && !strokeModel.coversBmp(glyph.charAt(0));
         }
-        return new Fused(image,track,shapeLike,trackMillis,millis(started),rasterOnlyLeader);
+        List<String> extra=Collections.emptyList();
+        if (chinese && onTrack!=null && !inkFailed && image!=null && !image.suspectTrace
+                && !InkLayout.analyze(strokes).multi
+                && image.candidates.stream().allMatch(c -> c.text.codePointCount(0,c.text.length())==1)) {
+            try {
+                RecognitionWorker.checkCurrentJob();
+                if (ink==null) ink=new InkCentroids(assets.open("handwriting/ink-centroids.bin"));
+                extra=ink.rank(strokes, RecognitionWorker::checkCurrentJob);
+            } catch (java.io.IOException failure) {
+                inkFailed=true;
+                Timber.tag(LogTags.HANDWRITING).w(failure,"Extra handwriting assets unavailable");
+            }
+        }
+        Fused result=new Fused(image,track,shapeLike,trackMillis,millis(started),rasterOnlyLeader);
+        result.additional=extra;
+        return result;
     }
     /** Loads the optional stroke model before the first submission so the fast path stays fast. */
     public void warmUp() {
@@ -355,7 +382,7 @@ public final class NeuralModel implements AutoCloseable {
     private ZinniaModel strokeModel(){
         if(!strokeLoadAttempted){
             strokeLoadAttempted=true;long start=System.nanoTime();
-            try {strokeModel=new ZinniaModel(HandwritingModelStore.INSTANCE.open(context, "handwriting-zh_CN.model"));}
+            try {strokeModel=new ZinniaModel(context.getAssets().open("handwriting/handwriting-zh_CN.model"));}
             catch(IOException|RuntimeException e){Timber.tag(LogTags.HANDWRITING).w(e,"Optional stroke model unavailable; raster recognition remains active");}
             finally {strokeLoadMillis+=millis(start);}
         }

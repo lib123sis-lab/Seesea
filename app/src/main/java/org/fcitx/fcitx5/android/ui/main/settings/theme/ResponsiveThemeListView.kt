@@ -12,20 +12,14 @@ import androidx.recyclerview.widget.RecyclerView
 import splitties.dimensions.dp
 
 /**
- * Theme gallery in a fixed three-column grid, the way the reference keyboard lays its themes out.
- *
- * The span count is a constant ([COLUMNS]); only the tile width is derived from the row width, so a
- * 360dp phone shows three tiles per row instead of falling back to two. The horizontal padding is
- * half a column gutter on each side and [ThemeListItemDecoration] adds another half gutter on both
- * sides of every tile, so three equal tiles plus four equal gutters fill the row exactly.
- *
+ * Keep the phone grid at three columns. Wider windows add columns for thumbnails only.
  * The tile height comes from [ThemeListAdapter.themeTileHeight] so the name label grows with the
  * system font scale instead of being clipped.
  */
 class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
 
     companion object {
-        /** Fixed, never estimated from a dp tile width. */
+        /** Phone default and fallback before first measure. */
         const val COLUMNS = 3
 
         /** Column gutter between tiles (R02b: 12dp columns / 16dp rows). */
@@ -75,20 +69,21 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
         // Span width inside the horizontal padding, minus the decoration's half gutter on both
         // sides. Using the full view width here ignored the outer padding and let the middle tile
         // measure ~1.19:1 instead of the required 1.25:1.
-        val spanWidth = (w - paddingLeft - paddingRight) / COLUMNS
+        val columns = ThemeGridSize.columns((w / resources.displayMetrics.density).toInt())
+        val spanWidth = (w - paddingLeft - paddingRight) / columns
         val width = spanWidth - 2 * (columnGap / 2)
         val height = ThemeListAdapter.themeTileHeight(context, width)
         if (!this::grid.isInitialized) {
             itemWidth = width
             itemWidthFor = w
             itemHeight = height
-            grid = object : GridLayoutManager(context, COLUMNS) {
+            grid = object : GridLayoutManager(context, columns) {
                 init {
                     spanSizeLookup = object : SpanSizeLookup() {
                         override fun getSpanSize(position: Int): Int {
                             val adapter = this@ResponsiveThemeListView.adapter ?: return 1
                             val type = adapter.getItemViewType(position)
-                            return if (ThemeListAdapter.isFullSpan(type)) COLUMNS else 1
+                            return if (ThemeListAdapter.isFullSpan(type)) grid.spanCount else 1
                         }
                     }
                 }
@@ -104,7 +99,8 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
             itemWidth = width
             itemWidthFor = w
             itemHeight = height
-            grid.spanCount = COLUMNS
+            grid.spanCount = columns
+            recycledViewPool.clear()
             invalidateItemDecorations()
             Log.d(TAG, "grid resize: w=$w itemWidth=$itemWidth itemHeight=$itemHeight")
             applyTileSizeToChildren()
@@ -128,7 +124,9 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
             if (lp.spanSize > 1) continue
             // Character cards define their own compact 1.25× height; the keyboard tile check only
             // applies to the standard gallery tiles.
-            val type = adapter?.getItemViewType(getChildAdapterPosition(child)) ?: -1
+            val position = getChildAdapterPosition(child)
+            if (position == NO_POSITION) continue
+            val type = adapter?.getItemViewType(position) ?: -1
             if (ThemeListAdapter.hasCustomHeight(type)) continue
             checked++
             if (child.width != itemWidth || child.height != itemHeight) {
@@ -156,7 +154,9 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
             val child = getChildAt(i) ?: continue
             val lp = child.layoutParams as? GridLayoutManager.LayoutParams ?: continue
             if (lp.spanSize > 1) continue
-            val type = adapter?.getItemViewType(getChildAdapterPosition(child)) ?: -1
+            val position = getChildAdapterPosition(child)
+            if (position == NO_POSITION) continue
+            val type = adapter?.getItemViewType(position) ?: -1
             if (ThemeListAdapter.hasCustomHeight(type)) {
                 val height = ThemeListAdapter.featureCardHeight(itemWidth)
                 if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT || lp.height != height) {

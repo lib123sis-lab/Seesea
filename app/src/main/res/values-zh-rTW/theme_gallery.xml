@@ -1,5 +1,4 @@
 <resources>
-    <string name="theme_gallery_all">全部主題</string>
     <string name="theme_gallery_classic">經典與動態色彩</string>
     <string name="theme_gallery_classic_detail">%1$d 款預設 · 淺色與深色動態配色</string>
     <string name="theme_gallery_dynamic">系統動態色彩</string>

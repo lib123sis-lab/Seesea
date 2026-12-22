@@ -111,6 +111,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
      * 为 null 时保持旧的固定 [NineKeyBackspaceTiming.INTERVAL_MS] 节拍（其他 Repeat 键不受影响）。
      */
     var repeatIntervalProvider: ((Long) -> Long)? = null
+    internal var onPlainTap: ((Float, Float) -> Unit)? = null
     var onGestureListener: OnGestureListener? = null
     var leftSwipeHoldEnabled = false
     var onLeftSwipeHoldListener: ((View) -> Unit)? = null
@@ -325,6 +326,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                         gestureConsumed)
                 resetState()
                 if (shouldPerformClick) {
+                    if (!doubleTapEnabled) onPlainTap?.invoke(x, y)
                     if (doubleTapEnabled) {
                         val now = System.currentTimeMillis()
                         if (maybeDoubleTap && now - lastClickTime <= longPressDelay) {

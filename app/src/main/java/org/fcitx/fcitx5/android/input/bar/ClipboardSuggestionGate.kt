@@ -10,6 +10,27 @@ internal object ClipboardSuggestionGate {
         return (duration - (now - copied)).coerceAtLeast(0L)
     }
 
+    fun matchesField(type: Int, text: String, code: Boolean): Boolean {
+        val value = text.trim()
+        if (value.isEmpty()) return false
+        return when (type and android.text.InputType.TYPE_MASK_CLASS) {
+            android.text.InputType.TYPE_CLASS_PHONE -> value.any(Char::isDigit) &&
+                value.all { it.isDigit() || it in "+- ()." }
+            android.text.InputType.TYPE_CLASS_NUMBER -> code || value.any(Char::isDigit) &&
+                value.all { it.isDigit() || it in "+-.," }
+            android.text.InputType.TYPE_CLASS_TEXT -> when (type and android.text.InputType.TYPE_MASK_VARIATION) {
+                android.text.InputType.TYPE_TEXT_VARIATION_URI -> value.none(Char::isWhitespace) &&
+                    (value.contains('.') || value.contains("://"))
+                android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ->
+                    value.none(Char::isWhitespace) && value.count { it == '@' } == 1 &&
+                        !value.startsWith('@') && !value.endsWith('@')
+                else -> true
+            }
+            else -> true
+        }
+    }
+
     fun accepts(
         offerSession: Long, currentSession: Long,
         offerRevision: Long, currentRevision: Long,

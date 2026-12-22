@@ -16,15 +16,5 @@
       "bytes": 26834816,
       "sha256": "e16153d1ff267cd479aea260d6f71a3edda8b4ba06db2d121513adda65a4449e"
     }
-  ],
-  "archive": {
-    "url": "https://github.com/lib123sis-lab/penguin-lexicon-resources/releases/download/handwriting-v1/handwriting-v1.zip",
-    "bytes": 31891480,
-    "sha256": "de64c2691bba572ebb7543279aae98e20049124f8b221d8c89891c4ae0648a5c",
-    "sources": [
-      "https://gh-proxy.com/https://github.com/lib123sis-lab/penguin-lexicon-resources/releases/download/handwriting-v1/handwriting-v1.zip",
-      "https://ghfast.top/https://github.com/lib123sis-lab/penguin-lexicon-resources/releases/download/handwriting-v1/handwriting-v1.zip",
-      "https://github.com/lib123sis-lab/penguin-lexicon-resources/releases/download/handwriting-v1/handwriting-v1.zip"
-    ]
-  }
+  ]
 }

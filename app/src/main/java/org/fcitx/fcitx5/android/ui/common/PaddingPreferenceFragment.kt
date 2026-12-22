@@ -44,6 +44,8 @@ abstract class PaddingPreferenceFragment : MyPreferenceFragment() {
      * The nested page title is mirrored into the toolbar: each PreferenceScreen otherwise keeps
      * the parent page title because nested screens are not navigation destinations.
      */
+    protected open val balanceRows = true
+
     override fun onNavigateToScreen(preferenceScreen: PreferenceScreen) {
         val current = this.preferenceScreen ?: return
         if (nestedScreens.isEmpty()) rootToolbarTitle = viewModel.toolbarTitle.value
@@ -123,10 +125,18 @@ abstract class PaddingPreferenceFragment : MyPreferenceFragment() {
         listView.applyNavBarInsetsBottomPadding()
         val inset = (DesignTokens.Spacing.md * resources.displayMetrics.density).toInt()
         listView.setPadding(inset, listView.paddingTop, inset, listView.paddingBottom)
+        val maxWidth = (760 * resources.displayMetrics.density).toInt()
+        listView.addOnLayoutChangeListener { list, left, _, right, _, _, _, _, _ ->
+            val side = maxOf(inset, (right - left - maxWidth) / 2)
+            if (side != list.paddingLeft || side != list.paddingRight) {
+                list.setPadding(side, list.paddingTop, side, list.paddingBottom)
+            }
+        }
         glassDecoration = SettingsGlassDecoration(requireContext(), compactPreferenceRows).also { listView.addItemDecoration(it); it.attach(listView) }
         // M-12: map default/disabled onto the shared row title/summary colors once per row;
         // the platform then animates the checkbox/switch/seekbar states on its own.
         rowStateWatcher = SeeseaControlState.PreferenceRowWatcher(listView).also { it.attach() }
+        if (balanceRows) balanceTabletRows(listView)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return content
         return SettingsBlurRoot(requireContext(), content, listView, compactPreferenceRows).also { settingsBlurRoot = it }
     }

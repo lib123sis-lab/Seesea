@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.learning
 
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
 import android.content.Context
 import android.os.SystemClock
 import android.view.inputmethod.EditorInfo
@@ -86,10 +88,13 @@ internal class EditorLearningSession(
         val typedCode = code.trim()
         if (typedCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(editor())) {
             val app = applicationContext
-            lifecycleScope.launch(Dispatchers.Default) {
+            val policy = CorrectionPolicy.read(app)
+            if (policy.automatic && policy.mask != 0) lifecycleScope.launch(Dispatchers.Default) {
                 runCatching {
-                    org.fcitx.fcitx5.android.data.ranking.FuzzyPreference.get(app)
+                    val learned = org.fcitx.fcitx5.android.data.ranking.FuzzyPreference.get(app)
                         .observeTyped(typedCode, cleaned)
+                    if (learned > 0)
+                        org.fcitx.fcitx5.android.input.candidates.FuzzyRecall.observe(app,typedCode,cleaned)
                 }
             }
         }

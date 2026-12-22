@@ -27,10 +27,17 @@ abstract class StatusAreaAdapter : RecyclerView.Adapter<StatusAreaAdapter.Holder
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val entry = entries[position]
         holder.ui.setEntry(entry)
+        holder.ui.root.setOnLongClickListener(null)
+        holder.ui.root.isLongClickable = false
+        if (entry.stableId in org.fcitx.fcitx5.android.data.keycustom.BarBindings.buttons) {
+            holder.ui.root.setOnLongClickListener { onToolHold(entry.stableId) }
+        }
         holder.ui.root.setOnClickListener {
             onItemClick(it, entry)
         }
     }
+
+    abstract fun onToolHold(id: String): Boolean
 
     abstract val theme: Theme
 

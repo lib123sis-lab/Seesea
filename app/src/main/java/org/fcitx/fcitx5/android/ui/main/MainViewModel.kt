@@ -32,11 +32,13 @@ class MainViewModel : ViewModel() {
     val aboutButton = MutableLiveData(false)
 
     // Viewing appearance and feedback pages does not require starting a native input engine.
-    private val connection = lazy { FcitxDaemon.connect(javaClass.name) }
+    // A previous activity can be cleared after its replacement has connected.
+    private val clientName = "${javaClass.name}:${java.util.UUID.randomUUID()}"
+    private val connection = lazy { FcitxDaemon.connect(clientName) }
     val fcitx: FcitxConnection by connection
 
     fun saveIfConnected() {
-        if (connection.isInitialized()) fcitx.runIfReady { save() }
+        if (connection.isInitialized()) FcitxDaemon.saveSettingsIfReady(clientName, fcitx)
     }
 
     fun setToolbarTitle(title: String) {
@@ -102,6 +104,6 @@ class MainViewModel : ViewModel() {
     }
 
     override fun onCleared() {
-        if (connection.isInitialized()) FcitxDaemon.disconnect(javaClass.name)
+        if (connection.isInitialized()) FcitxDaemon.disconnect(clientName)
     }
 }

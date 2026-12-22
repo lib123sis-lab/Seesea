@@ -8,7 +8,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "app/src/main/assets"
 LOCAL = ROOT / "app/local-support/assets/support"
-VOICE = ROOT / "app/build/generated/bundledVoice/assets/voice/bilingual"
+VOICE = ROOT / "app/build/generated/bundledVoice/assets/voice/qwen3-asr"
 
 
 def digest(stream):
@@ -41,8 +41,8 @@ def check(apk):
             if not files or set(files) != packaged:
                 raise ValueError(f"Theme inventory mismatch in {group}: {set(files) ^ packaged}")
             paths.update(files)
-        for name in ["tokens.txt", "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx"]:
-            paths["voice/bilingual/" + name] = VOICE / name
+        for name in ['conv_frontend.onnx', 'encoder.int8.onnx', 'decoder.int8.onnx', 'tokenizer/merges.txt', 'tokenizer/vocab.json', 'tokenizer/tokenizer_config.json']:
+            paths["voice/qwen3-asr/" + name] = VOICE / name
         expected = {"wechat.png", "alipay.jpg", "wechat.png.uri", "alipay.jpg.uri"} if LOCAL.exists() else set()
         actual = {p.removeprefix("assets/support/") for p in names if p.startswith("assets/support/")}
         if actual != expected:

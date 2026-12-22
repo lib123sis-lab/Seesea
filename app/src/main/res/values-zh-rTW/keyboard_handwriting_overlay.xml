@@ -1,9 +1,8 @@
 <resources>
-    <string name="keyboard_handwriting_open">在鍵盤上手寫</string>
-    <string name="keyboard_handwriting_error">辨識不可用，請檢查手寫模型</string>
     <string name="keyboard_handwriting_finish_preedit">請先完成目前輸入</string>
     <string name="keyboard_handwriting_switch_title">切換到手寫？</string>
     <string name="keyboard_handwriting_switch_message">未上屏的拼音將被清除，編輯欄位中已有的文字會保留。</string>
-    <string name="keyboard_handwriting_unavailable">目前輸入欄位無法使用手寫</string>
-    <string name="keyboard_handwriting_mode_summary">開啟後可在原鍵盤上書寫。關閉後使用獨立手寫板。</string>
+    <string name="ink_mode_keyboard">鍵盤手寫</string>
+    <string name="ink_mode_pad">手寫板手寫</string>
+    <string name="ink_mode_typing">僅打字</string>
 </resources>

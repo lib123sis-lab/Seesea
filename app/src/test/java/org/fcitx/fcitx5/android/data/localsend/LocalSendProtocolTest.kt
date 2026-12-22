@@ -9,6 +9,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalSendProtocolTest {
+    @Test fun clipboardFileDecisionUsesUtf8BytesIncludingEmoji() {
+        val exact = "🌊".repeat(LocalSendProtocol.MAX_CLIPBOARD_BYTES / 4)
+        assertFalse(LocalSendPeerPlatform.requiresTextFile(exact))
+        assertTrue(LocalSendPeerPlatform.requiresTextFile(exact + "海"))
+    }
+
     @Test fun resumeRequiresExplicitCapabilityAndPreservesLegacyTokens() {
         fun parse(extension: String) = requireNotNull(LocalSendProtocol.PrepareUploadResponse.parse(
             """{"sessionId":"s","files":{"a":"t"}$extension}"""))

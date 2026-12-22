@@ -5,6 +5,66 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommonReadingsTest {
+    @Test fun packedFullWordRequiresUniqueLettersAndDoesNotOverrideShortcuts() {
+        val code = "jinjinyouwei"
+        val digits = NineKeyCandidateRules.encodeDigits(code)
+        val entry = "$digits=津津有味|jin'jin'you'wei"
+        val table = NineKeyFull.parse(sequenceOf(entry))
+        val db = CommonReadings.build(emptySequence())
+        val empty = db.lookup(code, false)
+        assertEquals(listOf("津津有味"), empty.withPackedWord(code, table).exact)
+        assertSame(empty, empty.withPackedWord(code, null))
+        assertSame(empty, empty.withPackedWord("kinjinyouwei", table))
+        val tie = NineKeyFull.parse(sequenceOf("$entry|津津有为|jin'jin'you'wei"))
+        assertSame(empty, empty.withPackedWord(code, tie))
+        val shortcut = empty.copy(abbreviated = listOf("津津有味"))
+        assertSame(shortcut, shortcut.withPackedWord(code, table))
+    }
+
+    @Test fun longSentencesRequireCompleteWordBoundariesAndRespectCancellation() {
+        val path = "wo men ming tian yi qi chu fa".split(' ')
+        val table = NineKeyFull.parse(emptySequence(), sequenceOf(
+            "我们\two'men", "明天\tming'tian", "一起\tyi'qi", "出发\tchu'fa"))
+        fun decode(parts: List<String>, check: () -> Unit = {}) =
+            org.fcitx.fcitx5.android.input.candidates.sentence.LongSentenceWords.decode(
+                listOf(parts), table, { true }, { null },
+                org.fcitx.fcitx5.android.data.lm.LmScores.NONE, check)
+        assertEquals(listOf("我们明天一起出发"), decode(path))
+        assertTrue(decode(path.dropLast(1)).isEmpty())
+        assertTrue(decode(path.dropLast(1) + "da").isEmpty())
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            decode(path) { throw java.util.concurrent.CancellationException() }
+        }
+    }
+
+    @Test fun conversationalParticlesKeepReadingsAndYieldToAttestedWords() {
+        val path = listOf("ni", "fang", "bian", "ma")
+        val links = mapOf("ni" to "你", "ma" to "马")
+        fun decode(vararg rows: String) =
+            org.fcitx.fcitx5.android.input.candidates.sentence.LongSentenceWords.decode(
+                listOf(path), NineKeyFull.parse(emptySequence(), rows.asSequence()), { true },
+                links::get, org.fcitx.fcitx5.android.data.lm.LmScores.NONE)
+        assertEquals(listOf("你方便吗"), decode("方便\tfang'bian"))
+        assertTrue(decode("方便\tfang'bian", "你方便吗\tni'fang'bian'ma").isEmpty())
+        assertTrue(decode("防备\tfang'bei").isEmpty())
+    }
+
+    @Test fun retroflexInitialsCanMixWithFullSyllablesWithoutSwallowingLetters() {
+        val rows = mapOf("中华人民" to "zhong hua ren min", "城市生活" to "cheng shi sheng huo",
+            "生活方式" to "sheng huo fang shi")
+        val db = CommonReadings.build(rows.map { (word, reading) -> "$word\t$reading" }.asSequence())
+        for ((word, reading) in rows) {
+            val syllables = reading.split(' ')
+            val initials = syllables.joinToString("") { it.take(1) }
+            assertTrue(word in db.lookup(initials, false).abbreviated)
+            assertTrue(word in db.lookup(reading.replace(" ", ""), false).exact)
+            val tail = syllables.drop(1).joinToString("")
+            assertTrue(word in db.lookup(syllables.first().take(2) + tail, false).abbreviated)
+            assertFalse(word in db.lookup(syllables.first().take(3) + tail, false).abbreviated)
+        }
+        assertTrue("城市生活" in db.lookup("chshshhuo", false).abbreviated)
+    }
+
     @Test fun completeMixedEvidenceRequiresASingleReading() {
         val phrase = "将奈之何\tjiang nai zhi he"
         val db = CommonReadings.build(sequenceOf(phrase))
@@ -75,7 +135,7 @@ class CommonReadingsTest {
         val path = listOf(java.io.File("src/main/assets"), java.io.File("app/src/main/assets"))
             .first { it.isDirectory }.resolve("lexicon/readings.tsv")
         val lexicon = path.useLines { org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.parse(it) }
-        val priorities = path.parentFile.parentFile.resolve("ninekey/initials-priority.txt").readLines()
+        val priorities = requireNotNull(requireNotNull(path.parentFile).parentFile).resolve("ninekey/initials-priority.txt").readLines()
         val db = CommonReadings.build(lexicon.rows.asSequence(), priorities, lexicon.scores)
         for ((code, choices) in mapOf(
             "9262" to listOf("早啊", "亚麻", "早", "要啊", "亚纳", "我不明白"),

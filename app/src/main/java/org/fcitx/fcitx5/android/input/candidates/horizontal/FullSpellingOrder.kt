@@ -35,14 +35,16 @@ internal object FullSpellingOrder {
         val head = words[0]
         if (head in exact) return unchanged
         // A unique verified whole word beats an unattested homophone of the same length.
-        val whole = exact.singleOrNull()?.takeIf { it.length >= 3 && it.length == head.length }
+        val whole = exact.singleOrNull()?.takeIf { it.length >= 3 &&
+            (it.length == head.length || (head.isNotEmpty() && it.startsWith(head))) }
         if (whole != null && !hidden(whole)) {
             val at = words.indexOf(whole)
             if (at > 0 && head !in lookup(code)) return StripPromotion.move(words, ids, at, 0)
         }
         if (head.length !in 4..10) return unchanged
         val number = numbers.entries.firstOrNull { code.startsWith(it.key) } ?: return unchanged
-        val measure = measures.entries.firstOrNull { code.startsWith(it.key, number.key.length) }
+        val measure = measures.entries.filter { code.startsWith(it.key, number.key.length) }
+            .maxByOrNull { it.key.length }
             ?: return unchanged
         val prefix = number.value + measure.value
         val rest = code.drop(number.key.length + measure.key.length)

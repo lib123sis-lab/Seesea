@@ -22,7 +22,9 @@ object SyncImages {
         if (clip.itemCount==0) return null
         val item=clip.getItemAt(0)
         val uri=item.uri
-        if (uri!=null && context.contentResolver.getType(uri)?.startsWith("image/")==true) {
+        val mime = uri?.let { context.contentResolver.getType(it) }
+        if (uri != null && (mime?.startsWith("image/") == true ||
+                (mime == null && clip.description.hasMimeType("image/*")))) {
             val bytes=context.contentResolver.openInputStream(uri)?.use { stream ->
                 val timeout=deadlines.schedule({ try { stream.close() } catch (_: Exception) { } },60,java.util.concurrent.TimeUnit.SECONDS)
                 try {
@@ -36,6 +38,11 @@ object SyncImages {
             if(format!=0) return ClipboardPayloadType.IMAGE to ImagePayload.pack(format,bytes).also { validateImageBody(it) }
             val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }; BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
             require(bounds.outWidth in 1..30000 && bounds.outHeight in 1..30000 && bounds.outWidth.toLong()*bounds.outHeight<=32000000)
+            // Bound peak memory when a non-PNG/JPEG source needs a full-resolution transcode.
+            val expected = bounds.outWidth.toLong() * bounds.outHeight * 4
+            val runtime = Runtime.getRuntime()
+            val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+            require(expected + 3L * ImagePayload.MAX_DATA < free) { "图片过大，内存不足，请缩小后再试" }
             val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: error("不支持此图片格式")
             try { val out=object: ByteArrayOutputStream() { override fun write(b: ByteArray,off: Int,len: Int) { require(count.toLong()+len<=ImagePayload.MAX_DATA); super.write(b,off,len) }; override fun write(b: Int) { require(count<ImagePayload.MAX_DATA); super.write(b) } }; check(bitmap.compress(Bitmap.CompressFormat.PNG,100,out)); return ClipboardPayloadType.IMAGE to ImagePayload.pack(ImagePayload.PNG,out.toByteArray()) }
             finally { bitmap.recycle() }

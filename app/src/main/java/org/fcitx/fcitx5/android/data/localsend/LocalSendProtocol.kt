@@ -86,6 +86,7 @@ object LocalSendProtocol {
         /** Local-only: where to read the bytes from when sending. */
         val path: String? = null,
         val preview: String? = null,
+        val resumeKey: String? = null,
     ) {
         fun json(): Map<String, Any?> = linkedMapOf(
             "id" to id,
@@ -94,7 +95,7 @@ object LocalSendProtocol {
             "fileType" to fileType,
             "sha256" to sha256,
             "preview" to preview,
-        )
+        ).apply { if (resumeKey != null) put("seeseaKey", resumeKey) }
     }
 
     const val SESSION_BYTES = 2L * 1024 * 1024 * 1024
@@ -121,6 +122,7 @@ object LocalSendProtocol {
                         fileType = entry["fileType"] as? String ?: "application/octet-stream",
                         sha256 = entry["sha256"] as? String,
                         preview = entry["preview"] as? String,
+                        resumeKey = entry["seeseaKey"] as? String,
                     )
                 }
                 return PrepareUploadRequest(info, files)
@@ -140,6 +142,7 @@ object LocalSendProtocol {
         val fileTokens: Map<String, String>,
         val completedWithoutUpload: Boolean = false,
         val supportsResume: Boolean = false,
+        val checkpoints: Map<String, Pair<Long, String>> = emptyMap(),
     ) {
         companion object {
             fun parse(text: String): PrepareUploadResponse? {
@@ -155,7 +158,15 @@ object LocalSendProtocol {
                         ?: (value as? Map<*, *>)?.get("token") as? String
                     if (key != null && token != null) tokens[key.toString()] = token
                 }
-                return PrepareUploadResponse(sessionId, tokens, supportsResume = map["seeseaResume"] == true)
+                val checks = mutableMapOf<String, Pair<Long, String>>()
+                (map["seeseaCheckpoints"] as? Map<*, *>)?.forEach { (id, value) ->
+                    val checkpoint = value as? Map<*, *> ?: return@forEach
+                    val offset = (checkpoint["offset"] as? Number)?.toLong() ?: return@forEach
+                    val prefix = checkpoint["prefix"] as? String ?: return@forEach
+                    if (id is String && id in tokens) checks[id] = offset to prefix
+                }
+                return PrepareUploadResponse(sessionId, tokens, supportsResume = map["seeseaResume"] == true,
+                    checkpoints = checks)
             }
         }
     }

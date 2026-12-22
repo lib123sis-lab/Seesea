@@ -19,7 +19,7 @@ object HandwritingPreferences {
 
     internal fun rerankWeights(context: Context): HandwritingRerankWeights = HandwritingRerankWeights(
         w1 = prefs(context).getFloat("handwriting-rerank-w1", 1.0f).toDouble(),
-        w2 = prefs(context).getFloat("handwriting-rerank-w2", 0.0f).toDouble(),
+        w2 = prefs(context).getFloat("handwriting-rerank-w2", 0.12f).toDouble(),
         w3 = prefs(context).getFloat("handwriting-rerank-w3", 0.15f).toDouble(),
     )
 

@@ -1,0 +1,16 @@
+<resources>
+    <string name="layout_fr">法語</string>
+    <string name="layout_fr_summary">Français · AZERTY</string>
+    <string name="layout_de">德語</string>
+    <string name="layout_de_summary">Deutsch · QWERTZ</string>
+    <string name="layout_ru">俄語</string>
+    <string name="layout_ru_summary">Русский · ЙЦУКЕН</string>
+    <string name="layout_wubi">五筆</string>
+    <string name="layout_wubi_summary">Wubi</string>
+    <string name="layout_stroke">筆畫</string>
+    <string name="layout_stroke_summary">一 丨 丿 丶 乛</string>
+    <string name="layout_ja">日語</string>
+    <string name="layout_ja_summary">ローマ字 · かな漢字</string>
+    <string name="layout_ko">韓語</string>
+    <string name="layout_ko_summary">두벌식</string>
+</resources>

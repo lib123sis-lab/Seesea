@@ -52,13 +52,7 @@ class G113SyntheticVoiceInstrumentedTest {
             check(SherpaVoiceModels.ensureBundled(isolated) && SherpaVoiceModels.isAvailable(isolated, model))
             val recognizer = SherpaVoiceModels.createRecognizer(isolated, model)
             try {
-                var observedResults = 0
-                val decoder = SherpaStreamingVoiceDecoder(recognizer, recognizer.createStream()) { counts ->
-                    observedResults++
-                    Log.i("G113Synthetic", "model=$model phase=${counts.phase} " +
-                        "tokens=${counts.tokens} scores=${counts.scores} negative=${counts.negative} " +
-                        "zero=${counts.zero} positive=${counts.positive} nonfinite=${counts.nonfinite}")
-                }
+                val decoder = QwenVoiceDecoder(recognizer)
                 try {
                     var formatted = ""
                     var segments = 0
@@ -67,9 +61,7 @@ class G113SyntheticVoiceInstrumentedTest {
                         val json = JSONObject(result)
                         val raw = json.optString("text")
                         if (raw.isBlank()) return
-                        val confidence = json.optDouble("conf", Double.NaN).toFloat()
-                        assertTrue("nonempty aligned sherpa scores produce a valid probability",
-                            VoiceAcousticConfidence.usable(confidence))
+                        assertTrue("Qwen has no calibrated token confidence", !json.has("conf"))
                         rawSegments.append(raw)
                         val boosted = AccentLexicon.boost(raw)
                         formatted = VoiceTextFormatter.appendFinal("cn", formatted, boosted)
@@ -85,7 +77,7 @@ class G113SyntheticVoiceInstrumentedTest {
                     }
                     acceptResult(decoder.finalResult, "final")
                     assertTrue("synthetic speech produced no final text", segments > 0 && formatted.isNotBlank())
-                    assertEquals("missing structural callback", segments, observedResults)
+
                     assertTrue("the recognized phrase must survive formatting", "今天" in rawSegments && "今天" in formatted)
                     assertTrue("synthetic fixture recognition missed a spoken number; raw acoustic quality is not proven",
                         rawSegments.contains("三点五公里") && rawSegments.contains("零下十二度") &&

@@ -1,15 +1,11 @@
 package org.fcitx.fcitx5.android.input.voice
 
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** Exercises the real download verifier and promotion using disposable files and synthetic transport. */
@@ -28,66 +24,11 @@ class SherpaDownloadRecoveryInstrumentedTest {
     private fun valid(dir: File) = listOf("old", "abc").any { SherpaIntegrity.valid(File(dir, "model"), 3, digest(it)) }
     private val newFile = SherpaVoiceModels.ModelFile("fake", "model", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 
-    @Test fun liveMirrorTokensMatchEveryPinnedVoicePack() = withSandbox { root ->
-        assumeTrue(InstrumentationRegistry.getArguments().getString("v058_live_voice_mirror") == "1")
-        runBlocking {
-            withTimeout(90_000) {
-                for (language in listOf(SherpaVoiceModels.CHINESE, SherpaVoiceModels.CHINESE_HQ, SherpaVoiceModels.ENGLISH)) {
-                    val model = SherpaVoiceModels.model(language)
-                    val tokens = model.files.single { it.local == "tokens.txt" }
-                    val url = VoiceModelMirrors.repositoryUrls(model.repository, tokens.remote).first()
-                        .replace("/resolve/main/", "/resolve/${model.revision}/")
-                    SherpaIntegrity.staging(root) { stage ->
-                        val downloaded = File(stage, tokens.local)
-                        SherpaModelDownloader.fetchFromSources(listOf(url), tokens, downloaded, {})
-                        assertTrue(language, SherpaIntegrity.valid(downloaded, tokens.bytes, tokens.sha256))
-                    }
-                }
-            }
-        }
-    }
-
-    @Test fun liveDownloadsPromoteAndLoadEveryPinnedVoicePack() = withSandbox { root ->
-        assumeTrue(InstrumentationRegistry.getArguments().getString("v058_live_voice_packs") == "1")
-        val target = InstrumentationRegistry.getInstrumentation().targetContext
-        val preferenceNames = mutableSetOf<String>()
-        val context = object : ContextWrapper(target) {
-            override fun getApplicationContext(): Context = this
-            override fun getFilesDir(): File = root
-            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
-                val isolatedName = "${root.name}-$name"
-                synchronized(preferenceNames) { preferenceNames.add(isolatedName) }
-                return target.getSharedPreferences(isolatedName, mode)
-            }
-        }
-        try {
-            runBlocking {
-                for (language in listOf(SherpaVoiceModels.CHINESE, SherpaVoiceModels.CHINESE_HQ, SherpaVoiceModels.ENGLISH)) {
-                    withTimeout(480_000) {
-                        val complete = java.util.concurrent.atomic.AtomicBoolean(false)
-                        SherpaModelDownloader.download(context, language) {
-                            if (it == 100) complete.set(true)
-                        }
-                        assertTrue("Download completed for $language", complete.get())
-                        assertTrue("Installed group present for $language", SherpaVoiceModels.isAvailable(context, language))
-                        val recognizer = SherpaVoiceModels.createRecognizer(context, language)
-                        try {
-                            val decoder = SherpaStreamingVoiceDecoder(recognizer, recognizer.createStream())
-                            try {
-                                decoder.acceptWaveForm(ShortArray(16_000), 16_000)
-                                assertTrue(org.json.JSONObject(decoder.finalResult).getString("text").isBlank())
-                            } finally {
-                                decoder.close()
-                            }
-                        } finally {
-                            recognizer.release()
-                        }
-                        assertTrue("Removed isolated $language model files", SherpaVoiceModels.delete(context, language))
-                    }
-                }
-            }
-        } finally {
-            preferenceNames.forEach(target::deleteSharedPreferences)
+    @Test fun bundledModelSupportsAllVoiceRoutes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        for (language in listOf(SherpaVoiceModels.CHINESE, SherpaVoiceModels.CHINESE_HQ, SherpaVoiceModels.ENGLISH)) {
+            assertTrue(SherpaVoiceModels.isAvailable(context, language))
+            assertTrue(SherpaVoiceModels.model(language).repository == "Qwen/Qwen3-ASR-0.6B")
         }
     }
 

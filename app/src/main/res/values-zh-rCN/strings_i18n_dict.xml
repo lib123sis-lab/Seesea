@@ -32,7 +32,6 @@
     <!-- Bulk dialog -->
 
     <!-- Dictionary resources -->
-    <string name="i18n_dict_retry_download">重试下载</string>
 
     <!-- Dictionary entries -->
     <string name="i18n_dict_search_hint">搜索词语或拼音</string>

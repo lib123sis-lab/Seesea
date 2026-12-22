@@ -13,7 +13,7 @@ class BundledSpeechModelTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val language = SherpaVoiceModels.BILINGUAL
         assertTrue(SherpaVoiceModels.ensureBundled(context))
-        assertFalse("model-bilingual.zip" in context.assets.list("voice").orEmpty())
+        assertFalse("model-qwen3-asr.zip" in context.assets.list("voice").orEmpty())
         for (item in SherpaVoiceModels.files(language)) {
             val digest = MessageDigest.getInstance("SHA-256")
             context.assets.open("${SherpaVoiceModels.BUNDLED_ROOT}/${item.local}").use { input ->

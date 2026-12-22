@@ -42,8 +42,6 @@ class HyPromptTest {
             "不能延期" to "允许延期", "Pay 1.25" to "Pay 125", "Do not enter" to "Enter"
         )) assertEquals(original, HyRewrite.checked(original, wrong))
         assertEquals("请稍候", HyRewrite.checked("那个请稍等一下", "请稍候"))
-        assertEquals(1, HyRewrite.speechLanguage("Meet at 3"))
-        assertEquals(0, HyRewrite.speechLanguage("明天见"))
     }
 
     @Test fun rejectBadRequests() {

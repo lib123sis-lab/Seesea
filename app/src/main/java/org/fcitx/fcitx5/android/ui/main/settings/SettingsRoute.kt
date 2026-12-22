@@ -52,9 +52,11 @@ sealed class SettingsRoute : Parcelable {
     @Serializable
     data object VoiceModels : SettingsRoute()
     @Serializable
-    data object HandwritingModels : SettingsRoute()
-    @Serializable
     data object Suggestions : SettingsRoute()
+    @Serializable
+    data object Corrections : SettingsRoute()
+    @Serializable
+    data object FuzzySounds : SettingsRoute()
     @Serializable
     data object LanguageAndInput : SettingsRoute()
 
@@ -179,7 +181,8 @@ sealed class SettingsRoute : Parcelable {
             fragment<PersonalDictionaryFragment, Dictionary> { label = ctx.getString(R.string.v2_dict) }
             fragment<ComponentManagementFragment, Components> { label = ctx.getString(R.string.settings_components) }
             fragment<VoiceModelsFragment, VoiceModels> { label = ctx.getString(R.string.v2_voice) }
-            fragment<HandwritingModelsFragment, HandwritingModels> { label = ctx.getString(R.string.settings_handwriting_models) }
+            fragment<CorrectionFragment, Corrections> { label = ctx.getString(R.string.v2_typo) }
+            fragment<FuzzySoundsFragment, FuzzySounds> { label = ctx.getString(R.string.typo_sounds) }
             fragment<SuggestionsFragment, Suggestions> { label = ctx.getString(R.string.v2_candidates) }
             fragment<LanguageAndInputFragment, LanguageAndInput> { label = ctx.getString(R.string.v2_language) }
 

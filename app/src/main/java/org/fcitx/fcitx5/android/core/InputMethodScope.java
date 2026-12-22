@@ -12,7 +12,7 @@ public final class InputMethodScope {
     private InputMethodScope() {}
 
     public static boolean isSupported(String name) {
-        return "pinyin".equals(name) || "keyboard-us".equals(name);
+        return "pinyin".equals(name) || "shuangpin".equals(name) || "keyboard-us".equals(name);
     }
 
     public static List<String> enabled(Collection<String> configured, Collection<String> available) {

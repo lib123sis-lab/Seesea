@@ -4,12 +4,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FullSpellingOrderTest {
-    private val entries = mapOf("yige" to listOf("一哥", "一个"), "buluo" to listOf("部落", "不落"),
+    private val entries = mapOf("yifu" to listOf("衣服"), "yige" to listOf("一哥", "一个"), "buluo" to listOf("部落", "不落"),
         "xuexiao" to listOf("学校"), "xiaoshuo" to listOf("小说"), "yilai" to listOf("以来"))
 
     private fun order(code: String, vararg words: String, exact: List<String> = emptyList(),
                       hidden: String = "") = FullSpellingOrder.apply(code, arrayOf(*words),
         IntArray(words.size) { it + 10 }, exact, { entries[it].orEmpty() }, { it == hidden })
+
+    @Test fun longerCounterAndFullPhraseBeatCompetingPrefixes() {
+        assertEquals("一件衣服", order("yijianyifu", "意见衣服", "一件衣服").first.first())
+        val (words, ids) = order("tushuguan", "图书", "图书馆", exact = listOf("图书馆"))
+        assertEquals(listOf("图书馆", "图书"), words.toList())
+        assertEquals(listOf(11, 10), ids.toList())
+    }
+
+    @Test fun doublePinyinKeepsNativeIdsAndTheMicrosoftFinal() {
+        for (code in listOf("nihc", "nihk", "m;")) {
+            assertEquals(code, DoublePinyinStrip.remaining("中国 " + code.uppercase()))
+        }
+        val (words, ids) = DoublePinyinStrip.nativeChoices(arrayOf("行", "中国", "中国", "重"),
+            intArrayOf(7, 12, 20, 31), "行")
+        assertEquals(listOf("中国", "重"), words.toList())
+        assertEquals(listOf(12, 31), ids.toList())
+    }
 
     @Test fun nativeTicketsFollowTheWords() {
         val (words, ids) = order("yigebuluo", "一哥部落", "一哥不落", "一各部落", "以各部落", "一个部落", "一个")

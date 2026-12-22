@@ -16,8 +16,21 @@ object CandidateTypography {
     const val WORD_INSET_DP = 3
     const val SIZE_SP = DesignTokens.Type.candidateSp
 
+    internal fun sizeSp(widthDp: Int, scale: Float): Float {
+        val base = when (widthDp) {
+            in 1..319 -> SIZE_SP - 2f
+            in 320..359 -> SIZE_SP - 1f
+            in 600..Int.MAX_VALUE -> SIZE_SP + 1f
+            else -> SIZE_SP
+        }
+        return base * scale
+    }
+
+    private fun sizeSp(context: Context) =
+        sizeSp(context.resources.configuration.screenWidthDp, ThemeManager.prefs.textScale)
+
     fun apply(view: TextView) {
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, SIZE_SP * ThemeManager.prefs.textScale)
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp(view.context))
         view.typeface = Typeface.DEFAULT
     }
 
@@ -29,7 +42,7 @@ object CandidateTypography {
     fun expandedContentHeight(context: Context): Int {
         val sample = expandedLabel(context)
         val metrics = sample.paint.fontMetricsInt
-        val lineHeight = ceil(SIZE_SP * ThemeManager.prefs.textScale * context.resources.displayMetrics.density).toInt()
+        val lineHeight = ceil(sizeSp(context) * context.resources.displayMetrics.density).toInt()
             .coerceAtLeast(metrics.descent - metrics.ascent)
         return (lineHeight + (metrics.ascent - metrics.top) +
             (metrics.bottom - metrics.descent) + context.dp(4)).coerceAtLeast(context.dp(DesignTokens.Size.touchTarget))

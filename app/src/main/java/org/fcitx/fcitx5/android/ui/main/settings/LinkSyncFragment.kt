@@ -614,8 +614,15 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
             if (selectedType == 0) {
                 val value = clips.message()
                 if (value.isBlank()) return@setOnClickListener
-                if (value.toByteArray().size > LocalSendProtocol.MAX_CLIPBOARD_BYTES) {
-                    toast(text(R.string.nearby_clip_limit))
+                if (org.fcitx.fcitx5.android.data.localsend.LocalSendPeerPlatform.requiresTextFile(value)) {
+                    glassDialogBuilder(ctx).setMessage(R.string.nearby_clip_limit)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            if (dialog.isShowing && isResumed) {
+                                sendText(peer, value)
+                                dialog.dismiss()
+                            }
+                        }.show()
                     return@setOnClickListener
                 }
                 sendText(peer, value)

@@ -46,7 +46,7 @@ object BackupArchive {
     }
 
     fun write(output: OutputStream, metadata: BackupMetadata, modules: Set<BackupModule>, sources: List<BackupSource>,
-              checkCancelled: () -> Unit = {}): BackupManifest {
+              checkCancelled: () -> Unit = {}, previous: BackupPrevious? = null): BackupManifest {
         checkCancelled()
         require(sources.size <= BackupSchema.FILE_LIMIT) { "备份文件过多" }
         var total = 0L
@@ -63,9 +63,11 @@ object BackupArchive {
         val encoded = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
         require(encoded.size <= MANIFEST_LIMIT) { "备份清单过大" }
         checkedArchiveBytes(total, encoded.size)
+        val inherited = previous?.manifest?.entries?.toHashSet().orEmpty()
         ZipOutputStream(output.buffered()).use { zip ->
             for ((source, entry) in sources.zip(entries)) {
                 checkCancelled()
+                if (entry in inherited && entry.path != "learning-meta.json") continue
                 zip.putNextEntry(ZipEntry(BackupSchema.name(entry.root, entry.path)))
                 val actual = hash(source.file, entry.bytes, zip, checkCancelled)
                 require(actual.first == entry.bytes && actual.second == entry.sha256) { "源文件在备份期间变化，请重试" }
@@ -75,6 +77,12 @@ object BackupArchive {
             zip.putNextEntry(ZipEntry(MANIFEST))
             zip.write(encoded)
             zip.closeEntry()
+            previous?.let {
+                it.parent.validate()
+                zip.putNextEntry(ZipEntry(BackupChain.MARKER))
+                zip.write(json.encodeToString(it.parent).toByteArray())
+                zip.closeEntry()
+            }
         }
         return manifest
     }

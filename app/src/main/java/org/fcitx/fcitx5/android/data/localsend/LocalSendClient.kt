@@ -62,25 +62,41 @@ class LocalSendClient(
     }
 
     fun upload(sessionId: String, fileId: String, token: String, file: File, progress: (Long) -> Unit) =
-        uploadApproved(sessionId, fileId, token, file, false, { false }, progress)
+        uploadApproved(sessionId, fileId, token, file, false, { false }, progress = progress)
+
+    private class UploadRejected(code: Int) : IOException("upload failed: HTTP $code")
 
     internal fun uploadApproved(sessionId: String, fileId: String, token: String, file: File,
-                                resumable: Boolean, cancelled: () -> Boolean, progress: (Long) -> Unit) {
+                                resumable: Boolean, cancelled: () -> Boolean, start: Long = 0, progress: (Long) -> Unit) {
         val query = "?sessionId=${encode(sessionId)}&fileId=${encode(fileId)}&token=${encode(token)}"
         try {
-            sendRange(query + if (resumable) "&offset=0" else "", file, 0, progress)
+            sendRange(query + if (resumable) "&offset=$start" else "", file, start, progress)
         } catch (failure: IOException) {
-            if (!resumable || cancelled()) throw failure
-            for (delay in listOf(350L, 1100L, 2600L)) {
-                Thread.sleep(delay)
+            if (!resumable || failure is UploadRejected || cancelled()) throw failure
+            var previous = start
+            var lastFailure = failure
+            for (delay in listOf(350L, 1100L, 2600L, 4500L, 7000L)) {
+                var remaining = delay
+                while (remaining > 0L) {
+                    if (cancelled()) throw lastFailure
+                    val step = minOf(remaining, 100L)
+                    Thread.sleep(step)
+                    remaining -= step
+                }
                 if (cancelled()) throw failure
                 val offset = try {
                     requestResponse("POST", "${base()}/resume$query", "", shortTimeout = true).body.toLongOrNull()
                 } catch (_: IOException) { null } ?: continue
-                if (offset <= 0 || offset >= file.length() || cancelled()) throw failure
-                return sendRange("$query&offset=$offset", file, offset, progress)
+                if (offset <= previous || offset >= file.length() || cancelled()) throw lastFailure
+                previous = offset
+                try {
+                    return sendRange("$query&offset=$offset", file, offset, progress)
+                } catch (retry: IOException) {
+                    if (retry is UploadRejected || cancelled()) throw retry
+                    lastFailure = retry
+                }
             }
-            throw failure
+            throw lastFailure
         }
     }
 
@@ -103,6 +119,7 @@ class LocalSendClient(
             }
             ssl.outputStream.flush()
             val response = readResponse(ssl.inputStream)
+            if (response.code in 400..499 || response.code == 507) throw UploadRejected(response.code)
             if (response.code !in 200..299 || !LocalSendProtocol.uploadAccepted(response.body)) {
                 throw IOException("upload failed: HTTP ${response.code} ${response.body}")
             }

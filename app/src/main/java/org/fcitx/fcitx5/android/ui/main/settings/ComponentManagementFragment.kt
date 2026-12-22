@@ -25,11 +25,6 @@ class ComponentManagementFragment : PaddingPreferenceFragment() {
             R.drawable.ic_baseline_content_paste_24
         ) { navigateWithAnim(SettingsRoute.Clipboard) }
         preferenceScreen.addPreference(
-            R.string.i18n_models_misc_component_handwriting,
-            R.string.i18n_models_misc_component_handwriting_summary,
-            R.drawable.ic_baseline_edit_24
-        ) { navigateWithAnim(SettingsRoute.HandwritingModels) }
-        preferenceScreen.addPreference(
             R.string.i18n_models_misc_component_voice,
             R.string.i18n_models_misc_component_voice_summary,
             R.drawable.ic_baseline_keyboard_voice_24

@@ -13,7 +13,6 @@
 -->
 <resources>
     <!-- Page-level horizontal margin for card containers. -->
-    <dimen name="seesea_page_margin">16dp</dimen>
     <!-- Inset applied by each row layout on top of the 12dp RecyclerView padding. -->
     <dimen name="seesea_row_outer_inset">4dp</dimen>
     <!-- Inner horizontal padding of a preference row. -->
@@ -23,13 +22,11 @@
     <dimen name="seesea_rhythm_half">4dp</dimen>
     <!-- Group card corner: the shared card painter uses the 24dp outer radius; joined
          rows meet with the 4dp inner corner owned by SettingsPreferenceCorners. -->
-    <dimen name="seesea_card_radius">24dp</dimen>
     <!-- Base row heights from master §07. The 56dp tier is title-only; title + summary
          settles on the 76dp tier once the 12dp text inset is applied. 64dp is the
          intermediate tier used by compact summaries and inline controls. Summaries are
          single-line so a wrapped description can never grow a row past the 76dp tier. -->
     <dimen name="seesea_row_single">56dp</dimen>
-    <dimen name="seesea_row_compact">64dp</dimen>
     <dimen name="seesea_row_tall">76dp</dimen>
     <!-- Vertical inset around the title/summary block inside a row. -->
     <dimen name="seesea_row_vertical_inset">12dp</dimen>

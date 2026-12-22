@@ -1674,7 +1674,7 @@ EMS	ems	0.8	App
 凡尘	fanchen	0.67	综合
 范丞丞	fanchengcheng	0.67	综合
 饭搭子	fandazi	0.93	网络
-樊登读书	fandendushu	0.67	App
+樊登读书	fandengdushu	0.67	App
 凡尔赛	fanersai	1.07	网络
 凡尔赛文学	fanersaiwenxue	0.8	网络
 方案	fangan	0.67	综合
@@ -4032,6 +4032,7 @@ keep	keep	0.8	App
 冷空气	lengkongqi	0.67	综合
 冷气推进系统	lengqituijinxitong	0.67	综合
 冷水江	lengshuijiang	0.8	地名
+冷酸灵	lengsuanling	0.67	品牌
 乐平	leping	0.8	地名
 乐山	leshan	0.93	地名
 乐透	letou	0.67	综合
@@ -4206,7 +4207,6 @@ keep	keep	0.8	App
 灵石	lingshi	0.8	地名
 灵寿	lingshou	0.8	地名
 陵水	lingshui	0.8	地名
-冷酸灵	lingsuanling	0.67	品牌
 灵台	lingtai	0.8	地名
 临桂	lingui	0.8	地名
 灵武	lingwu	0.8	地名
@@ -6649,9 +6649,9 @@ QQ阅读	qqyuedu	0.8	App
 思政	sizheng	0.67	综合
 四抓	sizhua	0.67	综合
 四子王旗	siziwangqi	0.8	地名
-搜狗输入法	sogoushurufa	1.07	App
 宋柏杉	songbaishan	0.67	综合
 送别	songbie	0.67	综合
+松弛感	songchigan	0.93	网络
 松岛	songdao	0.67	综合
 松岛辉空	songdaohuikong	0.67	综合
 宋佳	songjia	0.4	人名
@@ -6660,7 +6660,6 @@ QQ阅读	qqyuedu	0.8	App
 松潘	songpan	0.8	地名
 宋茜	songqian	0.67	综合
 嵩山	songshan	0.93	地名
-松弛感	songsigan	0.93	网络
 松桃	songtao	0.8	地名
 宋威龙	songweilong	0.67	综合
 松溪	songxi	0.8	地名
@@ -6674,6 +6673,7 @@ QQ阅读	qqyuedu	0.8	App
 松滋	songzi	0.8	地名
 搜点	soudian	0.67	综合
 搜狗	sougou	0.93	App
+搜狗输入法	sougoushurufa	1.07	App
 搜狐	souhu	0.67	综合
 Soul	soul	0.67	App
 srds	srds	1.07	网络
@@ -8690,7 +8690,7 @@ xswl	xswl	1.2	网络
 嬴政	yingzheng	0.67	综合
 影之刃零	yingzhirenling	0.67	综合
 银行	yinhang	0.67	综合
-银河系漫游指南	yinhexizhuanmanyouzhinan	0.8	文娱
+银河系漫游指南	yinheximanyouzhinan	0.8	文娱
 银魂	yinhun	0.8	文娱
 伊宁市	yiningshi	0.8	地名
 伊宁县	yiningxian	0.8	地名
@@ -9027,7 +9027,6 @@ u1s1	youyishuoyi	0.93	网络
 云南锗业	yunnanzheye	0.67	综合
 云旗	yunqi	0.67	综合
 昀牵孟绕	yunqianmengrao	0.67	综合
-语雀	yunque	0.8	App
 云闪付	yunshanfu	0.93	App
 云台山	yuntaishan	0.67	综合
 雨女无瓜	yunvwugua	0.8	网络
@@ -9048,6 +9047,7 @@ u1s1	youyishuoyi	0.93	网络
 于谦	yuqian	0.53	人名
 余庆	yuqing	0.8	地名
 舆情	yuqing	0.67	综合
+语雀	yuque	0.8	App
 育人	yuren	0.67	综合
 愚人金	yurenjin	0.67	综合
 愚人众	yurenzhong	0.67	综合
@@ -9481,7 +9481,7 @@ yygq	yygq	1.07	网络
 执照	zhizhao	0.67	综合
 执政	zhizheng	0.67	综合
 纸质版	zhizhiban	0.67	综合
-蜘蛛侠	zhizhixia	1.07	文娱
+蜘蛛侠	zhizhuxia	1.07	文娱
 仲巴	zhongba	0.8	地名
 中办	zhongban	0.67	综合
 中北	zhongbei	0.67	综合

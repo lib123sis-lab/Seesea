@@ -9,23 +9,36 @@ import org.fcitx.fcitx5.android.data.lexicon.ninekey.NineKeyAllIndex
 import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidateRules
 import org.fcitx.fcitx5.android.input.candidates.NineKeyFull
 import org.fcitx.fcitx5.android.input.candidates.NineKeyTable
+import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalQuerySource
+import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
+import org.fcitx.fcitx5.android.input.candidates.NineKeyCharacters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
+import org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon
+import org.fcitx.fcitx5.android.input.candidates.PackedReadings
 import java.io.File
 
 /**
  * 三.9-a golden cases: the first candidate users see for 30 nine-key inputs.
  *
- * The table pins expectations, not whatever the data happens to return first. Resolution mirrors
- * the production local query path ([org.fcitx.fcitx5.android.input.candidates.CandidateSource]):
- * full-pinyin exact run -> index bucket -> full-pinyin prefix -> t9-all shard. Words that are
- * missing from the shipped assets, and user expectations that currently lose to a different
- * ranking, are parked in `@Ignore` methods with their actual first choice recorded, so the gap
- * stays visible and deleting the annotation is the definition of "fixed".
+ * Keep the original raw-index checks for backwards compatibility.
+ * Evaluate curated initials via the same query source and packed dictionary as the app.
  */
 class NineKeyGoldenCasesTest {
+    @Test fun clausesRequireCompatiblePredicatesAndAllDigits() {
+        fun words(text: String) = org.fcitx.fcitx5.android.input.candidates.NineKeyClause.lookup(
+            NineKeyCandidateRules.encodeDigits(text))
+        assertTrue("感谢大家明天帮忙分析问题" in words("ganxiedajiamingtianbangmangfenxiwenti"))
+        assertTrue("我们周末上午动身去车站" in words("womenzhoumoshangwudongshenquchezhan"))
+        assertTrue(words("womenzhoumoshangwudongshenquwenti").isEmpty())
+        assertTrue("他们打算休息" in words("tamendasuanxiuxi"))
+        assertTrue("请您检查那份报告" in words("qingninjianchanafenbaogao"))
+        assertTrue(words("qingnixiugaigongyuan").isEmpty())
+        assertTrue(words("tamendasuanxiuxi9").isEmpty())
+        assertTrue("金条禾苗" !in words("jintianhenhao"))
+    }
+
 
     private data class Case(val input: String, val expected: String)
 
@@ -66,6 +79,51 @@ class NineKeyGoldenCasesTest {
         Case("gyllzdyq", "关于莉莉周的一切")
     )
 
+    private val source by lazy {
+        val curated = asset("lexicon/readings.tsv").useLines(block = SeeseaLexicon::parse)
+        val packed = asset("lexicon/full.slx").inputStream().use(PackedReadings::read)
+        val currentFull = NineKeyFull.fromPacked(packed, curated.daily, curated.scores)
+        val chars = NineKeyCharacters.forTests(asset("ninekey/t9-chars.tsv").useLines { rows ->
+            rows.filter { it.contains('\t') }.groupBy({ it.substringBefore('\t') }, { it.substringAfter('\t') })
+        })
+        val snapshot = NineKeyLexicon.Snapshot(
+            NineKeyTable.of(NineKeyCandidateRules.phrasePairs(asset("usr/share/fcitx5/pinyin/customphrase").readLines().asSequence(), 2) +
+                NineKeyCandidateRules.commonPairs(asset("ranking/common-phrases.tsv").readLines().asSequence())),
+            index, asset("usr/share/fcitx5/pinyin/t9-en.txt").useLines(block = NineKeyCandidateRules::parseEnglishTable),
+            asset("ninekey/t9-abbrev.tsv").useLines(block = NineKeyCandidateRules::parseAbbrevTable), currentFull, all,
+            asset("ninekey/t9-hotword-initials.tsv").useLines(block = NineKeyCandidateRules::parseAbbrevTable))
+        NineKeyLocalQuerySource({ snapshot }, NineKeyCandidateRules::encodeDigits, { chars })
+    }
+
+    @Test
+    fun replayTypedDigitsWithoutSeedingExpectedWords() {
+        var total = 0
+        var top = 0
+        var firstPage = 0
+        var recalled = 0
+        var presses = 0
+        asset("eval/golden-candidates.tsv").forEachLine { line ->
+            val cols = line.split('\t')
+            val keys = cols.first()
+            val digits = NineKeyCandidateRules.encodeDigits(keys)
+            if (digits.length >= NineKeyCandidateRules.MIN_DIGITS && keys.all { it in 'a'..'z' }) {
+                var result = emptyList<String>()
+                for (size in NineKeyCandidateRules.MIN_DIGITS..digits.length) {
+                    result = source.query(digits.take(size), null, 32).map { it.text }
+                    presses++
+                }
+                val rank = result.indexOf(cols[1])
+                if (rank < 0) println("MISSING\t$keys\t$digits\t${cols[1]}\t${cols.last()}\t${result.take(3)}")
+                total++
+                if (rank == 0) top++
+                if (rank in 0..4) firstPage++
+                if (rank >= 0) recalled++
+            }
+        }
+        println("TYPED_REPLAY total=$total presses=$presses top=$top top5=$firstPage top32=$recalled")
+        check(total >= 2113 && recalled >= 2092 && firstPage >= 2035 && top >= 1868)
+    }
+
     @Test
     fun goldenFirstChoice() {
         assertTrue("the golden table must cover >= 30 inputs", cases.size >= 30)
@@ -90,38 +148,23 @@ class NineKeyGoldenCasesTest {
         assertEquals("豫章故郡", resolved.firstOrNull())
     }
 
-    /**
-     * Ranking gaps found while building this table: the expected word is present somewhere in
-     * the bucket but a different word ranks first. These are product decisions (data line or
-     * ranking), not test flakiness; keep them together until the 2026-11 ranking pass decides.
-     */
-    @Ignore(
-        "首选项差异（现有 golden resolver）：53543 want=克尔凯郭尔 first=克烈；" +
-            "gj want=个旧（简拼召不回）；mmp want=奈曼旗（简拼召不回）。" +
-            "zjy/中科院和 wtf/王天放尚非首位。97/战双、458/海伦汀已移入启用的首位测试。"
-    )
     @Test
-    fun knownRankingGaps() {
+    fun confirmedInitialsRankFirst() {
         val gaps = listOf(
             Case("53543", "克尔凯郭尔"),
-            Case("zjy", "中科院"),
+            Case("zky", "中科院"),
             Case("gj", "个旧"),
-            Case("mmp", "奈曼旗"),
+            Case("nmq", "奈曼旗"),
             Case("wtf", "王天放")
         )
         gaps.forEach { case ->
-            val resolved = resolve(case.input)
+            val resolved = source.query(NineKeyCandidateRules.encodeDigits(case.input), null, 32).map { it.text }
             println("RANKING ${case.input} -> want=${case.expected} first=${resolved.firstOrNull()}")
             assertEquals("${case.input} first candidate", case.expected, resolved.firstOrNull())
         }
     }
 
-    /**
-     * Production order, mirrored from `NineKeyLocalQuerySource.query`: the exact full-pinyin run
-     * first (hebei -> 43234 has 河北 first, while the index bucket is full of long words), then
-     * the index bucket, then the prefix walk, and finally the whole-dictionary shard (long
-     * phrases such as 豫章故郡 only live there).
-     */
+    // Historical raw tables only. This path excludes curated initials and personal learning.
     private fun resolve(input: String): List<String> {
         val digits = NineKeyCandidateRules.encodeDigits(input)
         if (digits.length < NineKeyCandidateRules.MIN_DIGITS) return emptyList()

@@ -63,7 +63,7 @@ tasks.named("preBuild") { dependsOn(verifySeeseaLexicon) }
 // models and decorative assets are read directly from APK assets on demand.
 configure<DataDescriptorPluginExtension> {
     excludes.set(listOf("lexicon/full.slx", "lexicon/readings.tsv", "lexicon/manifest.json",
-        "usr/share/fcitx5/pinyin/t9-full.txt", "handwriting", "voice", "theme", "translation", "ranking", "fonts",
+        "usr/share/fcitx5/pinyin/t9-full.txt", "handwriting", "keyboards", "voice", "theme", "translation", "ranking", "fonts",
         "usr/share/fcitx5/pinyin/dictionaries/modern-cn.dict",
         "usr/share/fcitx5/pinyin/dictionaries/daily-cn.dict",
         "usr/share/fcitx5/pinyin/dictionaries/personal-cn.dict",
@@ -82,8 +82,8 @@ android {
         assets.srcDir(layout.buildDirectory.dir("generated/bundledVoice/assets"))
         assets.srcDir("local-support/assets")
         // sherpa-onnx 运行时放在 tools/full-voice/jniLibs。
-        // 两套 ONNX 运行时已收敛：libsherpa-onnx-jni.so 的 DT_NEEDED 由等长改名恢复为
-        // libonnxruntime.so，与 ai.onnxruntime (1.22.0) 共用 app/src/main/jniLibs 里的同一份 so。
+        // Qwen3-ASR uses the statically linked sherpa-onnx runtime.
+
         jniLibs.srcDirs("../tools/full-voice/jniLibs")
     }
 
@@ -155,20 +155,12 @@ android {
         // 许可文本必须随包：assets/descriptor.json 会列出 licenses/ 下的每个文件，
         // DataManager.sync() 逐条复制；一旦文件被剥离而描述符仍在，启动即抛 FileNotFoundException
         // （fcitx-main 线程崩溃、输入法弹不出来）。而且 libonnxruntime*.so 始终随包，其许可本就应分发。
-        // 手写基础模型（rec.onnx + characters.txt + handwriting-zh_CN.model，约 43 MiB）默认随包内置，
-        // 没网的设备装完就能手写。`-PexcludeBundledHandwriting=true` 把它剥离出 APK，包体小约 43 MiB，
-        // 代价是首次使用手写前必须先到「组件管理 → 手写模型」下载；下载副本始终优先于内置模型。
-        // 默认不开启：离线用户的功能不能因为省体积而消失。
-        val excludeBundledHandwriting = providers.gradleProperty("excludeBundledHandwriting")
-            .map(String::toBoolean).getOrElse(false)
-        val bundledHandwriting = listOf("rec.onnx", "characters.txt", "handwriting-zh_CN.model")
-        val strippedHandwriting =
-            if (excludeBundledHandwriting) bundledHandwriting.joinToString("") { ":$it" } else ""
-        ignoreAssetsPattern = "verified-vocabulary.tsv:common-readings.tsv:daily-vocabulary.tsv:personal-vocabulary.tsv:music-vocabulary.tsv:hotwords.tsv:t9-full.txt:!.svn:!.git:!.ds_store:!*.scc:.*:CVS:thumbs.db:picasa.ini:*~:modern-cn.dict:daily-cn.dict:personal-cn.dict:v056-daily-source.txt:v056-additions-source.txt:daily-customphrase:vocabulary-v054.json:model-en.zip:model-cn.zip:model-bilingual.zip:word-trigram.bin:word-trigram.meta.json:word-bigram.meta.json" + strippedHandwriting + ":angry.png:battlecat.png:calculator_8f.png:celebration.png:celebration_8f.png:confused.png:focused.png:fox.png:goodbye.png:handwriting_8f.png:idle_8f.png:penguin.png:proud.png:puzzled.png:reading_8f.png:resting.png:shy.png:smile.png:stretch.png:success.png:success_8f.png:surprised.png:thinking.png:thinking_8f.png:translation_8f.png:typing_8f.png:warning.png:welcome.png:welcome_8f.png"
+        ignoreAssetsPattern = "verified-vocabulary.tsv:common-readings.tsv:daily-vocabulary.tsv:personal-vocabulary.tsv:music-vocabulary.tsv:hotwords.tsv:t9-full.txt:!.svn:!.git:!.ds_store:!*.scc:.*:CVS:thumbs.db:picasa.ini:*~:modern-cn.dict:daily-cn.dict:personal-cn.dict:v056-daily-source.txt:v056-additions-source.txt:daily-customphrase:vocabulary-v054.json:model-en.zip:model-cn.zip:model-qwen3-asr.zip:word-trigram.bin:word-trigram.meta.json:word-bigram.meta.json:angry.png:battlecat.png:calculator_8f.png:celebration.png:celebration_8f.png:confused.png:focused.png:fox.png:goodbye.png:handwriting_8f.png:idle_8f.png:penguin.png:proud.png:puzzled.png:reading_8f.png:resting.png:shy.png:smile.png:stretch.png:success.png:success_8f.png:surprised.png:thinking.png:thinking_8f.png:translation_8f.png:typing_8f.png:warning.png:welcome.png:welcome_8f.png"
         // The bigram model is mmapped straight from the APK (AssetFileDescriptor), so it must be
         // stored instead of deflated.
         noCompress += "bin"
         noCompress += "gguf"
+        noCompress += listOf("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx")
         // Only the ranking ONNX needs openFd. Sherpa streams deflated assets.
         noCompress += "word-lm-all-int8.onnx"
         @Suppress("UnstableApiUsage")
@@ -234,7 +226,7 @@ dependencies {
     implementation("com.github.Dimezis:BlurView:version-4.0.0")
     implementation(files("libs/onnxruntime-android-classes.jar"))
     implementation(files("libs/bcprov-jdk18on-1.83.jar"))
-    implementation(files("libs/sherpa-onnx-classes-1.12.15.jar"))
+    implementation(files("libs/sherpa-onnx-classes-2.0.4.jar"))
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     ksp(project(":codegen"))
     implementation(project(":lib:common"))

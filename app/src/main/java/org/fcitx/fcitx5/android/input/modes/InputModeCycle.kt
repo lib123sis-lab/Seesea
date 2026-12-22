@@ -21,24 +21,10 @@ internal object InputModeCycle {
         return cycle[(index + 1).mod(cycle.size)]
     }
 
-    /**
-     * Short press of the language key: stay inside the current Chinese layout's triad
-     * (`layout → handwriting → English → layout`). [chinese] is the pinyin layout the user came
-     * from, so returning from English restores 26-key or nine-key exactly as it was.
-     */
-    fun shortNext(
-        current: Choice,
-        chinese: Choice,
-        handwriting: Boolean,
-        password: Boolean = false,
-    ): Choice {
-        if (password) return Choice.ENGLISH
-        val hand = if (handwriting) Choice.HANDWRITING else Choice.ENGLISH
-        return when (current) {
-            Choice.PINYIN_26, Choice.PINYIN_9 -> hand
-            Choice.HANDWRITING -> Choice.ENGLISH
-            Choice.ENGLISH -> if (chinese == Choice.PINYIN_9) Choice.PINYIN_9 else Choice.PINYIN_26
-        }
+    /** Follow the same ordered enabled IDs as the keyboard picker. */
+    fun shortNext(current: String, enabled: List<String>): String? {
+        if (enabled.isEmpty()) return null
+        return enabled[(enabled.indexOf(current) + 1) % enabled.size].takeUnless { it == current }
     }
 
     /**

@@ -28,7 +28,7 @@ import java.io.File
  * every keyboard start: the loader compares the recorded file sizes with the files on disk and
  * only trusts a pack whose receipt agrees. The digests are copied from the manifest so the
  * settings page can re-run the expensive check on demand
- * ([NineKeyPackRuntime.verify]).
+ * ([NineKeyPackVerifier.verify]).
  *
  * The format is deliberately a flat `key=value` list: one line per field, `#` starts a comment.
  * It is parsed by hand so a truncated or hand-edited receipt simply fails to parse and the pack

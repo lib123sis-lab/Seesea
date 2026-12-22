@@ -5,7 +5,6 @@ import android.app.Service
 import org.fcitx.fcitx5.android.core.runtime.ModelResidency
 import android.content.Intent
 import android.os.*
-import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -30,6 +29,15 @@ internal class HyService : Service() {
 
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { msg ->
         if (worker.isShutdown) return@Handler true
+        if (msg.what == PREPARE) {
+            if (!loaded && owner == null) {
+                val expected = epoch.get()
+                worker.execute {
+                    if (epoch.get() == expected) runCatching { verifyModel(expected) }
+                }
+            }
+            return@Handler true
+        }
         if (msg.what == EVICT_IDLE) {
             // This runs after any active inference, never cancels a request and is
             // invalidated if another request arrives before the worker can release.
@@ -75,9 +83,6 @@ internal class HyService : Service() {
                         }
                     }.trim()
                     if (output.isNotBlank()) {
-                        // Retire only this exact legacy copy after successful inference from the APK.
-                        File(noBackupFilesDir, "hy-$LEGACY_HASH.gguf").delete()
-                        File(noBackupFilesDir, "hy-staging.part").delete()
                         result.what = OK
                         result.data = Bundle().apply { putString(TEXT, output) }
                     }
@@ -159,11 +164,11 @@ internal class HyService : Service() {
         const val ERROR = 5
         const val STORAGE = 6
         const val EVICT_IDLE = 8
+        const val PREPARE = 9
         const val PARTIAL = 7
         const val TEXT = "text"
         private const val ASSET = "translation/Hy-MT2-1.8B-1.25Bit.gguf"
         const val SIZE = 398068896L
-        private const val LEGACY_HASH = "cc497fe8f033b52b3b8b00a7669e9661435432f9d4cd43f7ed24400c01507a93"
         const val HASH = "27b50a028f454891d3a38368bd8e3517f2c5d17c8196c881361f40dc095b7601"
         // Android restarts this process on APK replacement. Rebinding to the same
         // installed package must not hash the entire 380 MiB entry again.

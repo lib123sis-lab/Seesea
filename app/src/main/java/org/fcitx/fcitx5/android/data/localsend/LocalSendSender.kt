@@ -81,11 +81,12 @@ object LocalSendSender {
         textPreview: String? = null,
         connections: LocalSendConnections? = null,
         onAwaitingApproval: () -> Unit = {},
+        resumeSecret: String? = null,
     ): Result {
         require(files.isNotEmpty()) { "no files to send" }
         val ranges = sessions(files)
         if (ranges.size == 1) return sendSession(peer, self, files, onProgress, isCancelled,
-            identity, textPreview, connections, onAwaitingApproval)
+            identity, textPreview, connections, onAwaitingApproval, resumeSecret)
         val all = ArrayList<FileResult>()
         var failure: Throwable? = null
         var cancelled = false
@@ -94,7 +95,7 @@ object LocalSendSender {
             val result = try {
                 sendSession(peer, self, files.subList(range.first, range.last + 1),
                     { i, done, total -> onProgress(range.first + i, done, total) },
-                    isCancelled, identity, textPreview, connections, onAwaitingApproval)
+                    isCancelled, identity, textPreview, connections, onAwaitingApproval, resumeSecret)
             } catch (error: IOException) {
                 failure = error
                 break
@@ -122,6 +123,7 @@ object LocalSendSender {
         textPreview: String? = null,
         connections: LocalSendConnections? = null,
         onAwaitingApproval: () -> Unit = {},
+        resumeSecret: String? = null,
     ): Result {
         require(files.isNotEmpty()) { "no files to send" }
         val names = files.map(LocalSendPayload::displayName)
@@ -170,6 +172,8 @@ object LocalSendSender {
                 size = file.length(),
                 fileType = if (textPreview != null) "text/plain" else "application/octet-stream",
                 sha256 = digest,
+                resumeKey = if (digest != null && resumeSecret != null && file.length() >= LocalSendCheckpoint.MIN_BYTES)
+                    LocalSendCheckpoint.capability(resumeSecret, peer.fingerprint, digest) else null,
                 path = file.absolutePath,
                 preview = textPreview,
             )
@@ -210,8 +214,14 @@ object LocalSendSender {
                 return@forEachIndexed
             }
             runCatching {
+                val checkpoint = response.checkpoints[id]
+                val start = if (entry.resumeKey != null && response.supportsResume && checkpoint != null &&
+                    checkpoint.first in 1 until entry.size &&
+                    LocalSendCheckpoint.prefix(file, checkpoint.first, isCancelled) == checkpoint.second)
+                    checkpoint.first else 0L
+                if (isCancelled()) throw IOException("Transfer stopped")
                 client.uploadApproved(response.sessionId, id, token, file,
-                    response.supportsResume && entry.sha256 != null && entry.size >= 1024 * 1024, isCancelled) { bytes ->
+                    response.supportsResume && entry.sha256 != null && entry.size >= LocalSendCheckpoint.MIN_BYTES, isCancelled, start) { bytes ->
                     if (isCancelled()) throw IOException("Transfer stopped")
                     onProgress(index, bytes, entry.size)
                 }

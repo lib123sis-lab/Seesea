@@ -7,6 +7,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HandwritingFusionTest {
+    @Test fun structuralVoteOnlyBreaksCloseTiesWithinTheDetectedPair() {
+        val evidence = InkEvidence.inspect(arrayOf(
+            arrayOf(floatArrayOf(50f, 0f), floatArrayOf(0f, 100f)),
+            arrayOf(floatArrayOf(40f, 20f), floatArrayOf(100f, 100f))))
+        val decoded = SingleGlyphDecoder.Result(listOf(SingleGlyphDecoder.Candidate("入", .51),
+            SingleGlyphDecoder.Candidate("人", .49)), 0.0, 1.0)
+        val candidates = HandwritingDecision.choose(decoded, null, evidence, true)
+        val base = listOf(HandwritingFusion.Fused("入", .52f, .51f, .52f, .52f),
+            HandwritingFusion.Fused("人", .48f, .49f, .48f, .48f))
+        assertEquals(base.reversed(), HandwritingFusion.refine(base, candidates, false, false))
+        val unrelated = listOf(base.first().copy(text = "八"), base.last())
+        assertEquals(unrelated, HandwritingFusion.refine(unrelated, candidates, false, false))
+    }
+
+    @Test fun joinedInkBreaksOnlyCloseTiesWithStrongRasterSupport() {
+        val straight = Array(24) { floatArrayOf(it.toFloat(), 0f) }
+        val joined = arrayOf(floatArrayOf(0f, 0f), floatArrayOf(20f, 0f),
+            floatArrayOf(20f, 20f), floatArrayOf(0f, 20f))
+        assertFalse(HandwritingFusion.connected(listOf(straight)))
+        assertTrue(HandwritingFusion.connected(listOf(straight, joined)))
+        val base = listOf(HandwritingFusion.Fused("日", .92f, .01f, .51f, .51f),
+            HandwritingFusion.Fused("目", .08f, .99f, .49f, .49f))
+        fun ordered(probability: Double, suspect: Boolean = false) = HandwritingFusion.refine(
+            base, listOf(HandwritingDecision.sequence("目", probability, probability)), true, suspect)
+        assertEquals(base.reversed(), ordered(.95))
+        assertEquals(base, ordered(.7))
+        assertEquals(base, ordered(.95, true))
+    }
+
     @Test fun fullTrackPageStillOffersRareRasterGlyphsWithoutChangingTheFront() {
         val tracks = List(16) { HandwritingFusion.Track(('一' + it).toString(), -it.toFloat()) }
         val fused = HandwritingFusion.fuse(tracks + HandwritingFusion.Track("错", Float.NaN),

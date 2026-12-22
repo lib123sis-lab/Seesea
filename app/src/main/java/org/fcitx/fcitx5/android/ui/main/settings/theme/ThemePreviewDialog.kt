@@ -161,7 +161,7 @@ class ThemePreviewDialog : DialogFragment() {
         header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(header)
 
-        val sideBySide = resources.configuration.run { screenHeightDp < 520 && screenWidthDp >= 520 }
+        val sideBySide = resources.configuration.run { screenWidthDp >= 840 || (screenHeightDp < 520 && screenWidthDp >= 520) }
         val content = LinearLayout(ctx).apply {
             orientation = if (sideBySide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         }

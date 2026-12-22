@@ -16,6 +16,20 @@ import org.junit.Test
  * “连贯的词被扣分 / 读音不匹配的词被加分 / 单字被压到词后面”。
  */
 class CompositeCandidateScoreTest {
+    @org.junit.Test fun observedWholeWordsOnlyBreakCloseTies() {
+        val scores = object : org.fcitx.fcitx5.android.data.lm.LmScores {
+            override fun unigram(word: String) = 0f
+            override fun bigram(prev: String, word: String) = when (prev to word) {
+                "制订" to "方案" -> -0.4f
+                "制订" to "方岸" -> -4f
+                else -> 0f
+            }
+        }
+        fun bonus(w: String) = org.fcitx.fcitx5.android.data.lm.CharBigramScorer.contextBonus("制订", w, scores)
+        check(bonus("方案") in 0.08..0.1)
+        check(bonus("方岸") == 0.0 && bonus("未知") == 0.0)
+    }
+
 
     private fun compose(
         base: Double = 0.0,

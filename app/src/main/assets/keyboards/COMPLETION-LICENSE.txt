@@ -1,0 +1,8 @@
+fr.bin, de.bin, ru.bin — adapted frequency data
+Hermit Dave, FrequencyWords, OpenSubtitles 2018
+https://github.com/hermitdave/FrequencyWords/tree/master/content/2018
+Original and adapted data licensed under CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+Modified by Seesea: filtered first 20,000 ranked entries, removed non-letter tokens,
+compiled prefix lists with up to six completions. See tools/build/direct_completion.py.
+These files retain their own license.

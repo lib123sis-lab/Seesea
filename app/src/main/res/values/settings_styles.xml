@@ -129,16 +129,7 @@
     <style name="ShapeAppearance.Fcitx.Large" parent="ShapeAppearance.Material3.Corner.Large">
         <item name="cornerSize">24dp</item>
     </style>
-    <style name="ThemeOverlay.Fcitx.GlassPopup" parent="ThemeOverlay.Material3">
-        <item name="android:popupMenuStyle">@style/Widget.Fcitx.GlassPopup</item>
-        <item name="popupMenuStyle">@style/Widget.Fcitx.GlassCompatPopup</item>
-    </style>
-    <style name="Widget.Fcitx.GlassPopup" parent="android:style/Widget.Material.PopupMenu">
-        <item name="android:popupBackground">@drawable/glass_popup_background</item>
-    </style>
-    <style name="Widget.Fcitx.GlassCompatPopup" parent="Widget.AppCompat.PopupMenu">
-        <item name="android:popupBackground">@drawable/glass_popup_background</item>
-    </style>
+
     <!-- Window-only host for dialogs opened from a non-settings screen: keep the real page visible
          behind the dimmed dialog instead of showing an empty, dimmed gray activity. -->
     <style name="Theme.FcitxSettingsTheme.Translucent" parent="Theme.FcitxSettingsTheme">

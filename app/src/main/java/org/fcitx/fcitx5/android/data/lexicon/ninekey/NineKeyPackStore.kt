@@ -60,8 +60,7 @@ internal data class NineKeyPackEntry(
 /**
  * Filesystem-level state machine for external nine-key packs, plus the fallback decision.
  *
- * Everything here takes a plain [File] root and is JVM-testable; the Android `Context` glue
- * (external files dir, reload signal) lives in `NineKeyPackRuntime.kt`. A pack is usable only
+ * The loader resolves the root with [packRoot]. A pack is usable only
  * when its `<id>.sha256` receipt exists, its recorded sizes match the files on disk, and
  * [NineKeyPackVerifier] accepts the headers. The digests themselves are *not* recomputed on
  * every start ([NineKeyPackVerifier.verify] with `checkHashes = false`); they were checked at
@@ -150,8 +149,7 @@ internal object NineKeyPackStore {
 
     /**
      * Remove one pack: its directory and its receipt. Returns true when something was removed.
-     * The caller is responsible for re-loading the nine-key table afterwards
-     * (`NineKeyPackRuntime.delete` does that).
+     * The caller is responsible for re-loading the nine-key table afterwards.
      */
     fun delete(root: File, id: String): Boolean {
         if (!NineKeyPackFormats.ID_PATTERN.matches(id)) return false

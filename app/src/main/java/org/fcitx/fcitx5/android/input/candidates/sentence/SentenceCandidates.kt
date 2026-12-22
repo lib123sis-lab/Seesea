@@ -68,7 +68,7 @@ internal object SentenceCandidates {
     private fun decodeUncached(raw: String, jobContext: CoroutineContext): List<String> {
         val letters = raw.lowercase().filter { it in 'a'..'z' }
         if (letters.length < 2) return emptyList()
-        val lattice = PinyinLattice.segmentations(letters, NineKeySyllables.current())
+        val lattice = PinyinLattice.segmentations(raw, NineKeySyllables.current())
         val primary = CandidateSyllableText.syllables(raw).orEmpty()
         val paths = ArrayList<List<String>>(MAX_PATHS)
         if (primary.isNotEmpty()) paths += primary
@@ -77,6 +77,17 @@ internal object SentenceCandidates {
             if (paths.none { it == path }) paths += path
         }
         if (paths.isEmpty()) return emptyList()
+
+        val short = paths.any { it.size <= MAX_SYLLABLES }
+        val words = if (letters.length <= 40 && (!short || paths.first().size in 4..6)) {
+            val full = NineKeyLexicon.current()?.full ?: return emptyList()
+            LongSentenceWords.decode(if (short) paths.filter { it.size <= MAX_SYLLABLES } else paths, full,
+                org.fcitx.fcitx5.android.data.ranking.JiebaPos.current::has,
+                { SingleSyllableChars.exactCharacters(it).firstOrNull() },
+                WordBigramProvider.get()?.takeIf { it.isLoaded } ?: return emptyList(),
+                { jobContext.ensureActive() })
+        } else emptyList()
+        if (!short) return words
 
         val provider = WordBigramProvider.get()?.takeIf { it.isLoaded } ?: return emptyList()
         if (NineKeyLexicon.current() == null) return emptyList()
@@ -97,9 +108,7 @@ internal object SentenceCandidates {
                 if (previous == null || decoded.score > previous.score) merged[decoded.text] = decoded
             }
         }
-        return merged.values
-            .sortedByDescending { it.score }
-            .take(MAX_SENTENCES)
-            .map { it.text }
+        val decoded = merged.values.sortedByDescending { it.score }.map { it.text }
+        return (words.take(1) + decoded + words.drop(1)).distinct().take(MAX_SENTENCES)
     }
 }

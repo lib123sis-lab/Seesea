@@ -140,6 +140,19 @@ internal class CompositionQuality(
         if (word.length !in 2..16 || word in verified ||
             word.any { it !in '㐀'..'鿿' }) return false
         val pos = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
+        // Demote only the competing classifier in an otherwise identical
+        // phrase. Preserve real words, personal readings and attested joins.
+        if (quantity && word.length == head.length && word.first() == head.first() &&
+            word.regionMatches(2, head, 2, head.length - 2) && word[1] != head[1] &&
+            when (head[1]) {
+                '张' -> word[1] in "章彰涨帐"
+                '件' -> word[1] in "建渐践"
+                '杯' -> word[1] in "悲卑背"
+                '辆' -> word[1] in "亮谅晾"
+                '条' -> word[1] in "跳调挑"
+                '份' -> word[1] in "奋愤粪"
+                else -> false
+            } && !known(word) && !pos.has(word) && !joined(word)) return true
         if (speculativeInitial(word) || weakSplice(word) || weakPredicate(word, pos::posOf) ||
             weakQuestionBackup(word, pos::posOf)) return true
         // With a dictionary-backed repeated reading, reserve the leading places for

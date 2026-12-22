@@ -17,7 +17,7 @@ import timber.log.Timber
  * 26 键编辑距离 1 纠错（漏键/多键/相邻换位）。
  *
  * Only missing/extra/transposed characters are generated; substitutions are already covered by
- * [NeighborCorrection], so the two paths stay mutually exclusive (neighbor first).
+ * the neighbor generator. Callers interleave the two fallback streams.
  */
 internal object EditDistanceCorrection {
 
@@ -36,14 +36,17 @@ internal object EditDistanceCorrection {
         fun add(candidate: String) {
             if (out.size < max && candidate != source) out.add(candidate)
         }
-        // missing character
-        for (i in source.indices) add(source.removeRange(i, i + 1))
-        // extra character
-        for (i in 0..source.length) for (c in ALPHABET) add(source.substring(0, i) + c + source.substring(i))
-        // adjacent transposition
-        for (i in 0 until source.length - 1) {
-            if (source[i] == source[i + 1]) continue
-            add(source.substring(0, i) + source[i + 1] + source[i] + source.substring(i + 2))
+        // Include every position before moving to the next insertion letter.
+        val slots = minOf(source.length + 1, maxOf(2, max / 3))
+        for (slot in 0 until slots) {
+            val i = slot * source.length / (slots - 1)
+            if (i < source.length) add(source.removeRange(i, i + 1))
+            if (i < source.lastIndex && source[i] != source[i+1])
+                add(source.take(i) + source[i+1] + source[i] + source.drop(i+2))
+        }
+        for (c in "hngaeiouv" + ALPHABET) for (i in 0..source.length) {
+            if (out.size >= max) return out.toList()
+            add(source.take(i) + c + source.drop(i))
         }
         return out.toList()
     }

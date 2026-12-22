@@ -62,6 +62,10 @@ internal object ModelResidency {
         }
     }
 
+    fun editorIdle(canKeepVoice: Boolean) {
+        if (!canKeepVoice || !allows(Kind.VOICE)) trim()
+    }
+
     fun trim() {
         val previous = evictIdle
         current = null

@@ -51,12 +51,4 @@ internal object StyleProfileStore {
 
     /** 候选排序用的加分；画像未成形时恒为 0，保证与既有排序完全等价。 */
     fun bonus(word: String): Double = runCatching { load().bonus(word) }.getOrDefault(0.0)
-
-    /** 测试用：直接注入画像并清空缓存。 */
-    internal fun resetForTest(profile: StyleProfile?) {
-        synchronized(lock) {
-            cached = profile
-            pending = 0
-        }
-    }
 }

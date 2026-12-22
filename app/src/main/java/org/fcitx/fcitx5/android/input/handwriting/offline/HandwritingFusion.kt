@@ -11,6 +11,13 @@ import kotlin.math.exp
  * to every candidate (the other path still ranks the list) and never breaks the UI.
  */
 internal object HandwritingFusion {
+    fun <T> supplement(base: List<T>, extra: List<T>, label: (T) -> String): List<T> {
+        if (extra.isEmpty() || base.isEmpty()) return base
+        val known = base.mapTo(hashSetOf(), label)
+        val additions = extra.filter { known.add(label(it)) }.take(3)
+        return base.take(4) + additions + base.drop(4)
+    }
+
     const val TRACK_WEIGHT = 0.55f
     const val IMAGE_WEIGHT = 0.45f
     const val TEMPERATURE = 0.25f
@@ -103,7 +110,56 @@ internal object HandwritingFusion {
 
     // The stroke model must guess a substitute when its alphabet lacks the glyph.
     // Trust a strong lone raster reading only for explicit keyboard choices.
-    fun keyboardWords(result: NeuralModel.Fused): List<String> {
+    // A long winding stroke among a few shorter ones suggests joined strokes.
+    // Use distance relative to the stroke's own bounds, independent of sample rate.
+    fun connected(strokes: List<Array<FloatArray>>): Boolean = strokes.size in 1..8 && strokes.any { line ->
+        if (line.size < 4) return@any false
+        var left = line[0][0]
+        var right = left
+        var top = line[0][1]
+        var bottom = top
+        var length = 0f
+        for (i in 1 until line.size) {
+            val x = line[i][0]
+            val y = line[i][1]
+            left = minOf(left, x)
+            right = maxOf(right, x)
+            top = minOf(top, y)
+            bottom = maxOf(bottom, y)
+            length += kotlin.math.hypot(x - line[i - 1][0], y - line[i - 1][1])
+        }
+        val extent = maxOf(right - left, bottom - top)
+        extent > 0f && length >= 2.5f * extent
+    }
+
+    // Preserve the decoder's structural vote (人/入, 干/千) only for close matches.
+    // A long connected stroke can disagree with stroke-order templates. Require
+    // strong raster support and an existing runner-up before changing the leader.
+    fun refine(
+        fused: List<Fused>, candidates: List<HandwritingDecision.Candidate>,
+        connected: Boolean, suspect: Boolean,
+    ): List<Fused> {
+        if (suspect || fused.size < 2) return fused
+        val first = fused[0]
+        val second = fused[1]
+        val gap = first.share - second.share
+        val structural = candidates.any { it.text == second.text && it.source.endsWith("+stroke") } &&
+            when (second.text) {
+                "人" -> first.text == "入"
+                "入" -> first.text == "人"
+                "干" -> first.text == "千"
+                "千" -> first.text == "干"
+                else -> false
+            }
+        val raster = connected && candidates.any {
+            it.text == second.text && (it.ctcProbability ?: 0.0) in 0.90..1.0
+        } && first.image < .1f && second.track > 0f
+        if (!(structural && gap in 0f..0.12f || raster && gap in 0f..0.06f)) return fused
+        // Swap the order only. Keep measured shares intact for uncertainty reporting.
+        return listOf(second, first) + fused.drop(2)
+    }
+
+    fun keyboardWords(result: NeuralModel.Fused, connected: Boolean = false, rank: (List<Fused>) -> List<Fused> = { it }): List<String> {
         val raster = result.image
         val images = image(raster?.candidates.orEmpty())
         val tracks = track(result.track)
@@ -115,7 +171,8 @@ internal object HandwritingFusion {
             imageWeight = if (preferRaster) TRACK_WEIGHT else IMAGE_WEIGHT,
             limit = SCROLLABLE_LIMIT,
         )
-        return scrollableWords(fused, raster?.uncertainCandidates.orEmpty(), raster?.suspectTrace == true)
+        val ranked = refine(rank(fused), raster?.candidates.orEmpty(), connected, raster?.suspectTrace == true)
+        return scrollableWords(ranked, raster?.uncertainCandidates.orEmpty(), raster?.suspectTrace == true)
     }
 
     // A glyph missing from the stroke alphabet can only come from raster recognition.

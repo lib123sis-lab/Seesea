@@ -17,32 +17,11 @@ object BackupImportPreparation {
                                        val convertedFromLegacy: Boolean = false, val warnings: List<String> = emptyList(),
                                        private val currentVersionCode: Long = Long.MAX_VALUE) : Closeable {
         private var closed = false
-        private var cachedInspection: InspectedBackup? = null
-        private var cachedStamp = Long.MIN_VALUE
-        /**
-         * Walks the staged tree once per call. A stat per file is cheap; hashing every payload is
-         * not, so the cached inspection is only reused while this stamp is unchanged. Tampering
-         * between the preview and the restore therefore still invalidates it.
-         */
-        private fun stamp(): Long {
-            var total = 0L
-            var newest = 0L
-            var count = 0
-            directory.walkTopDown().forEach { file ->
-                count++
-                total += file.length()
-                newest = maxOf(newest, file.lastModified())
-            }
-            return total * 31 + newest * 17 + count
-        }
+        // File length and mtime can both survive a same-size replacement.
         fun reinspect(checkCancelled: () -> Unit = {}): InspectedBackup {
             check(!closed) { "导入预览已关闭，请重新选择备份" }
-            val current = stamp()
-            cachedInspection?.let { if (current == cachedStamp) return it }
             val fresh = BackupArchive.inspect(directory, expectedPackage, checkCancelled, currentVersionCode)
             require(fresh.manifest == inspected.manifest) { "备份预览后清单发生变化，请重新选择" }
-            cachedInspection = fresh
-            cachedStamp = current
             return fresh
         }
         override fun close() {
@@ -77,7 +56,8 @@ object BackupImportPreparation {
     /** Owns and closes input even if directory creation, extraction or validation fails. */
     fun prepare(input: InputStream, cache: File, expectedPackage: String,
                 nodeLimit: Int = 50000, legacy: LegacyOptions? = null, checkCancelled: () -> Unit = {},
-                currentVersionCode: Long = Long.MAX_VALUE): Prepared {
+                currentVersionCode: Long = Long.MAX_VALUE,
+                lookup: (BackupParent) -> InputStream? = { null }, depth: Int = 0): Prepared {
         var ownedDirectory: File? = null
         try {
             return input.use { source ->
@@ -129,6 +109,10 @@ object BackupImportPreparation {
             val modern = File(directory, "manifest.json").exists()
             val old = File(directory, "metadata.json").exists()
             require(!(modern && old)) { "备份同时包含新旧清单，拒绝猜测格式" }
+            if (File(directory, BackupChain.MARKER).exists()) {
+                require(modern && !old)
+                BackupChain.materialize(directory, cache, expectedPackage, currentVersionCode, depth, lookup, checkCancelled)
+            }
             if (!modern && old && legacyOptions != null) {
                 LegacyBackupConverter.prepare(directory, cache, expectedPackage, legacyOptions.modules,
                     legacyOptions.allowedPreferences, checkCancelled).use { converted ->

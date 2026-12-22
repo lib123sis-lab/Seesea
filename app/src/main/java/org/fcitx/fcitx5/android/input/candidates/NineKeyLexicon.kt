@@ -237,6 +237,7 @@ internal object NineKeyLexicon {
                 // 任务三.5：词库包被替换/删除后 generation 已变，本线程加载的是旧包，丢弃。
                 if (generation.get() != gen) return@Thread
                 snapshot = indexShard
+                StartupTrace.mark("lexicon.indexReady")
                 StartupTrace.mark("warmup.ninekeySnapshot")
                 // Keep the interactive index first, then load the larger shards at background priority.
                 runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
@@ -487,9 +488,15 @@ internal object NineKeyLexicon {
                 .bufferedReader().useLines { it.toList() }
         }.onFailure { Timber.w(it, "built-in customphrase could not be read") }
             .getOrDefault(emptyList())
+        val common = runCatching {
+            context.assets.open(CommonPhrases.ASSET_PATH).bufferedReader().useLines {
+                NineKeyCandidateRules.commonPairs(it).toList()
+            }
+        }.getOrDefault(emptyList())
         val pairs = sequence {
             yieldAll(NineKeyCandidateRules.phrasePairs(userLines.asSequence(), minAbbreviationLength = 2))
             yieldAll(NineKeyCandidateRules.phrasePairs(assetLines.asSequence(), minAbbreviationLength = 2))
+            yieldAll(common)
         }
         return NineKeyTable.of(pairs).also {
             Timber.i(

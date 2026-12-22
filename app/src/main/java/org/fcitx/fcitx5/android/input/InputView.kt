@@ -123,8 +123,22 @@ class InputView(
     private val startupMonitor = StartupFrameMonitor(this) { service.inputSessionId }
     private val startupFrameProbe get() = startupMonitor.startupFrameProbe
 
+    private val inkModes by lazy { org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(context) }
+    private var inkKeyboardAdded = false
+    private val inkModeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.KEY_ENABLED) {
+            inkKeyboardAdded = inkModes.snapshot().handwritingAdded
+            if (!inkKeyboardAdded) {
+                forgetInkStart()
+                keyboardHandwriting?.close()
+            }
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        inkModes.addListener(inkModeListener)
+        inkKeyboardAdded = inkModes.snapshot().handwritingAdded
         startupFrameProbe?.let { if (it.attachMs < 0) it.attachMs = android.os.SystemClock.elapsedRealtime() - it.startMs }
     }
 
@@ -525,8 +539,60 @@ class InputView(
         resizeStartPosition = floatingPosition
         resizeLastRect = null
     }
+    private var inkStart: MotionEvent? = null
+    private fun forgetInkStart() {
+        inkStart?.recycle()
+        inkStart = null
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) customBackground.noteTap()
+        if (event.actionMasked != MotionEvent.ACTION_MOVE) forgetInkStart()
+        val start = inkStart
+        if (start != null && event.actionMasked == MotionEvent.ACTION_MOVE) {
+            val dx = event.x - start.x
+            val dy = event.y - start.y
+            val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+            if (event.pointerCount != 1 || event.eventTime - start.eventTime >= 280L) {
+                forgetInkStart()
+            } else if (dx * dx + dy * dy > slop * slop) {
+                // Keep taps and long presses on the keys. Transfer a stroke to the ink pad.
+                if (openInk()) {
+                    val cancel = MotionEvent.obtain(event)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    popup.dismissAll()
+                    super.dispatchTouchEvent(start)
+                }
+                forgetInkStart()
+            }
+        }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            customBackground.noteTap()
+            if ((event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS ||
+                    event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) &&
+                inkKeyboardAdded && keyboardHandwriting?.isOpen != true && !keyboardWindow.hasLocalInput &&
+                windowManager.isMainKeyboard && InputToolPreferences.handwritingOnKeyboard(context) &&
+                InputToolPreferences.enabled(context, InputToolPreferences.Tool.HANDWRITING)) {
+                val keyboard = keyboardWindow.activeKeyboard
+                if (keyboard is org.fcitx.fcitx5.android.input.keyboard.TextKeyboard || keyboard is NineKeySentenceKeyboard) {
+                    val key = requireNotNull(keyboard)
+                    val area = android.graphics.Rect()
+                    if (key.getGlobalVisibleRect(area)) {
+                        area.bottom = minOf(area.bottom, area.top + key.bottomRowTop)
+                        val point = IntArray(2)
+                        getLocationInWindow(point)
+                        if (area.contains(event.x.toInt() + point[0], event.y.toInt() + point[1])) {
+                            val hit = key.handwritingTapTarget(event.x + point[0] - area.left, event.y + point[1] - area.top)
+                            if (hit?.id != org.fcitx.fcitx5.android.R.id.button_backspace) {
+                                if (event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) openInk()
+                                else inkStart = MotionEvent.obtain(event)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         val handled = super.dispatchTouchEvent(event)
         // Follow only the cursor gesture accepted during dispatch, not long presses on other keys.
         loupe.drive(event, resizing)
@@ -943,11 +1009,10 @@ class InputView(
             lastKeyboardWasNineKey = nineKeyNow != null
             refreshStripPreedit()
         }
-        modes.openHandwritingOnKeyboard = ::openKeyboardHandwriting
         modes.closeHandwritingOnKeyboard = { keyboardHandwriting?.close() }
         modes.suspendInk = {
             (windowManager.currentInputWindow as? org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow)
-                ?.pauseInk()?.let { false to it } ?: keyboardHandwriting?.pauseInk()?.let { true to it }
+                ?.pauseInk()
         }
         windowManager.addEssentialWindow(symbolPicker)
         windowManager.addEssentialWindow(emojiPicker)
@@ -1379,9 +1444,9 @@ class InputView(
 
     internal fun refreshEmojiSuggestion() = kawaiiBar.refreshEmojiSuggestion()
 
-    internal fun openKeyboardHandwriting(): Boolean {
+    private fun openInk(): Boolean {
         val overlay = keyboardHandwriting ?: org.fcitx.fcitx5.android.input.handwriting.KeyboardHandwritingOverlay(
-            service, keyboardWindow.handwritingOverlayHost, kawaiiBar.view, theme,
+            service, keyboardWindow.handwritingOverlayHost, kawaiiBar.view, kawaiiBar::showLocalStrip, theme,
             { pad, x, y ->
                 keyboardWindow.activeKeyboard?.let { keyboard ->
                     val padLocation = IntArray(2).also(pad::getLocationInWindow)
@@ -1395,9 +1460,7 @@ class InputView(
             { keyboardWindow.activeKeyboard?.bottomRowTop ?: 0 },
             { windowManager.isMainKeyboard }, { preeditEmptyState.isEmpty }
         ).also { keyboardHandwriting = it }
-        if (!overlay.open()) return false
-        modes.resumeInk(true)?.let(overlay::resumeInk)
-        return true
+        return overlay.open()
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -1472,6 +1535,9 @@ class InputView(
     }
 
     override fun onDetachedFromWindow() {
+        inkModes.removeListener(inkModeListener)
+        forgetInkStart()
+        forgetInkStart()
         hideCandidateSurfaces("detached")
         stripOverlay.dismiss()
         startupMonitor.clear()

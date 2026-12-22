@@ -26,7 +26,16 @@ data class KeyCustomSpec(
         get() = popup.isEmpty() && doubleTapText.isNullOrBlank() && doubleTapAction.isNullOrBlank()
 }
 
-enum class KeyLayout { SHARED, PINYIN, NINE, ENGLISH }
+enum class KeyLayout(val modeId: String? = null) {
+    SHARED, PINYIN("pinyin_26"), NINE("pinyin_9"), ENGLISH("english"),
+    WUBI("wubi"), STROKE("stroke"), XIAOHE("sp_xiaohe"), ZIRANMA("sp_ziranma"),
+    MICROSOFT("sp_ms"), JAPANESE("ja"), KOREAN("ko"), FRENCH("fr"), GERMAN("de"), RUSSIAN("ru");
+
+    companion object {
+        fun enabled(ids: List<String>) = ids.mapNotNull(::forMode).distinct()
+        fun forMode(id: String?) = entries.firstOrNull { it.modeId != null && it.modeId == id }
+    }
+}
 
 object KeyCustomSpecs {
 
@@ -37,7 +46,20 @@ object KeyCustomSpecs {
     const val MAX_TEXT = 60
 
     /** 最多能自定义多少个键。 */
-    const val MAX_ENTRIES = 96
+    const val MAX_ENTRIES = 192 // 96 legacy rules can expand to two independent layouts each.
+
+    /** Three-column records exist in older backups only. Explicit scopes take precedence. */
+    internal fun splitLegacy(specs: List<KeyCustomSpec>): List<KeyCustomSpec> {
+        if (specs.none { it.layout == KeyLayout.SHARED }) return specs
+        val result = specs.filterNot { it.layout == KeyLayout.SHARED }.toMutableList()
+        for (spec in specs) if (spec.layout == KeyLayout.SHARED) {
+            for (layout in listOf(KeyLayout.PINYIN, KeyLayout.ENGLISH)) {
+                val scoped = spec.copy(layout = layout)
+                if (result.none { it.matches(scoped) }) result += scoped
+            }
+        }
+        return result
+    }
 
     /** 双击可打开的功能入口：id 与菜单文案。 */
     val ACTIONS: List<Pair<String, Int>> = listOf(
@@ -45,7 +67,16 @@ object KeyCustomSpecs {
         "calculator" to R.string.key_custom_action_calculator,
         "voice" to R.string.key_custom_action_voice,
         "status" to R.string.key_custom_action_status,
-        "symbols" to R.string.key_custom_action_symbols
+        "symbols" to R.string.key_custom_action_symbols,
+        "translation" to R.string.hy_translate,
+        "link" to R.string.i18n_m2_toolbar_link,
+        "layout" to R.string.i18n_m2_toolbar_layout,
+        "picker" to R.string.i18n_m2_mode_picker_title,
+        "handwriting" to R.string.i18n_misc_entry_handwriting,
+        "ink-mode" to R.string.custom_ink_surface,
+        "typing" to R.string.ink_mode_typing,
+        "theme" to R.string.i18n_m2_toolbar_theme,
+        "pair" to R.string.custom_layout_pair
     )
 
     enum class Problem { EMPTY_KEY, KEY_TOO_LONG, TOO_MANY_POPUP, POPUP_TOO_LONG, TEXT_TOO_LONG }

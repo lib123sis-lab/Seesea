@@ -18,7 +18,6 @@
     <string name="hy_close">關閉翻譯</string>
     <string name="hy_choose">請先選詞</string>
     <string name="hy_detect">自動辨識</string>
-    <string name="hy_editor_order">翻譯頁語言排序</string>
     <string name="hy_languages">藥丸中的語言</string>
     <string name="hy_few">請至少保留兩種語言</string>
     <string name="hy_restore">恢復預設</string>
@@ -26,7 +25,6 @@
     <string name="hy_target">譯為</string>
     <string name="hy_style">翻譯風格</string>
     <string name="hy_tone">自然,口語,正式,簡潔,學術,商務,文學</string>
-    <string name="hy_hint">例如，保留英文產品名</string>
     <string name="hy_speak">朗讀譯文</string>
     <string name="hy_no_voice">裝置沒有可用的目標語言離線語音</string>
     <string name="hy_voice_mode">語音翻譯</string>
@@ -42,13 +40,6 @@
     <string name="hy_copy_source">複製原文</string>
     <string name="hy_copy_result">複製譯文</string>
     <string name="hy_more">更多</string>
-    <string name="hy_dictation_style">聽寫風格</string>
-    <string name="hy_dictation_literal">原話</string>
-    <string name="hy_dictation_busy">正在按「%1$s」風格轉寫…</string>
-    <string name="hy_dictation_original">用原話</string>
-    <string name="hy_dictation_accept">用改寫稿</string>
-    <string name="hy_dictation_review">核對改寫稿</string>
-    <string name="hy_dictation_kept">已保留原話</string>
     <string name="hy_selected">選取文字</string>
     <string name="hy_polish">潤飾</string>
     <string name="hy_replace">取代所選文字</string>

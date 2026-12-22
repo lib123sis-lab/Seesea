@@ -6,7 +6,7 @@ These tools run only against the pinned original asset in a disposable x86_64 An
 
 Use the pinned llama.cpp checkout from the parent README. Configure the x86_64 Android build with NDK 28.0.13004108, API 28, CMake 3.31.6, Release, static C++ runtime and the options in the parent CMakeLists. Build targets probe and hy_rows. The test uses a standalone file, greedy decoding, 3 CPU threads, a 1536-token context, and clears the context between cases. Both tools are excluded from normal builds.
 
-Compile Prompts.kt with the app's HyPrompt.kt and ClassicalReading.kt using Kotlin/JVM. Run org.fcitx.fcitx5.android.data.translation.PromptsKt with cases.txt on stdin. Save UTF-8 without BOM and with LF line endings as in. Each line uses ASCII 31 to encode line breaks. Cases have source index (or voice), target index, style index and input text. Style 0 explicitly selects natural. Production UI, postprocessing, retries, caching, recognition and playback are outside this test.
+Compile Prompts.kt with the app's HyPrompt.kt and ClassicalReading.kt using Kotlin/JVM. Run org.fcitx.fcitx5.android.data.translation.PromptsKt with cases.txt on stdin. Save UTF-8 without BOM and with LF line endings as in. Each line uses ASCII 31 to encode line breaks. Cases have source index, target index, style index and input text. Style 0 explicitly selects natural. Production UI, postprocessing, retries, caching, recognition and playback are outside this test.
 
 ## Reproduction
 

@@ -1,10 +1,10 @@
 <resources>
     <!-- High contrast settings palette. Colors must remain legible over the optional static illustration. -->
-    <color name="settings_background">#15161C</color>
-    <color name="settings_text">#EDEDF2</color>
-    <color name="settings_secondary">#C3C5CF</color>
-    <color name="settings_accent">#A9B8DC</color>
-    <color name="settings_header">#1E2029</color>
-    <color name="settings_accent_soft">#2A3450</color>
-    <color name="settings_outline">#3A4050</color>
+    <color name="settings_background_fallback">#15161C</color>
+    <color name="settings_text_fallback">#EDEDF2</color>
+    <color name="settings_secondary_fallback">#C3C5CF</color>
+    <color name="settings_accent_fallback">#A9B8DC</color>
+    <color name="settings_header_fallback">#1E2029</color>
+    <color name="settings_accent_soft_fallback">#2A3450</color>
+    <color name="settings_outline_fallback">#3A4050</color>
 </resources>

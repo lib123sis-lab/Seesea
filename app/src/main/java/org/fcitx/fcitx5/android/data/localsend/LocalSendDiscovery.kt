@@ -23,6 +23,7 @@ class LocalSendDiscovery(
     private val knownHosts: () -> List<String> = { emptyList() },
 ) {
     private val running = AtomicBoolean(false)
+    private val renewMemberships = AtomicBoolean(false)
     private val seen = ConcurrentHashMap<String, Announcement>()
     @Volatile private var socket: MulticastSocket? = null
     private val memberships = mutableMapOf<Int, NetworkInterface>()
@@ -76,6 +77,7 @@ class LocalSendDiscovery(
     /** Interrupt the existing sleep; no socket work on a connectivity callback thread. */
     internal fun networkChanged() {
         seen.clear()
+        renewMemberships.set(true)
         announcer?.interrupt()
     }
 
@@ -129,7 +131,9 @@ class LocalSendDiscovery(
         val address = InetSocketAddress(group, LocalSendProtocol.DEFAULT_PORT)
         synchronized(memberships) {
             if (socket !== multicast || !running.get()) return
-            val stale = memberships.values.filterNot { old -> interfaces.any { it.index == old.index && it == old } }
+            // A hotspot can reappear with an identical interface index and address.
+            val stale = if (renewMemberships.getAndSet(false)) memberships.values.toList()
+                else memberships.values.filterNot { old -> interfaces.any { it.index == old.index && it == old } }
             if (stale.isNotEmpty()) seen.clear()
             else {
                 val cutoff = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) - DEDUPE_INTERVAL_MS

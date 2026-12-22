@@ -41,13 +41,13 @@ internal object CandidateWarmup {
     internal val STAGES: List<String> = listOf(
         "abbrev-letters",
         "single-syllable-chars",
+        "nine-key-lexicon",
         "word-bigram",
         "common-readings",
         "jieba-pos",
         "spell-lexicon",
         "context-scorer",
         "nine-key-emoji",
-        "nine-key-lexicon",
         "candidate-ranker",
         "lm-cache",
         "english-bigram",
@@ -74,6 +74,7 @@ internal object CandidateWarmup {
         val ledger = WarmupLedger(STAGES)
         warm(ledger, "abbrev-letters") { PinyinAbbrevIndex.install(app) }
         warm(ledger, "single-syllable-chars") { SingleSyllableChars.warm() }
+        warm(ledger, "nine-key-lexicon") { NineKeyLexicon.prewarm(app) }
         warm(ledger, "word-bigram") {
             org.fcitx.fcitx5.android.data.lm.WordBigramProvider.install(app)
         }
@@ -82,7 +83,6 @@ internal object CandidateWarmup {
         warm(ledger, "spell-lexicon") { SpellSuggest.defaultLexicon() }
         warm(ledger, "context-scorer") { ContextScorerLoader.open(app) }
         warm(ledger, "nine-key-emoji") { NineKeyEmoji.load(app) }
-        warm(ledger, "nine-key-lexicon") { NineKeyLexicon.prewarm(app) }
         warm(ledger, "candidate-ranker") { InstalledCandidateRanker.install(app) }
         warm(ledger, "lm-cache") { org.fcitx.fcitx5.android.data.lm.LmCache.install(app) }
         warm(ledger, "english-bigram") { org.fcitx.fcitx5.android.data.lm.EnglishBigram.load(app) }
@@ -91,7 +91,8 @@ internal object CandidateWarmup {
         }
         warm(ledger, "hotword-pack") { HotwordCandidates.install(app) }
         warm(ledger, "neural-lm") {
-            org.fcitx.fcitx5.android.data.lm.NeuralLm.installFromAssets(app)
+            if (org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy.canPrewarm)
+                org.fcitx.fcitx5.android.data.lm.NeuralLm.installFromAssets(app)
         }
         warm(ledger, "fuzzy-learning") {
             org.fcitx.fcitx5.android.data.ranking.FuzzyPreference.get(app).syncEnabled(app)

@@ -58,6 +58,9 @@ internal class UpdateService : Service() {
                 status.value = Status(getString(R.string.update_install, update.label), file)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: ApkTransfer.StorageFailure) {
+                ensureActive()
+                status.value = Status(getString(R.string.i18n_dict_err_storage))
             } catch (_: Exception) {
                 ensureActive()
                 status.value = Status(getString(R.string.update_failed))
@@ -106,8 +109,8 @@ internal class UpdateService : Service() {
         val source = File(applicationInfo.sourceDir)
         val stale = System.currentTimeMillis() - 86400000L
         dir.listFiles()?.forEach {
-            if ((it.extension == "apk" && it != target) ||
-                (it.extension in setOf("part", "resume", "rebuild") && it.lastModified() < stale)) it.delete()
+            if ((it.extension == "apk" && it != target) || it.extension in setOf("fallback", "rebuild") ||
+                (it.extension in setOf("part", "resume") && it.lastModified() < stale)) it.delete()
         }
         if (target.length() == full.size && UpdatePlan.fileHash(target) == full.sha256 &&
             runCatching { AndroidRelease.verify(this, target, update) }.isSuccess) return target
@@ -116,7 +119,13 @@ internal class UpdateService : Service() {
         val routes = plan?.routes.orEmpty()
         val deltas = plan?.deltas.orEmpty().filter { it.baseSize == source.length() }
         if (deltas.isNotEmpty()) {
-            val oldHash = UpdatePlan.fileHash(source)
+            val oldHash = try {
+                UpdatePlan.fileHash(source)
+            } catch (_: java.io.IOException) {
+                currentCoroutineContext().ensureActive()
+                report(getString(R.string.update_full_retry))
+                null
+            }
             val delta = deltas.firstOrNull { it.base == oldHash }
             if (delta != null && dir.usableSpace > full.size + delta.size) {
                 val patch = File(dir, delta.sha + ".part")
@@ -134,13 +143,15 @@ internal class UpdateService : Service() {
                 } catch (_: Exception) {
                     currentCoroutineContext().ensureActive()
                     result.delete()
-                    patch.delete()
+                    if (!File(patch.path + ".resume").isFile) patch.delete()
                     report(getString(R.string.update_full_retry))
                 }
             }
         }
         val temp = File(dir, full.sha256 + ".part")
-        require(dir.usableSpace + temp.length() > full.size)
+        // RandomAccessFile.setLength can create a sparse file. Its length isn't allocated space.
+        val allocated = runCatching { android.system.Os.stat(temp.path).st_blocks * 512L }.getOrDefault(0L)
+        if (dir.usableSpace < full.size - allocated.coerceIn(0L, full.size)) throw ApkTransfer.StorageFailure()
         receive(full, temp, routes, plan?.hashes.orEmpty())
         currentCoroutineContext().ensureActive()
         AndroidRelease.verify(this, temp, update)

@@ -7,7 +7,6 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -52,7 +51,8 @@ class OfflineRecorder internal constructor(
     private val vadFactory: (() -> VoiceVad?)? = null,
 ) {
     private val handler = Handler(Looper.getMainLooper())
-    private val queue = VoicePacketQueue(AdaptiveInputPolicy.voiceQueuePackets)
+    // 120 s of mono 16 kHz PCM plus an end marker, under 4 MiB even on a cold start.
+    private val queue = VoicePacketQueue(120 * 16000 / 1600 + 2)
     /** Number of oldest PCM packets discarded because the decoder could not keep up. */
     internal val droppedFrames: Int get() = queue.droppedPackets
     private val endpoint = VoiceEndpointDetector()
@@ -109,6 +109,11 @@ class OfflineRecorder internal constructor(
                     while (true) {
                         val samples = queue.take()
                         if (cancelled || samples.isEmpty()) break
+                        val pending = decoder as? PendingVoiceDecoder
+                        pending?.awaitReady()
+                        if (cancelled) break
+                        val qwen = (pending?.current ?: decoder) as? QwenVoiceDecoder
+                        qwen?.skipPreview = stopping || queue.size > 2
                         val completed = decoder.acceptWaveForm(samples, samples.size)
                         val result: String
                         if (completed) {
@@ -149,29 +154,35 @@ class OfflineRecorder internal constructor(
         reader = Thread({
             runCatching {
                 try {
-                    val buffer = ShortArray(3200)
+                    val buffer = ShortArray(1600)
+                    var filled = 0
                     var capturedSamples = 0L
                     val levelMeter = VoiceLevelMeter()
                     while (!stopping) {
-                        val count = recorder.read(buffer, 0, buffer.size)
+                        val count = recorder.read(buffer, filled, buffer.size - filled)
                         if (count < 0) {
                             if (!stopping) throw IOException("读取麦克风失败：$count")
                             break
                         }
                         if (count == 0) continue
                         if (cancelled) break
+                        filled += count
+                        if (filled < buffer.size) continue
                         onLevel?.let { listener ->
-                            val level = levelMeter.sample(buffer, count, SystemClock.elapsedRealtime())
+                            val level = levelMeter.sample(buffer, filled, SystemClock.elapsedRealtime())
                             if (level != null) postGuarded { if (!cancelled) listener(level) }
                         }
                         // Endpoint detection consumes the PCM timeline, including pauses. Removing
                         // zero packets joins utterances and makes decoded time shorter than capture.
-                        // A full queue means the decoder is behind: keep the newest audio rather than
-                        // failing the whole recording. The window logs the drop count for diagnosis.
-                        queue.offer(buffer.copyOf(count))
-                        capturedSamples += count
+                        // Coalesce partial platform reads to keep the queue bounded by audio
+                        // duration even on devices that deliver unusually short buffers.
+                        queue.offer(buffer.copyOf())
+                        capturedSamples += filled
+                        filled = 0
                         if (capturedSamples >= 120L * 16000) stopping = true
                     }
+                    if (filled > 0 && !cancelled) queue.offer(buffer.copyOf(filled))
+                    buffer.fill(0)
                 } catch (e: Throwable) {
                     if (!cancelled) captureError = e
                 } finally {
@@ -229,6 +240,7 @@ class OfflineRecorder internal constructor(
 
     fun shutdown(onReleased: () -> Unit = {}) {
         cancelled = true
+        (decoder as? PendingVoiceDecoder)?.cancelWait()
         val alreadyReleased = synchronized(releaseLock) {
             if (released) true else {
                 releaseCallbacks += onReleased

@@ -47,22 +47,7 @@ class VoiceModelsFragment : PaddingPreferenceFragment() {
                 true
             }
         }
-        val prefs = ctx.getSharedPreferences("hy-languages", 0)
-        val styles = listOf(getString(R.string.hy_dictation_literal)) + getString(R.string.hy_tone).split(",")
-        fun selected() = (prefs.getInt("dictation_style", -1) + 1).takeIf { it in styles.indices } ?: 0
-        val style = ResourceModelPreferences.action(ctx, getString(R.string.hy_dictation_style), styles[selected()]).apply {
-            setOnPreferenceClickListener {
-                glassDialogBuilder(ctx).setTitle(R.string.hy_dictation_style)
-                    .setSingleChoiceItems(styles.toTypedArray(), selected()) { dialog, index ->
-                        prefs.edit().putInt("dictation_style", index - 1).apply()
-                        summary = styles[index]
-                        dialog.dismiss()
-                    }.show()
-                true
-            }
-        }
         fun state(enabled: Boolean) {
-            style.isEnabled = enabled
             trial.isEnabled = compatible && enabled
             toolbar.isEnabled = enabled
             punct.isEnabled = enabled
@@ -84,7 +69,6 @@ class VoiceModelsFragment : PaddingPreferenceFragment() {
         })
         screen.addPreference(ResourceModelPreferences.overview(ctx, getString(R.string.manual_language),
             getString(R.string.i18n_models_voice_language_bilingual)))
-        screen.addPreference(style)
         screen.addPreference(punct)
         screen.addPreference(toolbar)
     }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
 import android.content.Context
 import org.fcitx.fcitx5.android.data.lexicon.PinyinAbbrevIndex
 
@@ -97,7 +99,9 @@ internal class CommonReadings private constructor(private val scores: Map<String
                             onPartial(word, previous)
                         }
                         if (!nine && pos + 1 == end && pos > start) fullEnds = fullEnds or (1L shl (i + 1))
-                        if (pos == start || pos + 1 == end) next = next or (1L shl (i + 1))
+                        // Only letter input has unambiguous two-letter retroflex initials.
+                        val onset = !nine && pos == start + 1 && c == 'h' && reading[start] in "zcs"
+                        if (pos == start || onset || pos + 1 == end) next = next or (1L shl (i + 1))
                     }
                 }
                 previousFull = fullEnds
@@ -162,6 +166,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
     private val verifiedPairs = HashSet<String>()
     // Prepared once during lexicon loading. The first six/twelve core tickets stay
     // in source order; only unseen, ranked initials compete for the expanded tail.
+    private val namedEntities = HashSet<String>()
     private val rankedTail = HashMap<String, List<String>>()
     private fun prepareTail() {
         if (scores.isEmpty()) return
@@ -283,6 +288,14 @@ internal class CommonReadings private constructor(private val scores: Map<String
         for (word in rankedTail[code].orEmpty()) {
             if (result.size >= 16) break
             if (word !in blocked && seen.add(word)) result.add(word)
+        }
+        // Make room in the expanded list for attested names before applying
+        // the source-order cap. Never promote a name over an everyday exact hit.
+        if (bucket.size > limit && namedEntities.isNotEmpty()) {
+            for ((word, _) in bucket) {
+                if (result.size >= 20) break
+                if (word in namedEntities && word !in blocked && seen.add(word)) result.add(word)
+            }
         }
         for ((word, _) in bucket) {
             if (word !in blocked && seen.add(word)) result.add(word)
@@ -621,6 +634,16 @@ internal class CommonReadings private constructor(private val scores: Map<String
             return abbreviated.firstOrNull { it.length == code.length }
         }
 
+        // The compact table omits most idioms. A unique four-character exact
+        // match in SLX1 has stronger evidence than a typo or partial completion.
+        fun withPackedWord(code: String, table: NineKeyFull?): Matches {
+            if (table == null || code.length !in 7..24 || exact.isNotEmpty() ||
+                abbreviated.isNotEmpty() || code.any { it !in 'a'..'z' }) return this
+            val word = table.spelledWords(code, 2).singleOrNull() ?: return this
+            if (word.length != 4 || word.any { it !in '㐀'..'鿿' }) return this
+            return Matches(listOf(word), emptyList(), alternatives - word, gridOnly = gridOnly)
+        }
+
         fun exactOnly(): Matches = if (exact.isEmpty()) NONE else Matches(exact, emptyList(), emptyList())
 
         fun inContext(previous: String?): Matches {
@@ -653,9 +676,12 @@ internal class CommonReadings private constructor(private val scores: Map<String
 
     fun trimQueries() = synchronized(recent) { recent.clear() }
 
-    fun lookup(code: String, correct: Boolean): Matches {
+    fun lookup(code: String, correct: Boolean): Matches = lookup(code,CorrectionPolicy(correct,correct))
+
+    fun lookup(code: String, policy: CorrectionPolicy): Matches {
+        val correct = policy.active
         if (code.length !in 2..40) return NONE
-        val key = if (correct) code else "!$code"
+        val key = "$code:${policy.near}:${policy.spelling}:${policy.mask}"
         synchronized(recent) { recent[key]?.let { return it } }
         val nine = code.first().isDigit()
         if (code.any { if (nine) it !in '2'..'9' else it !in 'a'..'z' }) return NONE
@@ -695,7 +721,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
         val alternativeLimit = if (nine) 7 else 5
         val alternatives = linkedSetOf<String>()
         var correction: String? = null
-        val repeatedKey = if (correct && !nine && exact.isEmpty() && code.length in 5..24) {
+        val repeatedKey = if (policy.spelling && !nine && exact.isEmpty() && code.length in 5..24) {
             val candidates = linkedSetOf<String>()
             for (i in 1..code.lastIndex) {
                 if (code[i] != code[i - 1]) continue
@@ -708,13 +734,16 @@ internal class CommonReadings private constructor(private val scores: Map<String
             // An exact or abbreviated hit already has a slot. Never let a second reading
             // of the same word consume the limited budget for spelling alternatives.
             fun offer(key: String) {
+                if (key.length <= code.length || !key.startsWith(code)) {
+                    if (policy.blockedPair(code,key)) return
+                }
                 full[key]?.forEach {
                     if (it.word !in exact && it.word !in abbreviated) alternatives.add(it.word)
                 }
             }
             // Long abbreviations can contain one mistaken initial (including a
             // polyphonic character). Only offer an unambiguous indexed spelling.
-            if (correct && exact.isEmpty() && abbreviated.isEmpty() && code.length in 6..16 &&
+            if (policy.near && exact.isEmpty() && abbreviated.isEmpty() && code.length in 6..16 &&
                 (nine || code.count { it in "aeiouv" } <= 2)) {
                 val near = linkedSetOf<String>()
                 val probe = code.toCharArray()
@@ -731,9 +760,10 @@ internal class CommonReadings private constructor(private val scores: Map<String
             }
             // A unique edit of the whole reading is stronger evidence than prefix completion.
             // Probe only a bounded set of internal omissions, never the ambiguous digit keypad.
-            if (!nine && correct && code.length in 5..14 && abbreviated.isEmpty()) {
+            if (!nine && policy.spelling && code.length in 5..14 && abbreviated.isEmpty()) {
                 val hits = linkedSetOf<String>()
                 fun probeFull(candidate: String) {
+                    if (policy.blockedPair(code,candidate)) return
                     full[candidate]?.firstOrNull()?.word?.let { hits.add(it) }
                 }
                 for (i in 0 until code.lastIndex) {
@@ -758,7 +788,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 // Prefer a local transposition to arbitrary substitutions. Probe the whole
                 // code in each tier before truncating, independent of the typo position.
                 val probe = code.toCharArray()
-                for (i in 0 until probe.lastIndex) {
+                if (policy.spelling) for (i in 0 until probe.lastIndex) {
                     if (code[i] == code[i + 1]) continue
                     probe[i] = code[i + 1]
                     probe[i + 1] = code[i]
@@ -780,7 +810,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 }
                 // Missing digits can spell another valid word. Reserve a bounded set
                 // of distinct insertions before a crowded substitution tier fills up.
-                if (nine && alternatives.size < alternativeLimit) {
+                if (policy.spelling && nine && alternatives.size < alternativeLimit) {
                     val limit = minOf(alternativeLimit, alternatives.size + 3)
                     gaps@ for (i in code.indices) {
                         val prefix = code.take(i)
@@ -798,7 +828,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 val neighbors = if (nine) DIGIT_NEIGHBORS else LETTER_NEIGHBORS
                 // Transposition confidence has already been decided. A full tail can
                 // no longer change, so avoid constructing discarded probe strings.
-                for (i in probe.indices) {
+                if (policy.near) for (i in probe.indices) {
                     if (alternatives.size >= alternativeLimit) break
                     for (letter in neighbors[code[i]].orEmpty()) {
                         probe[i] = letter
@@ -806,14 +836,14 @@ internal class CommonReadings private constructor(private val scores: Map<String
                     }
                     probe[i] = code[i]
                 }
-                for (i in code.indices) {
+                if (policy.spelling) for (i in code.indices) {
                     if (alternatives.size >= alternativeLimit) break
                     val prefix = code.take(i)
                     val suffix = code.substring(i + 1)
                     if (i == 0 || code[i - 1] != code[i]) offer(prefix + suffix)
                     val nearby = neighbors[code[i]].orEmpty()
                     for (letter in alphabet) {
-                        if (letter != code[i] && letter !in nearby) {
+                        if (policy.near && letter != code[i] && letter !in nearby) {
                             probe[i] = letter
                             offer(probe.concatToString())
                         }
@@ -823,14 +853,14 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 }
             }
         }
-        if (correct && code.length > 24 && exact.isEmpty() && abbreviated.isEmpty()) {
+        if (policy.near && policy.spelling && code.length > 24 && exact.isEmpty() && abbreviated.isEmpty()) {
             val key = longReadings.uniqueMatch(code, if (nine) LONG_DIGIT_NEIGHBORS else LETTER_NEIGHBORS)
             if (key != null) full[key]?.forEach { alternatives.add(it.word) }
         }
-        val gridOnly = if (nine && correct && code.length in 5..8) {
+        val gridOnly = if (nine && policy.near && policy.spelling && code.length in 5..8) {
             NumericOverflow.collect(code, extra.drop(4), exact + abbreviated,
                 DIGIT_NEIGHBORS) { key, emit -> full[key]?.take(4)?.forEach { emit(it.word) } }
-        } else if (!nine && correct && exact.isNotEmpty() && code.length in 5..10) {
+        } else if (!nine && policy.spelling && exact.isNotEmpty() && code.length in 5..10) {
             // Preserve the exact reading. A missing onset or nasal coda can also
             // form another valid query. Reserve only secondary, attested readings.
             val tail = ArrayList<String>(4)
@@ -840,6 +870,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 val right = code.drop(at)
                 for (letter in "nghbpmfdltzcsjqxrwky") {
                     if (letter == code[at - 1]) continue
+                    if (policy.blockedPair(code,left + letter + right)) continue
                     val word = full[left + letter + right]?.firstOrNull()?.word ?: continue
                     if (word !in exact && word !in abbreviated && word !in tail) tail.add(word)
                 }
@@ -889,10 +920,11 @@ internal class CommonReadings private constructor(private val scores: Map<String
             "中国\tzhong'guo", "世界\tshi'jie", "浙江\tzhe'jiang", "先别着急\txian'bie'zhao'ji",
             "可不可以\tke'bu'ke'yi", "我丢\two'diu", "我知道\two'zhi'dao", "谢谢\txie'xie"
         )
+        private val nameCategories = setOf("机构简称","地名","人名","高校简称","零售品牌")
+        private val pairCategories = setOf("日常词语", "游戏术语", "人名", "品牌", "常用词简拼")
         @Volatile var current = build(startupReadings.asSequence())
             private set
 
-        private val pairCategories = setOf("日常词语", "游戏术语", "人名", "品牌", "常用词简拼")
         private const val KEYS = "22233344455566677778889999"
         private fun digits(text: String) = buildString(text.length) {
             for (letter in text) append(KEYS[letter - 'a'])
@@ -907,6 +939,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 if (parts.size < offset + 2) continue
                 val word = parts[offset]
                 add(word, parts[offset + 1], priority)
+                if (parts.getOrNull(offset + 2) in nameCategories) namedEntities.add(word)
                 if (word.length == 2 && parts.getOrNull(offset + 2)?.split(',')?.any { it in pairCategories } == true) verifiedPairs.add(word)
                 if (word.isNotEmpty() && parts.getOrNull(offset + 2)?.split(',')?.contains("日常交流") == true) {
                     val head = word.take(1)
@@ -928,6 +961,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
             }
             val source = org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.load(context)
             current = build(source.rows.asSequence(), priorities, source.scores)
+            AdaptiveCorrection.install(source.rows)
         }
     }
 }

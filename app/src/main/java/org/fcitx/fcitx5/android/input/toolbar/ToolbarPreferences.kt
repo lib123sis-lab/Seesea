@@ -36,9 +36,10 @@ object ToolbarPreferences {
         if (prefs.getBoolean("layout-v2", false)) {
             if (!prefs.getBoolean("hy-tool", false)) {
                 val list = runCatching { JSONArray(prefs.getString("order", "[]")) }.getOrNull()
-                val order = ToolbarLayout.mainOrder(List(list?.length() ?: 0) { list!!.optString(it) })
                 val grid = runCatching { JSONArray(prefs.getString("grid-order", "[]")) }.getOrNull()
-                if ("translation" !in order && (0 until (grid?.length() ?: 0)).none { grid?.optString(it) == "translation" }) {
+                val gridIds = List(grid?.length() ?: 0) { grid!!.optString(it) }
+                val order = ToolbarLayout.mainOrder(List(list?.length() ?: 0) { list!!.optString(it) }, gridIds)
+                if ("translation" !in order && "translation" !in gridIds) {
                     order.add(order.indexOf("clipboard") + 1, "translation")
                 }
                 prefs.edit().putString("order", JSONArray(order).toString()).putBoolean("hy-tool", true).apply()
@@ -84,16 +85,18 @@ object ToolbarPreferences {
         "voice" to context.getString(R.string.i18n_m2_toolbar_voice),
         "calculator" to context.getString(R.string.i18n_m2_toolbar_calculator),
         "link" to context.getString(R.string.i18n_m2_toolbar_link),
-        "handwriting" to context.getString(R.string.i18n_m2_toolbar_handwriting),
+        ToolbarLayout.INK_ID to (context.getString(R.string.ink_mode_keyboard) + " / " +
+            context.getString(R.string.ink_mode_pad)),
         ToolbarLayout.MANAGER_ID to context.getString(R.string.i18n_m2_toolbar_manager),
         ToolbarLayout.MORE_ID to context.getString(R.string.i18n_m2_toolbar_more),
     )
 
-    fun labels(context: Context): Map<String, String> = toolLabels(context)
 
     /** 主工具栏顺序：只含已知工具，空表回落到默认四项（解析逻辑在 [ToolbarLayout.mainOrder]）。 */
-    fun mainOrder(context: Context): List<String> =
-        ToolbarLayout.mainOrder(order(context, "order"))
+    fun mainOrder(context: Context): List<String> {
+        val grid = order(context, "grid-order")
+        return ToolbarLayout.withInk(ToolbarLayout.mainOrder(order(context, "order"), grid), grid, true)
+    }
 
     /** 更多面板顺序：排除主工具栏已占用的 id，管理器收尾（[ToolbarLayout.gridOrder]）。 */
     fun gridOrder(context: Context): List<String> =
@@ -101,7 +104,10 @@ object ToolbarPreferences {
 
     /** 主工具栏实际绘制顺序，末尾永远有 more。 */
     fun visibleMain(context: Context): List<String> =
-        ToolbarLayout.visible(hidden(context), mainOrder(context))
+        ToolbarLayout.visible(hidden(context), mainOrder(context)).filter { available(context, it) }
+
+    private fun available(context: Context, id: String) = id != ToolbarLayout.INK_ID ||
+        org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(context).snapshot().handwritingAdded
 
     /** 更多面板实际绘制顺序；[available] 是本次真正可渲染的 id，管理器固定收尾。 */
     fun visibleGrid(context: Context, available: List<String>): List<String> {
@@ -176,7 +182,7 @@ object ToolbarPreferences {
         fun rows(): List<ToolbarManagerRow> = buildList {
             fun section(label: String, ids: List<String>, orderKey: String, hiddenKey: String) {
                 add(ToolbarManagerRow.Heading(label))
-                ids.forEach { id ->
+                ids.filter { available(context, it) }.forEach { id ->
                     add(
                         ToolbarManagerRow.Entry(
                             id = id,

@@ -30,9 +30,9 @@ def stroke_labels(data):
 
 
 def han(labels):
-    # Match SingleGlyphDecoder.isHan, including supplementary code points.
+    # Include supplementary ideographs, exclude the Yijing symbols block.
     return {c for c in labels if len(c) == 1 and
-            (0x3400 <= ord(c) <= 0x9FFF or 0x20000 <= ord(c) <= 0x323AF)}
+            (0x3400 <= ord(c) <= 0x4DBF or 0x4E00 <= ord(c) <= 0x9FFF or 0x20000 <= ord(c) <= 0x323AF)}
 
 
 def main():
@@ -41,9 +41,18 @@ def main():
     args = parser.parse_args()
     track = han(stroke_labels((ASSETS / "handwriting-zh_CN.model").read_bytes()))
     raster = han((ASSETS / "characters.txt").read_text(encoding="utf-8").splitlines())
-    print(f"track={len(track)} raster={len(raster)} union={len(track | raster)}")
+    extra = set()
+    model = ASSETS / "ink-centroids.bin"
+    if model.exists():
+        raw = model.read_bytes()
+        magic, count = struct.unpack_from(">II", raw)
+        if magic != 0x53494E31 or len(raw) != 8 + count * 264:
+            raise ValueError("Invalid ink model")
+        extra = han(chr(cp) for cp, in struct.iter_unpack(">I260x", raw[8:]))
+    print(f"track={len(track)} raster={len(raster)} ink={len(extra)} union={len(track | raster | extra)}")
     for name, group in (("both", track & raster), ("track only", track - raster),
-                        ("raster only", raster - track), ("absent", set(args.glyphs) - track - raster)):
+                        ("raster only", raster - track), ("ink only", extra - track - raster),
+                        ("absent", set(args.glyphs) - track - raster - extra)):
         print(name, "".join(c for c in dict.fromkeys(args.glyphs) if c in group))
 
 

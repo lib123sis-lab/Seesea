@@ -1,8 +1,0 @@
-<resources>
-    <string-array name="custom_key_layouts">
-        <item>二十六鍵與英語共用</item>
-        <item>拼音 · 二十六鍵</item>
-        <item>拼音 · 九鍵</item>
-        <item>英語</item>
-    </string-array>
-</resources>

@@ -20,6 +20,20 @@ import java.io.File
  * （asset 不在测试工作目录时跳过，不把缺文件误报成红测）。
  */
 class PinyinAbbrevIndexTest {
+    @Test fun realSpellingsPreserveCompetingReadings() {
+        val assets = java.io.File("src/main/assets")
+        val base = assets.resolve("pinyin/abbrev-letters.tsv").useLines { PinyinAbbrevIndex.parse(it) }
+        val merged = assets.resolve("lexicon/readings.tsv").useLines {
+            PinyinAbbrevIndex.withDailyPhrases(base, it)
+        }
+        for ((code, word) in mapOf("gj" to "个旧", "nmq" to "奈曼旗", "zky" to "中科院",
+            "wtf" to "王天放", "kekge" to "克尔凯郭尔")) {
+            val matches = merged[code].orEmpty().take(PinyinAbbrevIndex.MAX_CANDIDATES)
+            check(matches.any { it.word == word }) { "$code missing $word in $matches" }
+        }
+        check(merged.getValue("gj").first().word == "公交")
+    }
+
 
     private fun entries(vararg pairs: Pair<String, List<Pair<String, Float>>>): Map<String, List<PinyinAbbrevIndex.Entry>> =
         pairs.associate { (key, list) ->

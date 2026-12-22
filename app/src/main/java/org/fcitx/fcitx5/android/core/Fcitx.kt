@@ -4,6 +4,8 @@
  */
 package org.fcitx.fcitx5.android.core
 
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
 import android.content.Context
 import android.os.Build
 import androidx.annotation.Keep
@@ -733,6 +735,8 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                         }
                     }
                 }.onFailure { Timber.w("Requested English defaults will retry on next engine start") }
+                CorrectionPolicy.prefs(context).registerOnSharedPreferenceChangeListener(correctionChanges)
+                syncCorrections()
                 lifecycleRegistry.postEvent(FcitxLifecycle.Event.ON_READY)
             }
             is FcitxEvent.IMChangeEvent -> inputMethodEntryCached = event.data
@@ -752,6 +756,26 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             is FcitxEvent.PagedCandidateEvent -> pagedCandidatesCached = event.data
             else -> {}
         }
+    }
+
+    private val correctionChanges = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key?.startsWith("typo_") == true) {
+            lifecycle.lifecycleScope.launch {
+                if (isReady) withFcitxContext { syncCorrections() }
+            }
+        }
+    }
+
+    private fun syncCorrections() {
+        runCatching {
+            val cfg = getFcitxInputMethodConfig("pinyin")?.findByName("cfg")
+            if (cfg?.findByName("Fuzzy") != null) {
+                if (CorrectionPolicy.configure(context,cfg)) setFcitxInputMethodConfig("pinyin",cfg)
+            } else {
+                val addon = getFcitxAddonConfig("pinyin")?.findByName("cfg") ?: return
+                if (CorrectionPolicy.configure(context,addon)) setFcitxAddonConfig("pinyin",addon)
+            }
+        }.onFailure { Timber.w("Pinyin options unavailable until engine restart") }
     }
 
     fun start() {
@@ -786,6 +810,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                 Timber.w("${it.size} job(s) didn't get a chance to run!")
         }
         lifecycleRegistry.postEvent(FcitxLifecycle.Event.ON_STOPPED)
+        CorrectionPolicy.prefs(context).unregisterOnSharedPreferenceChangeListener(correctionChanges)
         unregisterFcitxEventHandler(::handleFcitxEvent)
         dependencyIndex.clear()
     }

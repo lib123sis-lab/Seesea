@@ -35,6 +35,31 @@ class BackupImportPreparationTest {
                 listOf(BackupSource(BackupRoot.PINYIN_USER, "customphrase", source)))
         }.toByteArray()
     }
+    @Test fun reinspectionDetectsSameSizeContentEvenWithPreservedTimestamp() {
+        BackupImportPreparation.prepare(archive().inputStream(), temp.newFolder(), metadata.applicationId).use { session ->
+            val file = session.reinspect().files.values.single()
+            val time = file.lastModified()
+            file.writeBytes(ByteArray(file.length().toInt()))
+            assertTrue(file.setLastModified(time))
+            val failure = runCatching { session.reinspect() }.exceptionOrNull()
+            assertEquals(BackupRestoreFailure.Kind.CORRUPT, BackupRestoreFailure.classify(requireNotNull(failure)))
+        }
+    }
+
+    @Test fun autoExportDeduplicatesClocksButDetectsCalibrationChanges() {
+        fun id(time: Long, factor: Int): String {
+            val source = temp.newFile().apply { writeText("""{"exportedAt":$time,"calibrationFactor":$factor}""") }
+            val file = temp.newFile()
+            val manifest = file.outputStream().use {
+                BackupArchive.write(it, metadata.copy(exportedAt = time), setOf(BackupModule.USER_CONTENT),
+                    listOf(BackupSource(BackupRoot.USER_RANKING, "learning-meta.json", source)))
+            }
+            return AutoExportRunner.contentId(manifest, file)
+        }
+        assertEquals(id(1000, 1), id(2000, 1))
+        assertNotEquals(id(1000, 1), id(2000, 2))
+    }
+
     @Test fun validatesAndPreviewsInOwnedStagingWithoutChangingSource() {
         val cache = temp.newFolder(); val bytes = archive()
         val input = object : ByteArrayInputStream(bytes) {

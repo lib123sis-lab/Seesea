@@ -10,12 +10,14 @@ import org.fcitx.fcitx5.android.R
  */
 object BackupRestoreFailure {
 
-    enum class Kind { FORMAT, KEY, CORRUPT, OTHER }
+    enum class Kind { FORMAT, KEY, CORRUPT, STORAGE, OTHER }
 
     fun classify(error: Throwable): Kind {
         var current: Throwable? = error
-        while (current != null) {
+        var depth = 0
+        while (current != null && depth++ < 24) {
             val message = current.message.orEmpty()
+            if (message.contains("ENOSPC") || message.contains("No space left", true)) return Kind.STORAGE
             if (current is java.security.GeneralSecurityException ||
                 current is javax.crypto.BadPaddingException ||
                 current is javax.crypto.AEADBadTagException ||
@@ -24,7 +26,11 @@ object BackupRestoreFailure {
                 message.contains("密钥") ||
                 message.contains("passphrase", ignoreCase = true)
             ) return Kind.KEY
-            if (current is org.json.JSONException ||
+            if ((current is kotlinx.serialization.SerializationException && !message.contains("schemaVersion", true)) ||
+                message.contains("备份缺少清单") || message.contains("备份内容不完整") ||
+                message.contains("备份内容大小或摘要不符") || message.contains("备份内容超过允许大小") ||
+                message.contains("备份中存在清单外文件") ||
+                current is org.json.JSONException ||
                 current is java.io.EOFException ||
                 current is java.util.zip.ZipException ||
                 message.contains("corrupt", ignoreCase = true) ||
@@ -48,6 +54,7 @@ object BackupRestoreFailure {
         Kind.FORMAT -> R.string.i18n_link_restore_failed_format
         Kind.KEY -> R.string.i18n_link_restore_failed_key
         Kind.CORRUPT -> R.string.i18n_link_restore_failed_corrupt
+        Kind.STORAGE -> R.string.i18n_dict_err_storage
         Kind.OTHER -> R.string.i18n_models_backup_failed
     }
 }

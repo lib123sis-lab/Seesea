@@ -15,7 +15,50 @@ using System.Threading;
 
 namespace Penguin.ClipboardSync {
  internal static class SenderSelfCheck {
+  static void CheckRestart(string temp, Action<string, bool, string> check) {
+   string inbox = temp + "/restart-inbox"; // Also exercise mixed Windows path separators.
+   string source = Path.Combine(temp, "restart.bin");
+   byte[] data = new byte[3000000];
+   RandomNumberGenerator.Fill(data);
+   File.WriteAllBytes(source, data);
+   string hash = FileDigest.TryHashFile(source);
+   int approvals = 0;
+   LocalSendService Sender() => new LocalSendService(Path.Combine(temp, "restart-left"),
+       "Sender", Path.Combine(temp, "restart-out"), 0) { LoopbackOnly = true };
+   LocalSendService Receiver() => new LocalSendService(Path.Combine(temp, "restart-right"),
+       "Receiver", inbox, 0) { LoopbackOnly = true, ConfirmReceive = _ => { approvals++; return true; } };
+   string stage;
+   const int offset = 1700000;
+   using (var left = Sender())
+   using (var right = Receiver()) {
+    string key = left.ResumeKey(right.Fingerprint, hash);
+    stage = right.CheckpointPath(left.Fingerprint, key, hash, data.Length, Path.GetFileName(source));
+    File.WriteAllBytes(stage, data.AsSpan(0, offset).ToArray());
+    check("different sender cannot inherit staged bytes", stage != right.CheckpointPath(right.Fingerprint,
+       key, hash, data.Length, Path.GetFileName(source)), "");
+   }
+   using (var left = Sender())
+   using (var right = Receiver()) {
+    left.Start();
+    right.Start();
+    var peer = new LocalSendDevice { Host = "127.0.0.1", Port = right.Port, Fingerprint = right.Fingerprint, Alias = "Receiver" };
+    for (int pass = 0; pass < 2; pass++) {
+     if (pass == 1) File.WriteAllBytes(stage, new byte[offset]);
+     double first = 0;
+     var result = left.SendFiles(peer, new[] { source }, (_, progress) => {
+      if (first == 0 && progress > 0) first = progress;
+     }, null);
+     bool good = result.Sent == 1 && !File.Exists(stage) && approvals == pass + 1;
+     string[] files = Directory.GetFiles(inbox, "*.bin", SearchOption.AllDirectories);
+     good &= files.Length == pass + 1 && Array.TrueForAll(files, path => FileDigest.TryHashFile(path) == hash);
+     check(pass == 0 ? "restart uses existing prefix after new approval" : "damaged prefix restarts at byte zero",
+       good && first > 0 && (pass == 0 ? first > .56 : first < .56), "first=" + first + " sent=" + result.Sent);
+    }
+   }
+  }
+
   internal static void Run(string temp, Action<string, bool, string> check) {
+   CheckRestart(temp, check);
    string files = Path.Combine(temp, "m66b-files");
    Directory.CreateDirectory(files);
    string okPath = Path.Combine(files, "m66b-ok.txt");

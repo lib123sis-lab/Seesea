@@ -87,7 +87,7 @@ internal object VoicePunctuation {
         rules: (String) -> String,
     ): String {
         if (text.isBlank()) return text
-        return neural(text)?.takeIf { it.isNotBlank() } ?: rules(text)
+        return neural(text)?.takeIf { VoiceMeaningGuard.preserves(text, it) } ?: rules(text)
     }
 
     /**

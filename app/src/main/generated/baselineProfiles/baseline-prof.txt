@@ -5596,9 +5596,6 @@ PLorg/fcitx/fcitx5/android/input/voice/VoiceEngineReport;->snapshot(Landroid/con
 PLorg/fcitx/fcitx5/android/input/voice/VoiceHomophoneAssets;-><clinit>()V
 PLorg/fcitx/fcitx5/android/input/voice/VoiceHomophoneAssets;-><init>()V
 PLorg/fcitx/fcitx5/android/input/voice/VoiceHomophoneAssets;->release()V
-PLorg/fcitx/fcitx5/android/input/voice/VoiceJniProbe;-><clinit>()V
-PLorg/fcitx/fcitx5/android/input/voice/VoiceJniProbe;-><init>()V
-PLorg/fcitx/fcitx5/android/input/voice/VoiceJniProbe;->probe()Ljava/lang/String;
 PLorg/fcitx/fcitx5/android/input/voice/VoicePack;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)V
 PLorg/fcitx/fcitx5/android/input/voice/VoicePack;->getDirectory()Ljava/lang/String;
 PLorg/fcitx/fcitx5/android/input/voice/VoicePack;->getFiles()Ljava/util/List;
@@ -6043,13 +6040,6 @@ PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$GuideTopic$Companion;-
 PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$GuideTopic$Companion;->serializer()Lkotlinx/serialization/KSerializer;
 PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$GuideTopic$Creator;-><init>()V
 PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$GuideTopic;-><clinit>()V
-PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$HandwritingModels$Creator;-><init>()V
-PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$HandwritingModels;->$r8$lambda$NK6Aqx9BN8TJQS-hS5XVAZdGiok()Lkotlinx/serialization/KSerializer;
-PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$HandwritingModels;-><clinit>()V
-PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$HandwritingModels;-><init>()V
-PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$HandwritingModels;->_init_$_anonymous_()Lkotlinx/serialization/KSerializer;
-PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$HandwritingModels;->get$cachedSerializer()Lkotlinx/serialization/KSerializer;
-PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$HandwritingModels;->serializer()Lkotlinx/serialization/KSerializer;
 PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$Index$Creator;-><init>()V
 PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$Index;->$r8$lambda$4xTFXF449Kmrl0wiP8F1opcgxeQ()Lkotlinx/serialization/KSerializer;
 PLorg/fcitx/fcitx5/android/ui/main/settings/SettingsRoute$Index;-><clinit>()V

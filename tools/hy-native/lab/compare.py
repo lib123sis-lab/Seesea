@@ -35,7 +35,7 @@ with (folder / "comparison.csv").open("w", newline="", encoding="utf-8-sig") as 
 from html import escape
 
 languages = {"0":"中文", "1":"英语", "2":"日语", "3":"法语", "4":"德语", "5":"俄语",
-             "6":"韩语", "29":"希伯来语", "voice":"口述稿"}
+             "6":"韩语", "29":"希伯来语"}
 labels = ["A · 原版 Q6", "B · Q4", "C · Q3 裁词表", "D · Q3 全词表"]
 body = []
 for i, case in enumerate(cases):
@@ -43,7 +43,7 @@ for i, case in enumerate(cases):
     values = [v[i][1] for v in variants.values()]
     marks = " ".join(s for s, cond in (
         ("bc", values[1] != values[2]), ("cd", values[2] != values[3]),
-        ("diff", len(set(values)) > 1), ("rewrite", src == dst or src == "voice"),
+        ("diff", len(set(values)) > 1), ("rewrite", src == dst),
     ) if cond)
     left = f"<small>{i+1:02}　{languages[src]} → {languages[dst]} · {['自然','口语','正式','简洁','学术','商务','文学'][int(style)]}</small>"
     cells = "".join(
@@ -65,7 +65,7 @@ button[aria-pressed=true]{background:#1758b8;color:white}#count{margin-left:10px
 @media(max-width:850px){table{min-width:990px}body{font-size:14px}}
 </style>
 <h1>Seesea · 混元翻译对照</h1>
-<p>41 条固定输入 · 8 种语言 · 浅蓝色标出与原版文字不同的结果。文字不同不一定是翻译错误。口述稿使用固定文本，未经过语音识别。</p>
+<p>38 条固定输入 · 8 种语言 · 浅蓝色标出与原版文字不同的结果。文字不同不一定是翻译错误。</p>
 <nav><button data-mode="" aria-pressed="true">全部</button><button data-mode="bc">B 与 C 不同</button>
 <button data-mode="cd">C 与 D 不同</button><button data-mode="diff">与原版有差异</button>
 <button data-mode="rewrite">改写</button><span id="count" aria-live="polite"></span></nav>

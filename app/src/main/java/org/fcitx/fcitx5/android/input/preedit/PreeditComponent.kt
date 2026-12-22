@@ -112,6 +112,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     private var pendingKeys = ""
     private var erasedFrom = ""
     internal val awaitingTypedKeys: Boolean get() = pendingKeys.isNotEmpty()
+    internal val pendingSpelling: String get() = pendingKeys
     private var onPreviewTimeout: (() -> Unit)? = null
     private var acknowledged = 0
     private val expireKeys = Runnable {

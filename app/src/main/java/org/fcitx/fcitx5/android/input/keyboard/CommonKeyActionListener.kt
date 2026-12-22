@@ -145,6 +145,13 @@ class CommonKeyActionListener :
             horizontalCandidate.adapter.nativeIndices.getOrNull(0)
         )
 
+    internal fun holdButton(id: String, characterMenu: (() -> Unit)? = null): Boolean {
+        val action = org.fcitx.fcitx5.android.data.keycustom.BarBindings.default(id)
+        if (action == "character") characterMenu?.invoke()
+        else KeyCustomizer.actionFor(action)?.let { listener.onKeyAction(it, KeyActionListener.Source.Keyboard) }
+        return true
+    }
+
     val listener: KeyActionListener by lazy {
         KeyActionListener { action, source ->
             // 任何真实按键都意味着上一轮提交已经结束：解除回显守卫（否则重打同一串拼音时候选条
@@ -269,6 +276,19 @@ class CommonKeyActionListener :
                 is VoiceAction -> bar.showVoicePanel()
                 // Tools that the comma key's long-press menu can pin. Each one is the same entry
                 // point as the corresponding candidate-bar button, so both stay in sync.
+                is KeyAction.ToolAction -> when (action.id) {
+                    "layout" -> modes.toggleLayout()
+                    "pair" -> modes.chooseChinesePair()
+                    "translation" -> service.toggleTranslation()
+                    "ink-mode" -> modes.toggleHandwritingSurface()
+                    "typing" -> modes.typingOnly()
+                    "theme" -> org.fcitx.fcitx5.android.utils.AppUtil.launchMainToThemeList(context)
+                    "handwriting" -> if (modes.handwritingAdded() &&
+                        !org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow.isPassword(service.currentInputEditorInfo)) {
+                        modes.requestHandwriting()
+                    }
+                    else -> Unit
+                }
                 is CalculatorAction -> modes.calculator()
                 is HandwritingAction -> modes.select(InputModeController.Mode.HANDWRITING)
                 is LinkAction -> org.fcitx.fcitx5.android.utils.AppUtil
@@ -280,8 +300,6 @@ class CommonKeyActionListener :
                     modes.nextShort()
                 }
                 is LangSwitchLongAction -> {
-                    // G1: long press opens the four-mode picker (26-key / nine-key / handwriting /
-                    // English) instead of cycling; short press still cycles inside the triad.
                     modes.picker()
                 }
                 is LangSwitchAction -> {

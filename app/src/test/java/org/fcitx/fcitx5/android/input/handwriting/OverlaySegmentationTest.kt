@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OverlaySegmentationTest {
+    @Test fun crossingStrokesStayTogetherUnlessTheWriterPaused() {
+        val horizontal = OverlaySegmentation.Stroke(listOf(floatArrayOf(22f, 97f), floatArrayOf(60f, 97f)), 0, 180)
+        val vertical = OverlaySegmentation.Stroke(listOf(floatArrayOf(41f, 87f), floatArrayOf(41f, 111f)), 255, 400)
+        assertFalse(OverlaySegmentation.isBoundary(horizontal, vertical, 6f))
+        assertTrue(OverlaySegmentation.isBoundary(horizontal, vertical.copy(startMs = 650, endMs = 800), 6f))
+    }
+
 
     private fun stroke(x: Float, y: Float, start: Long, end: Long): OverlaySegmentation.Stroke =
         OverlaySegmentation.Stroke(listOf(floatArrayOf(x, y), floatArrayOf(x + 1f, y + 1f)), start, end)

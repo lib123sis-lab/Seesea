@@ -1,0 +1,24 @@
+{
+  "fonts": {
+    "LXGWWenKai-Regular.ttf": "6cbc11b78b741b661930569c92d03e7926c29b66af7a10da1af355baa2acef9c"
+  },
+  "original": 15968,
+  "classes": 29221,
+  "new": 13255,
+  "combined": 29223,
+  "templates": 29221,
+  "sha256": "4b189c071822ebab598b28c1942abf86179b26567e5a1227c4e79e0e8612b245",
+  "test": {
+    "longcang.ttf": "e5bf2c3f24ef2327c6f136d8f73e2f9dfdf44896fdbeb35a9515f44777bb91bc"
+  },
+  "common": [
+    800,
+    78,
+    153
+  ],
+  "additional": [
+    0,
+    0,
+    0
+  ]
+}

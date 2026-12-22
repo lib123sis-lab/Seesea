@@ -5,9 +5,9 @@
   "name": "企鹅热词包（中文）",
   "version": "1.0.0",
   "wordCount": 9865,
-  "wordsSha256": "a26107838af2a0f6c34ed036e7fc67377845014e3be793f4af0f5435ddb6879b",
-  "wordsBytes": 295526,
-  "packSha256": "a33134275768b6a9f165bf654ac84169a72a49420dfa94f5825b36cbd85457f0",
+  "wordsSha256": "6ba760c49f685b7df7d4917707c86525261c5175f7fc7b5f73b6076d0105a905",
+  "wordsBytes": 295523,
+  "packSha256": "d3c70a8de1ebb30b583c00ed3275f1dd63e67236e5a4ce8503d97f7d7aad882d",
   "packBytes": 98478,
   "categories": {
     "地名": 2678,

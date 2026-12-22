@@ -28,6 +28,7 @@ internal class InkPad(
     private var stylusHovering = false
     /** The keyboard overlay supplies only keys that may receive a stationary tap. */
     var tapTargetAt: ((Float, Float) -> View?)? = null
+    var backspace: InkBackspace? = null
     var onKeyTap: ((View) -> Unit)? = null
     private var pendingKeyTap: View? = null
     private val touchSlopSquared = ViewConfiguration.get(context).scaledTouchSlop.toFloat().let { it * it }
@@ -63,6 +64,10 @@ internal class InkPad(
     }
     fun snapshot(): List<Array<FloatArray>> = strokes.map { s -> s.points.map { it.clone() }.toTypedArray() }
     @androidx.annotation.VisibleForTesting
+    fun overlayPauseMs() = OverlaySegmentation.pauseMs(strokes.takeLast(7).map {
+        OverlaySegmentation.Stroke(emptyList(), it.times.firstOrNull() ?: 0L, it.times.lastOrNull() ?: 0L)
+    })
+
     fun snapshotTimes(): List<LongArray> = if (strokes.all { it.times.size == it.points.size }) strokes.map { it.times.toLongArray() } else emptyList()
 
     /** Strokes with their wall-clock spans, for overlay-writing character segmentation. */
@@ -107,11 +112,11 @@ internal class InkPad(
         pendingKeyTap = null
     }
     private fun addPoint(x: Float, y: Float, time: Long) {
-        pendingKeyTap?.let { key ->
+        pendingKeyTap?.let {
             val start = points!!.first()
             val dx = x - start[0] * density
             val dy = y - start[1] * density
-            if (dx * dx + dy * dy > touchSlopSquared || tapTargetAt?.invoke(x, y) !== key) {
+            if (dx * dx + dy * dy > touchSlopSquared) {
                 pendingKeyTap = null
                 strokeFeedback(this)
             }
@@ -186,7 +191,7 @@ internal class InkPad(
         pointer = event.getPointerId(index); pointerTool = event.getToolType(index)
         val x = event.getX(index).coerceIn(0f, width.toFloat())
         val y = event.getY(index).coerceIn(0f, height.toFloat())
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) pendingKeyTap = tapTargetAt?.invoke(x, y)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !stylus(pointerTool)) pendingKeyTap = tapTargetAt?.invoke(x, y)
         path = Path().apply { moveTo(x, y); lineTo(x + .1f, y) }
         points = mutableListOf(floatArrayOf(x / density, y / density))
         times = mutableListOf(event.eventTime); changed()
@@ -224,6 +229,15 @@ internal class InkPad(
         return super.onHoverEvent(event)
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        backspace?.let { key ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                if (tapTargetAt?.invoke(event.x, event.y)?.id == R.id.button_backspace) {
+                    // With no ink, let the keyboard below own the entire native gesture.
+                    if (!hasInk()) return false
+                    return key.touch(event)
+                }
+            } else if (key.tracking) return key.touch(event)
+        }
         val index = event.actionIndex
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -236,8 +250,8 @@ internal class InkPad(
                 // then keep tracking the pen even when the other pointer remains down.
                 if (stylus(event.getToolType(index)) && !stylus(pointerTool)) startStroke(event, index)
                 else if (pendingKeyTap != null) {
-                    pendingKeyTap = null
-                    strokeFeedback(this)
+                    cancelStroke()
+                    changed()
                 }
             }
             MotionEvent.ACTION_MOVE -> {

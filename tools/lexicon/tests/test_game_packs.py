@@ -15,9 +15,21 @@ prepare = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(prepare)
 
 class GamePacks(unittest.TestCase):
+    def test_expansion_entries_are_separate_and_match_distribution(self):
+        rows = list(csv.DictReader((DATA/'entries.tsv').read_text(encoding='utf-8').splitlines(), delimiter='\t'))
+        for pack, source, count in [('pns', 'pns-wiki-zspms-20261104', 3051),
+                                    ('roco-world', 'roco-wiki-nrc-20261104', 3252)]:
+            entries = [row for row in rows if row['pack'] == pack]
+            self.assertEqual(count, sum(row['source'] == source for row in entries))
+            self.assertEqual(len(entries), len({row['word'] for row in entries}))
+            lines = (DATA/f'{pack}.txt').read_text(encoding='utf-8').splitlines()
+            self.assertCountEqual([(r['word'], r['pinyin'], '0') for r in entries],
+                                  [tuple(line.rsplit(maxsplit=2)) for line in lines])
+
+
     def test_pns_has_500_reviewed_non_alias_names_and_original_readings(self):
         rows=list(csv.DictReader((DATA/'entries.tsv').read_text(encoding='utf-8').splitlines(), delimiter='\t'))
-        pns={row['word']:row['pinyin'] for row in rows if row['pack']=='pns'}
+        pns={row['word']:row['pinyin'] for row in rows if row['pack']=='pns' and row['source'] != 'pns-wiki-zspms-20261104'}
         self.assertGreaterEqual(len({word.replace('·','').replace('：','') for word in pns}),500)
         reviewed=list(csv.DictReader((DATA/'review/pns-primary-reviewed-20261023.tsv').read_text(encoding='utf-8').splitlines(), delimiter='\t'))
         self.assertEqual(pns,{row['word']:row['pinyin'] for row in reviewed})
@@ -27,7 +39,7 @@ class GamePacks(unittest.TestCase):
 
     def test_roco_threshold_has_per_entry_review_and_excludes_unresolved_names(self):
         rows = list(csv.DictReader((DATA/'entries.tsv').read_text(encoding='utf-8').splitlines(), delimiter='\t'))
-        roco = {row['word']: row['pinyin'] for row in rows if row['pack'] == 'roco-world'}
+        roco = {row['word']: row['pinyin'] for row in rows if row['pack'] == 'roco-world' and row['source'] != 'roco-wiki-nrc-20261104'}
         self.assertGreaterEqual(len(roco), 500)
         reviewed = list(csv.DictReader((DATA/'review/roco-primary-reviewed-20261023.tsv').read_text(encoding='utf-8').splitlines(), delimiter='\t'))
         self.assertEqual(roco, {row['word']: row['pinyin'] for row in reviewed})

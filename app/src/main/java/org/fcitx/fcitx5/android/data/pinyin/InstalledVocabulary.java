@@ -33,7 +33,12 @@ public final class InstalledVocabulary {
                         String word=line.substring(0,space);
                         boolean han=true;
                         for(int i=0;i<word.length();i++)if(word.charAt(i)<0x4e00||word.charAt(i)>0x9fff){han=false;break;}
-                        if(word.length()>=4 && word.length()<=24 && han) {
+                        boolean latin=word.length()>=2 && word.length()<=24;
+                        for(int i=0;latin && i<word.length();i++) {
+                            char c=word.charAt(i);
+                            latin=(c>='a' && c<='z') || (c>='A' && c<='Z');
+                        }
+                        if((word.length()>=3 && word.length()<=24 && han) || latin) {
                             if(fromPack<share && words.add(word)) {
                                 fromPack++;
                                 overflow.remove(word);

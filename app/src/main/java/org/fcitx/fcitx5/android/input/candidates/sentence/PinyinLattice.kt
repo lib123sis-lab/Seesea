@@ -31,35 +31,49 @@ internal object PinyinLattice {
      * A run that cannot be fully segmented returns an empty list (callers keep their primary path).
      */
     fun segmentations(letters: String, syllables: NineKeySyllables?): List<List<String>> {
-        val text = letters.lowercase().filter { it in 'a'..'z' }
+        val cuts = BooleanArray(letters.length + 1)
+        val text = buildString {
+            for (ch in letters) when (val lower = ch.lowercaseChar()) {
+                in 'a'..'z' -> append(lower)
+                '\'', '’' -> cuts[length] = true
+            }
+        }
         if (text.length < 2 || syllables == null) return emptyList()
         val spellings = syllableSpellings(syllables)
         if (spellings.isEmpty()) return emptyList()
         val byFirst = spellings.groupBy { it.first() }
         val out = ArrayList<List<String>>(MAX_PATHS)
         val path = ArrayList<String>(text.length)
-        dfs(text, 0, byFirst, path, out)
+        // Prune impossible suffixes before the path limit. Never cross an explicit apostrophe.
+        val edges = Array(text.length) { emptyList<String>() }
+        var boundary = text.length
+        for (i in text.indices.reversed()) {
+            edges[i] = byFirst[text[i]].orEmpty().filter { spelling ->
+                val end = i + spelling.length
+                end <= boundary && (end == text.length || edges[end].isNotEmpty()) &&
+                    text.startsWith(spelling, i)
+            }
+            if (cuts[i]) boundary = i
+        }
+        dfs(edges, 0, path, out)
         return out
     }
 
     private fun dfs(
-        text: String,
+        edges: Array<List<String>>,
         position: Int,
-        byFirst: Map<Char, List<String>>,
         path: MutableList<String>,
         out: MutableList<List<String>>,
     ) {
         if (out.size >= MAX_PATHS) return
-        if (position == text.length) {
+        if (position == edges.size) {
             if (path.isNotEmpty()) out += path.toList()
             return
         }
-        val options = byFirst[text[position]].orEmpty()
-        for (spelling in options) {
+        for (spelling in edges[position]) {
             if (out.size >= MAX_PATHS) return
-            if (!text.startsWith(spelling, position)) continue
             path += spelling
-            dfs(text, position + spelling.length, byFirst, path, out)
+            dfs(edges, position + spelling.length, path, out)
             path.removeAt(path.lastIndex)
         }
     }

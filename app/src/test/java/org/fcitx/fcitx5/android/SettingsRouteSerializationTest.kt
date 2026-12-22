@@ -11,7 +11,6 @@ import org.junit.Test
 class SettingsRouteSerializationTest {
     @Test fun newSettingsSectionRoutesRoundTrip() {
         assertSame(SettingsRoute.KeyboardOptions, Json.decodeFromString<SettingsRoute.KeyboardOptions>(Json.encodeToString(SettingsRoute.KeyboardOptions)))
-        assertSame(SettingsRoute.HandwritingModels, Json.decodeFromString<SettingsRoute.HandwritingModels>(Json.encodeToString(SettingsRoute.HandwritingModels)))
     }
     @Test fun clipboardSyncRouteRoundTrips() {
         val encoded = Json.encodeToString(SettingsRoute.ClipboardSync)

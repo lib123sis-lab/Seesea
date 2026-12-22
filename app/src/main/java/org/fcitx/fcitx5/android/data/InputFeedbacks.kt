@@ -83,14 +83,16 @@ object InputFeedbacks {
     private val buttonPressVibrationAmplitude by keyboardPrefs.buttonPressVibrationAmplitude
     private val buttonLongPressVibrationAmplitude by keyboardPrefs.buttonLongPressVibrationAmplitude
 
-    private val vibrator = appContext.vibrator
+    private val vibrator by lazy { appContext.vibrator }
 
-    private val hasAmplitudeControl =
-        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) && vibrator.hasAmplitudeControl()
+    private val hasAmplitudeControl by lazy {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()
+    }
 
     fun hapticFeedback(view: View, longPress: Boolean = false, keyUp: Boolean = false) {
-        if (!FeedbackPolicy.allowed(hapticOnKeyPress, systemHapticFeedback)) return
         if (keyUp && !hapticOnKeyUp) return
+        val mode = hapticOnKeyPress
+        if (!FeedbackPolicy.allowed(mode, systemHapticFeedback)) return
         val duration: Long
         val amplitude: Int
         val hfc: Int
@@ -119,7 +121,7 @@ object InputFeedbacks {
         if (duration != 0L) {
             // on Android 13, if system haptic feedback was disabled, `vibrator.vibrate()` won't work
             // but `view.performHapticFeedback()` with `FLAG_IGNORE_GLOBAL_SETTING` still works
-            if (hasAmplitudeControl && amplitude != 0) {
+            if (amplitude != 0 && hasAmplitudeControl) {
                 vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val ve = VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE)
@@ -128,7 +130,7 @@ object InputFeedbacks {
                 @Suppress("DEPRECATION")
                 vibrator.vibrate(duration)
             }
-        } else if (hasAmplitudeControl && amplitude != 0) {
+        } else if (amplitude != 0 && hasAmplitudeControl) {
             // The user picked an explicit amplitude but left the duration on the system
             // default (0): fall back to a short pulse so the amplitude setting applies.
             vibrator.vibrate(
@@ -136,7 +138,7 @@ object InputFeedbacks {
             )
         } else {
             var flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-            if (hapticOnKeyPress == InputFeedbackMode.Enabled) {
+            if (mode == InputFeedbackMode.Enabled) {
                 // it says "Starting TIRAMISU only privileged apps can ignore user settings for touch feedback"
                 // but we still seem to be able to use `FLAG_IGNORE_GLOBAL_SETTING`
                 @Suppress("DEPRECATION")
@@ -150,7 +152,7 @@ object InputFeedbacks {
         Standard, SpaceBar, Delete, Return
     }
 
-    private val audioManager = appContext.audioManager
+    private val audioManager by lazy { appContext.audioManager }
 
     fun soundEffect(effect: SoundEffect) {
         if (!FeedbackPolicy.allowed(soundOnKeyPress, systemSoundEffects)) return

@@ -6,6 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClipboardSuggestionGateTest {
+    @Test fun numericPhoneLinkAndAddressFields() {
+        val gate = ClipboardSuggestionGate
+        assertTrue(gate.matchesField(2, "验证码 918232", true))
+        assertFalse(gate.matchesField(2, "南京东路 15 号", false))
+        assertTrue(gate.matchesField(1, "南京东路 15 号", false))
+        assertTrue(gate.matchesField(3, "+86 123-456", false))
+        assertFalse(gate.matchesField(3, "https://example.org", false))
+        assertTrue(gate.matchesField(17, "https://example.org", false))
+        assertFalse(gate.matchesField(33, "https://example.org", false))
+        assertTrue(gate.matchesField(33, "me@example.org", false))
+    }
+
     @Test fun copyAgeSurvivesReopeningAndHonoursShorterTimeout() {
         val gate = ClipboardSuggestionGate
         assertTrue(gate.remainingMs(-1, false, 100L, 50_100L) == 10_000L)

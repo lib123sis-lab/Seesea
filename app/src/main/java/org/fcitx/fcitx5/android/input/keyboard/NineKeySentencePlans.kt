@@ -30,7 +30,7 @@ internal class NineKeySentencePlans(
         /**
          * P：同理，分段计划（每段 topN）超过这个位数也交给后台，本帧先只出普通候选。
          *
-         * 审计缺陷 3：这里原来是 8，于是 4–8 位的分段 DP 仍压在主线程（`SEGMENTED_PLAN_MIN_DIGITS = 4`
+         * 审计缺陷 3：这里原来是 8，于是 4–8 位的分段 DP 仍压在主线程（最小分段长度 4
          * 正好落在这个区间里）。降到 [DP_SYNC_DIGITS] 之后分段计划不存在同步路径，全部走
          * [SEGMENT_DP_EXECUTOR]，过期回调由执行器的 seq + 「串未变」+ 词表 generation 三道校验丢弃。
          */

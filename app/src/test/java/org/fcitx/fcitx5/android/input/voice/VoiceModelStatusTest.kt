@@ -18,6 +18,7 @@ class VoiceModelStatusTest {
     private fun folder(): File = temp.newFolder()
 
     private fun write(file: File, bytes: Long) {
+        file.parentFile?.mkdirs()
         RandomAccessFile(file, "rw").use { it.setLength(bytes) }
     }
 

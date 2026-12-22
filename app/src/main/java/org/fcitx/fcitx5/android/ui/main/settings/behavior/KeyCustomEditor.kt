@@ -14,6 +14,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
+import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore
+import org.fcitx.fcitx5.android.input.modes.SeeseaKeyboard
 import android.widget.AdapterView
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -60,6 +62,10 @@ internal class KeyCustomEditor(private val ctx: Context, private val screen: Pre
             .show()
     }
 
+    private fun actions() = KeyCustomSpecs.ACTIONS.filter {
+        it.first !in listOf("handwriting", "ink-mode", "typing") || KeyboardModeStore.of(ctx).snapshot().handwritingAdded
+    }
+
     private fun showEditor(original: KeyCustomSpec?, after: () -> Unit = {}) {
         val pad = ctx.dp(20)
         val container = LinearLayout(ctx).apply {
@@ -92,20 +98,33 @@ internal class KeyCustomEditor(private val ctx: Context, private val screen: Pre
         )
         val keyInput = input(R.string.key_custom_key_hint, original?.key.orEmpty())
 
-        val layouts = KeyLayout.values()
-        val titles = ctx.resources.getStringArray(R.array.custom_key_layouts)
+        val enabled = KeyboardModeStore.of(ctx).snapshot().enabledIds
+        val layouts = KeyLayout.enabled(enabled)
+        if (layouts.isEmpty()) return
+        val titles = layouts.map { layout ->
+            ctx.getString(requireNotNull(SeeseaKeyboard.ofId(layout.modeId)).labelRes)
+        }
+        val choices = actions().toMutableList()
+        original?.doubleTapAction?.let { id ->
+            KeyCustomSpecs.ACTIONS.find { it.first == id && it !in choices }?.let { choices.add(it) }
+        }
         val nineKeys = KeyCustomizer.nineFaces.keys.toList()
         fun selector(labels: List<String>, index: Int) = Spinner(ctx).apply {
             adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, labels)
             minimumHeight = ctx.dp(48)
             setSelection(index.coerceAtLeast(0))
         }
-        val layoutPicker = selector(titles.toList(), (original?.layout ?: KeyLayout.PINYIN).ordinal)
+        val layoutPicker = selector(titles, layouts.indexOf(original?.layout ?: layouts.first()))
         val ninePicker = selector(nineKeys.map { "$it  ·  " + KeyCustomizer.nineFaces.getValue(it).uppercase() },
             nineKeys.indexOf(original?.key))
         fun scope() = layouts[layoutPicker.selectedItemPosition.coerceAtLeast(0)]
-        fun chosenKey() = if (scope() == KeyLayout.NINE) nineKeys[ninePicker.selectedItemPosition.coerceAtLeast(0)]
-            else keyInput.text.toString().trim()
+        val strokes = listOf("一", "丨", "丿", "丶", "乛")
+        val strokePicker = selector(strokes, strokes.indexOf(original?.key))
+        fun chosenKey() = when (scope()) {
+            KeyLayout.NINE -> nineKeys[ninePicker.selectedItemPosition.coerceAtLeast(0)]
+            KeyLayout.STROKE -> strokes[strokePicker.selectedItemPosition.coerceAtLeast(0)]
+            else -> keyInput.text.toString().trim()
+        }
         fun defaults() = KeyCustomizer.defaultPopupChars(chosenKey(), scope()).joinToString(",")
         var popupFollowsKey = original == null || original.popup.isEmpty()
         keyInput.addTextChangedListener(object : TextWatcher {
@@ -131,9 +150,9 @@ internal class KeyCustomEditor(private val ctx: Context, private val screen: Pre
         }
 
         val spinner = Spinner(ctx, null, android.R.attr.spinnerStyle).apply {
-            val names = KeyCustomSpecs.ACTIONS.map { ctx.getString(it.second) }
+            val names = choices.map { ctx.getString(it.second) }
             adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, names)
-            val current = KeyCustomSpecs.ACTIONS.indexOfFirst { it.first == original?.doubleTapAction }
+            val current = choices.indexOfFirst { it.first == original?.doubleTapAction }
             if (current >= 0) setSelection(current)
         }
 
@@ -149,7 +168,9 @@ internal class KeyCustomEditor(private val ctx: Context, private val screen: Pre
 
         fun updateKeys() {
             val nine = scope() == KeyLayout.NINE
-            keyInput.visibility = if (nine) View.GONE else View.VISIBLE
+            val stroke = scope() == KeyLayout.STROKE
+            strokePicker.visibility = if (stroke) View.VISIBLE else View.GONE
+            keyInput.visibility = if (nine || stroke) View.GONE else View.VISIBLE
             ninePicker.visibility = if (nine) View.VISIBLE else View.GONE
             if (popupFollowsKey) popupInput.setText(defaults())
         }
@@ -157,10 +178,12 @@ internal class KeyCustomEditor(private val ctx: Context, private val screen: Pre
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = updateKeys()
         }
+        strokePicker.onItemSelectedListener = listener
         ninePicker.onItemSelectedListener = listener
         layoutPicker.onItemSelectedListener = listener
         container.addView(layoutPicker, fullWidth())
         container.addView(label(R.string.key_custom_key_label))
+        container.addView(strokePicker, fullWidth())
         container.addView(ninePicker, fullWidth())
         updateKeys()
         container.addView(keyInput, fullWidth())
@@ -189,8 +212,8 @@ internal class KeyCustomEditor(private val ctx: Context, private val screen: Pre
             container.addView(list, fullWidth())
             panel.addView(list.footer, -1, -2)
             fun refresh(page: Int) {
-                list.show(KeyCustomStore.load(ctx), page, {
-                    titles[it.layout.ordinal] + " · " + ctx.getString(R.string.key_custom_row_title, it.key) + "\n" + KeyCustomSpecs.describe(ctx, it)
+                list.show(KeyCustomStore.load(ctx).filter { it.layout in layouts }, page, {
+                    titles[layouts.indexOf(it.layout)] + " · " + ctx.getString(R.string.key_custom_row_title, it.key) + "\n" + KeyCustomSpecs.describe(ctx, it)
                 }) { spec, current -> showEditor(spec) { refresh(current) } }
             }
             refresh(0)
@@ -217,7 +240,7 @@ internal class KeyCustomEditor(private val ctx: Context, private val screen: Pre
                 }
                 val dtText = if (mode == 1) textInput.text?.toString().orEmpty().trim() else ""
                 val dtAction = if (mode == 2) {
-                    KeyCustomSpecs.ACTIONS.getOrNull(spinner.selectedItemPosition)?.first
+                    choices.getOrNull(spinner.selectedItemPosition)?.first
                 } else null
                 val spec = KeyCustomSpec(
                     key,

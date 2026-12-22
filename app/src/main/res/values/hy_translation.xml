@@ -18,7 +18,6 @@
     <string name="hy_close">Close translation</string>
     <string name="hy_choose">Finish choosing the word first</string>
     <string name="hy_detect">Detect language</string>
-    <string name="hy_editor_order">Translation page language order</string>
     <string name="hy_languages">Languages in translation bar</string>
     <string name="hy_few">Keep at least two languages</string>
     <string name="hy_restore">Reset</string>
@@ -26,7 +25,6 @@
     <string name="hy_target">Translate to</string>
     <string name="hy_style">Style</string>
     <string name="hy_tone">Natural,Casual,Formal,Concise,Academic,Business,Literary</string>
-    <string name="hy_hint">For example, keep English product names</string>
     <string name="hy_speak">Read translation aloud</string>
     <string name="hy_no_voice">No offline voice for this language</string>
     <string name="hy_voice_mode">Voice translation</string>
@@ -42,13 +40,6 @@
     <string name="hy_copy_source">Copy original</string>
     <string name="hy_copy_result">Copy translation</string>
     <string name="hy_more">More</string>
-    <string name="hy_dictation_style">Dictation style</string>
-    <string name="hy_dictation_literal">Verbatim</string>
-    <string name="hy_dictation_busy">Transcribing in %1$s style…</string>
-    <string name="hy_dictation_original">Use original</string>
-    <string name="hy_dictation_accept">Use rewrite</string>
-    <string name="hy_dictation_review">Review wording</string>
-    <string name="hy_dictation_kept">Original retained</string>
     <string name="hy_selected">Selected text</string>
     <string name="hy_polish">Polish</string>
     <string name="hy_replace">Replace selection</string>

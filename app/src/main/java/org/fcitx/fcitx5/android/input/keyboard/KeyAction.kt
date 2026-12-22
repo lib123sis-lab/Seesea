@@ -47,6 +47,7 @@ sealed class KeyAction {
 
     data object StatusAreaAction : KeyAction()
 
+    data class ToolAction(val id: String) : KeyAction()
     data object LinkAction : KeyAction()
 
     data object SendAction : KeyAction()

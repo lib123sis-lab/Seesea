@@ -6,6 +6,8 @@ internal class IdleSlot<T : Any> {
     private var generation = 0L
     private var item: T? = null
 
+    @Synchronized fun epochIfEmpty(): Long? = generation.takeIf { item == null }
+
     @Synchronized fun claim(): Pair<Long,T?> {
         val pending = item
         item = null

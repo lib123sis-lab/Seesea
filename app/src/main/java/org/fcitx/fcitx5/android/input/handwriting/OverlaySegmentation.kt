@@ -25,6 +25,14 @@ internal object OverlaySegmentation {
     /** Pen-up pause that counts as a character boundary. */
     const val PAUSE_MS = 400L
 
+    // Only completed gaps count. A long break cannot lengthen its own threshold.
+    fun pauseMs(strokes: List<Stroke>): Long {
+        val gaps = strokes.takeLast(7).zipWithNext { a, b -> b.startMs - a.endMs }
+            .filter { it in 25L..650L }.sorted()
+        if (gaps.size < 2) return PAUSE_MS
+        return (gaps[(gaps.size - 1) / 2] * 2 + 80L).coerceIn(PAUSE_MS, 900L)
+    }
+
     /** Horizontal/vertical jump, in character widths, that counts as a boundary. */
     const val DISTANCE_FACTOR = 1.2f
 
@@ -51,7 +59,7 @@ internal object OverlaySegmentation {
         var previous = strokes.first()
         for (index in 1 until strokes.size) {
             val stroke = strokes[index]
-            val boundary = isBoundary(previous, stroke, charWidth)
+            val boundary = isBoundary(previous, stroke, charWidth, pauseMs(current))
             if (boundary) {
                 groups += Group(current)
                 current = mutableListOf()
@@ -64,14 +72,23 @@ internal object OverlaySegmentation {
     }
 
     /** True when [next] must start a new character group after [previous]. */
-    fun isBoundary(previous: Stroke, next: Stroke, charWidth: Float): Boolean {
+    fun isBoundary(previous: Stroke, next: Stroke, charWidth: Float, pauseMs: Long = PAUSE_MS): Boolean {
         val pause = next.startMs - previous.endMs
-        if (pause > PAUSE_MS) return true
+        if (pause > pauseMs) return true
         if (charWidth <= 0f) return false
         val from = previous.points.lastOrNull() ?: return true
         val to = next.points.firstOrNull() ?: return true
         val distance = hypot(to.getOrElse(0) { 0f } - from.getOrElse(0) { 0f }, to.getOrElse(1) { 0f } - from.getOrElse(1) { 0f })
-        return distance > charWidth * DISTANCE_FACTOR
+        if (distance <= charWidth * DISTANCE_FACTOR) return false
+        // A long pen lift inside one glyph (e.g. horizontal then vertical)
+        // may span multiple estimated widths. Check both stroke bounds.
+        for (axis in 0..1) {
+            val a = previous.points.mapNotNull { it.getOrNull(axis) }
+            val b = next.points.mapNotNull { it.getOrNull(axis) }
+            if (a.isEmpty() || b.isEmpty()) return true
+            if (maxOf(a.min(), b.min()) - minOf(a.max(), b.max()) > charWidth * .18f) return true
+        }
+        return false
     }
 
     /** Convenience wrapper used by the keyboard to estimate a character width from the pad. */

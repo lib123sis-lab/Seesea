@@ -11,10 +11,12 @@ LOCK = ROOT / "docs/assets70/assets.json"
 PINS = {
     "translation/Hy-MT2-1.8B-1.25Bit.gguf": "27b50a028f454891d3a38368bd8e3517f2c5d17c8196c881361f40dc095b7601",
     "handwriting/rec.onnx": "da72dc72ca4dc220df0dfde68c1dedc31c58d3e76a25871122e5056227d50092",
-    "voice/bilingual/encoder.int8.onnx": "8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b",
-    "voice/bilingual/decoder.int8.onnx": "1a70c593d71e53f023f5f55b0b4cfff5055abb786ee3992e5f63dc2e273cc4fa",
-    "voice/bilingual/joiner.int8.onnx": "1ed689c5ed19dbaa725d9d191bb4822b5f4855a39e1ffd28cbc1f340d25b2ee0",
-    "voice/bilingual/tokens.txt": "a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3",
+    "voice/qwen3-asr/conv_frontend.onnx": "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e",
+    "voice/qwen3-asr/encoder.int8.onnx": "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9",
+    "voice/qwen3-asr/decoder.int8.onnx": "4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771",
+    "voice/qwen3-asr/tokenizer/merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+    "voice/qwen3-asr/tokenizer/vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+    "voice/qwen3-asr/tokenizer/tokenizer_config.json": "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c",
 }
 REQUIRED = {
     "licenses/MIT-jieba.txt", "licenses/ranking-sources.txt", "voice/NOTICE.txt",
@@ -43,10 +45,10 @@ def inventory():
         if path.is_file():
             with path.open("rb") as stream:
                 files[path.relative_to(ASSETS).as_posix()] = digest(stream)
-    with zipfile.ZipFile(ASSETS / "voice/model-bilingual.zip") as archive:
+    with zipfile.ZipFile(ASSETS / "voice/model-qwen3-asr.zip") as archive:
         for name in archive.namelist():
             with archive.open(name) as stream:
-                files["voice/bilingual/" + name] = digest(stream)
+                files["voice/qwen3-asr/" + name] = digest(stream)
     expected = dict(PINS)
     manifest = json.loads((ASSETS / "lexicon/manifest.json").read_text("utf-8"))
     expected.update(manifest["inputs"])

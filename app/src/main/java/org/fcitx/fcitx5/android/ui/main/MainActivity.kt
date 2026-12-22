@@ -19,6 +19,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.async
 import android.view.Menu
 import android.view.MenuItem
 import com.google.android.material.button.MaterialButton
@@ -58,6 +60,11 @@ import splitties.resources.styledColor
 import splitties.views.topPadding
 
 class MainActivity : AppCompatActivity() {
+    // Decode once per settings window, shared by the home cover and section badge.
+    internal var presetName: String? = null
+        private set
+    internal var presetArt: kotlinx.coroutines.Deferred<android.graphics.Bitmap?>? = null
+        private set
 
     private val viewModel: MainViewModel by viewModels()
 
@@ -67,6 +74,16 @@ class MainActivity : AppCompatActivity() {
     // Recursively covers the index, secondary screens and the theme pager pages.
     // Every drawable shares one small original bitmap; rows never decode artwork.
     private val settingsBackgroundCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
+        override fun onFragmentStarted(fm: FragmentManager, f: Fragment) {
+            if (f !is androidx.preference.PreferenceDialogFragmentCompat ||
+                !SettingsPalette.isTablet(this@MainActivity)) return
+            val window = f.dialog?.window ?: return
+            val density = resources.displayMetrics.density
+            val available = resources.configuration.screenWidthDp
+            window.setLayout((minOf(560, available - 48) * density).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
         override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
             if (f !is DialogFragment) applySettingsBackground(v)
         }
@@ -74,7 +91,8 @@ class MainActivity : AppCompatActivity() {
 
     internal fun applySettingsBackground(view: View) {
         val surface = settingsSurface()
-        if (!org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) {
+        val tablet = SettingsPalette.isTablet(this)
+        if (!ThemeManager.glassActive && !tablet) {
             val background = android.graphics.drawable.ColorDrawable(surface)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && view is SettingsBlurRoot) view.setBackdrop(background, false) else view.background = background
             return
@@ -82,16 +100,21 @@ class MainActivity : AppCompatActivity() {
         // A quiet, theme-colored backdrop gives translucent cards something to reveal.
         // This is in-app color layering, not a capture or blur of other windows.
         val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, surface)
-        val secondary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSecondary, primary)
+        val secondary = if (tablet) {
+            val theme = ThemeManager.activeTheme
+            val stop = (theme as? org.fcitx.fcitx5.android.data.theme.Theme.Builtin)?.gradientColors?.lastOrNull()
+            androidx.core.graphics.ColorUtils.setAlphaComponent(stop ?: theme.backgroundColor, 255)
+        } else MaterialColors.getColor(this, com.google.android.material.R.attr.colorSecondary, primary)
+        val tint = tablet && !ThemeManager.isCharacter() && ThemeManager.activeTheme.name != "AMOLEDBlack"
         val background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
             intArrayOf(
-                androidx.core.graphics.ColorUtils.blendARGB(surface, primary, 0.025f),
+                androidx.core.graphics.ColorUtils.blendARGB(surface, primary, if (tint) .055f else .025f),
                 surface,
-                androidx.core.graphics.ColorUtils.blendARGB(surface, secondary, 0.015f)
+                androidx.core.graphics.ColorUtils.blendARGB(surface, secondary, if (tint) .085f else .015f)
             )
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && view is SettingsBlurRoot) view.setBackdrop(background, true) else view.background = background
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && view is SettingsBlurRoot) view.setBackdrop(background, ThemeManager.glassActive) else view.background = background
     }
 
     private var renderedGlass: Boolean? = null
@@ -166,7 +189,7 @@ class MainActivity : AppCompatActivity() {
         }
         val imeVisible = isImeVisible()
         if (::binding.isInitialized && (battleCatSettingsStyle(dark) != appliedCharacterStyle ||
-                appliedPalette != SettingsPalette.resolve(ThemeManager.activeTheme, dark))) {
+                appliedPalette != SettingsPalette.resolve(ThemeManager.activeTheme, dark, SettingsPalette.isTablet(this)))) {
             if (imeVisible) {
                 // The IME theme picker previews themes while the keyboard is up. Recreating the
                 // activity here would hide the IME and dismiss the picker, so defer it until the
@@ -197,8 +220,21 @@ class MainActivity : AppCompatActivity() {
         appliedCharacterStyle = battleCatSettingsStyle(delegate.localNightMode == AppCompatDelegate.MODE_NIGHT_YES)
         if (appliedCharacterStyle != 0) setTheme(appliedCharacterStyle)
         super.onCreate(savedInstanceState)
+        if (SettingsPalette.isTablet(this)) {
+            val active = ThemeManager.activeTheme
+            val asset = (active as? org.fcitx.fcitx5.android.data.theme.Theme.Builtin)?.backgroundAsset
+            if (asset != null) {
+                presetName = active.name
+                val target = resources.displayMetrics.widthPixels.coerceAtMost(1280)
+                val panorama = active.name == "Halley" || ThemeManager.ZodiacThemes.any { it.name == active.name }
+                presetArt = lifecycleScope.async(kotlinx.coroutines.Dispatchers.IO) {
+                    if (panorama) org.fcitx.fcitx5.android.data.theme.ThemeSceneryBackdrop.previewBitmap(asset)
+                    else loadCover(applicationContext, asset, null, target)
+                }
+            }
+        }
         appliedPalette = SettingsPalette.resolve(ThemeManager.activeTheme,
-            delegate.localNightMode == AppCompatDelegate.MODE_NIGHT_YES).also {
+            delegate.localNightMode == AppCompatDelegate.MODE_NIGHT_YES, SettingsPalette.isTablet(this)).also {
             it.applyTo(this, appliedCharacterStyle)
         }
         enableEdgeToEdge()
@@ -256,9 +292,13 @@ class MainActivity : AppCompatActivity() {
         }
         val systemBars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
         val lightStatus = systemBars.isAppearanceLightStatusBars
+        val sections = TabletSections(binding.root, binding.navHostFragment, navController)
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> sections.fit() }
         navController.addOnDestinationChangedListener { _, dest, _ ->
+            sections.fit()
             val home = dest.hasRoute<SettingsRoute.Index>()
-            val space = home && ThemeManager.UniverseThemes.any { it.name == ThemeManager.activeTheme.name }
+            val space = home && !HomeLayout.split(resources.configuration.screenWidthDp, resources.configuration.screenHeightDp) &&
+                ThemeManager.UniverseThemes.any { it.name == ThemeManager.activeTheme.name }
             if (space) {
                 // Match the sky above the planets. Insets still keep scrolling rows below the clock.
                 binding.navHostFragment.setBackgroundColor(android.graphics.Color.BLACK)

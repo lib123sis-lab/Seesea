@@ -1,0 +1,20 @@
+The Wubi 86 and stroke code tables are compiled from Rime under LGPL-3.0.
+See LICENSE-LGPL-3.0.txt, LICENSE-GPL-3.0.txt, wubi-AUTHORS and stroke-AUTHORS.
+Source https://github.com/rime/rime-wubi (wubi86.dict.yaml, Git blob 58d8f794577ebedacb4b7ce71a8b885aca75a8eb)
+Source https://github.com/rime/rime-stroke (stroke.dict.yaml, Git blob 5a4a49a825d40d85709b197caade546f192a5bde)
+Stroke data includes CNS11643, 北大中文論壇 and additions by 宋天. We use a subset of
+the Wubi weights for sorting and index both tables by code. No schema files are bundled.
+The Japanese reading index is derived from https://github.com/google/mozc/tree/master/src/data/dictionary_oss.
+See mozc-LICENSE and mozc-README.txt for the Google, IPAdic and Okinawa notices.
+The input tables below are filtered to kana readings, deduplicated and ordered by word cost.
+Use tools/build_keyboard_tables.py to regenerate all three tables.
+dictionary00.txt 7116989 036f39ad69985d783e6bc4f99da55401ec71d5eb
+dictionary01.txt 6379446 6a7cf215a9e92eda0f775d6b6d901e1dd7ab100f
+dictionary02.txt 6494587 71b2b72cb5113907d3cb867eee6bdd6a27ff9423
+dictionary03.txt 7372198 934bc6167639a93796b35266db213716473d1556
+dictionary04.txt 5353550 8662e816e7f061507f3e59d0aeac339d774269dc
+dictionary05.txt 5285824 75b981f8e90e86d929b0c65f5e1e0d1bc44dc005
+dictionary06.txt 5342760 11cbc418da50596a1c429c05d88e0c874e9ac63d
+dictionary07.txt 5296651 d4f52a69153acb678747458757c1208971bc4efe
+dictionary08.txt 4859395 9ba07f09f934054b269735c28d240c9859a2bcd2
+dictionary09.txt 6656826 5f37834c2cde6b9fcdf8c083bee4bc5e0a5a71db

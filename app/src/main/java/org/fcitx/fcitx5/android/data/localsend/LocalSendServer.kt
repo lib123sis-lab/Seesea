@@ -43,12 +43,14 @@ class LocalSendServer(
 
     private fun approved(request: Incoming) = runCatching { confirm(request) }.getOrDefault(false)
 
-    private data class PendingFile(val entry: LocalSendProtocol.FileEntry, val token: String, val partial: File? = null, val offset: Long = 0)
+    private data class PendingFile(val entry: LocalSendProtocol.FileEntry, val token: String, val partial: File? = null,
+        val offset: Long = 0, val checkpoint: File? = null)
     private data class Session(
         val id: String,
         val files: MutableMap<String, PendingFile>,
         val sender: LocalSendProtocol.Device,
         val received: MutableList<File> = mutableListOf(),
+        @Volatile var cancelled: Boolean = false,
         var active: Int = 0,
         var updated: Long = System.nanoTime(),
     )
@@ -75,6 +77,7 @@ class LocalSendServer(
         if (!running.compareAndSet(false, true)) return port
         try {
             receivedDir.mkdirs()
+            runCatching { LocalSendCheckpoint.prune(receivedDir) }
             val socket = runCatching { sslServerSocket(preferredPort, bindAddress) }
                 .getOrElse { sslServerSocket(0, bindAddress) }
             serverSocket = socket
@@ -98,7 +101,9 @@ class LocalSendServer(
         acceptThread?.interrupt()
         acceptThread = null
         synchronized(sessions) {
-            sessions.values.forEach { session -> session.files.values.forEach { it.partial?.delete() } }
+            sessions.values.forEach { session ->
+                session.files.values.forEach { if (it.checkpoint == null) it.partial?.delete() }
+            }
             sessions.clear()
         }
     }
@@ -239,7 +244,12 @@ class LocalSendServer(
                     sessions[id]?.let { session ->
                         if (connection.inetAddress?.hostAddress == session.sender.host) {
                             synchronized(sessions) {
-                                if (sessions.remove(id, session)) session.files.values.forEach { it.partial?.delete() }
+                                if (sessions.remove(id, session)) {
+                                    session.cancelled = true
+                                    session.files.values.forEach { pending ->
+                                        pending.partial?.let { LocalSendCheckpoint.discard(it) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -301,8 +311,26 @@ class LocalSendServer(
             return
         }
         val session = Session(UUID.randomUUID().toString(), ConcurrentHashMap(), sender)
+        val checks = linkedMapOf<String, Any>()
+        runCatching { LocalSendCheckpoint.prune(receivedDir) }
         parsed.files.forEach { (id, entry) ->
-            session.files[id] = PendingFile(entry, UUID.randomUUID().toString())
+            val pending = PendingFile(entry, UUID.randomUUID().toString())
+            val file = runCatching {
+                LocalSendCheckpoint.path(receivedDir, identity.fingerprint, sender.fingerprint, entry)
+            }.getOrNull()
+            session.files[id] = if (file == null || !LocalSendCheckpoint.claim(file)) pending
+            else try {
+                val offset = file.length()
+                val prefix = if (offset in 1 until entry.size)
+                    runCatching { LocalSendCheckpoint.prefix(file, offset) }.getOrNull() else null
+                if (prefix == null) pending.copy(checkpoint = file)
+                else {
+                    checks[id] = mapOf("offset" to offset, "prefix" to prefix)
+                    pending.copy(partial = file, offset = offset, checkpoint = file)
+                }
+            } finally {
+                LocalSendCheckpoint.release(file)
+            }
         }
         expireIdleSessions()
         synchronized(sessions) {
@@ -314,7 +342,8 @@ class LocalSendServer(
         val filesJson = session.files.entries.joinToString(",") { (id, pending) ->
             "\"${escape(id)}\":\"${escape(pending.token)}\""
         }
-        respond(connection, 200, "{\"seeseaResume\":true,\"sessionId\":\"${session.id}\",\"files\":{$filesJson}}")
+        val extra = if (checks.isEmpty()) "" else ",\"seeseaCheckpoints\":" + MiniJson.write(checks)
+        respond(connection, 200, "{\"seeseaResume\":true,\"sessionId\":\"${session.id}\",\"files\":{$filesJson}$extra}")
     }
 
     private fun upload(connection: Socket, request: LocalSendHttpParser.Request, input: InputStream) {
@@ -330,7 +359,9 @@ class LocalSendServer(
             return
         }
         if (request.path.endsWith("/resume")) return respond(connection, 200, pending.offset.toString())
-        if (pending.offset > 0 && request.parameter("offset") != pending.offset.toString())
+        val restart = pending.checkpoint != null && request.parameter("offset") == "0"
+        if (!restart && request.parameter("offset") != pending.offset.toString() &&
+            (pending.offset > 0 || request.parameter("offset") != null))
             return respond(connection, 403, EMPTY_JSON)
         val claimed = synchronized(session) {
             if (sessions[session.id] !== session || !session.files.remove(fileId, pending)) false
@@ -341,7 +372,19 @@ class LocalSendServer(
         }
         if (!claimed) return respond(connection, 403, EMPTY_JSON)
         try {
-            receiveUpload(connection, request, input, session, fileId, pending)
+            val file = pending.checkpoint
+            if (file != null && !LocalSendCheckpoint.claim(file)) return respond(connection, 409, EMPTY_JSON)
+            try {
+                if (file != null) {
+                    if (file.canonicalFile != file) return respond(connection, 403, EMPTY_JSON)
+                    if (restart && file.exists() && !file.delete()) return respond(connection, 500, EMPTY_JSON)
+                    if (!restart && file.length() != pending.offset) return respond(connection, 409, EMPTY_JSON)
+                }
+                receiveUpload(connection, request, input, session, fileId,
+                    if (restart) pending.copy(partial = null, offset = 0) else pending)
+            } finally {
+                if (file != null) LocalSendCheckpoint.release(file)
+            }
         } finally {
             val completed = synchronized(session) {
                 session.active--
@@ -376,8 +419,10 @@ class LocalSendServer(
         var lastUpdate = System.nanoTime()
         reportProgress(tag, received, total, null)
         try {
-            val staged = pending.partial ?: File.createTempFile("incoming-", ".part", targetDir)
+            val staged = pending.partial ?: pending.checkpoint ?: File.createTempFile("incoming-", ".part", targetDir)
             temp = staged
+            val free = targetDir.usableSpace
+            if (free in 1L until (total - pending.offset)) return respond(connection, 507, EMPTY_JSON)
             if (staged.length() != pending.offset) return respond(connection, 400, EMPTY_JSON)
             if (pending.offset > 0 && digest != null) staged.inputStream().use { prefix ->
                 val bytes = ByteArray(65536)
@@ -407,16 +452,17 @@ class LocalSendServer(
                     }
                 }
             }
-            if (pending.offset == 0L && request.parameter("offset") == "0" &&
-                declared?.length == 64 && received in 1L until total && staged.length() == received) {
+            if (request.parameter("offset") == pending.offset.toString() &&
+                declared?.length == 64 && received > 0 && received < total && staged.length() == received) {
                 synchronized(sessions) {
+                    if (pending.checkpoint != null && !session.cancelled) temp = null
                     if (running.get() && sessions[session.id] === session) {
                         val retry = pending.copy(partial = staged, offset = received)
                         session.files[fileId] = retry
                         temp = null
                         recoveryTimer.schedule(object : java.util.TimerTask() {
                             override fun run() {
-                                if (session.files.remove(fileId, retry)) staged.delete()
+                                if (session.files.remove(fileId, retry) && retry.checkpoint == null) staged.delete()
                             }
                         }, 45_000L)
                     }
@@ -484,7 +530,10 @@ class LocalSendServer(
             400 -> "Bad Request"
             403 -> "Forbidden"
             404 -> "Not Found"
+            409 -> "Conflict"
+            413 -> "Payload Too Large"
             500 -> "Internal Server Error"
+            507 -> "Insufficient Storage"
             else -> "OK"
         }
         val output: OutputStream = BufferedOutputStream(connection.getOutputStream())

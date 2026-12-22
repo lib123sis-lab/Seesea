@@ -505,8 +505,8 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         // previous ordering bit-for-bit.
         // `he` 只该先出「和/河/喝」；引擎把「合肥/河北」这类前缀词也当候选，这里给它们加罚分，
         // 让它们的顺序落在精确词之后（不删除，仍可下拉找到）。
+        val previousWord = if (host.passwordFieldNow()) "" else host.lastCommittedSegment
         val composedRanker = CandidateRanker { preedit, text ->
-            val previousWord = host.lastCommittedSegment
             val exactReading = if (lettersOnlyPreedit) exactReadingOf(text) else null
             CompositeCandidateScore.compose(
                 base = CandidateRankerRegistry.ranker?.score(preedit, text) ?: 0.0,
@@ -525,7 +525,9 @@ internal class StripCandidateRanking(private val host: Host, private val queries
                 adaptiveBonus = if (previousWord.isNullOrBlank()) {
                     0.0
                 } else {
-                    LmCache.cache.bonus(previousWord, text)
+                    val context = if (exactReading == true && !singleSyllableInput)
+                        CharBigramScorer.contextBonus(previousWord, text) else 0.0
+                    LmCache.cache.bonus(previousWord, text) + context
                 },
                 exactReading = exactReading,
                 singleSyllableInput = singleSyllableInput,

@@ -29,42 +29,10 @@ UNK = "<unk>"
 BOS = "<s>"
 
 
-def load_dict_words(repo_root: str):
-    """Words used for forward maximum matching (same spirit as gen_t9_all.py)."""
-    words = set()
-    candidates = [
-        "app/src/main/assets/usr/share/fcitx5/pinyin/t9-full.txt",
-        "app/src/main/assets/usr/share/fcitx5/pinyin/t9-index.txt",
-        "tools/t9_curated.tsv",
-        "app/src/main/assets/ranking/common-phrases.tsv",
-    ]
-    for rel in candidates:
-        path = os.path.join(repo_root, rel)
-        if not os.path.exists(path):
-            continue
-        with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-            for line in handle:
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                if rel.endswith("t9-full.txt") or rel.endswith("t9-index.txt"):
-                    # buckets look like "566426=今天" or "566426 今天"
-                    body = line.split("=", 1)[-1]
-                    for part in body.split(" "):
-                        part = part.strip()
-                        if part and not part.isdigit():
-                            words.add(part)
-                elif rel.endswith("t9_curated.tsv"):
-                    cols = line.split("\t")
-                    if len(cols) >= 2:
-                        words.add(cols[0].strip())
-                        words.add(cols[1].strip())
-                else:
-                    cols = line.split("\t")
-                    if len(cols) >= 2:
-                        words.add(cols[1].strip())
-    words = {w for w in words if w and len(w) <= 8}
-    return words
+if __package__:
+    from .seesea_words import load_dict_words
+else:
+    from seesea_words import load_dict_words
 
 
 def iter_corpus(path: str, max_chars: int):
@@ -168,12 +136,18 @@ class WordGRU(nn.Module):
         return logits, h
 
 
-def batch_iter(ids, batch_size: int, seq: int, steps: int):
+def batch_iter(ids, batch_size: int, seq: int, steps: int, short_context=False):
     # tokens: list[int]; sample random windows
     n = len(ids)
     if n < seq + 2:
         raise SystemExit("corpus too small")
+    # The IME also scores short prefixes, including the second word. A batch
+    # shares its length so no padding positions contribute to the objective.
+    maximum = seq
     for _ in range(steps):
+        if short_context:
+            seq = random.choice([1,2,3,4,6,8,12,maximum])
+            seq = min(seq,maximum)
         xs = torch.empty((batch_size, seq), dtype=torch.long)
         ys = torch.empty((batch_size,), dtype=torch.long)
         for b in range(batch_size):
@@ -185,6 +159,7 @@ def batch_iter(ids, batch_size: int, seq: int, steps: int):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--short-context", action="store_true")
     parser.add_argument("--corpus", default="../corpus/zhwiki.jsonl")
     parser.add_argument("--out", default="build/neural-lm")
     parser.add_argument("--max-chars", type=int, default=40_000_000)
@@ -218,7 +193,7 @@ def main():
     criterion = nn.CrossEntropyLoss()
     started = time.time()
     running = 0.0
-    for step, (xs, ys) in enumerate(batch_iter(ids, args.batch, args.seq, args.steps), 1):
+    for step, (xs, ys) in enumerate(batch_iter(ids, args.batch, args.seq, args.steps, args.short_context), 1):
         optimizer.zero_grad()
         logits, _ = model(xs)
         loss = criterion(logits, ys)
@@ -276,6 +251,7 @@ def main():
         "hidden": args.hidden,
         "layers": args.layers,
         "seq": args.seq,
+        "short_context": args.short_context,
         "vocabFile": "word-lm-vocab.txt",
         "model": "word-lm-int8.onnx",
         "bytes": os.path.getsize(int8_path),

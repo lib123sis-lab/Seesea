@@ -595,6 +595,7 @@
 结膜	jie'mo	医学	daily-vocabulary	4
 挺青春的	ting'qing'chun'de	日常交流	daily-vocabulary	4
 上万元	shang'wan'yuan	日常交流	daily-vocabulary	135
+飞拉达	fei'la'da	户外运动	daily-vocabulary	4
 哲学	zhe'xue	哲学与思想史	personal-vocabulary	194
 哲学史	zhe'xue'shi	哲学与思想史	personal-vocabulary	120
 二十世纪哲学	er'shi'shi'ji'zhe'xue	哲学与思想史	personal-vocabulary	0
@@ -1033,7 +1034,7 @@
 布迪厄	bu'di'e	二十世纪哲学与著作	personal-vocabulary	0
 巴迪欧	ba'di'ou	二十世纪哲学与著作	personal-vocabulary	0
 朗西埃	lang'xi'ai	二十世纪哲学与著作	personal-vocabulary	0
-巴特勒	ba'te'lei	二十世纪哲学与著作	personal-vocabulary	0
+巴特勒	ba'te'le	二十世纪哲学与著作	personal-vocabulary	0
 阿甘本	a'gan'ben	二十世纪哲学与著作	personal-vocabulary	0
 南希	nan'xi	二十世纪哲学与著作	personal-vocabulary	0
 布朗肖	bu'lang'xiao	二十世纪哲学与著作	personal-vocabulary	0
@@ -3157,7 +3158,7 @@
 蒙古	meng'gu		common-readings	199
 蒙古国	meng'gu'guo		common-readings	124
 朝鲜	chao'xian		common-readings	194
-尼泊尔	ni'po'er		common-readings	136
+尼泊尔	ni'bo'er		common-readings	136
 不丹	bu'dan		common-readings	107
 巴基斯坦	ba'ji'si'tan		common-readings	164
 孟加拉国	meng'jia'la'guo		common-readings	127
@@ -3291,7 +3292,7 @@
 斗兽场	dou'shou'chang		common-readings	0
 比萨斜塔	bi'sa'xie'ta		common-readings	0
 悉尼歌剧院	xi'ni'ge'ju'yuan		common-readings	0
-大堡礁	da'pu'jiao		common-readings	0
+大堡礁	da'bao'jiao		common-readings	0
 泰姬陵	tai'ji'ling		common-readings	0
 吴哥窟	wu'ge'ku		common-readings	0
 迪士尼乐园	di'shi'ni'le'yuan		common-readings	0
@@ -8390,6 +8391,10 @@
 眼泪成诗	yan'lei'cheng'shi	日常短句,经典音乐民谣与独立音乐	verified-vocabulary,music-vocabulary	1
 最后的歌	zui'hou'de'ge	日常短句,经典音乐民谣与独立音乐	verified-vocabulary,music-vocabulary	1
 大步大步	da'bu'da'bu	日常短句,经典音乐民谣与独立音乐	verified-vocabulary,music-vocabulary	1
+个旧	ge'jiu	地名	verified-vocabulary	1
+奈曼旗	nai'man'qi	地名	verified-vocabulary	1
+中科院	zhong'ke'yuan	机构简称	verified-vocabulary	128
+王天放	wang'tian'fang	人名	verified-vocabulary	1
 一万次悲伤	yi'wan'ci'bei'shang	经典音乐民谣与独立音乐	music-vocabulary	0
 一三七	yi'san'qi	经典音乐民谣与独立音乐	music-vocabulary	0
 一个人万岁	yi'ge'ren'wan'sui	经典音乐民谣与独立音乐	music-vocabulary	0
@@ -9337,7 +9342,7 @@
 剃刀边缘	ti'dao'bian'yuan	经典音乐民谣与独立音乐	music-vocabulary	0
 前夕	qian'xi	经典音乐民谣与独立音乐	music-vocabulary	154
 前尘	qian'chen	经典音乐民谣与独立音乐	music-vocabulary	0
-前程似锦	qian'cheng'shi'jin	经典音乐民谣与独立音乐	music-vocabulary	0
+前程似锦	qian'cheng'si'jin	经典音乐民谣与独立音乐	music-vocabulary	0
 前程锦绣	qian'cheng'jin'xiu	经典音乐民谣与独立音乐	music-vocabulary	0
 剪爱	jian'ai	经典音乐民谣与独立音乐	music-vocabulary	0
 割心	ge'xin	经典音乐民谣与独立音乐	music-vocabulary	0
@@ -13361,7 +13366,7 @@
 释怀	shi'huai	经典音乐民谣与独立音乐	music-vocabulary	0
 释放自己	shi'fang'zi'ji	经典音乐民谣与独立音乐	music-vocabulary	0
 重新认识	chong'xin'ren'shi	经典音乐民谣与独立音乐	music-vocabulary	0
-重来	zhong'lai	经典音乐民谣与独立音乐	music-vocabulary	0
+重来	chong'lai	经典音乐民谣与独立音乐	music-vocabulary	0
 重生	chong'sheng	经典音乐民谣与独立音乐	music-vocabulary	0
 重逢齐豫民歌精选辑	chong'feng'qi'yu'min'ge'jing'xuan'ji	经典音乐民谣与独立音乐	music-vocabulary	0
 野人	ye'ren	经典音乐民谣与独立音乐	music-vocabulary	147

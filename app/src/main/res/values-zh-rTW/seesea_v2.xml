@@ -17,7 +17,6 @@
     <string name="v2_sound">聲音</string>
     <string name="v2_numbers">數字列</string>
     <string name="v2_typo">拼音糾錯</string>
-    <string name="v2_typo_summary">拼音打錯時，補充你可能想輸入的候選詞</string>
     <string name="library_emoji">表情與符號</string>
     <string name="library_font">字型與大小</string>
     <string name="library_preview">海上生明月，天涯共此時。</string>

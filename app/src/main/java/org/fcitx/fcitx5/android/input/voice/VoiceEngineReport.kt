@@ -32,16 +32,16 @@ internal class VoiceEngineLoadException(message: String, cause: Throwable? = nul
 internal object VoiceEngineReport {
 
     /** Version of `app/libs/sherpa-onnx-classes-*.jar` and `libsherpa-onnx-jni.so`. */
-    const val SHERPA_VERSION = "1.12.15"
+    const val SHERPA_VERSION = "2.0.4"
 
-    /** ONNX Runtime version the sherpa JNI was patched to link against. */
+    /** Shared runtime used by VAD and handwriting. Qwen JNI links its own ORT statically. */
     const val ORT_VERSION = "1.17.1"
 
-    /** Renamed ONNX Runtime library that `libsherpa-onnx-jni.so` declares in DT_NEEDED. */
+    /** Shared runtime for the remaining ONNX components. */
     const val ORT_LIBRARY = "libonnxrt117xx.so"
 
     /** Version of the sherpa Java classes jar; must match [SHERPA_VERSION]. */
-    const val CLASSES_VERSION = "1.12.15"
+    const val CLASSES_VERSION = "2.0.4"
 
     private const val OK = "ok"
     private const val QNN_CONFIG_CLASS = "com.k2fsa.sherpa.onnx.QnnConfig"
@@ -118,17 +118,13 @@ internal object VoiceEngineReport {
      *
      * [context] lets the ONNX Runtime check use the app's real native library directory; without
      * it only `java.library.path` is inspected, which on Android normally does not contain the
-     * packaged `.so` files. Callers that only need the JNI result (such as [VoiceJniProbe]) can
-     * pass null.
+     * packaged libraries.
      */
-    fun snapshot(context: Context? = null): Snapshot {
-        // Only real contexts may be cached: [VoiceJniProbe] calls this without one, and that
-        // narrower probe reports the packaged ONNX Runtime as missing. Caching it would make the
-        // panel declare a perfectly working engine unusable for the rest of the process.
-        if (context != null) cachedSnapshot?.let { return it }
+    fun snapshot(context: Context): Snapshot {
+        cachedSnapshot?.let { return it }
         val value = inspectPackagedEngine(context, jniResult())
         Timber.i("voiceEngine=%s", value.summary)
-        if (context != null) cachedSnapshot = value
+        cachedSnapshot = value
         return value
     }
 

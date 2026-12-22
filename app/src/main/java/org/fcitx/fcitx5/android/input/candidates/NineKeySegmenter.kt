@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
 import kotlin.math.ln
 
 /**
@@ -50,6 +52,7 @@ internal object NineKeySegmenter {
          * B45/B49). Useful for interactive probes; the default stays score-first.
          */
         val preferSingleReading: Boolean = false,
+        val fuzzyMask: Int = CorrectionPolicy.ALL,
     )
 
     /** One way to split the digit run, best first when returned by [segment]. */
@@ -115,6 +118,7 @@ internal object NineKeySegmenter {
         fun segment(
             digits: String, table: NineKeySyllables, options: SegmentOptions = SegmentOptions()
         ): List<Segmentation> {
+            val fuzzy = CorrectionPolicy(mask = options.fuzzyMask)
             val run = digits.filter { it in '2'..'9' }
             if (run.isEmpty() || options.limit <= 0) return emptyList()
             val maxCodeLength = table.maxCodeLength()
@@ -153,7 +157,8 @@ internal object NineKeySegmenter {
                             // ci/chi, n/l, f/h...). Adding them as penalised edges here lets the
                             // very first segmentation offer both spellings, which is what the left
                             // column shows and what candidate lookup keys on.
-                            val variants = NineKeyFuzzy.variants(entry.syllable)
+                            val variants = if (fuzzy.mask == 0) emptyList() else NineKeyFuzzy.variants(entry.syllable)
+                                .filter { fuzzy.permits(entry.syllable,it) }
                             for (variant in variants.take(NineKeyCandidateRules.Dp.FUZZY_VARIANTS)) {
                                 target.add(Beam(beam.score + base + NineKeyFuzzy.PENALTY, beam.syllables + variant))
                             }

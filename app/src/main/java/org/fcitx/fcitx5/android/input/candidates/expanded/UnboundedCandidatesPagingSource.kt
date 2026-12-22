@@ -14,7 +14,7 @@ import timber.log.Timber
  * A2：展开窗的引擎候选翻页不再被 `total` 截断。
  *
  * 引擎上报的候选总数在长 run 里可能偏小（本地候选/联想词不计数），旧的
- * [CandidatesPagingSource] 在 `startIndex + pageSize + 1 >= total` 时就返回 null，
+ * 分页实现 在 `startIndex + pageSize + 1 >= total` 时就返回 null，
  * 用户滚到 total 附近便再也翻不出新候选。这里以“本页是否装满”作为继续条件：
  * 只要引擎还返回整页，就允许继续请求；返回短页即表示到底。
  *

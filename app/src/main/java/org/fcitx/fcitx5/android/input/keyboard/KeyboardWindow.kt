@@ -4,6 +4,8 @@
  */
 package org.fcitx.fcitx5.android.input.keyboard
 
+import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
+
 import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
 
 import android.content.res.Configuration
@@ -78,11 +80,11 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     internal val handwritingOverlayHost: FrameLayout get() = keyboardView
     internal var dismissHandwritingOverlay: (() -> Unit)? = null
 
-    private fun textLayout(scope: KeyLayout) = keyboardLayout(TextKeyboard.Name) {
-            TextKeyboard(context, theme, scope).apply {
+    private fun textLayout(scope: KeyLayout, language: KeyboardMode? = null) = keyboardLayout(TextKeyboard.Name) {
+            TextKeyboard(context, theme, scope, language).apply {
                 glideSession = {
                     val info = service.currentInputEditorInfo
-                    if (!sensitiveEditor && service.isEnglishKeyboardActive() &&
+                    if (language == null && !sensitiveEditor && service.isEnglishKeyboardActive() &&
                         currentIme?.uniqueName == "keyboard-us" && PasswordFieldPolicy.allowsLearning(info) &&
                         org.fcitx.fcitx5.android.input.candidates.EnglishHabit.permitted(true, true, info?.inputType) &&
                         !service.draftComposing() && service.currentInputConnection != null
@@ -91,7 +93,14 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
             }
         }
 
+    internal var directMode: KeyboardMode? = null
+    private val directLayouts = KeyboardMode.entries.filter { it.direct }.associateWith { textLayout(requireNotNull(KeyLayout.forMode(it.id)), it) }
+    internal var phoneticMode: KeyboardMode? = null
+    private val phoneticLayouts = KeyboardMode.entries.filter { it.profile != null }
+        .associateWith { textLayout(requireNotNull(KeyLayout.forMode(it.id))) }
     private val englishText = textLayout(KeyLayout.ENGLISH)
+    private val requestedLayout get() = if (sensitiveEditor) englishText else directLayouts[directMode] ?: englishText
+    private var attachedLayout = englishText
     private fun wantsEnglish() = currentIme?.uniqueName == "keyboard-us" || sensitiveEditor
     private var attachedEnglish = false
     private val keyboards = mapOf(
@@ -123,12 +132,32 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
         }
     private var lastSymbolType: String by AppPrefs.getInstance().internal.lastSymbolLayout
 
-    private val currentKeyboard: BaseKeyboard? get() = if (attachedEnglish) englishText.value else keyboards[currentKeyboardName]?.value
+    private val currentKeyboard: BaseKeyboard? get() = if (currentKeyboardName == TextKeyboard.Name) attachedLayout.value else keyboards[currentKeyboardName]?.value
 
     /** The keyboard that is currently attached, for windows that need to route actions back. */
     val activeKeyboard: BaseKeyboard? get() = currentKeyboard
 
+    private var localBar: LocalCodeBar? = null
+    internal val hasLocalInput get() = localBar?.pending == true
+
+    private fun resetLocalBar() {
+        localBar?.dispose()
+        localBar = null
+        val keyboard = currentKeyboard as? TextKeyboard ?: return
+        if (!attachedEnglish || sensitiveEditor || keyboard.parent !== keyboardView) return
+        val language = directLayouts.entries.find { it.value === attachedLayout }?.key ?: return
+        val session = service.inputSessionId
+        localBar = LocalCodeBar(bar, language, theme, { prefix ->
+            service.currentInputConnection?.getTextBeforeCursor(prefix.length, 0)?.toString() == prefix
+        }, {
+            session == service.inputSessionId && currentKeyboard === keyboard && !sensitiveEditor
+        }) { word ->
+            commonKeyActionListener.listener.onKeyAction(KeyAction.CommitAction(word), KeyActionListener.Source.Keyboard)
+        }.also { it.attach() }
+    }
+
     private val keyActionListener = KeyActionListener { it, source ->
+        if (localBar?.handle(it) == true) return@KeyActionListener
         if (it is KeyAction.LayoutSwitchAction) {
             switchLayout(it.act)
         } else {
@@ -195,10 +224,25 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
         }
     }
 
+    private fun touchOwner(): Long? {
+        val info = service.currentInputEditorInfo
+        if (sensitiveEditor || wantsEnglish() || service.isEnglishKeyboardActive() ||
+            !PasswordFieldPolicy.allowsLearning(info) ||
+            !org.fcitx.fcitx5.android.input.candidates.EnglishHabit.permitted(true, true, info?.inputType) ||
+            // A live pinyin composition is exactly when the next tap belongs
+            // to the trace. Editor policy above decides learning eligibility.
+            service.currentInputConnection == null ||
+            !org.fcitx.fcitx5.android.data.correction.CorrectionPolicy.read(context).near) return null
+        return service.inputSessionId
+    }
+
     private fun detachCurrentLayout() {
+        localBar?.dispose()
+        localBar = null
         currentKeyboard?.also {
             it.onDetach()
             keyboardView.removeView(it)
+            it.touchSession = null
             it.keyActionListener = null
             it.popupActionListener = null
         }
@@ -206,14 +250,18 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
 
     private fun attachLayout(target: String) {
         val english = target == TextKeyboard.Name && wantsEnglish()
-        val nextKeyboard = if (english) englishText.value else keyboards[target]?.value ?: return
+        if (target == TextKeyboard.Name) attachedLayout = if (english) requestedLayout
+            else phoneticLayouts[phoneticMode] ?: keyboards.getValue(target)
+        val nextKeyboard = if (target == TextKeyboard.Name) attachedLayout.value else keyboards[target]?.value ?: return
         attachedEnglish = english
         currentKeyboardName = target
         nextKeyboard.let {
             it.applyDensity(resolveDensity())
+            it.touchSession = if (it is TextKeyboard || it is NineKeySentenceKeyboard) ::touchOwner else null
             it.keyActionListener = keyActionListener
             it.popupActionListener = popupActionListener
             keyboardView.apply { add(it, lParams(matchParent, matchParent)) }
+            resetLocalBar()
             if (it is NineKeySentenceKeyboard) {
                 it.onToggleExpand = { bar.toggleExpandedCandidates() }
             }
@@ -240,7 +288,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
                 ) {
                     lastSymbolType = target
                 }
-                if (target == currentKeyboardName && (target != TextKeyboard.Name || wantsEnglish() == attachedEnglish)) return@execute
+                if (target == currentKeyboardName && (target != TextKeyboard.Name || wantsEnglish() == attachedEnglish &&
+                    attachedLayout === (if (attachedEnglish) requestedLayout else phoneticLayouts[phoneticMode] ?: keyboards[target]))) return@execute
                 dismissHandwritingOverlay?.invoke()
                 detachCurrentLayout()
                 attachLayout(target)
@@ -266,6 +315,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
         val budgetStart = System.nanoTime()
         currentKeyboard?.onInputSessionStarted()
         sensitiveEditor = capFlags.has(CapabilityFlag.PasswordOrSensitive)
+        if (::keyboardView.isInitialized) resetLocalBar()
         currentIme = fcitx.runImmediately { inputMethodEntryCached }
         switchLayout(layoutForEditor(info), remember = false)
         MainThreadBudget.record("keyboard.onStartInput", System.nanoTime() - budgetStart)
@@ -298,7 +348,9 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     }
 
     override fun onAttached() {
+        if (::keyboardView.isInitialized && localBar == null) resetLocalBar()
         currentKeyboard?.let {
+            it.touchSession = if (it is TextKeyboard || it is NineKeySentenceKeyboard) ::touchOwner else null
             it.keyActionListener = keyActionListener
             it.popupActionListener = popupActionListener
             it.onAttach()
@@ -307,9 +359,12 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     }
 
     override fun onDetached() {
+        localBar?.dispose()
+        localBar = null
         dismissHandwritingOverlay?.invoke()
         currentKeyboard?.let {
             it.onDetach()
+            it.touchSession = null
             it.keyActionListener = null
             it.popupActionListener = null
         }

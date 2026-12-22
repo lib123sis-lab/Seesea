@@ -5,6 +5,18 @@ package org.fcitx.fcitx5.android.input.candidates
  * Never introduce a filtered/forgotten word, or let dictionary file order override learning.
  */
 internal object NineKeyWholeWord {
+    /** A digit collision cannot displace the regular leader. A user selecting
+     * the actual initials explicitly resolves that ambiguity. */
+    fun reserveInitials(words: List<String>, word: String, selected: Boolean): List<String> {
+        val position = if (selected || words.isEmpty()) 0 else 1
+        val old = words.indexOf(word)
+        if (old in 0..position) return words
+        val out = words.toMutableList()
+        if (old >= 0) out.removeAt(old)
+        out.add(position, word)
+        return out
+    }
+
     fun promote(
         candidates: List<String>,
         exact: Collection<String>

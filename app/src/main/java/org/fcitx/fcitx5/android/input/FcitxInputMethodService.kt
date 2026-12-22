@@ -58,7 +58,6 @@ import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.core.TextFormatFlag
 import org.fcitx.fcitx5.android.input.candidates.EmojiRecommendation
-import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.candidates.StartupTrace
 import org.fcitx.fcitx5.android.input.preedit.CommittedCandidateFilter
@@ -86,6 +85,7 @@ import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore
 import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
+import org.fcitx.fcitx5.android.input.voice.WarmVoiceModel
 import org.fcitx.fcitx5.android.input.adaptive.FloatingAutoWindow
 import org.fcitx.fcitx5.android.input.keyboard.EnglishLatinWidth
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -179,12 +179,16 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             endTranslation()
             return
         }
-        val host = hostConnection() ?: return
-        val view = inputView ?: return
+        openTranslation()
+    }
+
+    private fun openTranslation(): Boolean {
+        val host = hostConnection() ?: return false
+        val view = inputView ?: return false
         if (PasswordFieldPolicy.isPassword(currentInputEditorInfo) || currentInputEditorInfo == null ||
             !isInputViewShown || draftComposing() || pendingPartialText.isNotEmpty()) {
             android.widget.Toast.makeText(this, R.string.hy_protected, android.widget.Toast.LENGTH_SHORT).show()
-            return
+            return false
         }
         hostStart = selection.latest.start
         hostEnd = selection.latest.end
@@ -203,6 +207,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         view.resizeTranslation()
         routeDraft(panel.connection)
         selection.resetTo(selected.length)
+        return true
     }
 
     internal fun showTranslationPreedit(text: CharSequence) {
@@ -544,7 +549,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 delay(AdaptiveInputPolicy.idleDelayMs)
                 if (!inputIdle || physicalEditorActive || serviceDestroyed) return@launch
                 Timber.d("Idle release requested")
-                org.fcitx.fcitx5.android.core.runtime.ModelResidency.trim()
+                // A recently used voice model already has a memory-aware expiry. Pressure,
+                // power saving and entering another model still evict it immediately.
+                org.fcitx.fcitx5.android.core.runtime.ModelResidency.editorIdle(AdaptiveInputPolicy.canPrewarm)
                 releaseRebuildableCaches()
                 // Saving/releasing a stopped engine must never restart it.
                 FcitxDaemon.pauseIfOnlyClient(this@FcitxInputMethodService.javaClass.name) {
@@ -586,18 +593,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex.reload()
             }.onFailure { Timber.w(it, "engine ready trace failed") }
         }
-        // 九键/26 键词表的分片加载：启动时已在 CandidateWarmup 里发起，这里在 IO 上确认它真的
-        // 起来了并记下「index 分片可用」的时刻。只在后台线程等，主线程一帧都不占。
-        lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { NineKeyLexicon.prewarm(applicationContext) }
-                .onFailure { Timber.w(it, "nine-key prewarm failed") }
-            var waited = 0
-            while (NineKeyLexicon.current() == null && waited < 3_000) {
-                kotlinx.coroutines.delay(50L)
-                waited += 50
-            }
-            StartupTrace.mark("lexicon.indexReady")
-        }
+        // CandidateWarmup owns the lexicon worker. The shard itself reports readiness.
         FcitxDaemon.addClientsChangedListener(onEngineClientsChanged)
         lifecycleScope.launch {
             jobs.consumeEach { it.join() }
@@ -1992,6 +1988,16 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     override fun onWindowShown() {
         super.onWindowShown()
         inputView?.restoreCandidateSurfaces("ime-window-shown")
+        if (WarmVoiceModel.anticipated() && AdaptiveInputPolicy.canPrewarm) {
+            lifecycleScope.launch {
+                delay(1200)
+                if (isInputViewShown && editorActive && AdaptiveInputPolicy.canPrewarm &&
+                    checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                    !org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow.isPassword(currentInputEditorInfo)) {
+                    withContext(Dispatchers.IO) { WarmVoiceModel.anticipate(applicationContext) }
+                }
+            }
+        }
         UiTiming.measure("ime.windowShown", StartupWorkPolicy.SEGMENT_BUDGET_MS) {
             UiTiming.measure("ime.startup.${StartupWorkPolicy.Task.ENSURE_VIEW.id}", StartupWorkPolicy.SEGMENT_BUDGET_MS) {
                 ensureLiveInputView()
@@ -2312,7 +2318,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         val bindingPackage = bindingUid?.let { pkgNameCache.forUid(it) }
         val startSession = editorSession
         val startEngine = if (org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow.isPassword(attribute) ||
-            getSharedPreferences("input-tools", Context.MODE_PRIVATE).getString("mode", "PINYIN") == "ENGLISH") "keyboard-us" else "pinyin"
+            getSharedPreferences("input-tools", Context.MODE_PRIVATE).getString("mode", "PINYIN") == "ENGLISH") "keyboard-us"
+        else if (org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(this).snapshot().selected.profile != null)
+            "shuangpin" else "pinyin"
         // wait until InputContext created/activated
         postFcitxJob {
             if (startSession != editorSession) return@postFcitxJob

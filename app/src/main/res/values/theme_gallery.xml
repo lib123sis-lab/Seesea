@@ -1,5 +1,4 @@
 <resources>
-    <string name="theme_gallery_all">All themes</string>
     <string name="theme_gallery_classic">Classic and dynamic colors</string>
     <string name="theme_gallery_classic_detail">%1$d presets and light and dark dynamic colors</string>
     <string name="theme_gallery_dynamic">System colors</string>

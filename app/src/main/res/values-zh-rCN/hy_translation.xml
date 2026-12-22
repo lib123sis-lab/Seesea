@@ -18,7 +18,6 @@
     <string name="hy_close">关闭翻译</string>
     <string name="hy_choose">请先选词</string>
     <string name="hy_detect">自动识别</string>
-    <string name="hy_editor_order">翻译页语言排序</string>
     <string name="hy_languages">药丸中的语言</string>
     <string name="hy_few">请至少保留两种语言</string>
     <string name="hy_restore">恢复默认</string>
@@ -26,7 +25,6 @@
     <string name="hy_target">译为</string>
     <string name="hy_style">翻译风格</string>
     <string name="hy_tone">自然,口语,正式,简洁,学术,商务,文学</string>
-    <string name="hy_hint">例如，保留英文产品名</string>
     <string name="hy_speak">朗读译文</string>
     <string name="hy_no_voice">设备没有可用的目标语言离线语音</string>
     <string name="hy_voice_mode">语音翻译</string>
@@ -42,13 +40,6 @@
     <string name="hy_copy_source">复制原文</string>
     <string name="hy_copy_result">复制译文</string>
     <string name="hy_more">更多</string>
-    <string name="hy_dictation_style">听写风格</string>
-    <string name="hy_dictation_literal">原话</string>
-    <string name="hy_dictation_busy">正在按「%1$s」风格转写…</string>
-    <string name="hy_dictation_original">用原话</string>
-    <string name="hy_dictation_accept">用改写稿</string>
-    <string name="hy_dictation_review">核对改写稿</string>
-    <string name="hy_dictation_kept">已保留原话</string>
     <string name="hy_selected">选中文字</string>
     <string name="hy_polish">润色</string>
     <string name="hy_replace">替换选中文字</string>

@@ -140,6 +140,108 @@ class LocalSendServerGuardTest {
     }
 
     @Test
+    fun restartRequiresNewApprovalAndMatchesIdentityContentAndPrefix() {
+        val identity = SelfSignedCertificate.generate("restart")
+        val root = temporary.newFolder("received")
+        val source = temporary.newFile("restart.bin").apply { writeBytes(ByteArray(2500000) { it.toByte() }) }
+        val secret = LocalSendFingerprint.generate()
+        val hash = LocalSendFingerprint.ofDer(source.readBytes())
+        val key = LocalSendCheckpoint.capability(secret, identity.fingerprint, hash)
+        val entry = LocalSendProtocol.FileEntry("f", source.name, source.length(), sha256 = hash, resumeKey = key)
+        var port = 0
+        var approvals = 0
+        fun device() = LocalSendProtocol.Device("fixture", LocalSendProtocol.PROTOCOL_VERSION, "synthetic", "tablet",
+            identity.fingerprint, port, "https", host = "127.0.0.1")
+        fun server() = LocalSendServer(identity, ::device, root, confirm = { approvals++; true }).also {
+            port = it.start(0, InetAddress.getByName("127.0.0.1"))
+        }
+        val stage = requireNotNull(LocalSendCheckpoint.path(root, identity.fingerprint, identity.fingerprint, entry))
+        val first = server()
+        try {
+            val client = LocalSendClient("127.0.0.1", port, "https", identity.fingerprint)
+            val upload = client.prepareUpload(LocalSendProtocol.PrepareUploadRequest(device(), mapOf("f" to entry)))
+            var interrupted = false
+            assertThrows(IOException::class.java) {
+                client.uploadApproved(upload.sessionId, "f", upload.fileTokens.getValue("f"), source, true,
+                    { interrupted }) { bytes ->
+                    if (bytes >= 800000L) {
+                        interrupted = true
+                        throw IOException("process gone")
+                    }
+                }
+            }
+            for (i in 1..100) {
+                if (stage.length() > 0) break
+                Thread.sleep(20)
+            }
+        } finally {
+            first.stop()
+        }
+        val second = server()
+        try {
+            val offset = stage.length()
+            assertTrue(offset in 1 until entry.size)
+            assertFalse(stage == LocalSendCheckpoint.path(root, identity.fingerprint, LocalSendFingerprint.generate(), entry))
+            assertFalse(stage == LocalSendCheckpoint.path(root, identity.fingerprint, identity.fingerprint,
+                entry.copy(resumeKey = LocalSendFingerprint.generate())))
+            assertFalse(stage == LocalSendCheckpoint.path(root, identity.fingerprint, identity.fingerprint,
+                entry.copy(sha256 = LocalSendFingerprint.generate())))
+            fun retry(): Long {
+                var firstReport = 0L
+                val result = LocalSendSender.send(device(), device(), listOf(source), resumeSecret = secret,
+                    onProgress = { _, done, _ -> if (firstReport == 0L) firstReport = done })
+                assertEquals(result.failure?.message, 1, result.sent)
+                assertFalse(stage.exists())
+                return firstReport
+            }
+            assertTrue(retry() > offset)
+            assertEquals(2, approvals)
+            assertArrayEquals(source.readBytes(), File(root, source.name).readBytes())
+            stage.writeBytes(ByteArray(800000))
+            assertTrue(retry() in 1L..799999L)
+            assertArrayEquals(source.readBytes(), File(root, "restart (1).bin").readBytes())
+            stage.writeBytes(ByteArray(64))
+            LocalSendCheckpoint.prune(root, System.currentTimeMillis() + 86_500_000L)
+            assertFalse(stage.exists())
+            assertTrue(File(root, source.name).exists())
+        } finally {
+            second.stop()
+        }
+    }
+
+    @Test
+    fun twoInterruptionsResumeWithinOneApprovalAndPreserveNamesake() {
+        val identity = SelfSignedCertificate.generate("resume-test")
+        val root = temporary.newFolder("resume")
+        val existing = File(root, "photo.jpg").apply { writeText("original") }
+        val source = temporary.newFile("photo.jpg").apply { writeBytes(ByteArray(2500000) { it.toByte() }) }
+        var port = 0
+        fun device() = LocalSendProtocol.Device("fixture", LocalSendProtocol.PROTOCOL_VERSION, "synthetic", "tablet",
+            identity.fingerprint, port, "https", host = "127.0.0.1")
+        val server = LocalSendServer(identity, ::device, root, confirm = { true })
+        try {
+            port = server.start(0, InetAddress.getByName("127.0.0.1"))
+            val client = LocalSendClient("127.0.0.1", port, "https", identity.fingerprint)
+            val hash = LocalSendFingerprint.hex(java.security.MessageDigest.getInstance("SHA-256").digest(source.readBytes()))
+            val file = LocalSendProtocol.FileEntry("f", source.name, source.length(), sha256 = hash)
+            val prepared = client.prepareUpload(LocalSendProtocol.PrepareUploadRequest(device(), mapOf(file.id to file)))
+            var failures = 0
+            client.uploadApproved(prepared.sessionId, file.id, prepared.fileTokens.getValue(file.id),
+                source, true, { false }) { sent ->
+                if (failures < 2 && sent >= (failures + 1) * 500000L) {
+                    failures++
+                    throw IOException("interrupted")
+                }
+            }
+            assertEquals(2, failures)
+            assertEquals("original", existing.readText())
+            assertTrue(source.readBytes().contentEquals(File(root, "photo (1).jpg").readBytes()))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
     fun fileCreatedDuringUploadIsPreserved() {
         val identity = SelfSignedCertificate.generate("collision-test")
         val root = temporary.newFolder("collision")

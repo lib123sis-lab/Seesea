@@ -25,6 +25,12 @@ class LocalSendService private constructor(context: Context) {
     private val identity = LocalSendIdentityStore(File(app.filesDir, "localsend")).loadOrCreate(
         "${Build.MANUFACTURER} ${Build.MODEL}".trim()
     )
+    private val resumeSecret by lazy {
+        val prefs = app.getSharedPreferences("localsend-resume", Context.MODE_PRIVATE)
+        prefs.getString("secret", null) ?: LocalSendFingerprint.generate().takeIf {
+            prefs.edit().putString("secret", it).commit()
+        }
+    }
     private val surfaces = linkedSetOf<Any>()
     @Volatile private var outgoing = LocalSendConnections()
 
@@ -170,7 +176,17 @@ class LocalSendService private constructor(context: Context) {
             }
         ).also {
             this.discovery = it
-            releaseNetworkObserver = LocalSendNetwork.observe(app, it::networkChanged)
+            val observed = it
+            releaseNetworkObserver = LocalSendNetwork.observe(app) {
+                transitions.execute {
+                    synchronized(this@LocalSendService) {
+                        if (discovery === observed && !session.stopped && LocalSendSettings.allowed(app)) {
+                            observed.start()
+                            observed.networkChanged()
+                        }
+                    }
+                }
+            }
         }
         // Idempotent while active. Retry a failed UDP bind on re-entry without
         // recreating the observer or interrupting an ongoing HTTPS transfer.
@@ -239,7 +255,7 @@ class LocalSendService private constructor(context: Context) {
     internal fun sendTextResult(peer: LocalSendProtocol.Device, text: String): Result<Unit> {
         val session = outgoing
         if (session.stopped || !LocalSendSettings.allowed(app)) return Result.failure(java.io.IOException("Transfer stopped"))
-        if (!LocalSendPeerPlatform.isIPhone(peer)) return runCatching {
+        if (!LocalSendPeerPlatform.isIPhone(peer) && !LocalSendPeerPlatform.requiresTextFile(text)) return runCatching {
             val target = latest(peer)
             LocalSendClient(target.host, target.port, target.protocol, target.fingerprint, identity, session)
                 .sendText(text, self)
@@ -372,6 +388,7 @@ class LocalSendService private constructor(context: Context) {
                 isCancelled = { session.stopped || isCancelled() },
                 connections = session,
                 identity = identity,
+                resumeSecret = resumeSecret,
             )
         }.onFailure {
             Timber.tag(TAG).w("localsend send failed: %s", it.javaClass.simpleName)

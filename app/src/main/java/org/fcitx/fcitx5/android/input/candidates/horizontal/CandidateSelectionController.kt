@@ -4,6 +4,8 @@
  */
 
 package org.fcitx.fcitx5.android.input.candidates.horizontal
+
+import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
 import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.input.candidates.expanded.window.BaseExpandedCandidateWindow
@@ -59,6 +61,7 @@ internal class CandidateSelectionController(private val host: Host,
         val lastCommittedCode: String
         val englishMode: Boolean
         val panelPreedit: String
+        val previewAhead: Boolean
         val latinRawPreedit: String
         val preeditHadCommittedPart: Boolean
         val contextualUnitOffer: FcitxInputMethodService.ContextualUnitOffer?
@@ -201,8 +204,8 @@ internal class CandidateSelectionController(private val host: Host,
         ic.deleteSurroundingText(count, 0)
     }
 
-    private fun commitAuxiliary(text: String, wholeReading: Boolean = false, literal: Boolean = false) {
-        if (text.isEmpty()) return
+    private fun commitAuxiliary(text: String, wholeReading: Boolean = false, literal: Boolean = false): Boolean {
+        if (text.isEmpty()) return false
         // G50：纠错 chip 的显示文本是「→X」，真正要上屏的是箭头后的 X（没有前导符号的
         // chip 原样提交）。这里只改「上屏的是什么」，不碰已上屏内容，也不改输入的 preedit。
         val word = if (literal) text else ContextCorrection.wordOfChip(text) ?: text
@@ -225,7 +228,7 @@ internal class CandidateSelectionController(private val host: Host,
         // Same rule as nine-key chips: commit first, then discard the engine composition. The
         // service owns the "Escape first, reset second" order; a bare reset() here would commit the
         // leftover preedit into the editor.
-        runCatching {
+        val committed = runCatching {
             if (wholeReading) host.service.commitWholeReading(outgoing) else host.service.commitText(outgoing)
         }
             .onFailure { timber.log.Timber.w(it, "aux chip commit failed") }
@@ -241,6 +244,7 @@ internal class CandidateSelectionController(private val host: Host,
             }
         }
         host.service.characterAction(org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.SUCCESS)
+        return committed.isSuccess
     }
 
     /**
@@ -300,7 +304,7 @@ internal class CandidateSelectionController(private val host: Host,
 
     fun selectionAction(index: Int, text: String): () -> Unit {
         val action = bindSelection(index, text)
-        return { if (!rewritingSegment()) action() }
+        return { if (!host.previewAhead && !rewritingSegment()) action() }
     }
 
     private fun bindSelection(index: Int, text: String): () -> Unit {
@@ -350,7 +354,11 @@ internal class CandidateSelectionController(private val host: Host,
                     !NineKeyLocalCandidates.hasLocalChips()
                 ) {
                     recordTelemetry(index, text, TelemetryLayer.OTHER)
-                    commitAuxiliary(text, wholeReading = true, literal = initialFallback || index <= PERSONAL_INDEX_BASE)
+                    val hit = queries.hitFor(code, text)
+                    val learn = hit != null && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
+                    val committed = commitAuxiliary(text, wholeReading = true, literal = initialFallback || index <= PERSONAL_INDEX_BASE)
+                    if (learn && committed && session == host.service.inputSessionId)
+                        AdaptiveCorrection.learn(host.service, code, requireNotNull(hit))
                 } else host.requestRender()
             }
         }

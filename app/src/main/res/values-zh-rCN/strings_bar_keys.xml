@@ -1,0 +1,9 @@
+<resources>
+    <string name="custom_layout_pair">设置切换组合</string>
+    <string name="custom_pair_title">选择两种中文键盘，保存后会启用所选键盘</string>
+    <string name="custom_ink_surface">切换手写方式</string>
+    <string name="custom_pair_disabled">请长按键盘布局重新选择两种键盘</string>
+    <string name="custom_xh">小鹤</string>
+    <string name="custom_zrm">自然码</string>
+    <string name="custom_ms">微软</string>
+</resources>

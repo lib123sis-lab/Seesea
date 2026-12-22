@@ -4,6 +4,8 @@
  */
 package org.fcitx.fcitx5.android.input.keyboard
 
+import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
+
 import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
 
 import android.annotation.SuppressLint
@@ -29,8 +31,9 @@ import splitties.views.imageResource
 class TextKeyboard(
     context: Context,
     theme: Theme,
-    layoutScope: KeyLayout = KeyLayout.PINYIN
-) : BaseKeyboard(context, theme, withNumberRow(KeyCustomizer.apply(context, Layout, layoutScope))) {
+    layoutScope: KeyLayout = KeyLayout.PINYIN,
+    private val language: KeyboardMode? = null
+) : BaseKeyboard(context, theme, withNumberRow(KeyCustomizer.apply(context, language?.let { directRows(it) } ?: Layout, layoutScope))) {
 
     enum class CapsState { None, Once, Lock }
 
@@ -60,6 +63,24 @@ class TextKeyboard(
                     loadingWords.set(false)
                 }
             })
+        }
+
+        private fun directRows(language: KeyboardMode): List<List<KeyDef>> {
+            if (language == KeyboardMode.Stroke) {
+                fun stroke(label: String, code: String) = KeyDef(
+                    KeyDef.Appearance.Text(label, textSize = 21f, percentWidth = .5f),
+                    setOf(KeyDef.Behavior.Press(KeyAction.CommitAction(code)))
+                )
+                return listOf(listOf(stroke("一  横","h"), stroke("丨  竖","s")),
+                    listOf(stroke("丿  撇","p"), stroke("丶  点","n")),
+                    listOf(stroke("乛  折","z"), BackspaceKey(.5f)), standardBottomRow())
+            }
+            val (rows, accents) = DirectAlphabet.keys(language)
+            val letters = rows.mapIndexed { index, row ->
+                val width = (if (index == 2) .70f else 1f) / row.length
+                row.map { AlphabetKey(it.toString(), accents.getValue(it).toString(), percentWidth = width) }
+            }
+            return listOf(letters[0], letters[1], listOf(CapsKey()) + letters[2] + BackspaceKey(), standardBottomRow())
         }
 
         val Layout: List<List<KeyDef>> = listOf(
@@ -207,6 +228,10 @@ class TextKeyboard(
     private var capsState: CapsState = CapsState.None
 
     private fun transformAlphabet(c: String): String {
+        if (language == KeyboardMode.Korean && capsState != CapsState.None) {
+            val index = "ㅂㅈㄷㄱㅅㅐㅔ".indexOf(c)
+            if (index >= 0) return "ㅃㅉㄸㄲㅆㅒㅖ"[index].toString()
+        }
         return when (capsState) {
             CapsState.None -> c.lowercase()
             else -> c.uppercase()
@@ -214,9 +239,36 @@ class TextKeyboard(
     }
 
     private var punctuationMapping: Map<String, String> = mapOf()
-    private fun transformPunctuation(p: String) = punctuationMapping.getOrDefault(p, p)
+    // MS double pinyin uses the ASCII semicolon for -ing. Only replace the period
+    // while the second key of a syllable is expected, never in normal punctuation.
+    private var doublePinyin = false
+    private var semicolon = false
+    override fun onPreeditUpdate(text: CharSequence) {
+        val next = doublePinyin && text.count { it in 'a'..'z' || it == ';' } % 2 == 1 &&
+            context.getSharedPreferences("language-page-keyboards", Context.MODE_PRIVATE)
+                .getString("current", null) == "sp_ms"
+        if (semicolon != next) {
+            semicolon = next
+            updatePunctuationKeys()
+        }
+    }
+
+    private fun transformPunctuation(p: String) =
+        if (semicolon && p == ".") ";" else punctuationMapping.getOrDefault(p, p)
 
     override fun onAction(action: KeyAction, source: KeyActionListener.Source) {
+        if (semicolon && source == KeyActionListener.Source.Keyboard &&
+            action is KeyAction.FcitxKeyAction && action.act == ".") {
+            super.onAction(action.copy(act = ";"), source)
+            return
+        }
+        if (language == KeyboardMode.Korean && action is KeyAction.FcitxKeyAction &&
+            action.act.singleOrNull()?.let { it in 'ㄱ'..'ㅣ' } == true) {
+            val jamo = transformAlphabet(action.act)
+            if (capsState == CapsState.Once) switchCapsState()
+            super.onAction(KeyAction.CommitAction(jamo), source)
+            return
+        }
         var transformed = action
         when (action) {
             is KeyAction.FcitxKeyAction -> when (source) {
@@ -249,7 +301,10 @@ class TextKeyboard(
             is KeyAction.CapsAction -> switchCapsState(action.lock)
             else -> {}
         }
-        super.onAction(transformed, source)
+        if (language != null && transformed is KeyAction.FcitxKeyAction &&
+            transformed.act.isNotEmpty() && transformed.act.all { it.isLetter() }) {
+            super.onAction(KeyAction.CommitAction(transformed.act), source)
+        } else super.onAction(transformed, source)
     }
 
     override fun onAttach() {
@@ -268,13 +323,15 @@ class TextKeyboard(
     }
 
     override fun onInputMethodUpdate(ime: InputMethodEntry) {
+        doublePinyin = ime.uniqueName == "shuangpin"
+        if (!doublePinyin) onPreeditUpdate("")
         // Keep the space bar label short: the rime sub-mode (schema) label would expose
         // internal schema names such as "朙月拼音" to the user.
         if (ime.uniqueName == "keyboard-us" && glideSession?.invoke() != null) loadWords(context.applicationContext)
         // During engine warm-up the cached entry is a diagnostic placeholder.
         // Do not claim a language until we know which engine is active.
         space.mainText.text = if (ime.uniqueName.isBlank()) context.getString(R.string.keyboard_space_label)
-            else ime.localizedDisplayName(context)
+            else language?.let { DirectAlphabet.name(it, context) } ?: ime.localizedDisplayName(context)
         if (org.fcitx.fcitx5.android.BuildConfig.APPLICATION_ID.endsWith(".benchmark")) {
             space.contentDescription = space.mainText.text
         }
@@ -322,6 +379,7 @@ class TextKeyboard(
     }
 
     private fun updateCapsButtonIcon() {
+        if (language == KeyboardMode.Stroke) return
         caps.contentDescription = context.getString(when (capsState) {
             CapsState.None -> R.string.key_a11y_shift_off
             CapsState.Once -> R.string.key_a11y_shift_once
@@ -345,7 +403,7 @@ class TextKeyboard(
             if (it.def !is KeyDef.Appearance.AltText) return
             it.mainText.text = it.def.displayText.let { str ->
                 if (str.length != 1 || !str[0].isLetter()) return@forEach
-                if (keepLettersUppercase) str.uppercase() else transformAlphabet(str)
+                if (keepLettersUppercase && language != KeyboardMode.Korean) str.uppercase() else transformAlphabet(str)
             }
         }
     }

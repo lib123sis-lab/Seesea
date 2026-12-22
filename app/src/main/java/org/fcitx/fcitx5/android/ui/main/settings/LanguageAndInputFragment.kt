@@ -11,6 +11,7 @@ import android.widget.PopupMenu
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.ensureActive
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -19,6 +20,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.InputMethodScope
 import org.fcitx.fcitx5.android.core.SubtypeManager
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
+import org.fcitx.fcitx5.android.core.applyDoublePinyin
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeSnapshot
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -35,7 +37,7 @@ import timber.log.Timber
  * M-16/M-17/M-19/M-20/M-70：页面只认 [KeyboardModeStore] 这一份有序状态（与键盘内长按面板同一 prefs）。
  * - 每个键盘行的「更多」只管理该行：上移 / 下移 / 移除；长按拖动排序；至少保留一项；删当前项时
  *   按列表里的真实相邻项降级（先切成功再删）。
- * - 「添加键盘」只在有内置模式被移除后出现，列表来自 [KeyboardModeSnapshot.missing]（离线内置）。
+ * - 「添加键盘」展示尚未启用的语言、码表、双拼方案及已移除的内置模式，列表来自 [KeyboardModeSnapshot.missing]（离线内置）。
  * - 「应用界面语言」只改 AppLanguage，与键盘语言完全独立。
  * - 点行切换是原子的：先校验模式仍启用，再一次动作里同步 renderer（26/9）与引擎，全部成功
  *   才写 `current`；失败回滚 renderer 并保留旧选择。旧 `input-tools.mode` 只是 store 的兼容
@@ -85,6 +87,9 @@ class LanguageAndInputFragment : Fragment() {
         )
         recycler.adapter = adapter
         val touchHelper = ItemTouchHelper(DragCallback())
+        org.fcitx.fcitx5.android.ui.common.balanceTabletRows(recycler) { row ->
+            (row as? android.view.ViewGroup)?.getChildAt(0)?.takeIf { it.isClickable } ?: row
+        }
         touchHelper.attachToRecyclerView(recycler)
         adapter.dragStarter = { viewHolder -> touchHelper.startDrag(viewHolder) }
         return recycler
@@ -104,7 +109,7 @@ class LanguageAndInputFragment : Fragment() {
     }
 
     private fun refresh() {
-        if (!::store.isInitialized) return
+        if (!::store.isInitialized || !isAdded || view == null) return
         state = store.snapshot()
         if (::adapter.isInitialized) adapter.submit(buildRows())
     }
@@ -112,6 +117,8 @@ class LanguageAndInputFragment : Fragment() {
     private fun loadEngines() {
         viewLifecycleOwner.lifecycleScope.launch {
             val result = runCatching { readEngines() }
+            coroutineContext.ensureActive()
+            if (!isAdded || view == null) return@launch
             loadFailed = result.isFailure
             engines = result.getOrElse { emptyList() }
             if (::adapter.isInitialized) adapter.submit(buildRows())
@@ -167,7 +174,17 @@ class LanguageAndInputFragment : Fragment() {
         KeyboardMode.Pinyin26 -> R.string.settings_language_mode_pinyin_26
         KeyboardMode.Pinyin9 -> R.string.settings_language_mode_pinyin_9
         KeyboardMode.Handwriting -> R.string.settings_language_mode_handwriting
+        KeyboardMode.Wubi -> R.string.layout_wubi
+        KeyboardMode.Stroke -> R.string.layout_stroke
+        KeyboardMode.Japanese -> R.string.layout_ja
+        KeyboardMode.Korean -> R.string.layout_ko
+        KeyboardMode.French -> R.string.layout_fr
+        KeyboardMode.German -> R.string.layout_de
+        KeyboardMode.Russian -> R.string.layout_ru
         KeyboardMode.English -> R.string.settings_language_mode_english
+        KeyboardMode.Xiaohe -> R.string.sp_xiaohe
+        KeyboardMode.Ziranma -> R.string.sp_ziranma
+        KeyboardMode.Microsoft -> R.string.sp_ms
     }
 
     private fun KeyboardMode.descriptionRes(): Int = when (this) {
@@ -178,6 +195,14 @@ class LanguageAndInputFragment : Fragment() {
         } else {
             R.string.settings_language_mode_handwriting_off
         }
+        KeyboardMode.Xiaohe, KeyboardMode.Ziranma, KeyboardMode.Microsoft -> R.string.sp_summary
+        KeyboardMode.Wubi -> R.string.layout_wubi_summary
+        KeyboardMode.Stroke -> R.string.layout_stroke_summary
+        KeyboardMode.Japanese -> R.string.layout_ja_summary
+        KeyboardMode.Korean -> R.string.layout_ko_summary
+        KeyboardMode.French -> R.string.layout_fr_summary
+        KeyboardMode.German -> R.string.layout_de_summary
+        KeyboardMode.Russian -> R.string.layout_ru_summary
         KeyboardMode.English -> if (ENGINE_ENGLISH in engines) {
             R.string.settings_language_mode_english_on
         } else {
@@ -217,6 +242,8 @@ class LanguageAndInputFragment : Fragment() {
                 Result.failure(t)
             }
             applying = false
+            coroutineContext.ensureActive()
+            if (!isAdded || view == null) return@launch
             outcome.onSuccess {
                 refresh()
                 then?.invoke()
@@ -252,7 +279,13 @@ class LanguageAndInputFragment : Fragment() {
                 )
             }
 
-            KeyboardMode.English -> ensureEngine(ENGINE_ENGLISH)
+            KeyboardMode.Wubi, KeyboardMode.Stroke, KeyboardMode.Japanese, KeyboardMode.Korean,
+            KeyboardMode.French, KeyboardMode.German, KeyboardMode.Russian, KeyboardMode.English -> ensureEngine(ENGINE_ENGLISH)
+            KeyboardMode.Xiaohe, KeyboardMode.Ziranma, KeyboardMode.Microsoft -> {
+                ensureEngine("shuangpin")
+                check("shuangpin" in engines)
+                fcitx.runOnReady { applyDoublePinyin(requireNotNull(mode.profile)) }
+            }
         }
     }
 

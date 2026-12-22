@@ -1,0 +1,15 @@
+<resources>
+    <string name="typo_options">邻键纠错、漏按与错序、模糊音</string>
+    <string name="typo_near">邻键纠错</string>
+    <string name="typo_near_hint">误触相邻按键，例如 shangbqn → 上班</string>
+    <string name="typo_spelling">漏按、多按与错序</string>
+    <string name="typo_spelling_hint">包括重复按键和字母颠倒，例如 meiyuo → 没有</string>
+    <string name="typo_sounds">模糊音</string>
+    <string name="typo_off">关闭</string>
+    <string name="typo_auto">智能识别</string>
+    <string name="typo_custom">自定义</string>
+    <string name="typo_initials">声母</string>
+    <string name="typo_finals">韵母</string>
+    <string name="typo_reset">恢复默认设置</string>
+    <string name="typo_auto_hint">优先匹配准确读音，根据选词自动调整</string>
+</resources>

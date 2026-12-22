@@ -124,16 +124,18 @@ internal object PinyinAbbrevIndex {
     ): Map<String, List<Entry>> {
         val index = original.toMutableMap()
         for (row in rows) {
-            val columns = row.split('\t', limit = 3)
+            val columns = row.split('\t', limit = 5)
             if (columns.size < 2) continue
             val word = columns[0]
-            if (word.length !in 5..MAX_LETTERS || word.any { it !in '\u4e00'..'\u9fff' }) continue
+            val verified = columns.getOrNull(3)?.split(',')?.contains("verified-vocabulary") == true
+            val minimum = if (verified) MIN_LETTERS else 5
+            if (word.length !in minimum..MAX_LETTERS || word.any { it !in '\u4e00'..'\u9fff' }) continue
             val syllables = columns[1].split('\'')
             if (syllables.size != word.length ||
                 syllables.any { it.isEmpty() || it.any { letter -> letter !in 'a'..'z' } }
             ) continue
             val code = syllables.joinToString("") { it.first().toString() }
-            if (!isLongInitialism(code)) continue
+            if (!isLongInitialism(code) && !(verified && code.length <= 4 && code.none { it in "aeiouv" })) continue
             val existing = index[code].orEmpty()
             if (existing.none { it.word == word }) index[code] = existing + Entry(word, 1f)
         }

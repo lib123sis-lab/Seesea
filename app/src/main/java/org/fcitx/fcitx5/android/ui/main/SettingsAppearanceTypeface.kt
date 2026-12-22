@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.view.ancestors
 import androidx.core.view.children
 import org.fcitx.fcitx5.android.data.theme.AppearanceFonts
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -51,7 +52,11 @@ internal class SettingsAppearanceTypeface(private val root: View) {
                 android.R.id.summary -> 14f
                 else -> null
             }
-            if (sp != null) {
+            // The one-screen About layout has already measured the labels against
+            // the available space. Apply the font family without resizing the labels again.
+            if (sp != null && view.ancestors.none {
+                    it is androidx.recyclerview.widget.RecyclerView && it.layoutManager is AboutLayout
+                }) {
                 val px = android.util.TypedValue.applyDimension(
                     android.util.TypedValue.COMPLEX_UNIT_SP, sp * scale, view.resources.displayMetrics
                 )

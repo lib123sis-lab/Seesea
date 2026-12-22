@@ -65,12 +65,12 @@ import org.fcitx.fcitx5.android.ui.common.materialThemedContext
 import org.fcitx.fcitx5.android.input.modes.InputModeController
 import org.fcitx.fcitx5.android.input.wm.InputWindow
 import org.mechdancer.dependency.manager.must
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
 
 /** Offline voice session; recording and models are disposed independently of Fcitx. */
-class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindow>(), InputBroadcastReceiver {
+class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputWindow.ExtendedInputWindow<VoiceWindow>(), InputBroadcastReceiver {
     // 方言模式已取消：机器上残留的 wu/mixed 偏好统一回落到中文，避免加载不存在的模型。
-    private var language: String = VoiceLanguagePolicy.effectiveLanguage(language)
+    private val language: String = VoiceLanguagePolicy.effectiveLanguage(language)
     private val service by manager.inputMethodService()
 
     /** Bundled Silero VAD for auto-endpointing; built on the recorder worker thread. */
@@ -142,172 +142,15 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
     private var modelGeneration = 0L
     private var punctuationToken: Any? = null
     private var modelPreparationJob: Job? = null
-    private var model: OnlineRecognizer? = null
+    private var vocabularyJob: Job? = null
+    private var pendingDecoder: PendingVoiceDecoder? = null
+    private var preparingSince = 0L
+    private var model: OfflineRecognizer? = null
     private var warmToken: Long? = null
     private var residency: ModelResidency.Lease? = null
     private var speech: OfflineRecorder? = null
     private var live: org.fcitx.fcitx5.android.input.LiveEditorOutput? = null
     private var finalizing = false
-
-    private val stylePrefs by lazy { context.getSharedPreferences("hy-languages", 0) }
-    private val dictationStyle get() = stylePrefs.getInt("dictation_style", -1).takeIf { it in 0..6 } ?: -1
-    private lateinit var styleButton: MaterialButton
-    private lateinit var review: LinearLayout
-    private var rewriteClient: org.fcitx.fcitx5.android.input.translation.TranslationClient? = null
-
-    private fun chooseStyle() {
-        if (!current() || rewriteClient != null || insertionGuard.busy()) return
-        val styles = listOf(context.getString(R.string.hy_dictation_literal)) +
-            context.getString(R.string.hy_tone).split(",")
-        org.fcitx.fcitx5.android.ui.common.glassPopup(materialContext, styleButton).apply {
-            styles.forEachIndexed { i, name ->
-                menu.add(0, i + 1, i, name).isChecked = i == dictationStyle + 1
-            }
-            menu.setGroupCheckable(0, true, true)
-            setOnMenuItemClickListener {
-                if (current() && rewriteClient == null) {
-                    stylePrefs.edit().putInt("dictation_style", it.itemId - 2).apply()
-                    styleButton.text = it.title
-                }
-                true
-            }
-            show()
-        }
-    }
-
-    private fun closeReview() {
-        rewriteClient?.close()
-        rewriteClient = null
-        if (!::review.isInitialized || review.visibility == View.GONE) return
-        review.removeAllViews()
-        review.visibility = View.GONE
-        keyboard.visibility = View.VISIBLE
-        styleButton.visibility = View.VISIBLE
-        recordButton.visibility = View.VISIBLE
-        styleButton.isEnabled = true
-        recordButton.isEnabled = !loading
-        status.isEnabled = true
-    }
-
-    private fun finishDictation() {
-        val style = dictationStyle
-        val original = transcript.text.toString()
-        if (!DictationRewrite.shouldRun(original, style)) return insertTranscript()
-        val token = generation
-        val owner = live
-        val lang = org.fcitx.fcitx5.android.data.translation.HyRewrite.speechLanguage(original)
-        fun valid() = current() && token == generation && !recording && live === owner &&
-            (owner?.let { !it.interrupted } ?: (captureRevision == service.directEditGeneration)) &&
-            transcript.text.toString() == original
-        fun preserveDraft() {
-            if (token != generation) return
-            closeReview()
-            if (!current()) return
-            status.text = context.getString(R.string.hy_change)
-            showVoiceRecovery(canRetry = false, canCopy = transcript.text.isNotBlank())
-        }
-        // Some editors don't support a live composing span. Don't start a costly
-        // rewrite once the fallback insertion point has already been invalidated.
-        if (!valid()) return preserveDraft()
-        fun accept(value: String) {
-            if (!valid()) return preserveDraft()
-            closeReview()
-            completed = value
-            transcript.text = value
-            insertTranscript()
-        }
-        companionArt?.showPhase(ToolPhase.REWRITING)
-        val styleName = context.getString(R.string.hy_tone).split(",")[style]
-        status.text = context.getString(R.string.hy_dictation_busy, styleName)
-        recordButton.visibility = View.GONE
-        styleButton.visibility = View.GONE
-        recordButton.isEnabled = false
-        styleButton.isEnabled = false
-        status.isEnabled = false
-        keyboard.visibility = View.GONE
-        val draft = TextView(materialContext).apply {
-            textSize = 17f
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            themeText(theme) { it.candidateTextColor }
-            text = original
-        }
-        val actions = LinearLayout(materialContext)
-        actions.addView(button(context.getString(R.string.hy_dictation_original)) { accept(original) },
-            LinearLayout.LayoutParams(0, dp(48), 1f))
-        review.addView(ScrollView(materialContext).apply { addView(draft) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        review.addView(actions)
-        review.visibility = View.VISIBLE
-        val prepared = DictationRewrite.styled(original, style)
-        var selected = false
-        var currentDraft = original
-        fun showDraft(value: String) {
-            if (currentDraft == original) {
-                actions.addView(button(context.getString(R.string.hy_dictation_accept), true) {
-                    val choice = currentDraft
-                    if (!valid() || (owner != null && !owner.preview(choice))) {
-                        preserveDraft()
-                    } else {
-                        selected = true
-                        rewriteClient?.close()
-                        status.text = context.getString(R.string.hy_dictation_review)
-                        actions.removeAllViews()
-                        // Undo changes only the owned preview. Finish remains the sole commit.
-                        var showingOriginal = false
-                        lateinit var toggle: MaterialButton
-                        toggle = button(context.getString(R.string.undo)) {
-                            val next = if (showingOriginal) choice else original
-                            if (!valid() || (owner != null && !owner.preview(next))) {
-                                preserveDraft()
-                            } else {
-                                showingOriginal = !showingOriginal
-                                draft.text = next
-                                toggle.text = context.getString(if (showingOriginal) R.string.hy_dictation_accept else R.string.undo)
-                            }
-                        }
-                        actions.addView(toggle, LinearLayout.LayoutParams(0, dp(48), 1f))
-                        actions.addView(button(context.getString(R.string.done), true) { accept(if (showingOriginal) original else choice) },
-                            LinearLayout.LayoutParams(0, dp(48), 1f))
-                    }
-                }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            }
-            currentDraft = value
-            draft.text = value
-        }
-        if (prepared != original) {
-            showDraft(prepared)
-            status.text = context.getString(R.string.hy_dictation_review)
-        }
-        val client = org.fcitx.fcitx5.android.input.translation.TranslationClient(context.applicationContext) { value, _ ->
-            if (token != generation) return@TranslationClient
-            // Once the draft is ready, review and undo only need the text.
-            // Release the worker binding while waiting for the user's decision.
-            rewriteClient?.close()
-            if (!selected) {
-                if (!valid()) {
-                    preserveDraft()
-                } else {
-                    val model = DictationRewrite.choose(original, DictationRewrite.clean(original), value)
-                    val best = if (model == original || model == DictationRewrite.clean(original)) prepared else model
-                    if (best == original) {
-                        status.text = context.getString(R.string.hy_dictation_kept)
-                        draft.text = original
-                        companionArt?.showPhase(ToolPhase.READING)
-                    } else {
-                        status.text = context.getString(R.string.hy_dictation_review)
-                        companionArt?.showPhase(ToolPhase.READING)
-                        showDraft(best)
-                    }
-                }
-            }
-        }
-        rewriteClient = client
-        if (DictationRewrite.needsModel(original, prepared, style)) {
-            client.request(lang, lang, DictationRewrite.clean(original), style, dictation = true)
-        } else {
-            status.text = context.getString(R.string.hy_dictation_review)
-            companionArt?.showPhase(ToolPhase.READING)
-        }
-    }
 
     private fun releaseOutput() {
         live?.let {
@@ -370,7 +213,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
     }
 
     companion object {
-        private val modelPreparationLock = Any()
         private const val ModelPreparationTimeoutMs = 90_000L
         // G107: the numeric level label updates at most 15 times per second (>=66ms apart).
         private const val LevelLabelIntervalMs = 66L
@@ -462,9 +304,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                     setOnClickListener { reactToTap() }
                 }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 addView(status, LinearLayout.LayoutParams(0, dp(48), 1f))
-                val currentStyle = context.getString(R.string.hy_tone).split(",").getOrNull(dictationStyle)
-                styleButton = button(currentStyle ?: context.getString(R.string.hy_dictation_literal)) { chooseStyle() }
-                styleButton.contentDescription = context.getString(R.string.hy_dictation_style)
                 fun compact(view: MaterialButton, width: Int, gap: Int) {
                     view.setSingleLine()
                     view.insetTop = dp(8)
@@ -475,7 +314,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                         view, 9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                     addView(view, LinearLayout.LayoutParams(dp(width), dp(48)).apply { marginStart = dp(gap) })
                 }
-                compact(styleButton, 54, 0)
                 compact(recordButton, 48, 4)
                 compact(button(context.getString(R.string.i18n_input_voice_cancel)) { cancelDictation() }.apply {
                     contentDescription = context.getString(R.string.i18n_input_voice_cancel_desc)
@@ -546,11 +384,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
             candidateHost = FrameLayout(materialContext).apply { visibility = View.GONE }
             org.fcitx.fcitx5.android.data.theme.GlassSurface.bind(candidateHost, theme)
             addView(candidateHost, LinearLayout.LayoutParams(-1, dp(48)))
-            review = LinearLayout(materialContext).apply {
-                orientation = LinearLayout.VERTICAL
-                visibility = View.GONE
-            }
-            addView(review, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(keyboard, LinearLayout.LayoutParams(-1, 0, 1f))
         }
     }
@@ -755,16 +588,14 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                         context.getString(R.string.i18n_input_voice_insert_draft) -> { insertTranscript(); return@setOnMenuItemClickListener true }
                         context.getString(R.string.i18n_input_voice_restore_recognition) -> { uncorrectedDraft?.let { completed = it; transcript.text = it }; uncorrectedDraft=null; return@setOnMenuItemClickListener true }
                     }
-                    val target=when(item.title.toString()) {
-                        else -> language
+                    if (item.title != context.getString(R.string.i18n_input_voice_clear_draft)) {
+                        return@setOnMenuItemClickListener false
                     }
-                    if(!InputToolPreferences.enabled(context,InputToolPreferences.voiceTool(target))) {
-                        status.text=context.getString(R.string.i18n_input_voice_language_disabled)
-                        return@setOnMenuItemClickListener true
-                    }
-                    dispose(); completed="";transcript.text=""
-                    language=target
-                    toolRevision=InputToolPreferences.revision(context,InputToolPreferences.voiceTool(language))
+                    dispose()
+                    completed = ""
+                    uncorrectedDraft = null
+                    transcript.text = ""
+                    toolRevision = InputToolPreferences.revision(context, InputToolPreferences.voiceTool(language))
                     prepareModel()
                 };true
             }; show()
@@ -796,7 +627,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
     }
 
     private fun insertTranscript() {
-        if (rewriteClient != null) return
         if(recording) { status.text=context.getString(R.string.i18n_input_voice_stop_before_confirm);return }
         if(!current() || transcript.text.isBlank())return
         val ticket=insertionGuard.begin(); if(ticket==0L)return
@@ -874,7 +704,7 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
             } catch (_: Exception) {
                 return@launch
             }
-            if (terms.substitutions == 0 || terms.text == original) return@launch
+            if (terms.substitutions == 0 || VoiceMeaning.safe(original, terms.text) == original) return@launch
             if (!current() || recording || token != generation || completed != original ||
                 transcript.text.toString() != original) return@launch
             uncorrectedDraft = original
@@ -908,54 +738,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
         }
     }
 
-    private fun showModelPreflightFailure(state: VoiceModelStatus.State) {
-        loading = false
-        // A pack that cannot even be probed is never the standard pack's fault: turn the risky
-        // opt-in off and record why, so the next launch starts on the base model instead of
-        // repeating the same native failure.
-        if (state is VoiceModelStatus.State.EngineLoadFailed) {
-            VoiceQualityPreferences.disableAfterEngineFailure(service, state.reason)
-        }
-        // A missing/incomplete pack is worth retrying after a download; a broken native engine is
-        // not, so the record button stays disabled until the process is restarted.
-        val engineFailure = state is VoiceModelStatus.State.EngineLoadFailed
-        recordButton.isEnabled = !engineFailure
-        status.text = if (VoiceEngineReport.usesArmTranslation())
-            context.getString(R.string.i18n_input_voice_asr_incompatible)
-        else VoiceModelMessage.describe(context, state)
-        showVoiceRecovery(
-            canRetry = !engineFailure,
-            canCopy = transcript.text.isNotBlank(),
-            kind = if (engineFailure) VoiceFailureKind.ENGINE else VoiceFailureKind.MODEL_MISSING
-        )
-    }
-
-    /**
-     * 高音质模型加载抛异常（LinkageError、OOM、native abort 以 Error 形式抛出）时自愈：
-     * 关掉高精度开关并记录原因，然后用标准中文模型重试一次。开关已经关掉，
-     * [SherpaVoiceModels.recognitionLanguage] 下一次必定解析到标准包，不会反复撞同一个崩溃源。
-     *
-     * @return true 表示失败已按回退处理，调用方不应再展示普通失败面板。
-     */
-    private fun recoverFromHighAccuracyFailure(error: Throwable): Boolean {
-        val detail = (error.message ?: error.javaClass.simpleName).trim().take(160)
-        if (!VoiceHighAccuracyRisk.retryWithDefaultModel(
-                VoiceQualityPreferences.disableAfterEngineFailure(service, detail)
-            )
-        ) return false
-        runCatching { Timber.w(error, "high accuracy voice model failed; falling back to standard model") }
-        status.text = context.getString(R.string.i18n_input_voice_hq_fallback)
-        loading = false
-        if (::recordButton.isInitialized) recordButton.isEnabled = true
-        hideVoiceRecovery()
-        service.lifecycleScope.launch {
-            // Let the failing coroutine unwind (it still owns the model lock) before rebuilding.
-            delay(200)
-            if (current() && !active) prepareModel()
-        }
-        return true
-    }
-
     private fun prepareModel() {
         // Repeated opening of the panel can schedule more than one prepare; the first job wins and
         // every extra call is a no-op instead of building a second recognizer.
@@ -970,92 +752,54 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
         // Cancel an older attempt before the pre-flight, so a stale job cannot overwrite the
         // status the pre-flight is about to show.
         modelPreparationJob?.cancel()
-        // No private model directory is needed. The IO worker checks APK assets before JNI.
-        val preflight = runCatching {
-            val language = SherpaVoiceModels.recognitionLanguage(service, chosenLanguage)
-            val files = if (language == SherpaVoiceModels.BILINGUAL) VoiceModelStatus.State.Ready
-                else VoiceModelStatus.streaming(SherpaVoiceModels.directory(service, language), language)
-            if (files == VoiceModelStatus.State.Ready) VoiceModelStatus.engine(VoiceEngineReport.snapshot(service))
-            else files
-        }
-        val modelState = preflight.getOrElse { failure ->
+        if (VoiceEngineReport.usesArmTranslation()) {
             loading = false
-            recordButton.isEnabled = true
-            recordVoiceFailure("preflight", failure)
-            status.text = context.getString(
-                R.string.i18n_input_voice_engine_load_failed,
-                failure.message ?: failure.javaClass.simpleName
-            )
-            showVoiceRecovery(canRetry = true, canCopy = transcript.text.isNotBlank(), kind = VoiceFailureKind.ENGINE)
+            recordButton.isEnabled = false
+            status.text = context.getString(R.string.i18n_input_voice_asr_incompatible)
+            showVoiceRecovery(canRetry = false, canCopy = transcript.text.isNotBlank(), kind = VoiceFailureKind.ENGINE)
             return
         }
-        if (modelState != VoiceModelStatus.State.Ready) {
-            // Release the loading gate: otherwise every later tap is ignored and the panel looks
-            // permanently broken after one failed pre-flight.
-            loading = false
-            if (::recordButton.isInitialized) recordButton.isEnabled = true
-            showModelPreflightFailure(modelState)
-            return
-        }
-        residency = ModelResidency.enter(ModelResidency.Kind.VOICE, WarmVoiceModel::trim)
-        // Optional neural punctuation: warm it up off the critical path so the first final result
-        // normally finds a loaded model, while a slow load still falls back to the rule punctuator.
-        // 神经标点（75MB）只在内存宽裕时预热：它只影响标点质量，却和识别器叠加最容易把进程顶爆。
-        val memory = VoiceMemoryGuard.snapshot(service)
-        if (VoiceLanguagePolicy.supportsChineseTerms(chosenLanguage) && memory.preloadPunctuation &&
-            !AdaptiveInputPolicy.powerSave &&
-            VoiceQualityPreferences.neuralPunctuation(service)
-        ) {
-            val owner = VoicePunctuation.claim()
-            punctuationToken = owner
-            service.lifecycleScope.launch(Dispatchers.IO) {
-                runCatching { VoicePunctuation.prepare(service, owner) }
+        preparingSince = requestedAt.takeIf { it > 0 } ?: android.os.SystemClock.elapsedRealtime()
+        requestedAt = 0L
+        val pending = if (hasRecordPermission() && current() &&
+            autoStart.consume(service.inputSessionId, service.currentInputConnection)) {
+            PendingVoiceDecoder().also { start(it) }
+        } else null
+        vocabularyJob?.cancel()
+        hotwords = VoiceMeaning.hotwords(emptyList())
+        if (VoiceLanguagePolicy.supportsChineseTerms(chosenLanguage)) {
+            vocabularyJob = service.lifecycleScope.launch {
+                val terms = withContext(Dispatchers.IO) {
+                    runCatching { org.fcitx.fcitx5.android.data.pinyin.PinyinDictManager.voiceVocabularyForCorrection() }
+                        .getOrDefault(emptyList())
+                }
+                if (token == modelGeneration && current()) {
+                    hotwords = VoiceMeaning.hotwords(terms)
+                    withContext(Dispatchers.IO) { runCatching { VoiceTermCorrection.prepare(service, terms) } }
+                }
             }
         }
+        residency = ModelResidency.enter(ModelResidency.Kind.VOICE, WarmVoiceModel::trim)
         modelPreparationJob = service.lifecycleScope.launch {
-            var loaded: OnlineRecognizer? = null
+            var loaded: OfflineRecognizer? = null
             var lease: Long? = null
-            var loadedHotwords: List<String> = emptyList()
-            // 本次 prepare 实际加载的目录是否走了高精度包。catch 里据此决定是否自愈回退；
-            // 之前用 chosenLanguage == cn-hq 判断，但面板只会传 cn/en，标记从未落过盘。
-            var usedHighAccuracy = false
             try {
                 withTimeout(ModelPreparationTimeoutMs) {
-                withContext(Dispatchers.IO) {
-                    val coroutine = currentCoroutineContext()
-                    synchronized(modelPreparationLock) {
-                        coroutine.ensureActive()
-                        val selectedModel = SherpaVoiceModels.recognitionLanguage(service, chosenLanguage)
-                        val usesHighAccuracy = selectedModel == SherpaVoiceModels.CHINESE_HQ
-                        usedHighAccuracy = usesHighAccuracy
-                        // 高精度包在个别机型上加载时会把整个 IME 进程带走（无 Java 栈、无 tombstone）。
-                        // 原生崩溃接不住，只能在加载前落一个 attempt 标记，成功后再清掉；
-                        // 下次启动若看到未完成的 attempt，就自动关掉这个开关，避免崩溃循环。
-                        if (usesHighAccuracy) VoiceQualityPreferences.beginHighAccuracyAttempt(service)
-                        val (ticket, cached) = WarmVoiceModel.claim()
-                        if (selectedModel == SherpaVoiceModels.BILINGUAL && memory.preloadPunctuation &&
-                            !AdaptiveInputPolicy.powerSave) {
-                            lease = ticket
-                            loaded = cached
-                        } else {
-                            cached?.release()
-                        }
-                        if (loaded == null) loaded = SherpaVoiceModels.createRecognizer(service, chosenLanguage)
-                        if (usesHighAccuracy) VoiceQualityPreferences.finishHighAccuracyAttempt(service)
-                        coroutine.ensureActive()
-                        if (VoiceLanguagePolicy.supportsChineseTerms(chosenLanguage)) {
-                            // Text-layer hotword normalisation only; a broken/empty personal
-                            // dictionary must leave dictation untouched.
-                            loadedHotwords = try {
-                                org.fcitx.fcitx5.android.data.pinyin.PinyinDictManager.voiceVocabularyForCorrection()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                emptyList()
+                    withContext(Dispatchers.IO) {
+                        val coroutine = currentCoroutineContext()
+                        synchronized(WarmVoiceModel.preparationLock) {
+                            coroutine.ensureActive()
+                            val (ticket, cached) = WarmVoiceModel.claim()
+                            if (AdaptiveInputPolicy.canPrewarm) {
+                                lease = ticket
+                                loaded = cached
+                            } else {
+                                cached?.release()
                             }
+                            if (loaded == null) loaded = SherpaVoiceModels.createRecognizer(service, chosenLanguage)
+                            coroutine.ensureActive()
                         }
                     }
-                }
                 }
                 if (token != modelGeneration || !current() || language != chosenLanguage) return@launch
                 val previousModel = model
@@ -1063,11 +807,28 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                 warmToken = lease
                 if (previousModel != null) Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext,
                     Runnable { runCatching { previousModel.release() } })
-                hotwords = loadedHotwords.take(200)
-                loading = false; recordButton.isEnabled = true
-                companionArt?.showPhase(ToolPhase.LISTEN_READY)
-                status.text = context.getString(R.string.i18n_input_voice_ready)
-                if(autoStart.consume(service.inputSessionId,service.currentInputConnection))start()
+                loading = false
+                val decoder = pendingDecoder
+                if (pending != null && pending === decoder) {
+                    pendingDecoder = null
+                    decoder.attach(QwenVoiceDecoder(requireNotNull(model)))
+                } else if (!recording) {
+                    recordButton.isEnabled = true
+                    companionArt?.showPhase(ToolPhase.LISTEN_READY)
+                    status.text = context.getString(R.string.i18n_input_voice_ready)
+                }
+                timber.log.Timber.i("voice model ready ms=%d", android.os.SystemClock.elapsedRealtime() - preparingSince)
+                // Let ASR finish the memory-intensive cold start before optional punctuation.
+                if (VoiceLanguagePolicy.supportsChineseTerms(chosenLanguage) &&
+                    !AdaptiveInputPolicy.powerSave && VoiceQualityPreferences.neuralPunctuation(service) &&
+                    VoiceMemoryGuard.mayPreload(service)
+                ) {
+                    val owner = VoicePunctuation.claim()
+                    punctuationToken = owner
+                    service.lifecycleScope.launch(Dispatchers.IO) {
+                        runCatching { VoicePunctuation.prepare(service, owner) }
+                    }
+                }
             } catch (e: TimeoutCancellationException) {
                 if (token == modelGeneration && current()) {
                     loading = false; recordButton.isEnabled = true
@@ -1080,9 +841,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                 if (token == modelGeneration && current()) {
                     loading = false; recordButton.isEnabled = true
                     recordVoiceFailure("prepare", e)
-                    if (VoiceHighAccuracyRisk.shouldFallback(usedHighAccuracy, e) &&
-                        recoverFromHighAccuracyFailure(e)
-                    ) return@launch
                     val kind = VoiceFailurePlan.kindOf(e)
                     status.text = if (kind == VoiceFailureKind.ENGINE) {
                         context.getString(R.string.i18n_input_voice_model_failed, e.message ?: "")
@@ -1095,9 +853,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                 if (token == modelGeneration && current()) {
                     loading = false; recordButton.isEnabled = true
                     recordVoiceFailure("prepare", e)
-                    if (VoiceHighAccuracyRisk.shouldFallback(usedHighAccuracy, e) &&
-                        recoverFromHighAccuracyFailure(e)
-                    ) return@launch
                     status.text = context.getString(
                         R.string.i18n_input_voice_engine_load_failed,
                         VoiceModelMessage.linkageErrorDetail(e)
@@ -1110,9 +865,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                 if (token == modelGeneration && current()) {
                     loading = false; recordButton.isEnabled = true
                     recordVoiceFailure("prepare", e)
-                    if (VoiceHighAccuracyRisk.shouldFallback(usedHighAccuracy, e) &&
-                        recoverFromHighAccuracyFailure(e)
-                    ) return@launch
                     status.text = context.getString(
                         R.string.i18n_input_voice_model_failed,
                         e.message ?: e.javaClass.simpleName
@@ -1120,11 +872,18 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                     showVoiceRecovery(canRetry = true, canCopy = transcript.text.isNotBlank(), kind = VoiceFailureKind.ENGINE)
                 }
             } finally {
+                if (pending != null && pendingDecoder === pending) {
+                    closeRecording(discardDraft = true)
+                    recordButton.removeCallbacks(finalizeWatchdog)
+                }
                 if (token == modelGeneration && loading) {
                     loading = false
                     if (::recordButton.isInitialized) recordButton.isEnabled = true
                 }
-                runCatching { loaded?.release() }
+                loaded?.let { unused ->
+                    Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext,
+                        Runnable { runCatching { unused.release() } })
+                }
             }
         }
     }
@@ -1134,7 +893,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
      * for a second native recorder while the first one is still being created.
      */
     private fun onRecordClick() {
-        if (rewriteClient != null) return
         val action = VoiceStartPolicy.action(
             active = active && current(),
             recording = recording,
@@ -1173,8 +931,8 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
         }.onFailure { recordVoiceFailure("permission-activity", it) }
     }
 
-    private fun start() {
-        if (!current() || recording || loading || insertionGuard.busy()) return
+    private fun start(pending: PendingVoiceDecoder? = null) {
+        if (!current() || recording || (loading && pending == null) || insertionGuard.busy()) return
         if (!hasRecordPermission()) {
             requestRecordPermission()
             return
@@ -1182,32 +940,8 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
         hideVoiceRecovery()
         reportedDroppedFrames = 0
         val ready = VoiceModelPlan.ready(language, model != null)
-        if (!ready) {
+        if (!ready && pending == null) {
             autoStart.request(service.inputSessionId,service.currentInputConnection);prepareModel(); return
-        }
-        val engine = runCatching { VoiceEngineReport.snapshot(service) }.getOrElse { failure ->
-            recordVoiceFailure("engine-report", failure)
-            status.text = context.getString(
-                R.string.i18n_input_voice_engine_load_failed,
-                failure.message ?: failure.javaClass.simpleName
-            )
-            recordButton.isEnabled = false
-            showVoiceRecovery(
-                canRetry = false,
-                canCopy = transcript.text.isNotBlank(),
-                kind = VoiceFailureKind.ENGINE
-            )
-            return
-        }
-        if (!engine.ok) {
-            status.text = context.getString(R.string.i18n_input_voice_engine_load_failed, engine.reason())
-            recordButton.isEnabled = false
-            showVoiceRecovery(
-                canRetry = false,
-                canCopy = transcript.text.isNotBlank(),
-                kind = VoiceFailureKind.ENGINE
-            )
-            return
         }
         closeRecording()
         transcript.text = completed
@@ -1230,8 +964,8 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
         try {
             service.beginVoiceCaptureForeground()
             val recorder = run {
-                val currentModel = requireNotNull(model)
-                val decoder = SherpaStreamingVoiceDecoder(currentModel, currentModel.createStream())
+                pendingDecoder = pending
+                val decoder = pending ?: QwenVoiceDecoder(requireNotNull(model))
                 OfflineRecorder(decoder, levelListener, voiceVadFactory()).also { speech = it }
             }
             val listener = object : VoiceRecognitionListener {
@@ -1289,9 +1023,7 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                     characterRecognitionResult(token, recognized)
                     status.text = if (!recognized) context.getString(R.string.i18n_input_voice_no_speech)
                         else context.getString(R.string.i18n_input_voice_ending_commit)
-                    // Commit only the original final recognition, never partials or silent rewrites.
-                    // insertTranscript checks the captured connection/session again after native work.
-                    if (recognized) finishDictation() else releaseOutput()
+                    if (recognized && completed.isNotBlank()) insertTranscript() else releaseOutput()
                   } catch (t: Throwable) {
                     // Whatever failed, leave the window usable and show the failure instead of
                     // dying inside the native callback thread.
@@ -1349,6 +1081,8 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
             captureRevision = service.directEditGeneration
             live = service.startVoiceOutput()
             recording = true
+            if (pending != null) timber.log.Timber.i("voice capture ready ms=%d",
+                android.os.SystemClock.elapsedRealtime() - preparingSince)
             if (::waveform.isInitialized) waveform.clear()
             if (::levelLabel.isInitialized) {
                 lastLevelUpdateAt = 0L
@@ -1419,7 +1153,7 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
         runCatching { speech?.stop() }
             .onFailure { recordVoiceFailure("stop", it) }
         // Recognition callbacks can be dropped; recover the window instead of waiting forever.
-        recordButton.postDelayed(finalizeWatchdog, 10_000L)
+        recordButton.postDelayed(finalizeWatchdog, if (pendingDecoder != null) ModelPreparationTimeoutMs + 15_000L else 15_000L)
     }
 
     private fun closeRecording(discardDraft: Boolean = false, onReleased: () -> Unit = {}) {
@@ -1436,6 +1170,8 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
         }
         if (::waveform.isInitialized) waveform.clear()
         resetLevelLabel()
+        pendingDecoder = null
+        if (::recordButton.isInitialized) recordButton.removeCallbacks(finalizeWatchdog)
         val oldSpeech = speech
         speech = null
         if (oldSpeech != null) {
@@ -1469,10 +1205,10 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
     }
 
     private fun dispose(keepWarm: Boolean = false) {
-        closeReview()
         if (::keyboard.isInitialized) {
             keyboard.animate().cancel(); keyboard.translationX = 0f; keyboard.translationY = 0f
         }
+        vocabularyJob?.cancel(); vocabularyJob = null
         modelGeneration++; modelPreparationJob?.cancel(); modelPreparationJob = null
         val oldModel = model
         val lease = warmToken
@@ -1489,7 +1225,7 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
                 if (oldModel != null) runCatching {
                     if (keepWarm && lease != null && AdaptiveInputPolicy.canPrewarm &&
                         ModelResidency.allows(claim)) {
-                        WarmVoiceModel.recycle(lease, oldModel)
+                        WarmVoiceModel.recycle(lease, oldModel, service.applicationContext)
                     } else oldModel.release()
                 }
                 if (owner != null) runCatching { VoicePunctuation.release(owner) }
@@ -1502,9 +1238,6 @@ class VoiceWindow(language: String) : InputWindow.ExtendedInputWindow<VoiceWindo
 
     override fun onAttached() {
         companionArt?.showPhase(ToolPhase.LISTEN_READY)
-        if (::styleButton.isInitialized) styleButton.text =
-            context.getString(R.string.hy_tone).split(",").getOrNull(dictationStyle)
-                ?: context.getString(R.string.hy_dictation_literal)
         try {
             attachPanel()
         } catch (t: Throwable) {

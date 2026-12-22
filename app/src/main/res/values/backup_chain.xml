@@ -1,0 +1,3 @@
+<resources>
+    <string name="backup_select_parent">Select the preceding ZIP for this incremental backup · %1$s</string>
+</resources>

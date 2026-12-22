@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.data.ranking
 
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
 import android.content.Context
 import org.fcitx.fcitx5.android.data.telemetry.InputTelemetry
 import org.fcitx.fcitx5.android.core.candidates.CandidateRanker
@@ -272,7 +274,9 @@ object InstalledCandidateRanker {
         val memory = runCatching { UserCandidateRanker.get(appContext) }.getOrNull()
         // 九键「学习式模糊音」: the pairs the user keeps correcting are no longer charged the
         // alignment penalty. A null provider (no SharedPreferences yet) keeps plain alignment.
-        val fuzzyWeight = runCatching { FuzzyPreference.get(appContext) }.getOrNull()?.weightProvider()
+        val policy = CorrectionPolicy.read(appContext)
+        val fuzzyWeight = if (policy.automatic && policy.mask != 0)
+            runCatching { FuzzyPreference.get(appContext) }.getOrNull()?.weightProvider() else null
         // Item「输入统计闭环进排序」: the local commit log becomes a tiny per-layer prior. It is
         // read lazily (the ring keeps growing while the user types) and never writes anything.
         val telemetry = runCatching { InputTelemetry.get(appContext) }.getOrNull()

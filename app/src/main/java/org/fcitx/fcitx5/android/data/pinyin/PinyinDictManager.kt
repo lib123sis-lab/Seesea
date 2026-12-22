@@ -69,11 +69,24 @@ object PinyinDictManager {
 
     data class ArchiveImport(val imported: List<LibIMEDictionary>, val failures: List<String>)
 
+    private data class SpeechPack(val name: String, val bytes: Long, val modified: Long)
+    private data class SpeechWords(val packs: List<SpeechPack>, val words: List<String>)
+    @Volatile private var speechWords: SpeechWords? = null
+
     fun voiceVocabularyForCorrection(): List<String> = PersonalRestoreWriteGate.APP.withWriter {
-        (dailyVocabularyForCorrection().filter { it.length in 4..24 } +
-            InstalledVocabulary.forSpeech(pinyinDicDir, appContext.cacheDir) { binary, text ->
+        val packs = pinyinDicDir.listFiles().orEmpty().asSequence()
+            .filter { it.isFile && it.name.endsWith(".dict") && it.length() <= 2L * 1024 * 1024 }
+            .map { SpeechPack(it.name, it.length(), it.lastModified()) }.sortedBy { it.name }.toList()
+        val cached = speechWords
+        if (cached != null && cached.packs == packs) cached.words else {
+            val installed = InstalledVocabulary.forSpeech(pinyinDicDir, appContext.cacheDir) { binary, text ->
                 LibIMEDictionary(binary).toTextDictionary(text)
-            }).distinct().take(8000)
+            }
+            val daily = dailyVocabularyForCorrection().filter { it.length in 4..24 }
+            val words = (installed.take(4000) + daily + installed.drop(4000)).distinct().take(8000)
+            speechWords = SpeechWords(packs, words)
+            words
+        }
     }
 
     fun openEditor(fileName: String): ImportedDictionaryEditor {

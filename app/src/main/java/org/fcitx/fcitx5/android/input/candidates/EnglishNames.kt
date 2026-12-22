@@ -13,6 +13,9 @@ internal object EnglishNames {
         "Gradle", "SQLite", "PostgreSQL", "PowerShell", "OneDrive", "Outlook", "Excel", "Word",
         "AndroidTV", "AirPlay", "iCloud", "iMessage", "AirDrop", "ThinkPad", "Surface",
         "Type-C", "DeepSeek", "HarmonyOS", "Redmi", "vivo", "OPPO", "AirPodsPro",
+        "App", "VSCode", "OneNote", "PowerPoint",
+        "Gmail", "WebView", "VPN", "API", "URL", "JSON", "HTML",
+        "DOCX", "XLSX", "PPTX", "ZIP", "PNG", "JPEG", "MP4", "SVG", "CSV",
         "APK", "PDF", "CPU", "GPU", "SSD", "HDMI", "RTX", "AMD", "USB", "AI", "GPT"
     ).associateBy { it.lowercase().replace("-", "") }
 
@@ -22,6 +25,8 @@ internal object EnglishNames {
         "wozaiyong" to "我在用", "wozaiwan" to "我在玩", "woxiangmai" to "我想买",
         "wode" to "我的", "woyong" to "我用", "dakai" to "打开", "xiazai" to "下载",
         "wozhengzaishiyong" to "我正在使用", "jintiangengxinle" to "今天更新了",
+        "lianjie" to "连接", "chakan" to "查看", "fasong" to "发送", "daochu" to "导出",
+        "fenxiang" to "分享", "baocunwei" to "保存为", "zhuanhuanwei" to "转换为",
         "anzhuang" to "安装", "gengxin" to "更新", "shiyong" to "使用"
     )
     private val numericFrames = frames.mapKeys { NineKeyCandidateRules.encodeDigits(it.key) }

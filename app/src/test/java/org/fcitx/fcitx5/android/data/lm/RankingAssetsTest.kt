@@ -44,9 +44,15 @@ class RankingAssetsTest {
             val keep = listOf("appearance-font", "appearance-fonts/active", "user-ranking/usage.tsv", "lm/custom")
             val old = listOf("lm/word-trigram.bin", "lm/word-bigram.bin", "lm/word-lm-vocab.txt",
                 "lm/.asset-version", "lm/word-lm-all-int8.onnx")
+            val assets = generateSequence(File("").absoluteFile) { it.parentFile }
+                .map { File(it, "app/src/main/assets/ranking") }.first(File::isDirectory)
             for (path in keep + old) File(root, path).apply {
                 requireNotNull(parentFile).mkdirs()
-                writeText("preserved")
+                when {
+                    path in keep -> writeText("preserved")
+                    name == ".asset-version" -> writeText("2")
+                    else -> File(assets, name).copyTo(this)
+                }
             }
             RankingAssets.retireBigram(root)
             assertTrue(File(root, "lm/word-lm-all-int8.onnx").isFile)
@@ -55,6 +61,10 @@ class RankingAssetsTest {
             RankingAssets.retireNeural(root)
             keep.forEach { assertEquals("preserved", File(root, it).readText()) }
             old.forEach { assertFalse(File(root, it).exists()) }
+            val modified = File(root, "lm/word-bigram.bin")
+            modified.writeBytes(File(assets, modified.name).readBytes().also { it[0] = 0 })
+            RankingAssets.retireBigram(root)
+            assertTrue(modified.isFile)
         } finally {
             root.deleteRecursively()
         }

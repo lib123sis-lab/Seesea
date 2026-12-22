@@ -199,6 +199,7 @@ internal class RankedCandidateSource(
 internal class NineKeyLocalQuerySource(
     private val snapshotProvider: () -> NineKeyLexicon.Snapshot?,
     private val digitsEncoder: (String) -> String?,
+    private val characters: () -> NineKeyCharacters? = NineKeyCharacters::current,
 ) : CandidateQuerySource {
 
     override val kind: CandidateKind = CandidateKind.NINEKEY_TABLE
@@ -232,13 +233,28 @@ internal class NineKeyLocalQuerySource(
             // this call a short word that only lives in `full` can never surface.
             val exact = ArrayList<String>(32)
             table.full.appendExact(digits, exact, null, minOf(32, limit))
-            seen.addAll(exact)
+            NineKeyCandidateRules.confirmedInitials(table, digits)?.let(seen::add)
+            seen.addAll(exact.take(5))
             val indexWords = ArrayList<String>(64)
             table.index.appendWords(digits, indexWords, 64)
             // t9-index 的键是首字母码：`274552` 既命中「长水国际机场」（csgjjc），也命中
             // 「不是很理解啊」（bshlja）。按读音形状过一遍，后者在 `bushihenlijie`
             // （2874443654543）下是 15 位，形状对不上，直接出局。
             runCatching { NineKeyReadingShape.keepExact(indexWords, digits, table.full) }
+            seen.addAll(indexWords.take((5 - seen.size).coerceAtLeast(0)))
+            // Keep the existing head. Exact alternatives should not be crowded
+            // out by a whole page of partial matches in the expanded list.
+            if (seen.size < limit) {
+                seen.addAll(NineKeyClause.lookup(digits))
+                val extra = ArrayList<String>(16)
+                table.phrases.appendWords(digits, extra, 2)
+                table.english.appendWords(digits, extra, 3)
+                table.shortHotwords.appendWords(digits, extra, 3)
+                table.abbrev.appendWords(digits, extra, 3)
+                seen.addAll(extra)
+                characters()?.entries(digits)?.take(8)?.let(seen::addAll)
+            }
+            seen.addAll(exact)
             seen.addAll(indexWords)
             val prefix = ArrayList<String>(256)
             table.full.appendPrefix(digits, prefix, null, 256)

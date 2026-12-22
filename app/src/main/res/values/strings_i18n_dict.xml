@@ -32,7 +32,6 @@
     <!-- Bulk dialog -->
 
     <!-- Dictionary resources -->
-    <string name="i18n_dict_retry_download">Retry download</string>
 
     <!-- Dictionary entries -->
     <string name="i18n_dict_search_hint">Search a word or pinyin</string>

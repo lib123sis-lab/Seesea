@@ -58,6 +58,7 @@ object BackupExportPreparation {
                 includeUserDictionaries: Boolean = true,
                 dictionary: () -> ByteArray? = { null },
                 packs: () -> List<File> = { emptyList() },
+                previous: BackupPrevious? = null,
                 appearance: () -> Pair<ByteArray, List<BackupSource>>? = { null }): Prepared {
         require(modules.isNotEmpty()) { "请至少选择一个备份模块" }
         val directory = SafeZipExtractor.createStagingDirectory(cache.canonicalFile)
@@ -146,7 +147,7 @@ object BackupExportPreparation {
                 sources.addAll(images)
             }
             val manifest = File(directory, "archive.zip").outputStream().use { output ->
-                BackupArchive.write(output, metadata, modules, sources, checkCancelled)
+                BackupArchive.write(output, metadata, modules, sources, checkCancelled, previous)
             }
             cleanupDiagnostics()
             for (name in ownedNames.dropLast(1)) {

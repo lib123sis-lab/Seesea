@@ -197,7 +197,7 @@ internal class KeyboardPickerDialog(
             )
         }
         val dialog = builder
-            .setView(content, 0, 0, 0, 0)
+            .setView(android.widget.ScrollView(themed).apply { addView(content) }, 0, 0, 0, 0)
             .setCancelable(true)
             .create()
         dialog.setCanceledOnTouchOutside(true)
@@ -230,6 +230,14 @@ internal class KeyboardPickerDialog(
         SeeseaKeyboard.PINYIN_9 -> R.string.settings_language_mode_pinyin_9
         SeeseaKeyboard.HANDWRITING -> R.string.settings_language_mode_handwriting
         SeeseaKeyboard.ENGLISH -> R.string.settings_language_mode_english
+        SeeseaKeyboard.WUBI -> labelRes
+        SeeseaKeyboard.STROKE -> labelRes
+        SeeseaKeyboard.JAPANESE -> labelRes
+        SeeseaKeyboard.KOREAN -> labelRes
+        SeeseaKeyboard.FRENCH -> labelRes
+        SeeseaKeyboard.GERMAN -> labelRes
+        SeeseaKeyboard.RUSSIAN -> labelRes
+        SeeseaKeyboard.XIAOHE, SeeseaKeyboard.ZIRANMA, SeeseaKeyboard.MICROSOFT -> labelRes
     }
 
     private fun SeeseaKeyboard.glyph(): String = when (this) {
@@ -237,6 +245,14 @@ internal class KeyboardPickerDialog(
         SeeseaKeyboard.PINYIN_9 -> "拼"
         SeeseaKeyboard.HANDWRITING -> "写"
         SeeseaKeyboard.ENGLISH -> "A"
+        SeeseaKeyboard.WUBI -> "五"
+        SeeseaKeyboard.STROKE -> "一"
+        SeeseaKeyboard.JAPANESE -> "あ"
+        SeeseaKeyboard.KOREAN -> "한"
+        SeeseaKeyboard.FRENCH -> "Fr"
+        SeeseaKeyboard.GERMAN -> "De"
+        SeeseaKeyboard.RUSSIAN -> "Я"
+        SeeseaKeyboard.XIAOHE, SeeseaKeyboard.ZIRANMA, SeeseaKeyboard.MICROSOFT -> "双"
     }
 
     private fun SeeseaKeyboard.summary(strings: android.content.res.Resources): String = when (this) {
@@ -249,5 +265,13 @@ internal class KeyboardPickerDialog(
         )
         // P1 的 Alphabet 行写 QWERTY；M-15 只要求显示名是「英语」，底层 ID 不动。
         SeeseaKeyboard.ENGLISH -> "QWERTY"
+        SeeseaKeyboard.WUBI -> strings.getString(R.string.layout_wubi_summary)
+        SeeseaKeyboard.STROKE -> strings.getString(R.string.layout_stroke_summary)
+        SeeseaKeyboard.JAPANESE -> strings.getString(R.string.layout_ja_summary)
+        SeeseaKeyboard.KOREAN -> strings.getString(R.string.layout_ko_summary)
+        SeeseaKeyboard.FRENCH -> "AZERTY"
+        SeeseaKeyboard.GERMAN -> "QWERTZ"
+        SeeseaKeyboard.RUSSIAN -> "ЙЦУКЕН"
+        SeeseaKeyboard.XIAOHE, SeeseaKeyboard.ZIRANMA, SeeseaKeyboard.MICROSOFT -> strings.getString(R.string.sp_summary)
     }
 }

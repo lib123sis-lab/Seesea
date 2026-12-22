@@ -24,7 +24,7 @@ internal object InputCachePolicy {
     fun onTrim(level: Int, enforceStorage: () -> Unit) {
         val models = org.fcitx.fcitx5.android.core.runtime.ModelResidency
         if (models.underPressure(level)) models.pressure(android.os.SystemClock.elapsedRealtime())
-        else models.trim()
+        else models.editorIdle(org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy.canPrewarm)
         if (level < ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) return
         releaseIdle(models.underPressure(level))
         enforceStorage()

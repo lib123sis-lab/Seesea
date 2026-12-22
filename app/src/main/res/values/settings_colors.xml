@@ -1,9 +1,18 @@
 <resources>
-    <color name="settings_background">#F2F5FA</color>
-    <color name="settings_text">#1B1B1F</color>
-    <color name="settings_secondary">#5A5C66</color>
-    <color name="settings_accent">#2563EB</color>
-    <color name="settings_header">#FFFFFF</color>
-    <color name="settings_accent_soft">#DCE2FA</color>
-    <color name="settings_outline">#C9CEDA</color>
+    <!-- Keep the public resource unqualified. A night-qualified value otherwise wins over
+         the activity's runtime theme palette. Fallback colors still track the system. -->
+    <color name="settings_background">@color/settings_background_fallback</color>
+    <color name="settings_background_fallback">#F2F5FA</color>
+    <color name="settings_text">@color/settings_text_fallback</color>
+    <color name="settings_text_fallback">#1B1B1F</color>
+    <color name="settings_secondary">@color/settings_secondary_fallback</color>
+    <color name="settings_secondary_fallback">#5A5C66</color>
+    <color name="settings_accent">@color/settings_accent_fallback</color>
+    <color name="settings_accent_fallback">#2563EB</color>
+    <color name="settings_header">@color/settings_header_fallback</color>
+    <color name="settings_header_fallback">#FFFFFF</color>
+    <color name="settings_accent_soft">@color/settings_accent_soft_fallback</color>
+    <color name="settings_accent_soft_fallback">#DCE2FA</color>
+    <color name="settings_outline">@color/settings_outline_fallback</color>
+    <color name="settings_outline_fallback">#C9CEDA</color>
 </resources>

@@ -21,7 +21,7 @@ object CandidateSyllableText {
     /** Item 39: appended to a chip that cannot show its whole word. */
     const val ELLIPSIS: String = "\u2026"
 
-    /** Item 40: the expanded candidate pager uses the same page size as CandidatesPagingSource. */
+    /** Item 40: the expanded candidate pager uses the same page size as UnboundedCandidatesPagingSource. */
     const val PAGE_SIZE: Int = 48
 
     /** Item 39: longer words cannot stay readable even after AutoScale shrinks them. */

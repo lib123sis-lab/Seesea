@@ -9,6 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PinyinLatticeTest {
+    @Test fun cutsApplyBeforeThePathLimit() {
+        assertEquals(listOf(listOf("xi","an")), PinyinLattice.segmentations("xi'an", table()))
+        val paths = PinyinLattice.segmentations("xi’anxianxianxian", table())
+        assertEquals(PinyinLattice.MAX_PATHS, paths.size)
+        assertTrue(paths.all { it.take(2) == listOf("xi", "an") })
+        assertTrue(PinyinLattice.segmentations("xian".repeat(32) + "q", table()).isEmpty())
+    }
+
 
     private fun table(): NineKeySyllables = NineKeySyllables.forTests(
         listOf(

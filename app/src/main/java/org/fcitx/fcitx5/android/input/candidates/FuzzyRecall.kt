@@ -4,6 +4,8 @@
  */
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
 import android.content.Context
 import org.fcitx.fcitx5.android.data.ranking.FuzzyPreference
 import org.fcitx.fcitx5.android.input.preedit.CommitRemainderPlanner
@@ -24,6 +26,25 @@ internal object FuzzyRecall {
     private const val MIN_WEIGHT = 0.30
 
     private const val MAX_RESULTS = 3
+    private const val DIRECTIONS = "local_fuzzy_direction"
+
+    @Synchronized fun observe(context: Context, typed: String, chosen: String) {
+        val policy = CorrectionPolicy.read(context)
+        if (!policy.automatic || policy.mask == 0 || typed.length !in 2..64) return
+        val code = CommitRemainderPlanner.syllablesOf(typed) ?: return
+        val target = org.fcitx.fcitx5.android.data.ranking.SyllableAligner.align(typed,chosen)
+        if (!target.isAligned || code.size != target.syllables.size) return
+        val ids = code.indices.mapNotNull { policy.direction(code[it],target.syllables[it]) }.distinct()
+        if (ids.isEmpty()) return
+        val p = context.getSharedPreferences(DIRECTIONS,Context.MODE_PRIVATE)
+        val day = System.currentTimeMillis()/86400000L
+        val edit = p.edit()
+        for (id in ids) {
+            val count = AdaptiveCorrection.effective(p.getInt("p$id",0),p.getLong("d$id",day),day)
+            edit.putInt("p$id",minOf(count+1,5)).putLong("d$id",day)
+        }
+        edit.apply()
+    }
 
     /** 整词变体组合上限：四音节 × 每节 3 选也只用前 24 种，避免长串输入放大开销。 */
     private const val MAX_COMBINATIONS = 24
@@ -33,10 +54,24 @@ internal object FuzzyRecall {
      */
     fun words(context: Context, typedSyllable: String, limit: Int = MAX_RESULTS): List<String> {
         if (typedSyllable.length < 2) return emptyList()
+        val policy = CorrectionPolicy.read(context)
+        if (policy.mask == 0) return emptyList()
         val pref = runCatching { FuzzyPreference.get(context) }.getOrNull() ?: return emptyList()
+        val directions = context.getSharedPreferences(DIRECTIONS,Context.MODE_PRIVATE)
         val lexicon = runCatching { NineKeyLexicon.current() }.getOrNull() ?: return emptyList()
         return recall(typedSyllable, lexicon.full, limit) { typed, reading ->
-            runCatching { pref.weightFor(typed, reading) }.getOrDefault(0.0)
+            if (!policy.permits(typed,reading)) 0.0
+            else if (!policy.automatic) 1.0
+            else {
+                val id = policy.direction(typed,reading)
+                when {
+                    id == null -> 0.0
+                    directions.contains("p$id") || directions.contains("p${id xor 1}") ->
+                        AdaptiveCorrection.effective(directions.getInt("p$id",0),directions.getLong("d$id",0),
+                            System.currentTimeMillis()/86400000L) / 5.0
+                    else -> runCatching { pref.weightFor(typed, reading) }.getOrDefault(0.0)
+                }
+            }
         }
     }
 
@@ -145,6 +180,8 @@ internal object FuzzyRecall {
             typed.startsWith("s") -> out.add("sh" + typed.substring(1))
         }
         when {
+            typed.startsWith("f") -> out.add("h" + typed.substring(1))
+            typed.startsWith("h") -> out.add("f" + typed.substring(1))
             typed.startsWith("n") -> out.add("l" + typed.substring(1))
             typed.startsWith("l") -> out.add("n" + typed.substring(1))
         }

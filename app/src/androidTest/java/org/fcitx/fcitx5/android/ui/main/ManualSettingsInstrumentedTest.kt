@@ -239,12 +239,12 @@ class ManualSettingsInstrumentedTest {
         }
     }
 
-    @Test fun numberRowAndTypoSwitchFollowRepeatedClicks() {
+    @Test fun numberRowAndIndependentCorrectionOptions() {
         val keyboard = AppPrefs.getInstance().keyboard
         val number = keyboard.showNumberRow
-        val neighbor = org.fcitx.fcitx5.android.data.correction.NeighborCorrection
+        val policy = org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
         val oldNumber = number.getValue()
-        val oldNeighbor = neighbor.enabled(app)
+        val before = policy.read(app)
         try {
             click("home_keyboard")
             page(org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardSettingsFragment::class.java)
@@ -269,15 +269,18 @@ class ManualSettingsInstrumentedTest {
                 assertEquals(screen().getString(org.fcitx.fcitx5.android.R.string.contacts_suggestion), contacts?.title)
                 assertTrue(screen().findPreference<androidx.preference.Preference>("candidate_content") == null)
             }
-            repeat(6) { index ->
-                click("suggestions_neighbor")
-                verify("suggestions_neighbor", if (index % 2 == 0) !oldNeighbor else oldNeighbor) {
-                    neighbor.enabled(app)
-                }
+            click("suggestions_neighbor")
+            page(org.fcitx.fcitx5.android.ui.main.settings.CorrectionFragment::class.java)
+            main {
+                val rows = screen().preferenceScreen
+                assertEquals(4, rows.preferenceCount)
+                assertEquals(listOf(policy.NEAR, policy.SPELL, policy.MODE),
+                    (0..2).map { rows.getPreference(it).key })
+                assertTrue((0..2).all { rows.getPreference(it).isEnabled })
+                assertEquals(before, policy.read(app))
             }
         } finally {
             number.setValue(oldNumber)
-            neighbor.setEnabled(app, oldNeighbor)
         }
     }
 

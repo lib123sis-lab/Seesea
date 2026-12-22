@@ -381,6 +381,7 @@ namespace Penguin.ClipboardSync {
   public LocalSendService(string stateDirectory, string name, string receivedDirectory, int port = LocalSendDevice.DefaultPort) {
    this.name = name;
    this.receivedDirectory = receivedDirectory;
+   resumeSecret = new Lazy<byte[]>(() => ResumeSecret(Path.Combine(stateDirectory, "localsend", "resume-v1.key")));
    this.port = port;
    identity = LocalSendIdentity.LoadOrCreate(Path.Combine(stateDirectory, "localsend"));
    // Existing server certificates have only the serverAuth EKU. Keep the advertised fingerprint
@@ -406,6 +407,7 @@ namespace Penguin.ClipboardSync {
    Lifetime.ThrowIfCancellationRequested();
    running = true;
    Directory.CreateDirectory(receivedDirectory);
+   PruneCheckpoints();
    StartServer();
    if (LoopbackOnly) return;
    StartDiscovery();
@@ -441,7 +443,7 @@ namespace Penguin.ClipboardSync {
    lock (gate) {
     peers.Clear();
     seenAt.Clear();
-    foreach (var session in sessions.Values) session.Cancel();
+    foreach (var session in sessions.Values) session.Cancel(stopping: true);
     sessions.Clear();
    }
    SetStatus("关闭");
@@ -598,12 +600,76 @@ namespace Penguin.ClipboardSync {
    Respond(stream, 404, "{}");
   }
 
+  // Approval and session tokens are never persisted. Only this installation's random
+  // secret and uncommitted file bytes survive a restart. Legacy peers ignore the fields.
+  readonly Lazy<byte[]> resumeSecret;
+  static byte[] ResumeSecret(string path) {
+   try {
+    if (!File.Exists(path)) {
+     using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+     output.Write(RandomNumberGenerator.GetBytes(32));
+    }
+    return new FileInfo(path).Length == 32 ? File.ReadAllBytes(path) : null;
+   } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { return null; }
+  }
+
+  internal string ResumeKey(string peer, string hash) {
+   if (FileDigest.Normalize(peer).Length != 64 || hash?.Length != 64 || resumeSecret.Value == null) return "";
+   return FileDigest.ToHex(HMACSHA256.HashData(resumeSecret.Value,
+    Encoding.UTF8.GetBytes("Seesea-resume-v1/" + peer + "/" + hash)));
+  }
+
+  static string Prefix(string path, long count, Func<bool> cancelled = null) {
+   using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+   using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+   byte[] data = new byte[65536];
+   while (count > 0) {
+    if (cancelled?.Invoke() == true) throw new OperationCanceledException();
+    int read = input.Read(data, 0, (int)Math.Min(data.Length, count));
+    if (read <= 0) throw new EndOfStreamException();
+    hash.AppendData(data, 0, read);
+    count -= read;
+   }
+   return FileDigest.ToHex(hash.GetHashAndReset());
+  }
+
+  string CheckpointDirectory() {
+   string path = Path.GetFullPath(Path.Combine(receivedDirectory, ".seesea-resume-v1"));
+   var dir = Directory.CreateDirectory(path);
+   if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Invalid checkpoint directory");
+   if ((dir.Attributes & FileAttributes.Hidden) == 0) dir.Attributes |= FileAttributes.Hidden;
+   return path;
+  }
+
+  internal string CheckpointPath(string sender, string key, string hash, long size, string name) {
+   if (size < 1048576 || FileDigest.Normalize(sender).Length != 64 ||
+       key?.Length != 64 || hash?.Length != 64) return null;
+   string id = string.Join("/", Fingerprint, sender, key, hash, size.ToString(CultureInfo.InvariantCulture), name);
+   return Path.Combine(CheckpointDirectory(), FileDigest.ToHex(SHA256.HashData(Encoding.UTF8.GetBytes(id))) + ".part");
+  }
+
+  void PruneCheckpoints() {
+   try {
+    if (!Directory.Exists(Path.Combine(receivedDirectory, ".seesea-resume-v1"))) return;
+    foreach (var file in new DirectoryInfo(CheckpointDirectory()).EnumerateFiles("*.part")) {
+     if ((file.Attributes & FileAttributes.ReparsePoint) != 0 || file.Name.Length != 69 ||
+         FileDigest.Normalize(Path.GetFileNameWithoutExtension(file.Name)).Length != 64) continue;
+     var age = DateTime.UtcNow - file.LastWriteTimeUtc;
+     if (age < TimeSpan.Zero || age > TimeSpan.FromDays(1)) {
+      try { file.Delete(); } catch (IOException) { } // Active writes are opened exclusively.
+     }
+    }
+   } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { }
+  }
+
   sealed class PendingFile {
    public string Id;
    public string FileName;
    public long Size;
    public string Token;
    public string Partial;
+   public string ResumeKey;
+   public string Checkpoint;
    public long Offset;
    /// <summary>Optional SHA-256 announced in prepare-upload (LocalSend 2.1 FileDto.sha256).</summary>
    public string Sha256;
@@ -615,10 +681,10 @@ namespace Penguin.ClipboardSync {
    public string Host = "";
    /// <summary>Set when the sender calls /cancel; the upload loop stops and deletes the ".part" file.</summary>
    public volatile bool Cancelled;
-   public void Cancel() {
+   public void Cancel(bool stopping = false) {
     Cancelled = true;
     foreach (var pending in Files.Values) {
-     if (pending.Token != null && pending.Partial != null) {
+     if (pending.Token != null && pending.Partial != null && !(stopping && pending.Checkpoint != null)) {
       try { File.Delete(pending.Partial); } catch (Exception) { }
      }
     }
@@ -691,11 +757,13 @@ namespace Penguin.ClipboardSync {
      return;
     }
    }
+   string senderFingerprint = "";
    var session = new Session { Id = Guid.NewGuid().ToString(), SenderAlias = request.RemoteHost, Host = request.RemoteHost };
    if (map.TryGetValue("info", out object info) && info is Dictionary<string, object> infoMap) {
     var device = LocalSendDevice.FromJson(LsJsonObject(infoMap), request.RemoteHost);
     if (device != null) {
      Register(device);
+     senderFingerprint = FileDigest.Normalize(device.Fingerprint);
      session.SenderAlias = string.IsNullOrEmpty(device.Alias) ? request.RemoteHost : device.Alias;
     }
    }
@@ -708,6 +776,7 @@ namespace Penguin.ClipboardSync {
       FileName = LsJson.Str(entry, "fileName") ?? "file",
       Size = LsJson.Long(entry, "size", 0),
       Token = Guid.NewGuid().ToString(),
+      ResumeKey = FileDigest.Normalize(LsJson.Str(entry, "seeseaKey")),
       Sha256 = FileDigest.Normalize(LsJson.Str(entry, "sha256"))
      };
     }
@@ -719,6 +788,24 @@ namespace Penguin.ClipboardSync {
     Sha256 = session.Files.Count == 1 ? session.Files.Values.First().Sha256 : null
    };
    if (!Confirmed(request, stream, offer, Approved)) return;
+   PruneCheckpoints();
+   var checks = new Dictionary<string, object>();
+   foreach (var item in session.Files.Values) {
+    try {
+     string path = CheckpointPath(senderFingerprint, item.ResumeKey, item.Sha256, item.Size, item.FileName);
+     if (path == null) continue;
+     var infoFile = new FileInfo(path);
+     if (infoFile.Exists && (infoFile.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+     item.Checkpoint = path;
+     if (!infoFile.Exists || infoFile.Length <= 0 || infoFile.Length >= item.Size) continue;
+     long count = infoFile.Length;
+     checks[item.Id] = new Dictionary<string, object> { ["offset"] = count, ["prefix"] = Prefix(path, count) };
+     item.Partial = path;
+     item.Offset = count;
+    } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) {
+     item.Checkpoint = null;
+    }
+   }
    lock (gate) {
     if (!running) return;
     PruneApprovals();
@@ -737,7 +824,9 @@ namespace Penguin.ClipboardSync {
      .Append("\"size\":").Append(pending.Size.ToString(CultureInfo.InvariantCulture)).Append(',')
      .Append("\"token\":").Append(LsJson.Escape(pending.Token)).Append('}');
    }
-   builder.Append("}}");
+   builder.Append('}');
+   if (checks.Count > 0) builder.Append(",\"seeseaCheckpoints\":").Append(LsJsonObject(checks));
+   builder.Append('}');
    Respond(stream, 200, builder.ToString());
   }
 
@@ -793,10 +882,15 @@ namespace Penguin.ClipboardSync {
         session.Files.TryGetValue(fileId, out var file) && file.Token != null && file.Token == token) {
      if (request.Path == LocalSendDevice.ApiPrefix + "/resume") {
       resumeOffset = file.Offset.ToString(CultureInfo.InvariantCulture);
-     } else if (request.ContentLength == file.Size - file.Offset &&
-         (file.Offset == 0 || (request.Query.TryGetValue("offset", out var at) && at == file.Offset.ToString(CultureInfo.InvariantCulture)))) {
-      pending = file;
-      pending.Token = null;
+     } else {
+      request.Query.TryGetValue("offset", out var at);
+      long offset = file.Checkpoint != null && at == "0" ? 0 : file.Offset;
+      if (request.ContentLength == file.Size - offset &&
+          ((offset == 0 && at == null) || at == offset.ToString(CultureInfo.InvariantCulture))) {
+       pending = file;
+       pending.Offset = offset;
+       pending.Token = null;
+      }
      }
     }
    }
@@ -815,8 +909,12 @@ namespace Penguin.ClipboardSync {
    ReportReceiveProgress(progressTag, 0, null);
    try {
     target = UniqueTarget(pending.FileName);
-    temp = pending.Partial ?? Path.Combine(Path.GetDirectoryName(target), Guid.NewGuid().ToString("N") + ".part");
-    using (var output = new FileStream(temp, received > 0 ? FileMode.Open : FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None)) {
+    temp = pending.Checkpoint ?? pending.Partial ?? Path.Combine(Path.GetDirectoryName(target), Guid.NewGuid().ToString("N") + ".part");
+    if (pending.Checkpoint != null && (CheckpointDirectory() != Path.GetDirectoryName(temp) ||
+        (File.Exists(temp) && (File.GetAttributes(temp) & FileAttributes.ReparsePoint) != 0)))
+     throw new IOException("Invalid checkpoint");
+    var mode = received > 0 ? FileMode.Open : pending.Checkpoint != null ? FileMode.Create : FileMode.CreateNew;
+    using (var output = new FileStream(temp, mode, FileAccess.ReadWrite, FileShare.None)) {
      ownsTemp = true;
      using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
      byte[] buffer = new byte[64 * 1024];
@@ -894,8 +992,8 @@ namespace Penguin.ClipboardSync {
      status = FileOutcomeStatus.Cancelled;
      reason = running ? "发送端已取消。" : "已关闭多端互联。";
     }
-    if (interrupted && ownsTemp && pending.Offset == 0 && received > 0 && received < pending.Size &&
-        pending.Sha256?.Length == 64 && request.Query.TryGetValue("offset", out var start) && start == "0") {
+    if (interrupted && ownsTemp && received > 0 && received < pending.Size &&
+        pending.Sha256?.Length == 64 && request.Query.TryGetValue("offset", out var start) && start == pending.Offset.ToString(CultureInfo.InvariantCulture)) {
      lock (gate) {
       if (running && !session.Cancelled && sessions.ContainsKey(session.Id)) {
        pending.Partial = temp;
@@ -905,16 +1003,17 @@ namespace Penguin.ClipboardSync {
        session.LastActivity = Environment.TickCount64;
        System.Threading.Tasks.Task.Delay(45000).ContinueWith(_ => {
         lock (gate) {
-         if (pending.Token == null) return;
+         if (pending.Token == null || pending.Offset != received) return;
          session.Files.Remove(fileId);
          if (session.Files.Count == 0) sessions.Remove(session.Id);
-         try { File.Delete(temp); } catch (Exception) { }
+         if (pending.Checkpoint == null) try { File.Delete(temp); } catch (Exception) { }
         }
        });
       }
      }
     }
-    if (!retained && ownsTemp && status != FileOutcomeStatus.Success && temp.Length > 0) {
+    if (!retained && ownsTemp && status != FileOutcomeStatus.Success && temp.Length > 0 &&
+        !(!running && pending.Checkpoint != null && received > 0 && received < pending.Size)) {
      try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception) { }
     }
     ReportReceiveProgress(progressTag, status == FileOutcomeStatus.Success ? 1 : 0, status == FileOutcomeStatus.Success);
@@ -1242,7 +1341,20 @@ namespace Penguin.ClipboardSync {
    // Hash once per file: the value is announced in prepare-upload and kept on the result row.
    var declaredHashes = new string[files.Count];
    var sizes = new long[files.Count];
+   string approvedSession = null;
    void CancelFrom(int index) {
+    if (running && !string.IsNullOrEmpty(approvedSession)) {
+     try {
+      using var cancelConnection = OpenConnection(peer);
+      string query = "?sessionId=" + Uri.EscapeDataString(approvedSession);
+      cancelConnection.Stream.Write(Encoding.ASCII.GetBytes("POST " + LocalSendDevice.ApiPrefix +
+        "/cancel" + query + " HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+      cancelConnection.Stream.Flush();
+     } catch (Exception ex) when (ex is IOException || ex is SocketException || ex is OperationCanceledException ||
+         ex is System.Security.Authentication.AuthenticationException || ex is ObjectDisposedException) {
+      // A stopped peer must not turn a user cancellation into a failed retry.
+     }
+    }
     result.Cancelled = true;
     for (int rest = index; rest < files.Count; rest++)
      result.Files.Add(OutboundResult(peer, files[rest], declaredHashes[rest], FileOutcomeStatus.Cancelled,
@@ -1280,6 +1392,8 @@ namespace Penguin.ClipboardSync {
      .Append("\"fileType\":").Append(LsJson.Escape("application/octet-stream"));
     // LocalSend 2.1 FileDto.sha256 is an optional field: receivers that understand it verify the
     // payload, receivers that do not simply ignore it (the Android FileEntry already parses it).
+    if (sizes[i] >= 1048576 && ResumeKey(peer.Fingerprint, declaredHashes[i]) is { Length: 64 } resumeKey)
+     entries.Append(",\"seeseaKey\":").Append(LsJson.Escape(resumeKey));
     if (!string.IsNullOrEmpty(declaredHashes[i])) entries.Append(",\"sha256\":").Append(LsJson.Escape(declaredHashes[i]));
     entries.Append('}');
    }
@@ -1294,6 +1408,7 @@ namespace Penguin.ClipboardSync {
      result.Files.Add(OutboundResult(peer, files[i], declaredHashes[i], FileOutcomeStatus.Failed, prepareFailure));
     return result;
    }
+   if (prepared.Resume) approvedSession = prepared.sessionId;
    for (int i = 0; i < files.Count; i++) {
     if (!running || (cancelled != null && cancelled())) {
      CancelFrom(i);
@@ -1321,7 +1436,11 @@ namespace Penguin.ClipboardSync {
        (sent, total) => progress?.Invoke(name, total == 0 ? 1 : (double)sent / total), resumable, offset);
      }
      int? status;
-     try { status = Send(0); }
+     long initial = 0;
+     if (resumable && prepared.Checks.TryGetValue(id, out var check) && check.Offset > 0 &&
+         check.Offset < sizes[i] && check.Prefix.Length == 64 &&
+         Prefix(files[i], check.Offset, cancelled) == check.Prefix) initial = check.Offset;
+     try { status = Send(initial); }
      catch (Exception ex) when (resumable && (ex is IOException || ex is SocketException)) { status = null; }
      if (resumable && (status == null || status == 500)) {
       foreach (int delay in new[] { 350, 1100, 2600 }) {
@@ -1334,10 +1453,12 @@ namespace Penguin.ClipboardSync {
         var bytes = Encoding.ASCII.GetBytes("POST " + LocalSendDevice.ApiPrefix + "/resume" + query + " HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         probe.Stream.Write(bytes, 0, bytes.Length);
         var response = ReadResponse(probe.Stream, 32);
-        if (response?.Code != 200 || !long.TryParse(response.Body, out offset) || offset <= 0 || offset >= sizes[i]) continue;
+        if (response?.Code != 200 || !long.TryParse(response.Body, out offset) || offset <= initial || offset >= sizes[i]) continue;
        } catch (Exception ex) when (ex is IOException || ex is SocketException) { continue; }
-       status = Send(offset);
-       break;
+       initial = offset;
+       try { status = Send(offset); }
+       catch (Exception ex) when (ex is IOException || ex is SocketException) { status = null; }
+       if (status != null && status != 500) break;
       }
      }
      long elapsed = Environment.TickCount64 - fileStarted;
@@ -1465,7 +1586,9 @@ namespace Penguin.ClipboardSync {
    }
   }
 
-  internal sealed class Prepared { public bool Resume; public string sessionId; public Dictionary<string, string> tokens; }
+  internal sealed class Prepared {
+   internal Dictionary<string, (long Offset, string Prefix)> Checks = new(StringComparer.Ordinal);
+   public bool Resume; public string sessionId; public Dictionary<string, string> tokens; }
 
   Prepared PrepareUploadRemote(SslStream ssl, string json, string pin, out string failure) {
    byte[] payload = Encoding.UTF8.GetBytes(json);
@@ -1518,7 +1641,15 @@ namespace Penguin.ClipboardSync {
      if (!string.IsNullOrEmpty(token)) tokens[pair.Key] = token;
     }
    }
-   return new Prepared { Resume = map.TryGetValue("seeseaResume", out var flag) && flag is true, sessionId = sessionId, tokens = tokens };
+   var result = new Prepared { Resume = map.TryGetValue("seeseaResume", out var flag) && flag is true, sessionId = sessionId, tokens = tokens };
+   if (result.Resume && map.TryGetValue("seeseaCheckpoints", out var data) && data is Dictionary<string, object> checks) {
+    foreach (var pair in checks) {
+     if (tokens.ContainsKey(pair.Key) && pair.Value is Dictionary<string, object> checkpoint) {
+      result.Checks[pair.Key] = (LsJson.Long(checkpoint, "offset", 0), FileDigest.Normalize(LsJson.Str(checkpoint, "prefix")));
+     }
+    }
+   }
+   return result;
   }
 
   int? UploadRemote(SslStream ssl, string sessionId, string fileId, string token, string path,
@@ -1544,7 +1675,7 @@ namespace Penguin.ClipboardSync {
      ssl.Write(buffer, 0, read);
      sent += read;
      long now = Environment.TickCount64;
-     if (sent == read || sent == size || now - lastUpdate >= 250) {
+     if (sent == offset + read || sent == size || now - lastUpdate >= 250) {
       lastUpdate = now;
       progress?.Invoke(sent, size);
      }

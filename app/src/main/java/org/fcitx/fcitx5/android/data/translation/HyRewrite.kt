@@ -18,7 +18,6 @@ internal object HyRewrite {
 
     private val negation = Regex("""不能|不|没|别|未|勿|禁止|无|否|莫|拒绝|\b(?:no|not|never|without)\b|n[’']t\b""", RegexOption.IGNORE_CASE)
 
-    fun speechLanguage(text: String) = if (text.any { it in '一'..'鿿' }) 0 else 1
 
     fun selectedLanguage(text: String, preferred: Int): Int = when {
         text.any { it in 'ぁ'..'ヿ' } -> 2

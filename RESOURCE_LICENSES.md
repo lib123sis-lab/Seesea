@@ -59,6 +59,7 @@ app/src/main/assets/theme/v057/mascots.png由本轮内置imagegen依据用户提
 |MusicBrainz词条|data/music/v054/README.md，核心元数据CC0来源|歌曲/艺术家名称元数据，不声称具有现代歌词许可|
 |古典诗词语音校对|data/voice/v2许可及来源|保留原许可与来源；未补入未授权现代歌词|
 |Vosk中文/英文小模型|assets/voice/NOTICE.txt和Apache2文本|保留固定模型归档及声明，不声称真实识别率|
+|FrequencyWords 2018 法语、德语、俄语补全|[Hermit Dave / OpenSubtitles](https://github.com/hermitdave/FrequencyWords/tree/master/content/2018)，keyboards/COMPLETION-LICENSE.txt|各取频次前两万条中的字母词，生成前缀索引。三个索引单独适用 CC BY-SA 4.0。|
 |PP-OCRv5 rec.onnx、ONNX Runtime|handwriting/SOURCES.txt、Apache2/MIT文本|保留来源修订和许可|
 |Tegaki handwriting-zh_CN.model / Zinnia|handwriting/SOURCES.txt、LGPL2.1/BSD文本|保留模型哈希及许可|
 |中英/英中OPUS-MT量化权重及分词器|translation/NOTICE.txt、manifest.json、CC-BY4/Apache2、SentencePiece/ORT许可|保留原权重及固定来源，未训练替代品|

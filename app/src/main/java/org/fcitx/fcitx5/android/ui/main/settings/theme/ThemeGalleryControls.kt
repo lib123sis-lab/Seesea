@@ -102,7 +102,13 @@ internal class GalleryOverview(context: android.content.Context) : LinearLayout(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val wide = MeasureSpec.getSize(widthMeasureSpec) > MeasureSpec.getSize(heightMeasureSpec)
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val wide = w >= dp(840) || (w > h && w >= dp(540))
+        val tablet = (w >= dp(600) || resources.configuration.smallestScreenWidthDp >= 600) && h >= dp(440)
+        val inset = maxOf(dp(12), (w - dp(if (wide) 1000 else 560)) / 2)
+        if (paddingLeft != inset) setPadding(inset, paddingTop, inset, paddingBottom)
+        gravity = if (tablet) Gravity.CENTER_VERTICAL else Gravity.TOP
         orientation = if (wide) HORIZONTAL else VERTICAL
         val controls = getChildAt(0) as? LinearLayout
         val settings = controls?.getChildAt(0) as? LinearLayout
@@ -113,17 +119,18 @@ internal class GalleryOverview(context: android.content.Context) : LinearLayout(
         val gap = if (available < dp(500)) dp(4) else dp(10)
         val budget = (available - gap * (if (wide) 1 else 2)).coerceAtLeast(0)
         val count = rows + if (wide) 1 else 6
-        val unit = minOf(dp(48), (budget - dp(8)).coerceAtLeast(0) / count)
+        val unit = minOf(dp(if (tablet) 88 else 48), (budget - dp(8)).coerceAtLeast(0) / count)
         val settingsHeight = minOf(budget, unit * rows + dp(8))
-        val heroHeight = minOf(dp(124), (budget - settingsHeight - (if (wide) 0 else unit * 5)).coerceAtLeast(0))
+        val heroHeight = minOf(dp(if (tablet) 260 else 124), (budget - settingsHeight - (if (wide) 0 else unit * 5)).coerceAtLeast(0))
         settings?.layoutParams?.height = settingsHeight
         (controls?.getChildAt(1)?.layoutParams as? LinearLayout.LayoutParams)?.apply {
             height = heroHeight
             topMargin = gap
         }
         val controlHeight = heroHeight + gap + settingsHeight
-        val linkHeight = minOf(dp(62) * 5, if (wide) available else budget - heroHeight - settingsHeight)
-        val iconSize = minOf(dp(36), (linkHeight / 5 - dp(8)).coerceAtLeast(0))
+        val linkHeight = if (wide && tablet) controlHeight
+            else minOf(dp(if (tablet) 94 else 62) * 5, if (wide) available else budget - heroHeight - settingsHeight)
+        val iconSize = minOf(dp(if (tablet) 44 else 36), (linkHeight / 5 - dp(8)).coerceAtLeast(0))
         (getChildAt(1) as? LinearLayout)?.let { links ->
             for (index in 0 until links.childCount) {
                 val row = links.getChildAt(index) as? LinearLayout ?: continue

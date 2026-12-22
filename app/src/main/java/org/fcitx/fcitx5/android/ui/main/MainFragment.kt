@@ -108,8 +108,51 @@ class MainFragment : PaddingPreferenceFragment() {
         findPreference<MenuRow>("about")?.badge = UpdateChecks.showBadge(requireContext())
     }
 
+    private var sideCover: View? = null
+    private var setupButton: TextView? = null
+    private lateinit var heading: HomeMasthead
+
+    override fun onCreateView(inflater: android.view.LayoutInflater, container: android.view.ViewGroup?,
+                              savedInstanceState: Bundle?): View {
+        val list = super.onCreateView(inflater, container, savedInstanceState)
+        val config = resources.configuration
+        if (!HomeLayout.split(config.screenWidthDp, config.screenHeightDp)) return list
+        val density = resources.displayMetrics.density
+        return android.widget.LinearLayout(requireContext()).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            val gap = (16 * density).toInt()
+            setPadding(gap, gap, 0, gap)
+            val cover = inflater.inflate(R.layout.home_masthead, this, false)
+            sideCover = cover
+            val artwork = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(cover, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+                val setup = com.google.android.material.button.MaterialButton(context).apply {
+                    visibility = View.GONE
+                    setOnClickListener { openImeSystemFlow() }
+                    isAllCaps = false
+                    minimumHeight = (54 * density).toInt()
+                }
+                setupButton = setup
+                addView(setup, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap / 2 })
+            }
+            addView(artwork, android.widget.LinearLayout.LayoutParams(
+                (HomeLayout.panelWidth(config.screenWidthDp, org.fcitx.fcitx5.android.data.theme.ThemeManager.activeTheme.name) * density).toInt(), -1
+            ).apply { bottomMargin = gap })
+            addView(list, android.widget.LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+
+    override fun onDestroyView() {
+        sideCover = null
+        setupButton = null
+        super.onDestroyView()
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        sideCover?.let { heading.bindCover(it, true) }
         // The artwork is edge to edge. Rows own their horizontal margins on this page.
         listView.setPadding(0, 0, 0, listView.paddingBottom)
     }
@@ -170,7 +213,7 @@ class MainFragment : PaddingPreferenceFragment() {
         }
         if (state == renderedImeState) return
         renderedImeState = state
-        row.isVisible = state != ImeHomeState.Current
+        row.isVisible = setupButton == null && state != ImeHomeState.Current
         when (state) {
             ImeHomeState.Current -> Unit
             ImeHomeState.Enabled -> {
@@ -179,6 +222,10 @@ class MainFragment : PaddingPreferenceFragment() {
             ImeHomeState.Disabled -> {
                 row.title = getString(R.string.settings_home_enable_ime)
             }
+        }
+        setupButton?.apply {
+            visibility = if (state == ImeHomeState.Current) View.GONE else View.VISIBLE
+            text = row.title
         }
     }
 
@@ -196,6 +243,9 @@ class MainFragment : PaddingPreferenceFragment() {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
             addPreference(HomeMasthead(context, this@MainFragment).apply {
                 key = "home_masthead"
+                heading = this
+                val config = context.resources.configuration
+                isVisible = !HomeLayout.split(config.screenWidthDp, config.screenHeightDp)
                 isPersistent = false
             })
             imeRow = Preference(context).apply {

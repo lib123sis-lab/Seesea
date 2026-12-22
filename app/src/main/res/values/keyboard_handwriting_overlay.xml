@@ -1,9 +1,8 @@
 <resources>
-    <string name="keyboard_handwriting_open">Handwrite on keyboard</string>
-    <string name="keyboard_handwriting_error">Recognition unavailable. Check handwriting models.</string>
     <string name="keyboard_handwriting_finish_preedit">Finish the current input first</string>
     <string name="keyboard_handwriting_switch_title">Switch to handwriting?</string>
     <string name="keyboard_handwriting_switch_message">The uncommitted pinyin will be discarded; text already in the editor is kept.</string>
-    <string name="keyboard_handwriting_unavailable">Handwriting is unavailable in this field</string>
-    <string name="keyboard_handwriting_mode_summary">Keep the keys visible while you write. Turn off to use a separate writing pad.</string>
+    <string name="ink_mode_keyboard">Keyboard handwriting</string>
+    <string name="ink_mode_pad">Handwriting pad</string>
+    <string name="ink_mode_typing">Typing only</string>
 </resources>

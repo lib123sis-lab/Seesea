@@ -7,9 +7,7 @@ import android.content.SharedPreferences
 /**
  * M-19：语言页与键盘内「长按空格」面板共用的单一份有序状态。
  *
- * 四个模式 ID 是稳定契约，绝不能再改（键盘内 `SeeseaKeyboard`、宿主长按面板、
- * `language-page-keyboards` 里的历史值都按这四个字符串读）：
- * `pinyin_26` / `pinyin_9` / `handwriting` / `english`。
+ * 模式 ID 由语言页、键盘选择面板和地球键共用，保留已有 ID 以兼容历史设置。
  *
  * 状态存放在 `language-page-keyboards` 这份 prefs 里，与键盘内面板保持同一组 key：
  *  - [KEY_ORDER]：全部兼容模式的有序 id（逗号分隔），设置页排序只改这里；
@@ -20,11 +18,21 @@ import android.content.SharedPreferences
  * 键盘内 `KeyboardPickerPanel` 读 `order`、`enabled` 与 `current`，所以设置页删掉的键盘
  * 也会从长按面板里消失；两边共用同一份有序状态。
  */
-enum class KeyboardMode(val id: String) {
+enum class KeyboardMode(val id: String, val profile: String? = null) {
     Pinyin26("pinyin_26"),
     Pinyin9("pinyin_9"),
     Handwriting("handwriting"),
-    English("english");
+    English("english"),
+    Wubi("wubi"), Stroke("stroke"),
+    Xiaohe("sp_xiaohe", "Xiaohe"),
+    Ziranma("sp_ziranma", "Ziranma"),
+    Microsoft("sp_ms", "MS"),
+    Japanese("ja"), Korean("ko"),
+    French("fr"), German("de"), Russian("ru");
+
+    val localCode: Boolean get() = this == Wubi || this == Stroke || this == Japanese || this == Korean
+    val direct: Boolean get() = localCode || this == French || this == German || this == Russian
+    val defaultEnabled: Boolean get() = profile == null && !direct
 
     /**
      * M-70：旧 `input-tools.mode` 的兼容投影值。
@@ -33,13 +41,13 @@ enum class KeyboardMode(val id: String) {
      */
     val imeModeName: String
         get() = when (this) {
-            Pinyin26, Pinyin9 -> "PINYIN"
+            Pinyin26, Pinyin9, Xiaohe, Ziranma, Microsoft -> "PINYIN"
             Handwriting -> "HANDWRITING"
-            English -> "ENGLISH"
+            Wubi, Stroke, Japanese, Korean, English, French, German, Russian -> "ENGLISH"
         }
 
     companion object {
-        /** 本构建内置、可离线使用的全部模式；顺序即首次安装的默认顺序。 */
+        /** 可用模式全集。双拼按需添加，不改变原有安装的默认键盘。 */
         val compatible: List<KeyboardMode> = entries.toList()
 
         fun of(id: String?): KeyboardMode? = id?.let { value -> entries.firstOrNull { it.id == value } }
@@ -48,7 +56,7 @@ enum class KeyboardMode(val id: String) {
 
 /** M-19 要求的同一份有序状态快照；UI 每次变更后重新取一份。 */
 data class KeyboardModeSnapshot(
-    /** 本构建内置的兼容模式（固定四项）。 */
+    /** 本构建内置的兼容模式。 */
     val compatibleIds: List<String>,
     /** 设置页当前展示的键盘，有序子集。 */
     val enabledIds: List<String>,
@@ -59,6 +67,7 @@ data class KeyboardModeSnapshot(
     /** 旧偏好到模式 id 的一次性映射（`nine_key_keyboard` → `pinyin_9` / `pinyin_26`）。 */
     val legacyMapping: Map<String, String>
 ) {
+    val handwritingAdded: Boolean get() = KeyboardMode.Handwriting.id in enabledIds
     val enabled: List<KeyboardMode> get() = enabledIds.mapNotNull(KeyboardMode::of)
 
     val selected: KeyboardMode
@@ -191,7 +200,7 @@ class KeyboardModeStore(
             editor.putString(KEY_ORDER, KeyboardMode.compatible.joinToString(",") { it.id })
         }
         if (prefs.getString(KEY_ENABLED, null) == null) {
-            editor.putString(KEY_ENABLED, KeyboardMode.compatible.joinToString(",") { it.id })
+            editor.putString(KEY_ENABLED, KeyboardMode.compatible.filter { it.defaultEnabled }.joinToString(",") { it.id })
         }
         editor.putBoolean(KEY_LEGACY_MAPPED, true).apply()
     }
@@ -214,7 +223,7 @@ class KeyboardModeStore(
     /** 启用集合：过滤非法/重复，空则回退到全部可用项，并保持 [order] 的相对次序。 */
     private fun normalizeEnabled(stored: List<String>, order: List<String>): List<String> {
         val requested = stored.mapNotNull(KeyboardMode::of).map { it.id }.distinct()
-        if (requested.isEmpty()) return order
+        if (requested.isEmpty()) return order.filter { KeyboardMode.of(it)?.defaultEnabled == true }
         return order.filter { it in requested }
     }
 

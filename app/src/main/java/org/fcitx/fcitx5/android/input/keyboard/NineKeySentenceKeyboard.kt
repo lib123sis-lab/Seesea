@@ -1,13 +1,23 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.keyboard
 
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
 import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
 import android.os.Trace
 import android.util.TypedValue
 import org.fcitx.fcitx5.android.core.runtime.FixtureTimingTrace
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLiteralLetters
-import org.fcitx.fcitx5.android.input.candidates.NineKeyNeighborTolerance
+import org.fcitx.fcitx5.android.data.correction.NeighborCorrection
+import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -102,12 +112,6 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
 
         /** 任务 3：无法识别时的原样上屏候选前缀。 */
         private const val LITERAL_CANDIDATE_PREFIX = "原样上屏："
-
-        /**
-         * 二.9：低于这个长度只可能切出一段，分段候选与普通候选重合，不必再跑一次 DP。
-         * 四位起才可能出现「两个双字词」这类真正值得分开上屏的串。
-         */
-        private const val SEGMENTED_PLAN_MIN_DIGITS = NineKeySentenceDecoder.MIN_DIGITS
 
         /**
          * 逐音节回选：最多记多少段已上屏的文字。一段两三个字，32 段足够覆盖一次长句会话，
@@ -1221,7 +1225,8 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     private fun computeSegmentRun(buffer: String, syllables: NineKeySyllables): SegmentRun {
         // #9: DP first; if it explains the whole run keep its beams. Greedy and mixed splits
         // are only fallbacks, so a well-formed run never loses its ranked DP alternatives.
-        val dp = prefixSession.segment(buffer, syllables)
+        val dp = prefixSession.segment(buffer, syllables,
+            NineKeySegmenter.SegmentOptions(fuzzyMask = CorrectionPolicy.read(context,true).mask))
         if (dp.isNotEmpty()) return SegmentRun(dp, false)
         val greedy = NineKeySegmenter.segmentGreedy(buffer, syllables)
         if (greedy != null) return SegmentRun(listOf(greedy), false)
@@ -1231,7 +1236,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
 
     /** 分段缓存的键：数字串 + 音节表身份（换表后旧切分不能再用）。 */
     private fun segmentMemoLabel(buffer: String, syllables: NineKeySyllables): String =
-        buffer + '|' + System.identityHashCode(syllables)
+        buffer + '|' + System.identityHashCode(syllables) + "|" + CorrectionPolicy.read(context,true).mask
 
     /**
      * P：取词结果的缓存。同一串的二次发布直接复用上一次的候选列表，不再重跑八表查询与
@@ -1277,7 +1282,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         append('|').append(lexicon.full.size)
         append('|').append(ordered.size)
         append('|').append(selectedSegmentation)
-        append('|').append(if (NineKeyPrefs.fuzzy(context)) 1 else 0)
+        append('|').append(CorrectionPolicy.read(context,true).hashCode())
         append('|').append(lastCommittedWord?.hashCode() ?: 0)
         append('|').append(selectedLetter?.code ?: -1)
         // B：左列点选的切分/拼音会改变取词顺序（orderedForPicks），缓存的键必须带上它们，
@@ -1312,6 +1317,64 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
      */
     private val candidatePool = NineKeyCandidatePoolStore()
 
+    private var adaptiveJob: Job? = null
+    private var adaptiveCode = ""
+    private var adaptivePolicy: CorrectionPolicy? = null
+    private var adaptiveHits = emptyList<AdaptiveCorrection.Hit>()
+    private var adaptiveEpoch = 0L
+
+    private fun resetAdaptive() {
+        adaptiveJob?.cancel()
+        adaptiveJob = null
+        adaptiveEpoch++
+        adaptiveCode = ""
+        adaptiveHits = emptyList()
+    }
+
+    // Main-thread snapshot only. Keep the completed code, even for empty
+    // results, so a DP refresh or our own publication cannot resubmit it.
+    private fun corrections(code: String, eligible: Boolean): List<AdaptiveCorrection.Hit> {
+        val service = imeService()
+        val connection = service?.currentInputConnection
+        if (!eligible || code.length !in 4..64 || service == null || connection == null ||
+            !isAttachedToWindow || !NeighborCorrection.enabled(context) ||
+            org.fcitx.fcitx5.android.input.PasswordFieldPolicy.isPassword(service.currentInputEditorInfo)) {
+            if (adaptiveCode.isNotEmpty()) resetAdaptive()
+            return emptyList()
+        }
+        val policy = CorrectionPolicy.read(context,true)
+        if (adaptiveCode == code && adaptivePolicy == policy) return adaptiveHits
+        adaptivePolicy = policy
+        resetAdaptive()
+        adaptiveCode = code
+        val epoch = adaptiveEpoch
+        val editor = service.inputSessionId
+        val edit = service.directEditGeneration
+        val personal = currentLearningSession() != null
+        val weights = AdaptiveCorrection.weights(context, code, personal)
+        val previous = lastCommittedWord.takeIf { personal }
+        adaptiveJob = service.lifecycleScope.launch {
+            delay(if (code.length >= 12) 32L else 60L)
+            val hits = withContext(Dispatchers.Default) {
+                AdaptiveCorrection.suggest(code, weights, previous, policy) { ensureActive() }
+            }
+            if (epoch != adaptiveEpoch) return@launch
+            if (!isAttachedToWindow || digitBuffer != code || service.inputSessionId != editor ||
+                service.currentInputConnection !== connection || edit != service.directEditGeneration ||
+                policy != CorrectionPolicy.read(context,true) || personal != (currentLearningSession() != null)) {
+                resetAdaptive()
+                return@launch
+            }
+            adaptiveHits = hits
+            if (hits.isNotEmpty()) {
+                lastPublishSignature = null
+                candidatePool.invalidate()
+                publishLocalCandidates()
+            }
+        }
+        return emptyList()
+    }
+
     private fun publishSignature(buffer: String): String {
         val lexicon = NineKeyLexicon.current()
         return NineKeyCandidatePoolStamp.of(
@@ -1329,7 +1392,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             dpBuffer = plans.dpCacheBuffer,
             dpSize = plans.dpCacheResult.size,
             dpStaleBuffer = plans.dpStaleBuffer,
-        )
+        ) + if (buffer.length in 4..64) "|${CorrectionPolicy.read(context, true)}" else "|literal"
     }
 
     /**
@@ -1364,6 +1427,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         forceSideColumn: Boolean = false,
     ) {
         val buffer = NineKeyCandidateRules.digitsOnly(digitBuffer)
+        if (adaptiveCode.isNotEmpty() && adaptiveCode != buffer) resetAdaptive()
         NineKeyLocalCandidates.exactReadingExtra.value?.let {
             if (it.code != buffer || it.reading != pickedReading) NineKeyLocalCandidates.clearExactReadingExtra()
         }
@@ -1402,6 +1466,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         val selection = sideReading
         if (selection != null) {
             if (selection.validFor(buffer) && pickedReading == selection.syllables.joinToString("")) {
+                if (adaptiveCode.isNotEmpty()) resetAdaptive()
                 if (publishSideReading(selection)) return
             }
             sideReading = null
@@ -1645,7 +1710,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         val shortcuts = org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex.current
             .matches(buffer, hiddenWords(), selectedKey)
         val unpersonalized = if (selectedKey == null && pickedSegmentation == null && localSyllableOverride == null) {
-            commonIndex.lookup(buffer, org.fcitx.fcitx5.android.data.correction.NeighborCorrection.enabled(context))
+            commonIndex.lookup(buffer, CorrectionPolicy.read(context,true))
                 .withInitial(commonIndex.externalInitial(buffer, ::fullPinyinOf))
                 .withInitial(commonIndex.appInitial(buffer,
                     org.fcitx.fcitx5.android.input.candidates.HotwordCandidates.prominentApps()))
@@ -1876,11 +1941,38 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                     allSegmentChips.any { chip -> chip.word == assembledWords[it] } })
         } else null
         val qualityRanked = qualityOrder?.map { assembledWords[it] } ?: assembledWords
-        val orderedPublished = if (buffer.length == 4 && freeReading && unclaimed && !focusedTail &&
+        val balanced = if (buffer.length == 4 && freeReading && unclaimed && !focusedTail &&
             carried == null && move == null)
             commonIndex.balanceFourDigits(buffer, qualityRanked, common) { word ->
                 allSegmentChips.any { it.word == word }
             } else qualityRanked
+        // Corrections consume the entire digit run. Never reinterpret a
+        // segment chip, a literal label or an existing native word as one.
+        val hits = corrections(buffer, freeReading && available && shortcuts.isEmpty() &&
+            !focusedTail && carried == null && NineKeySyllableEditor.activeIndex < 0 && formatChips.isEmpty())
+        val (corrected, added) = NineKeyCorrections.merge(buffer, balanced, hits,
+            blocked = { word -> HiddenCandidates.isHidden(word) || word == literalLabel ||
+                allSegmentChips.any { it.word == word } },
+            protected = { head -> move != null || !unclaimed || wholeLeader != null || frequentExact.isNotEmpty() ||
+                common.abbreviated.isNotEmpty() || head in shortcutWords || readingDigits(head) == buffer ||
+                (allSegmentChips.any { it.word == head } &&
+                    !(buffer.length >= 12 && head.length == 1 && hits.firstOrNull()?.strong == true &&
+                        hits.first().word.length >= 4 && !hits.first().abbreviated)) })
+        // Reserve after grid, continuation, quality and correction merges. Earlier
+        // promotions alone are lost when the visible rows are assembled again.
+        val verified = if (lexicon != null && available && buffer.length in 2..6 &&
+            !focusedTail && carried == null && move == null && learnedLeader == null &&
+            learnedShortcuts.isEmpty() && shortcuts.isEmpty() && pickedReading == null &&
+            pickedSeg == null && overrideText == null && localSyllableOverride == null &&
+            NineKeySyllableEditor.activeIndex < 0 && (pickedInitials != null || (freeReading && !lockedReading))) {
+            NineKeyCandidateRules.confirmedInitials(lexicon, buffer)?.takeIf { word ->
+                !HiddenCandidates.isHidden(word) && word != literalLabel && word !in hiddenWords() &&
+                    allSegmentChips.none { it.word == word } && added.none { it.word == word } &&
+                    (pickedInitials == null || commonIndex.initialsOf(word, buffer) == pickedInitials)
+            }
+        } else null
+        val orderedPublished = if (verified == null) corrected else
+            NineKeyWholeWord.reserveInitials(corrected, verified, pickedInitials != null)
         // Correct the hint after final ranking without changing native commit spans.
         val compact = if ((selectedKey == null || selectedMixed.isNotEmpty()) && overrideText == null && pickedSegmentation == null &&
             shortcuts.isEmpty() && buffer.length >= 2) {
@@ -2085,7 +2177,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         candidatePool.store(
             NineKeyCandidatePool(
                 stamp = lastPublishSignature ?: publishSignature(buffer),
-                words = if (qualityOrder == null && !focusedTail && unchangedGrid && prefixes.isEmpty() && shortcuts.isEmpty() && exactChars.isEmpty() && common.words.isEmpty() && alternatives.isEmpty()) HiddenCandidates.filterWords(displayWords) else orderedPublished,
+                words = if (orderedPublished === corrected && hits.isEmpty() && qualityOrder == null && !focusedTail && unchangedGrid && prefixes.isEmpty() && shortcuts.isEmpty() && exactChars.isEmpty() && common.words.isEmpty() && alternatives.isEmpty()) HiddenCandidates.filterWords(displayWords) else orderedPublished,
                 sentences = if (narrowed || focusedTail) emptyList() else if (qualityOrder == null) dpSentences
                     else dpSentences.filter { it in orderedPublished },
                 otherWords = if (narrowed || focusedTail) emptyList() else otherWords,
@@ -2100,7 +2192,18 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             sections = plan?.sectionWords().orEmpty(),
             readings = plan?.sections?.map { it.reading }.orEmpty(),
         )
-        NineKeyLocalCandidates.update(orderedPublished, shortcuts) { text -> commitLocalCandidate(buffer, text, text in shortcutWords) }
+        val publishedEpoch = adaptiveEpoch
+        val correctionEditor = if (added.isEmpty()) null else imeService()?.inputSessionId
+        val correctionEdit = if (added.isEmpty()) null else imeService()?.directEditGeneration
+        NineKeyLocalCandidates.update(orderedPublished, shortcuts) { text ->
+            val correction = added.firstOrNull { it.word == text }
+            if (correction == null || (publishedEpoch == adaptiveEpoch && buffer == digitBuffer &&
+                    correctionEditor != null && correctionEditor == imeService()?.inputSessionId &&
+                    correctionEdit == imeService()?.directEditGeneration &&
+                    adaptivePolicy == CorrectionPolicy.read(context, true) && !HiddenCandidates.isHidden(text))) {
+                commitLocalCandidate(buffer, text, text in shortcutWords || correction != null, correction)
+            }
+        }
         if (fixtureActionNs != 0L && orderedPublished.isNotEmpty()) {
             noteFixtureCandidateFrame(fixtureActionNs)
         }
@@ -2144,7 +2247,10 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     }
 
     /** Commit a local chip: remember the choice for ranking, drop the run and send the text. */
-    private fun commitLocalCandidate(buffer: String, text: String, shortcut: Boolean = false) {
+    private fun commitLocalCandidate(
+        buffer: String, text: String, shortcut: Boolean = false,
+        correction: AdaptiveCorrection.Hit? = null
+    ) {
         // 清单 3：format chips carry their own commit text (phone keeps digits, date keeps dashes).
         val formatText = formatCommit[text]
         if (formatText != null) {
@@ -2227,7 +2333,8 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             dispatchLocalCandidate(NineKeyScript.output(context, text))
             MainThreadBudget.record("ninekey-commit", System.nanoTime() - commitStart)
             if (learningSession != null && learningSession == currentLearningSession()) {
-                choice.record(context, if (emptied) passedOver else emptyList())
+                if (correction != null) AdaptiveCorrection.learn(context, buffer, correction)
+                else choice.record(context, if (emptied) passedOver else emptyList())
             }
             lastCommittedWord = text
         }
@@ -2473,6 +2580,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
      * so nothing can outlive its buffer.
      */
     private fun clearLocalState(reason: String = "unknown") {
+        resetAdaptive()
         prefixSession.clear()
         exactReadingEpoch++
         Timber.d("ninekey clear digits=%d reason=%s", digitBuffer.length, reason)
@@ -2829,6 +2937,11 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     }
 
     override fun onDetach() {
+        // Expanded candidates retain their published commit handler.
+        if (adaptiveHits.isEmpty() && adaptiveCode.isNotEmpty()) {
+            resetAdaptive()
+            lastPublishSignature = null
+        }
         prefixSession.clear()
         learningAttachEpoch++
         NineKeyLexicon.removeReadyListener(lexiconReadyListener)
@@ -2921,5 +3034,41 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         // 防止 preedit 非空时宿主下发的默认回车图标覆盖掉动作身份。
         returnActionDrawable = returnDrawable
         findViewById<ImageKeyView>(R.id.button_return).setReturnDrawable(returnDrawable)
+    }
+}
+
+/** Keep correction identity separate from segment and native commit spans. */
+internal object NineKeyCorrections {
+    fun merge(
+        code: String, original: List<String>, hits: List<AdaptiveCorrection.Hit>,
+        blocked: (String) -> Boolean, protected: (String) -> Boolean
+    ): Pair<List<String>, List<AdaptiveCorrection.Hit>> {
+        if (hits.isEmpty()) return original to emptyList()
+        val eligible = hits.distinctBy { it.word }.filterNot {
+            blocked(it.word) || (it.word in original && (!it.strong || it.word.length < 4))
+        }
+        val lead = eligible.firstOrNull() ?: return original to emptyList()
+        val slot = when {
+            !lead.strong -> 3
+            code.length < 7 || original.firstOrNull()?.let(protected) == true -> 1
+            else -> 0
+        }
+        val words = original.toMutableList()
+        val added = mutableListOf<AdaptiveCorrection.Hit>()
+        val old = words.indexOf(lead.word)
+        if (old < 0) {
+            words.add(slot.coerceAtMost(words.size), lead.word)
+            added.add(lead)
+        } else if (old > slot && lead.strong && !protected(lead.word)) {
+            // A phrase recalled by the native page keeps its original commit span.
+            words.add(slot, words.removeAt(old))
+        }
+        for (other in eligible.drop(1)) {
+            if (other.word in words) continue
+            words.add(5.coerceAtMost(words.size), other.word)
+            added.add(other)
+            break
+        }
+        return words to added
     }
 }

@@ -154,13 +154,6 @@ class FcitxApplication : Application() {
             registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED))
         }
         val ctx = directBootAwareContext
-        // 高精度语音包（161MB）在个别机型上加载时原生崩溃、直接杀进程。上次加载若没跑完
-        // 就重启，说明那次 attempt 把进程带走了：自动关掉开关，避免每次点语音都崩。
-        if (org.fcitx.fcitx5.android.input.voice.VoiceQualityPreferences
-                .recoverAfterHighAccuracyCrash(ctx)
-        ) {
-            Timber.w("voice high accuracy pack auto-disabled after a crashed load attempt")
-        }
         org.fcitx.fcitx5.android.input.learning.CorrectionLearningBootstrap.install()
         // 首次打字 5 秒延迟：引擎（JNI + 插件 + libime 词表）原来是在 IME 服务的 onCreate 里
         // 同步构造并 start 的，等于让首帧等引擎。这里在进程启动的后台线程提前做掉，服务随后
@@ -176,11 +169,26 @@ class FcitxApplication : Application() {
             runCatching {
                 org.fcitx.fcitx5.android.data.storage.DataDirOwnership.adoptAll(
                     listOf(
-                        "voice", "voice-models", "handwriting-models", "handwriting-hi",
-                        "correction", "correction-csc", "lm",
+                        "voice", "voice-models",
+                        "lm",
                     ).map { java.io.File(ctx.filesDir, it) }
                 )
             }.onFailure { Timber.w(it, "model ownership repair failed") }
+        }
+        if (!isDirectBootMode) coroutineScope.launch(Dispatchers.IO) {
+            val state = getSharedPreferences("local_resource_cleanup", MODE_PRIVATE)
+            if (!state.getBoolean("retired_models_v2", false)) {
+                runCatching {
+                    org.fcitx.fcitx5.android.data.storage.RetiredModelFiles.run(filesDir, cacheDir, noBackupFilesDir)
+                    state.edit().putBoolean("retired_models_v2", true).apply()
+                }.onFailure { Timber.w("Retired model cleanup deferred") }
+            }
+            if (!state.getBoolean("handwriting_v1", false)) {
+                runCatching {
+                    org.fcitx.fcitx5.android.data.storage.LegacyHandwritingCleanup.run(filesDir, cacheDir)
+                    state.edit().putBoolean("handwriting_v1", true).apply()
+                }.onFailure { Timber.w("Legacy handwriting cleanup deferred") }
+            }
         }
         // Candidate dictionaries are started once by the IME, not by settings
         // or a background transfer receiver. Abbreviation loading is stage one.
@@ -225,6 +233,8 @@ class FcitxApplication : Application() {
                     .onFailure { Timber.w("Handwriting evaluation cleanup deferred") }
             }
             org.fcitx.fcitx5.android.data.backup.AutoExportScheduler.sync(this)
+            runCatching { org.fcitx.fcitx5.android.data.update.UpdateChecks.initializeFreshInstall(this) }
+                .onFailure { Timber.w("Update scheduling deferred") }
             // Scheduled cache/crash/archive cleanup; no-op until the configured interval elapses.
             org.fcitx.fcitx5.android.data.backup.AutoCleanup.runIfDueAsync(this)
         }

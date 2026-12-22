@@ -91,7 +91,7 @@ internal object SentenceWordSources {
         if (entries.isNotEmpty()) {
             for ((word, pinyin) in entries) {
                 if (words.size >= minOf(cap, MAX_PER_SOURCE)) break
-                if (normalizePinyin(pinyin) == letters && acceptWholeRun(word, syllableCount)) {
+                if (matchesReading(pinyin, syllables, letters) && acceptWholeRun(word, syllableCount)) {
                     words.add(word)
                 }
             }
@@ -112,9 +112,14 @@ internal object SentenceWordSources {
         return words.take(cap)
     }
 
-    /** Lowercase pinyin letters only: `xing'ba` / `Xing Ba` -> `xingba`. */
-    private fun normalizePinyin(raw: String): String =
-        raw.lowercase().filter { it in 'a'..'z' }
+    // fan'gan and fang'an have identical letters and digit codes.
+    private val separators = Regex("[’'\\s·|]+")
+    internal fun matchesReading(raw: String, path: List<String>, letters: String = lettersOf(path)): Boolean {
+        val spelling = raw.trim().lowercase()
+        if (!separators.containsMatchIn(spelling)) return spelling == letters
+        val parts = spelling.split(separators)
+        return parts.size == path.size && parts.indices.all { parts[it] == path[it].trim().lowercase() }
+    }
 
     /**
      * Two-part combinations from exact-pinyin table words (行吧 + 行吧 -> 行吧行吧). The halves
@@ -179,6 +184,28 @@ internal object SentenceWordSources {
         return listOf(left + (right ?: tails.first()))
     }
 
+    // Recover an action in a colloquial question from two overlapping
+    // dictionary pairs. Never guess a missing syllable or choose between verbs.
+    internal fun modalQuestion(path: List<String>,
+        table: (String) -> List<Pair<String, String>>, pos: (String) -> String?): String? {
+        val objectWord = when {
+            path.size == 4 && path[3] == "sha" -> "啥"
+            path.size == 5 && path[3] == "shen" && path[4] == "me" -> "什么"
+            else -> return null
+        }
+        if (pos(objectWord) != "r" || path.take(3).any { it.length < 2 }) return null
+        fun pair(start: Int): List<String> {
+            val part = path.subList(start, start + 2)
+            val reading = part.joinToString("'")
+            return exactWords(part, { key -> table(key).filter { it.second == reading } }, 24)
+        }
+        val subject = pair(0).singleOrNull { it.length == 2 && it[0] in "我你您他她" &&
+            it[1] in "想要能会" } ?: return null
+        val predicate = pair(1).singleOrNull { it.length == 2 && it[0] == subject[1] &&
+            pos(it.takeLast(1))?.startsWith("v") == true } ?: return null
+        return subject + predicate.last() + objectWord
+    }
+
     private fun exactWords(
         part: List<String>,
         tableEntries: (digits: String) -> List<Pair<String, String>>,
@@ -189,7 +216,7 @@ internal object SentenceWordSources {
         return safe { tableEntries(code) }.orEmpty()
             .asSequence()
             .filter { (word, pinyin) ->
-                normalizePinyin(pinyin) == letters && acceptWholeRun(word, part.size)
+                matchesReading(pinyin, part, letters) && acceptWholeRun(word, part.size)
             }
             .map { it.first }
             .distinct()

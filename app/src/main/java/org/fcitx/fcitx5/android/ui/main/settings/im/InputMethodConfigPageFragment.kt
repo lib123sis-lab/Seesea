@@ -12,6 +12,9 @@ import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.slider.Slider
@@ -98,7 +101,7 @@ class InputMethodConfigPageFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         viewModel.setToolbarTitle(args.name)
         viewModel.disableAboutButton()
-        lifecycleScope.withLoadingDialog(requireContext()) {
+        viewLifecycleOwner.lifecycleScope.withLoadingDialog(requireContext()) {
             load()
         }
     }
@@ -106,10 +109,13 @@ class InputMethodConfigPageFragment : Fragment() {
     private suspend fun load() {
         val config = try {
             viewModel.fcitx.runOnReady { getImConfig(args.uniqueName) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.w(e, "Unable to load IM config for ${args.uniqueName}")
             null
         }
+        currentCoroutineContext().ensureActive()
         raw = config
         configLoaded = config?.findByName("cfg") != null && config.findByName("desc") != null
         rebuild()

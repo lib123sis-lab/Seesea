@@ -165,7 +165,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 if (revision != clipboardRevision.get() || session != service.inputSessionId) return@launch
                 val connection = service.currentInputConnection
                 if (!prefs.clipboard.clipboardListening.getValue() || !clipboardSuggestion.getValue() || connection == null ||
-                    !InlineSuggestionPolicy.shouldOffer(entry.text, true, isPasswordInput)) {
+                    !InlineSuggestionPolicy.shouldOffer(entry.text, true, isPasswordInput) ||
+                    !ClipboardSuggestionGate.matchesField(service.currentInputEditorInfo?.inputType ?: 0,
+                        entry.text, org.fcitx.fcitx5.android.data.clipboard.sync.VerificationCode
+                            .extractForLocalFill(entry.text) != null)) {
                     clearClipboardSuggestion()
                     return@launch
                 }
@@ -203,7 +206,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         clipboardTimeoutJob = null
         val offer = clipboardOffer ?: return
         val timeout = ClipboardSuggestionGate.remainingMs(
-            clipboardItemTimeout.getValue(), offer.entry.sensitive,
+            clipboardItemTimeout.getValue(), offer.entry.sensitive ||
+                org.fcitx.fcitx5.android.data.clipboard.sync.VerificationCode.extractForLocalFill(offer.entry.text) != null,
             offer.entry.timestamp, System.currentTimeMillis()
         )
         val expiresAt = startAt + timeout
@@ -367,45 +371,45 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                     else org.fcitx.fcitx5.android.data.theme.CharacterCoordinator.Feedback.WAVE)
                 }
                 themeButton.setOnLongClickListener {
-                    lastCharacterTap = 0L
-                    val session = service.inputSessionId
-                    val connection = service.currentInputConnection
-                    fun current() = session == service.inputSessionId && connection === service.currentInputConnection
-                    try {
-                        val dialog = org.fcitx.fcitx5.android.input.dialog.PenguinThemeDialog.build(context, ::current) {
-                            org.fcitx.fcitx5.android.utils.AppUtil.launchMainToThemeList(context)
+                    commonKeyActionListener.holdButton("penguin") {
+                        lastCharacterTap = 0L
+                        val session = service.inputSessionId
+                        val connection = service.currentInputConnection
+                        fun current() = session == service.inputSessionId && connection === service.currentInputConnection
+                        try {
+                            val dialog = org.fcitx.fcitx5.android.input.dialog.PenguinThemeDialog.build(context, ::current) {
+                                org.fcitx.fcitx5.android.utils.AppUtil.launchMainToThemeList(context)
+                            }
+                            service.showDialog(dialog)
+                        } catch (e: Exception) {
+                            android.util.Log.e("PenguinTheme", "Theme picker could not open", e)
+                            if (current()) android.widget.Toast.makeText(context, context.getString(R.string.i18n_m2_bar_theme_failed), android.widget.Toast.LENGTH_LONG).show()
                         }
-                        service.showDialog(dialog)
-                    } catch (e: Exception) {
-                        android.util.Log.e("PenguinTheme", "Theme picker could not open", e)
-                        if (current()) android.widget.Toast.makeText(context, context.getString(R.string.i18n_m2_bar_theme_failed), android.widget.Toast.LENGTH_LONG).show()
                     }
-                    true
                 }
                 clipboardButton.setOnClickListener {
                     windowManager.attachWindow(ClipboardWindow())
                 }
-                // 26 键 / 九键切换：地球键长按的四模式选择器已移除，布局切换收到工具栏上
-                refreshLayoutLabel(prefs.internal.nineKeyKeyboard.getValue())
+                refreshLayoutLabel(modes.currentChineseLayout())
                 layoutButton.setOnClickListener { button ->
                     org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(button)
                     modes.toggleLayout()
-                    refreshLayoutLabel(modes.currentLayoutNineKey())
+                    refreshLayoutLabel(modes.currentChineseLayout())
                 }
                 linkButton.setOnClickListener {
                     org.fcitx.fcitx5.android.utils.AppUtil.launchMainToClipboardSync(context)
                 }
                 translationButton.setOnClickListener { service.toggleTranslation() }
+                inkModeButton.setOnClickListener { modes.toggleHandwritingSurface() }
                 calculatorButton.setOnClickListener { modes.calculator() }
                 voiceButton.setOnClickListener { showVoicePanel() }
                 settingsButton.setOnClickListener(openSettings)
                 moreButton.setOnClickListener { windowManager.attachWindow(StatusAreaWindow()) }
-                moreButton.setOnLongClickListener {
-                    if (!HandwritingWindow.isPassword(service.currentInputEditorInfo)) {
-                        modes.select(InputModeController.Mode.HANDWRITING)
-                    }
-                    true
-                }
+                for ((id, button) in mapOf(
+                    "more" to moreButton, "layout" to layoutButton, "translation" to translationButton,
+                    "clipboard" to clipboardButton, "calculator" to calculatorButton, "voice" to voiceButton,
+                    "link" to linkButton, "settings" to settingsButton, "ink-mode" to inkModeButton
+                )) button.setOnLongClickListener { commonKeyActionListener.holdButton(id) }
             }
             clipboardUi.fillCodeButton.setOnClickListener {
                 // Revalidate the current offer and derive the code again at the moment of the tap.
@@ -445,6 +449,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private val candidateUi by lazy {
         CandidateUi(context, theme, horizontalCandidate.view).apply {
             toolbarButton.setOnClickListener { toolbarVisibility.setVisible(true) }
+            toolbarButton.setOnLongClickListener { commonKeyActionListener.holdButton("more") }
+            expandButton.setOnLongClickListener { commonKeyActionListener.holdButton("expand") }
             expandButton.apply {
                 swipeEnabled = true
                 swipeThresholdY = dp(HEIGHT.toFloat())
@@ -486,6 +492,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         toolbarComposition = service.appliedHostComposition()
         toolbarLocalComposition = localCompositionSignature()
         idleUi.showReturnToCandidates(true)
+        idleUi.returnToCandidatesButton.setOnLongClickListener { commonKeyActionListener.holdButton("return") }
         idleUi.returnToCandidatesButton.setOnClickListener { toolbarVisibility.setVisible(false) }
         idleUi.updateState(IdleUi.State.Toolbar)
         idleUi.root.visibility = View.VISIBLE
@@ -636,10 +643,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private var backgroundLoad: Job? = null
     private var customBackgroundPresent = false
     private var systemBlurPresent = false
-    private fun updateGlassAlpha() {
+    private fun updateGlassAlpha(palette: Theme = theme) {
         val alpha = if (systemBlurPresent) .55f else if (customBackgroundPresent) .7f else 1f
         glassSurface.alpha = alpha
-        contrastLayer.setBackgroundColor(theme.barWash(alpha))
+        contrastLayer.setBackgroundColor(palette.barWash(alpha))
     }
     private val systemBackdrop: BackdropController? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
@@ -657,6 +664,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             add(candidateUi.root, lParams(matchParent, matchParent))
             add(titleUi.root, lParams(matchParent, matchParent))
         }
+    }
+
+    internal fun showLocalStrip(strip: View, show: Boolean) {
+        if (strip.parent !== view) return
+        strip.visibility = if (show) View.VISIBLE else View.GONE
+        barAnimator.visibility = if (show) View.INVISIBLE else View.VISIBLE
     }
 
     internal val translationSpeakers
@@ -746,7 +759,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             add(backgroundImage, lParams(matchParent, matchParent))
             add(glassSurface, lParams(matchParent, matchParent))
             add(contrastLayer, lParams(matchParent, matchParent))
-            theme.bind(contrastLayer) { _, _ -> updateGlassAlpha() }
+            theme.bind(contrastLayer) { _, palette -> updateGlassAlpha(palette) }
             add(barAnimator, lParams(matchParent, matchParent))
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> systemBackdrop?.refresh() }
         }
@@ -946,9 +959,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         internal const val LANGUAGE_WIDTH = 48
     }
 
+    internal fun refreshChineseLabel() {
+        idleUi.buttonsUi.refreshLayoutLabel(modes.currentChineseLayout())
+    }
+
     fun onKeyboardLayoutSwitched(isNumber: Boolean, nineKey: Boolean) {
         isKeyboardLayoutNumber = isNumber
-        idleUi.buttonsUi.refreshLayoutLabel(nineKey)
+        refreshChineseLabel()
         evalIdleUiState()
     }
 

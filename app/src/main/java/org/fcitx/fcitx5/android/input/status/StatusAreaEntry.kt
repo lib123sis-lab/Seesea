@@ -24,9 +24,10 @@ sealed class StatusAreaEntry(
             Android.Type.ToolbarManager -> "manager"
             Android.Type.Clipboard -> "clipboard"
             Android.Type.Translation -> "translation"
+            Android.Type.Layout -> "layout"
             Android.Type.Calculator -> "calculator"
             Android.Type.Voice -> "voice"
-            Android.Type.Handwriting -> "handwriting"
+            Android.Type.Handwriting -> "ink-mode"
         }
         is Fcitx -> org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout.actionId(action.icon, action.name)
     }
@@ -42,6 +43,7 @@ sealed class StatusAreaEntry(
             Clipboard,
             Handwriting,
             Translation,
+            Layout,
             Calculator,
             Voice
         }

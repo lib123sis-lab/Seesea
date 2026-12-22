@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.keyboard
 
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
 import org.fcitx.fcitx5.android.input.candidates.NineKeyNeighborTolerance
 import android.content.Context
 import org.fcitx.fcitx5.android.data.ranking.ContextScorer
@@ -206,6 +208,8 @@ internal class NineKeyLocalRecall(
             Timber.i("ninekey phrases hits=%d digits=%d (table=%d)", phrases.size, buffer.length, lexicon.phrases.size)
         }
         offerAll(phrases, 0.35, NineKeyRanking.Source.EXACT)
+        offerAll(org.fcitx.fcitx5.android.input.candidates.NineKeyClause.lookup(buffer),
+            0.35, NineKeyRanking.Source.EXACT)
         val english = ArrayList<String>(4)
         lexicon.english.appendWords(buffer, english, 4)
         // 英文词按数字码命中的可能性很低（43556→hello），但它们是合法候选；给一个中等基础分，
@@ -340,9 +344,11 @@ internal class NineKeyLocalRecall(
                 // 白跑 4 段分割 × 变体次数的索引查询，也避免读音不对的词挤进候选。
                 // 注意计数口径是 EXACT 多字词，不是 scored.size：后者早已被 32 条 PREFIX 灌满，
                 // 用它当闸门等于把模糊音永久关掉（review 抓到的回归）。
-                if (NineKeyFuzzy.gate(NineKeyPrefs.fuzzy(context), sources)) {
+                val policy = CorrectionPolicy.read(context,true)
+                if (NineKeyFuzzy.gate(policy.mask != 0, sources)) {
                     val fuzzyCodes = LinkedHashSet<String>()
                     for (initials in NineKeyFuzzy.initialsVariants(segmentation.initials)) {
+                        if (policy.blockedPair(segmentation.initials,initials)) continue
                         val fuzzyCode = NineKeyCandidateRules.encodeDigits(initials)
                         if (fuzzyCode.length >= NineKeyCandidateRules.MIN_DIGITS && fuzzyCode != code) {
                             fuzzyCodes += fuzzyCode

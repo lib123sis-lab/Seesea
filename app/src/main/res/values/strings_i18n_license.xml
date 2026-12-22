@@ -2,9 +2,7 @@
 <!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
 <resources>
     <string name="i18n_license_title">Open source licenses</string>
-    <string name="i18n_license_intro">Components bundled with this app. Tap an entry to read its license text.</string>
     <string name="i18n_license_about_title">Models, data and media</string>
-    <string name="i18n_license_about_summary">sherpa-onnx, PaddleOCR, Tegaki, pinyin-data, LocalSend and fcitx5-android</string>
     <string name="i18n_license_sherpa_title">sherpa-onnx (runtime and models)</string>
     <string name="i18n_license_sherpa_summary">Apache-2.0 · speech recognition runtime and streaming zipformer models</string>
     <string name="i18n_license_sherpa_note">Model files: int8 streaming zipformer, downloaded on demand into the app private storage. Model distribution: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models</string>

@@ -85,7 +85,18 @@ internal class ModularBackupImport(private val fragment: Fragment) {
         promptSlotMs = PROMPT_BUDGET_MS / prompts.coerceAtLeast(1)
     }
     private val launcher = fragment.registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        parents.clear()
         if (uri != null) inspect(uri)
+    }
+    private val parents = mutableMapOf<String, Uri>()
+    private var requestedParent: Pair<Uri, BackupParent>? = null
+    private val parentPicker = fragment.registerForActivityResult(ActivityResultContracts.GetContent()) { selected ->
+        val pending = requestedParent
+        requestedParent = null
+        if (pending != null && selected != null) {
+            parents[pending.second.sha256] = selected
+            inspect(pending.first)
+        }
     }
 
     fun closeUi() {
@@ -201,7 +212,12 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                     prepared = BackupImportPreparation.prepare(
                         requireNotNull(context.contentResolver.openInputStream(uri)), cache, context.packageName,
                         legacy = legacy, checkCancelled = { coroutine.ensureActive() },
-                        currentVersionCode = currentVersionCode)
+                        currentVersionCode = currentVersionCode, lookup = { parent ->
+                            val saved = context.getSharedPreferences("auto-export-checks", android.content.Context.MODE_PRIVATE)
+                                .getString(parent.sha256, null)
+                            val candidate = parents[parent.sha256] ?: saved?.let { Uri.parse(it) }
+                            candidate?.let { runCatching { context.contentResolver.openInputStream(it) }.getOrNull() }
+                        })
                 }
                 coroutine.ensureActive()
                 dialog?.dismiss(); dialog = null; progress?.dismiss(); progress = null
@@ -392,6 +408,12 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                     else R.string.i18n_models_backup_restart_not_committed))
             } catch (_: PersonalFileRestore.Failure) {
                 context.toast(context.getString(R.string.i18n_models_backup_personal_failed))
+            } catch (missing: BackupChain.Missing) {
+                requestedParent = uri to missing.parent
+                fragment.context?.toast(context.getString(R.string.backup_select_parent, missing.parent.name))
+                runCatching { parentPicker.launch("application/zip") }.onFailure {
+                    fragment.context?.toast(context.getString(R.string.i18n_models_backup_picker_failed))
+                }
             } catch (failure: Exception) {
                 // 96: classify instead of a bare "restore failed" so the user knows whether the
                 // archive came from a newer format, needs another device key, or is damaged.

@@ -631,6 +631,7 @@ internal class TranslationPanel(
         // an unchanged request. Re-arm the timer after composition ends if needed.
         if (awaitingAction || disposed || source.text.isBlank() || result != null || client.busy) return
         root.removeCallbacks(automatic)
+        if (source.text.length <= HyPrompt.DOCUMENT_LIMIT && source.text.any(Char::isLetter)) client.prepare()
         root.postDelayed(automatic, revision.pause(client.conserving()))
     }
 

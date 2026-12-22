@@ -1,8 +1,0 @@
-<resources>
-    <string-array name="custom_key_layouts">
-        <item>Pinyin and English</item>
-        <item>Pinyin · 26-key</item>
-        <item>Pinyin · 9-key</item>
-        <item>English</item>
-    </string-array>
-</resources>

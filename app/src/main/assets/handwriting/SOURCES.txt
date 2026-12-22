@@ -19,4 +19,10 @@ MIT, https://github.com/mozillazg/pinyin-data (license text in PINYIN-DATA-LICEN
 first listed reading is used for each character. Characters missing there fall back to the
 fcitx5 pinyin helper table (usr/share/fcitx5/pinyinhelper/py_table.mb, LGPL-2.1-or-later)
 joined with assets/voice/pronunciations-v2.json. Characters without any reading stay
-unannotated.
+unannotated. Missing BMP readings for the ink centroid inventory were filled from
+pinyin-data via pypinyin 0.56.0 (first listed reading only).
+ink-centroids.bin is a separate quantized glyph classifier. See tools/handwriting/train_ink.py.
+Training sources are SIL OFL 1.1 typefaces. No user samples were used.
+LXGW WenKai Regular (assets/fonts, assets/licenses/OFL-LXGW-WenKai.txt)
+https://github.com/google/fonts/tree/main/ofl/zhimangxing (zhimangxing.txt)
+https://github.com/google/fonts/tree/main/ofl/liujianmaocao (liujianmaocao.txt)

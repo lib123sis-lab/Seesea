@@ -12,6 +12,69 @@ import org.junit.Test
  * the whole-run filter and the lattice lookup adapter, without touching Android or the tables.
  */
 class SentenceWordSourcesTest {
+    @Test fun allAmbiguousPackagedReadingsRankAnExactReadingFirst() {
+        var checked = 0
+        java.io.File("src/main/assets/usr/share/fcitx5/pinyin/t9-full.txt").forEachLine { row ->
+            if ('=' !in row) return@forEachLine
+            val fields = row.substringAfter('=').split('|')
+            if (fields.size < 4) return@forEachLine
+            val entries = fields.chunked(2).map { it[0] to it[1] }
+            val groups = entries.filter { (word, reading) ->
+                word.length in 2..6 && reading.count { it == '\'' } + 1 == word.length
+            }.groupBy { (word, reading) -> reading.replace("'", "") to word.length }
+            for (group in groups.values) {
+                val readings = group.map { it.second }.distinct()
+                if (readings.size < 2) continue
+                for (reading in readings) {
+                    val expected = group.filter { it.second == reading }.map { it.first }
+                    val actual = SentenceWordSources.extraWords(reading.split('\''),
+                        tableEntries = { code -> if (code == row.substringBefore('=')) entries else emptyList() })
+                    check(actual.firstOrNull() in expected) { "Wrong reading for $reading, got $actual" }
+                    checked++
+                }
+            }
+        }
+        check(checked >= 100)
+    }
+
+    @Test fun packagedReadingsRetainRequestedSyllables() {
+        val entries = java.io.File("src/main/assets/usr/share/fcitx5/pinyin/t9-full.txt")
+            .useLines { rows -> rows.first { it.startsWith("326426=") } }
+            .substringAfter('=').split('|').chunked(2).map { it[0] to it[1] }
+        fun words(vararg parts: String) = SentenceWordSources.extraWords(parts.toList(),
+            tableEntries = { digits -> check(digits == "326426"); entries })
+        check(words("fan","gan").first() == "反感")
+        check(words("fang","an").first() == "方案")
+        check("方案" !in words("fan","gan") && "反感" !in words("fang","an"))
+        check("档案" !in words("dan","gan") && "单干" !in words("dang","an"))
+    }
+
+    @Test fun ambiguousReadingsRespectExplicitBoundaries() {
+        val plan = listOf("fang", "an")
+        val dislike = listOf("fan", "gan")
+        for (spelling in listOf("fang'an", "Fang An", "fang’an")) {
+            check(SentenceWordSources.matchesReading(spelling, plan))
+            check(!SentenceWordSources.matchesReading(spelling, dislike))
+        }
+        check(SentenceWordSources.matchesReading("fangan", dislike))
+    }
+
+    @Test fun modalQuestionsRequireTwoExactOverlappingPairsAndOneVerb() {
+        val words = listOf("你想" to "ni'xiang", "倪巷" to "ni'xiang", "想喝" to "xiang'he",
+            "想和" to "xiang'he", "想玩" to "xiang'wan")
+        val tags = mapOf("啥" to "r", "什么" to "r", "喝" to "vg", "玩" to "v", "和" to "c")
+        fun ask(path: String, table: List<Pair<String,String>> = words) =
+            SentenceWordSources.modalQuestion(path.split(' '), { table }, tags::get)
+        assertEquals("你想喝啥", ask("ni xiang he sha"))
+        assertEquals("你想玩什么", ask("ni xiang wan shen me"))
+        assertNull(ask("ni xiang he sha", words + ("想玩" to "xiang'he")))
+        assertNull(ask("ni xiang he sha", words.drop(1)))
+        assertNull(ask("ni xiang he sha", words.filterNot { it.first == "想喝" }))
+        assertNull(ask("ni xiang he sh"))
+        assertNull(ask("n x he sha"))
+        assertNull(ask("ni xiang he sha", words + ("你要" to "ni'xiang")))
+    }
+
     @Test fun longPairsRespectActualJoinAndPreferCompleteDestination() {
         val tails = listOf("上坂", "上班", "上半")
         val tags = mapOf("上班" to "v")

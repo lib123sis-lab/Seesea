@@ -4,7 +4,7 @@ package org.fcitx.fcitx5.android.data.backup
 import android.content.Context
 import android.net.Uri
 
-/** User preferences for periodic, app-private user data exports. */
+/** User preferences for periodic user data exports. */
 object AutoExportPrefs {
     private const val FILE = "auto-export"
     private const val ENABLED = "enabled"
@@ -64,7 +64,7 @@ object AutoExportPrefs {
 
     /**
      * Optional user-selected SAF folder for automatic exports. Null means the default
-     * app-specific external `backups/auto` directory.
+     * Download/Seesea folder, or app storage on legacy devices without a write grant.
      */
     fun customDirectory(context: Context): Uri? = prefs(context)
         .getString(CUSTOM_DIR, null)

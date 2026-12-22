@@ -68,6 +68,11 @@ internal fun android.content.Context.showSettingsActions(
 }
 
 internal fun BottomSheetDialog.showSettingsSheet() {
+    if (org.fcitx.fcitx5.android.ui.main.SettingsPalette.isTablet(context)) {
+        val config = context.resources.configuration
+        behavior.maxWidth = context.dp(minOf(640, config.screenWidthDp - 48))
+        behavior.maxHeight = context.dp((config.screenHeightDp * .90f).toInt())
+    }
     setOnShowListener { styleSettingsSheet() }
     show()
 }

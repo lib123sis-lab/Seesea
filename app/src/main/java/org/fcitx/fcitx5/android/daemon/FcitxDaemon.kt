@@ -273,6 +273,22 @@ object FcitxDaemon {
         if (changed) notifyClientsChanged()
     }
 
+    /** Keep the ready check and the native save together with respect to stop/restart.
+     * Never restart an idle engine or save into a different connection after a restore. */
+    fun saveSettingsIfReady(name: String, connection: FcitxConnection) {
+        FcitxApplication.getInstance().coroutineScope.launch(Dispatchers.IO) {
+            lock.withLock {
+                if (clients[name] !== connection || !realFcitx.isReady) return@withLock
+                val permit = restorePause.tryEnterCall() ?: return@withLock
+                try {
+                    runBlocking { realFcitx.save() }
+                } finally {
+                    permit.close()
+                }
+            }
+        }
+    }
+
     suspend fun pauseIfOnlyClient(name: String, stillIdle: () -> Boolean) {
         withContext(Dispatchers.IO) {
             lock.withLock {

@@ -51,10 +51,10 @@ class P3BundledBilingualOfflineInstrumentedTest {
         val samples = pcm16Mono16k(bytes)
         val recognizer = SherpaVoiceModels.createRecognizer(context, SherpaVoiceModels.BILINGUAL)
         try {
-            assertTrue("unexpected disk fallback", recognizer.config.modelConfig.tokens ==
-                "${SherpaVoiceModels.BUNDLED_ROOT}/tokens.txt")
+            assertTrue("unexpected disk fallback", recognizer.config.modelConfig.qwen3Asr.encoder ==
+                "${SherpaVoiceModels.BUNDLED_ROOT}/encoder.int8.onnx")
             if (freshInstall) assertTrue("unexpected private copy", !dir.exists())
-            val decoder = SherpaStreamingVoiceDecoder(recognizer, recognizer.createStream()) {}
+            val decoder = QwenVoiceDecoder(recognizer)
             try {
                 val raw = StringBuilder()
                 val partials = mutableListOf<String>()

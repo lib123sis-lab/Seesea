@@ -1,0 +1,3 @@
+<resources>
+    <string name="backup_select_parent">請補選此增量備份的上一級檔案 · %1$s</string>
+</resources>

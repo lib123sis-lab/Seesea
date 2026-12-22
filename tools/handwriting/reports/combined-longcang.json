@@ -1,0 +1,26 @@
+{
+  "fonts": {
+    "LXGWWenKai-Regular.ttf": "6cbc11b78b741b661930569c92d03e7926c29b66af7a10da1af355baa2acef9c",
+    "zhimangxing.ttf": "644e0cae9b40f0b10ab729a01bd32032e3973bac22be3dccae01bf6ae7fde969",
+    "liujianmaocao.ttf": "cab396b91a5b7c0b4005a35891180d06e6751f5ac261fe680aec65c1ae209033"
+  },
+  "original": 15968,
+  "classes": 29221,
+  "new": 13255,
+  "combined": 29223,
+  "templates": 42747,
+  "sha256": "e6b3389a8f9ff7044d8da93a12bf94f8825f9c6b14cf2304b013aa40427f10e0",
+  "test": {
+    "longcang.ttf": "e5bf2c3f24ef2327c6f136d8f73e2f9dfdf44896fdbeb35a9515f44777bb91bc"
+  },
+  "common": [
+    800,
+    108,
+    205
+  ],
+  "additional": [
+    0,
+    0,
+    0
+  ]
+}

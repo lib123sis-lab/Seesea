@@ -18,6 +18,21 @@ class ApkTransferTest {
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }, "")
     private val routes = listOf("a", "b", "c", "d")
 
+    @Test fun failedFallbackKeepsResumableRanges() = runBlocking {
+        val file = folder.newFile().apply { writeText("partial") }
+        val state = File(file.path + ".resume").apply { writeBytes(byteArrayOf(1, 0)) }
+        val failed = runCatching { ApkTransfer.fallback(file, 32) {
+            it.writeText("incomplete")
+            throw IOException()
+        } }
+        assertTrue(failed.isFailure)
+        assertEquals("partial", file.readText())
+        assertArrayEquals(byteArrayOf(1, 0), state.readBytes())
+        ApkTransfer.fallback(file, 32) { it.writeText("verified") }
+        assertEquals("verified", file.readText())
+        assertFalse(state.exists())
+    }
+
     @Test fun refusesWrongOrIgnoredRange() {
         ApkTransfer.checkRange(206, "bytes 8-11/20", 8, 4, 20)
         for ((code, header) in listOf(200 to null, 206 to "bytes 0-3/20", 206 to "bytes 8-11/22"))

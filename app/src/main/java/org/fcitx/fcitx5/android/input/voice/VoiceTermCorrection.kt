@@ -29,9 +29,16 @@ internal object VoiceTermCorrection {
     @Volatile private var index: Map<String, String>? = null
     @Volatile private var indexKey: String = ""
 
+    fun prepare(context: Context, vocabulary: List<String>) {
+        index(context, vocabulary)
+    }
+
     fun apply(context: Context, text: String): Result {
         if (text.length < MIN_TERM || text.length > 240) return Result(text, 0)
-        val entries = index(context) ?: return Result(text, 0)
+        return replace(text, index(context))
+    }
+
+    private fun replace(text: String, entries: Map<String, String>): Result {
         if (entries.isEmpty()) return Result(text, 0)
         val out = StringBuilder(text.length)
         var i = 0
@@ -45,7 +52,13 @@ internal object VoiceTermCorrection {
                     if (text.subSequence(i, end).any { it !in '\u4e00'..'\u9fff' }) continue
                     val word = text.substring(i, end)
                     val replacement = entries[readingKey(word)] ?: continue
-                    if (replacement == word) continue
+                    if (replacement == word) {
+                        out.append(word)
+                        matched = len
+                        break
+                    }
+                    if (!VoiceMeaning.nearTerm(word, replacement)) continue
+                    if (VoiceMeaning.safe(word, replacement) != replacement) continue
                     out.append(replacement)
                     matched = len
                     changed++
@@ -68,14 +81,14 @@ internal object VoiceTermCorrection {
         indexKey = ""
     }
 
-    private fun index(context: Context): Map<String, String> {
+    @Synchronized private fun index(context: Context, supplied: List<String>? = null): Map<String, String> {
         val packs = ArrayList<String>(2)
         if (installed(context, SherpaVoiceModels.CHINESE)) packs += "cn"
         if (installed(context, SherpaVoiceModels.CHINESE_HQ)) packs += "cn-hq"
-        val vocabulary = runCatching { PinyinDictManager.voiceVocabularyForCorrection() }
+        val vocabulary = supplied ?: runCatching { PinyinDictManager.voiceVocabularyForCorrection() }
             .onFailure { Timber.w(it, "term correction: vocabulary unavailable") }
             .getOrDefault(emptyList())
-        val key = packs.joinToString(",") + "|" + vocabulary.size
+        val key = packs.joinToString(",") + "|" + vocabulary.hashCode()
         index?.let { if (indexKey == key) return it }
 
         val byReading = HashMap<String, String>(4096)
@@ -88,8 +101,14 @@ internal object VoiceTermCorrection {
             val existing = byReading[reading]
             if (existing == null || existing.length < term.length) byReading[reading] = term
         }
-        // Installed packs first: the high-accuracy pack is listed ahead of the base pack, so on a
-        // pinyin collision the longer / more specific term wins regardless of install order.
+        // Derive names from the same canonical readings used by Pinyin.
+        context.assets.open("lexicon/readings.tsv").bufferedReader().useLines { lines ->
+            for (row in lines) {
+                val term = row.substringBefore('\t')
+                if (term !in VoiceMeaning.names) continue
+                offer(term, row.substringAfter('\t').substringBefore('\t').replace("'", ""))
+            }
+        }
         for (pack in packs) {
             runCatching {
                 context.assets.open("$RULE_DIR/$pack.tsv").bufferedReader(Charsets.UTF_8).useLines { lines ->
@@ -114,12 +133,14 @@ internal object VoiceTermCorrection {
     private fun installed(context: Context, language: String): Boolean =
         runCatching { SherpaVoiceModels.isAvailable(context, language) }.getOrDefault(false)
 
+    private val readings by lazy { HandwritingPinyin.readingMap().mapValues { plainLetters(it.value) } }
+
     private fun readingKey(word: String): String {
-        val map = HandwritingPinyin.readingMap()
+        val map = readings
         val key = StringBuilder(word.length * 3)
         for (ch in word) {
             val reading = map[ch] ?: return ""
-            key.append(plainLetters(reading))
+            key.append(reading)
         }
         return key.toString()
     }

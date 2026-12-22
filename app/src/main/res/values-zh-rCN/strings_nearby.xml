@@ -3,8 +3,6 @@
     <string name="nearby_choose">选择接收设备</string>
     <string name="nearby_hint">在同一网络中打开附近设备。允许通知后，离开此页也能收到请求。</string>
     <string name="nearby_unavailable">等待连接，将自动重试。</string>
-    <string name="nearby_phone">我的手机</string>
-    <string name="nearby_tablet">我的平板</string>
     <string name="nearby_visible">%1$s · 对附近可见</string>
     <string name="nearby_empty">未发现附近设备</string>
     <string name="nearby_pick">选择内容</string>
@@ -24,27 +22,9 @@
     <string name="nearby_delete">删除记录</string>
     <string name="nearby_delete_description">仅删除这条传输记录，保留原文件。</string>
     <string name="nearby_delete_failed">删除记录失败</string>
-    <string name="nearby_windows_releases">下载 Windows 客户端（EXE）</string>
-    <string name="nearby_windows_hint">x64 · 点击下载并校验，长按复制镜像地址</string>
-    <string name="nearby_windows_progress">正在下载 · 线路 %1$d / %2$d</string>
-    <string name="nearby_windows_saved">已保存 Windows 客户端</string>
-    <string name="nearby_windows_error">下载或保存失败</string>
-    <string name="nearby_windows_retry">请检查网络和存储空间，也可尝试从 GitHub 下载。</string>
-    <string name="nearby_windows_source">GitHub 下载</string>
-    <string name="nearby_windows_copy">复制镜像地址</string>
-    <string name="nearby_windows_copied">已复制下载地址</string>
-    <string name="nearby_windows_fallback">无法打开浏览器，已复制下载地址</string>
-    <string name="nearby_windows_copy_failed">无法复制链接</string>
     <string name="nearby_clip_pinned">已固定</string>
     <string name="nearby_clip_recent">最近</string>
     <string name="nearby_clip_more">更多</string>
     <string name="nearby_clip_send">发送（%1$d）</string>
-    <string name="nearby_clip_limit">所选文字超过 256 KiB，请减少选择</string>
-    <string name="nearby_history_clear">清空</string>
-    <string name="nearby_history_save">自动保存传输记录</string>
-    <string name="nearby_downloads">打开接收文件夹</string>
-    <string name="nearby_export_old">导出旧接收文件</string>
-    <string name="nearby_export_hint">将本应用私有目录中已接收的文件复制到 Download/Seesea。其他应用可能看到这些文件，原件保留。</string>
-    <string name="nearby_export_result">下载目录中已有 %1$d 个文件，失败 %2$d 个。</string>
-    <string name="nearby_private_fallback">已保存在应用内，请到多端互联导出</string>
+    <string name="nearby_clip_limit">所选文字超过 256 KiB，是否以 UTF-8 文本文件完整发送？对方设备可能保存一份文件。</string>
 </resources>

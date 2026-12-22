@@ -45,23 +45,6 @@ internal object HyPrompt {
         else -> 0
     }
 
-    /** Dedicated short instruction keeps the voice path inexpensive and separate from translation. */
-    fun speechDraft(text: String, style: Int): String {
-        require(text.isNotBlank() && text.length <= LIMIT)
-        val direction = when (style) {
-            1 -> "像朋友聊天一样说，语气放松"
-            2 -> "改成礼貌、得体的正式表达"
-            3 -> "保留要点，尽量用短句，去掉赘述"
-            4 -> "用严谨、客观的学术表达"
-            5 -> "用简明、礼貌的商务表达"
-            6 -> "用凝练、有节奏的文学表达，不加比喻或情节"
-            else -> "改成自然流畅的日常表达"
-        }
-        return "<｜hy_begin▁of▁sentence｜><｜hy_User｜>整理以下中文口述稿，$direction。" +
-            "修正错字和语病，删口头禅和无意重复，理顺语序。保留人名、收发双方、地址、术语、时间、金额、单位、条件、否定和不确定语气。保留问句，不回答，不补充事实。只输出正文：" +
-            literal(text) + "<｜hy_Assistant｜>"
-    }
-
     fun build(source: Int, target: Int, text: String, terms: List<Pair<String, String>>,
               style: Int? = null, plain: Boolean = false): String {
         val rewrite = source == target

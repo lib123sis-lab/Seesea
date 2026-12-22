@@ -13,6 +13,9 @@ import org.fcitx.fcitx5.android.data.pinyin.customphrase.PinyinCustomPhrase
 
 /** Immutable per-code index. Reads on the candidate path do no file or JNI work. */
 internal class UserShortcutIndex(rows: List<PinyinCustomPhrase>, personal: List<UserDictEntry> = emptyList()) {
+    private val inkWords = personal.mapTo(hashSetOf()) { it.word }
+    fun containsInkWord(word: String) = word in inkWords
+
     private val curated = personal.filter { it.code.isNotEmpty() }.map {
         PinyinCustomPhrase(it.code, it.position ?: NATURAL, it.word)
     }.sortedBy { it.order }

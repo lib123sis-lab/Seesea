@@ -1,5 +1,4 @@
 <resources>
-    <string name="theme_gallery_all">全部主题</string>
     <string name="theme_gallery_classic">经典与动态色</string>
     <string name="theme_gallery_classic_detail">%1$d 款预设 · 浅色与深色动态配色</string>
     <string name="theme_gallery_dynamic">系统动态色</string>

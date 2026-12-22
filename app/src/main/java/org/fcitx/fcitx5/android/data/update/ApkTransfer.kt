@@ -44,9 +44,34 @@ internal object ApkTransfer {
                 hashes, workers, true) { url, off, length, total -> range(url, off, length, total, false) }
         } catch (e: IOException) {
             currentCoroutineContext().ensureActive()
+            fallback(file, asset.size) { ReleaseTransport.fetch(asset, it, progress) }
+        }
+    }
+
+    internal class StorageFailure : IOException()
+
+    internal suspend fun fallback(file: File, size: Long, fetch: suspend (File) -> Unit) {
+        val state = File(file.path + ".resume")
+        val spare = File(file.path + ".fallback")
+        spare.delete()
+        val dir = requireNotNull(file.parentFile)
+        // Keep the verified ranges through a failed sequential retry whenever space permits.
+        if (dir.usableSpace < size) {
+            if (state.isFile && state.inputStream().use { input ->
+                    generateSequence { input.read().takeIf { it >= 0 } }.any { it == 1 }
+                }) throw StorageFailure()
             file.delete()
-            File(file.path + ".resume").delete()
-            ReleaseTransport.fetch(asset, file, progress)
+            if (dir.usableSpace < size) throw StorageFailure()
+        }
+        try {
+            fetch(spare)
+            currentCoroutineContext().ensureActive()
+            if (!spare.renameTo(file) && !(file.delete() && spare.renameTo(file))) {
+                throw IOException("Cannot publish download")
+            }
+            state.delete()
+        } finally {
+            spare.delete()
         }
     }
 

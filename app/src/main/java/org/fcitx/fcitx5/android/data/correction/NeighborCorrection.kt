@@ -6,8 +6,6 @@
 package org.fcitx.fcitx5.android.data.correction
 
 import android.content.Context
-import androidx.core.content.edit
-import timber.log.Timber
 
 /**
  * 26 键邻键纠错：只对长度 >= 2 的 ASCII preedit 生效。
@@ -19,8 +17,6 @@ import timber.log.Timber
 internal object NeighborCorrection {
 
     const val MAX_VARIANTS = 8
-    private const val PREFS = "candidate_enhancements"
-    private const val KEY_ENABLED = "neighbor_correction"
 
     private val rows = listOf(
         "qwertyuiop",
@@ -44,14 +40,11 @@ internal object NeighborCorrection {
         }
     }
 
-    fun enabled(context: Context): Boolean = context
-        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .getBoolean(KEY_ENABLED, true)
+    internal fun adjacent(typed: Char, replacement: Char): Boolean =
+        neighbors[typed]?.contains(replacement) == true
 
-    fun setEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
-            putBoolean(KEY_ENABLED, enabled)
-        }
+    fun enabled(context: Context): Boolean = CorrectionPolicy.read(context).let {
+        it.active || it.mask != 0
     }
 
     /** True when the query is worth a correction pass; callers still cap the result. */
@@ -66,19 +59,18 @@ internal object NeighborCorrection {
         engineCandidates == 0 && isEligible(preedit)
 
     /**
-     * Single-key substitutions, in a stable order: left-to-right positions, keyboard-neighbour
+     * Single-key substitutions, in a stable order: spread positions, keyboard-neighbour
      * order. Identical variants are removed and the result is capped at [MAX_VARIANTS].
      */
     fun variants(preedit: String, max: Int = MAX_VARIANTS): List<String> {
         if (!isEligible(preedit) || max <= 0) return emptyList()
         val out = LinkedHashSet<String>(max * 2)
-        for (i in preedit.indices) {
-            val original = preedit[i].lowercaseChar()
-            val alternatives = neighbors[original] ?: continue
-            for (replacement in alternatives) {
-                if (out.size >= max) return out.toList()
-                out.add(preedit.substring(0, i) + replacement + preedit.substring(i + 1))
-            }
+        val count = minOf(preedit.length, max)
+        for (round in 0..7) for (slot in 0 until count) {
+            val i = slot * preedit.lastIndex / maxOf(count - 1, 1)
+            val replacement = neighbors[preedit[i].lowercaseChar()]?.getOrNull(round) ?: continue
+            out.add(preedit.replaceRange(i, i + 1, replacement.toString()))
+            if (out.size >= max) return out.toList()
         }
         return out.toList()
     }

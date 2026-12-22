@@ -61,6 +61,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     private val modes: InputModeController by manager.must()
 
+    private val common: org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener by manager.must()
     private val staticEntries by lazy {
         arrayOf(
             StatusAreaEntry.Android(
@@ -73,8 +74,10 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                 R.drawable.ic_baseline_sync_24,
                 StatusAreaEntry.Android.Type.Link
             ),
+            StatusAreaEntry.Android(context.getString(R.string.i18n_m2_toolbar_layout),
+                R.drawable.ic_baseline_keyboard_24, StatusAreaEntry.Android.Type.Layout),
             StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_clipboard), R.drawable.ic_clipboard, StatusAreaEntry.Android.Type.Clipboard),
-            StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_handwriting), R.drawable.ic_baseline_edit_24, StatusAreaEntry.Android.Type.Handwriting),
+            StatusAreaEntry.Android(context.getString(R.string.custom_ink_surface), R.drawable.ic_baseline_edit_24, StatusAreaEntry.Android.Type.Handwriting),
             StatusAreaEntry.Android(context.getString(R.string.hy_translate), R.drawable.ic_hy_translation, StatusAreaEntry.Android.Type.Translation),
             StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_calculator), R.drawable.ic_calculator, StatusAreaEntry.Android.Type.Calculator),
             StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_voice), R.drawable.ic_baseline_keyboard_voice_24, StatusAreaEntry.Android.Type.Voice)
@@ -92,6 +95,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     private val adapter: StatusAreaAdapter by lazy {
         object : StatusAreaAdapter() {
+            override fun onToolHold(id: String) = common.holdButton(id) { AppUtil.launchMainToThemeList(context) }
             override fun onItemClick(view: View, entry: StatusAreaEntry) {
                 when (entry) {
                     is StatusAreaEntry.Fcitx -> {
@@ -157,10 +161,17 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                         ThemeList -> AppUtil.launchMainToThemeList(context)
                         ToolbarManager -> ToolbarPreferences.showDialog(context, availableEntries.associate { it.stableId to it.label }) { service.showDialog(it) }
                         StatusAreaEntry.Android.Type.Clipboard -> windowManager.attachWindow(ClipboardWindow())
-                        StatusAreaEntry.Android.Type.Handwriting -> modes.select(InputModeController.Mode.HANDWRITING)
+                        StatusAreaEntry.Android.Type.Handwriting -> {
+                            windowManager.attachWindow(KeyboardWindow)
+                            modes.toggleHandwritingSurface()
+                        }
                         StatusAreaEntry.Android.Type.Translation -> {
                             windowManager.attachWindow(KeyboardWindow)
                             service.toggleTranslation()
+                        }
+                        StatusAreaEntry.Android.Type.Layout -> {
+                            windowManager.attachWindow(KeyboardWindow)
+                            modes.toggleLayout()
                         }
                         StatusAreaEntry.Android.Type.Calculator -> modes.calculator()
                         StatusAreaEntry.Android.Type.Voice -> modes.voice()
@@ -218,13 +229,26 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
     private fun refreshEntries() {
         val entries = availableEntries.associateBy { it.stableId }
         adapter.entries = ToolbarPreferences.visibleGrid(context, entries.keys.toList())
-            .mapNotNull(entries::get).toTypedArray()
+            .mapNotNull(entries::get).map { entry ->
+                when (entry.stableId) {
+                    "layout" -> StatusAreaEntry.Android(
+                        context.getString(modes.currentChineseLayout().labelRes),
+                        R.drawable.ic_baseline_keyboard_24, StatusAreaEntry.Android.Type.Layout)
+                    "ink-mode" -> {
+                        val ink = org.fcitx.fcitx5.android.input.InputToolPreferences.handwritingOnKeyboard(context)
+                        StatusAreaEntry.Android(
+                            context.getString(if (ink) R.string.ink_mode_pad else R.string.ink_mode_keyboard),
+                            entry.icon, StatusAreaEntry.Android.Type.Handwriting)
+                    }
+                    else -> entry
+                }
+            }.toTypedArray()
     }
     override fun onStatusAreaUpdate(actions: Array<Action>) {
         // 更多面板只放「工具」+ 简繁切换：其它 fcitx 动作（全角标点、预测启用、重新载入配置、
         // 输入法切换）形态与工具不一致，也容易和主工具栏重复，全部剔除。
         // 唯一保留的是 chttrans（简/繁），用户在设置里找不到别的入口，删掉就没法切繁体。
-        availableEntries = staticEntries.toList() + actions.filterNot {
+        availableEntries = staticEntries.filterNot { it.stableId == "ink-mode" && !modes.handwritingAdded() } + actions.filterNot {
             it.isSeparator || !it.icon.startsWith("fcitx-chttrans")
         }.map(StatusAreaEntry::fromAction) + StatusAreaEntry.Android(
             context.getString(R.string.i18n_misc_toolbar_manage), R.drawable.ic_baseline_settings_24, ToolbarManager)

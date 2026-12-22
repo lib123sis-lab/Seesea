@@ -16,6 +16,7 @@ import androidx.core.view.allViews
 import androidx.core.view.children
 import androidx.core.view.updateLayoutParams
 import org.fcitx.fcitx5.android.BuildConfig
+import org.fcitx.fcitx5.android.input.candidates.KeyTouchEvidence
 import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.core.InputMethodEntry
@@ -182,7 +183,7 @@ abstract class BaseKeyboard(
     private val bounds = Rect()
     protected val keyRows: List<ConstraintLayout>
 
-    /** §11 M-28：手写 overlay 要把画板收到「键盘高 − 底排行高」，需要底排的顶边。 */
+    /** 底排顶边相对于键盘的纵坐标，也是上方手写区的高度。 */
     internal val bottomRowTop: Int
         get() = keyRows.lastOrNull()?.top ?: 0
 
@@ -201,6 +202,33 @@ abstract class BaseKeyboard(
      * HashMap of [PointerId (Int)][MotionEvent.getPointerId] to [KeyView]
      */
     private val touchTarget = hashMapOf<Int, View>()
+    private val typingKeys = mutableMapOf<KeyView, Char>()
+    private val expireTouches = Runnable { KeyTouchEvidence.clear() }
+    internal var touchSession: (() -> Long?)? = null
+        set(value) {
+            field = value
+            if (value == null) {
+                removeCallbacks(expireTouches)
+                KeyTouchEvidence.clear()
+            }
+        }
+
+    private fun observeTap(key: KeyView, value: Char, x: Float, y: Float) {
+        val session = touchSession?.invoke() ?: return KeyTouchEvidence.clear()
+        val row = key.parent as? View ?: return
+        val scores = mutableMapOf<Char, Int>()
+        for ((other, letter) in typingKeys) {
+            if (other === key || !other.isShown || !other.isEnabled) continue
+            val otherRow = other.parent as? View ?: continue
+            val score = KeyTouchEvidence.score(x, y, key.width.toFloat(), key.height.toFloat(),
+                otherRow.x + other.x - row.x - key.x, otherRow.y + other.y - row.y - key.y,
+                other.width.toFloat(), other.height.toFloat())
+            if (score > 0) scores[letter] = maxOf(score, scores[letter] ?: 0)
+        }
+        KeyTouchEvidence.record(session, value, scores)
+        removeCallbacks(expireTouches)
+        postDelayed(expireTouches, KeyTouchEvidence.TTL_MS)
+    }
 
     init {
         isMotionEventSplittingEnabled = true
@@ -325,6 +353,16 @@ abstract class BaseKeyboard(
             def.behaviors.forEach {
                 when (it) {
                     is KeyDef.Behavior.Press -> {
+                        val code = when (val action = it.action) {
+                            is KeyAction.FcitxKeyAction -> action.act.singleOrNull()?.lowercaseChar()
+                                ?.takeIf { letter -> letter in 'a'..'z' }
+                            is KeyAction.NineKeyAction -> action.key.takeIf { digit -> digit in '2'..'9' }
+                            else -> null
+                        }
+                        if (code != null) {
+                            typingKeys[this] = code
+                            onPlainTap = { x, y -> observeTap(this, code, x, y) }
+                        } else onPlainTap = { _, _ -> KeyTouchEvidence.clear() }
                         setOnClickListener { _ ->
                             onAction(it.action)
                         }

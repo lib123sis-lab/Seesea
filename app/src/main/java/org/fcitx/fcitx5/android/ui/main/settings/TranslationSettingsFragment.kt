@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.input.translation.TranslationSpeech
 import android.text.InputFilter
 import android.widget.*
+import com.google.android.material.snackbar.Snackbar
 import androidx.preference.Preference
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import org.fcitx.fcitx5.android.R
@@ -155,7 +156,6 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
     // The fragment owns the live result. A rebind while inference is running must
     // update the currently displayed holder, never a detached EditText or summary.
     private var resultView: TextView? = null
-    private var submitView: TextView? = null
     private fun showOutput(value: String?) {
         resultView?.apply {
             text = value
@@ -321,9 +321,20 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
             (contents.width - contents.paddingLeft - contents.paddingRight).coerceAtLeast(1), View.MeasureSpec.EXACTLY)
         var space = pageBudget
         var folded = false
-        val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        fun copy(text: String) {
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.hy_translate), text))
+        fun copy(anchor: View, text: String) {
+            val clip = android.content.ClipData.newPlainText(ctx.getString(R.string.hy_translate), text)
+            if (org.fcitx.fcitx5.android.data.clipboard.ClipboardGuard.trySetPrimaryClip(ctx, clip)) {
+                val feedback = Snackbar.make(anchor, R.string.hy_copied, Snackbar.LENGTH_SHORT)
+                val position = IntArray(2)
+                anchor.getLocationInWindow(position)
+                if (position[1] >= 96 * resources.displayMetrics.density) {
+                    feedback.setAnchorView(anchor)
+                } else {
+                    (feedback.view.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin =
+                        (112 * resources.displayMetrics.density).toInt()
+                }
+                feedback.show()
+            }
         }
         contents.removeAllViews()
         val recent = rows.filterNot { it.pinned }
@@ -344,9 +355,10 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                     gravity = android.view.Gravity.CENTER_VERTICAL
                     setPadding(0,(4*dp).toInt(),0,(4*dp).toInt())
                     contentDescription = getString(if (original) R.string.hy_copy_source else R.string.hy_copy_result) + " " + value
-                    setOnClickListener {
-                        copy(value)
-                        if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(ctx,R.string.hy_copied,Toast.LENGTH_SHORT).show()
+                    setOnClickListener { copy(it, value) }
+                    setOnLongClickListener {
+                        copy(it, value)
+                        true
                     }
                 }, -1,-2)
             }

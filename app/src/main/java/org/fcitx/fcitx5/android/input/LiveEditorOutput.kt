@@ -15,7 +15,7 @@ internal class LiveEditorOutput(
     private val original: String,
     private val current: () -> Boolean
 ) {
-    private val anchor = minOf(start, end)
+    internal val anchor = minOf(start, end)
     private val initialEnd = maxOf(start, end)
     private var written = ""
     private var pending: String? = null

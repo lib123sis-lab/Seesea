@@ -17,9 +17,11 @@ object KeyCustomStore {
     internal fun preferences(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(context: Context): List<KeyCustomSpec> =
-        KeyCustomSpecs.parseTable(preferences(context).getString(KEY_TABLE, "").orEmpty())
+        KeyCustomSpecs.splitLegacy(KeyCustomSpecs.parseTable(preferences(context).getString(KEY_TABLE, "").orEmpty()))
 
     fun save(context: Context, specs: List<KeyCustomSpec>) {
-        preferences(context).edit().putString(KEY_TABLE, KeyCustomSpecs.format(specs)).apply()
+        val scoped = KeyCustomSpecs.splitLegacy(specs)
+        require(scoped.size <= KeyCustomSpecs.MAX_ENTRIES)
+        preferences(context).edit().putString(KEY_TABLE, KeyCustomSpecs.format(scoped)).apply()
     }
 }

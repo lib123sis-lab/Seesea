@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CompositionQualityTest {
+    @Test fun classifiersKeepAttestedAlternatives() {
+        assertTrue(filter("一张照片").defer("一章照片"))
+        assertTrue(filter("一杯咖啡").defer("一悲咖啡"))
+        assertFalse(filter("一杯咖啡").defer("一杯咖啡"))
+        assertFalse(CompositionQuality("一张照片", false, listOf("一章照片"), { false }).defer("一章照片"))
+    }
+
+    @Test fun previewRejectsStaleQuestionAndErasedSuffix() {
+        val pending = org.fcitx.fcitx5.android.input.preedit.PendingSpelling
+        assertTrue(pending.behind("zhsuanchenggongma", "zhsuancheng"))
+        assertTrue(pending.behind("mawanyi", "mawanyier", "mawanyier"))
+        assertFalse(pending.behind("mawanyi", "mawanyi", "mawanyier"))
+        assertFalse(pending.behind("", "mawanyi"))
+    }
+
     @Test fun conversationalQuestionsPreferUsefulPrefixesOverUnattestedJoins() {
         val tags = mapOf("晚上" to "t", "吃" to "v", "喝" to "vg", "买" to "v", "去" to "v")
         fun weak(head: String, other: String) = filter(head).weakQuestionBackup(other, tags::get)

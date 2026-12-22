@@ -45,5 +45,7 @@ internal class VoicePacketQueue(private val capacity: Int) {
 
     fun take(): ShortArray = queue.take()
 
-    fun clear() = queue.clear()
+    fun clear() {
+        while (true) (queue.poll() ?: return).fill(0)
+    }
 }

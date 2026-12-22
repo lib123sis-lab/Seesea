@@ -18,18 +18,25 @@ internal data class SettingsPalette(val name: String, val accent: Int, val surfa
             val theme = org.fcitx.fcitx5.android.data.theme.ThemeManager.activeTheme
             val night = context.resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            val palette = resolve(theme, night)
+            val palette = resolve(theme, night, isTablet(context))
             val primary = if (android.os.Build.VERSION.SDK_INT >= 30)
                 MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimary, palette.accent)
             else palette.accent
             return palette.menuTone(primary, context.getColor(R.color.settings_header))
         }
 
-        fun resolve(theme: Theme, dark: Boolean): SettingsPalette {
+        fun isTablet(context: android.content.Context) = context.resources.configuration.let {
+            it.screenWidthDp >= 600 && it.screenHeightDp >= 540
+        }
+
+        fun resolve(theme: Theme, dark: Boolean, tablet: Boolean = false): SettingsPalette {
             val base = if (dark) IcePalette.dark else IcePalette.light
             val seed = ColorUtils.setAlphaComponent(theme.accentKeyBackgroundColor, 255)
-            val surface = ColorUtils.setAlphaComponent(
-                ColorUtils.blendARGB(base.base, seed, if (dark) .09f else .055f), 255)
+            val tone = if (tablet) ColorUtils.blendARGB(
+                ColorUtils.setAlphaComponent(theme.backgroundColor, 255), seed, .40f) else seed
+            val surface = if (tablet && theme.name == "AMOLEDBlack" && dark) Color.BLACK else
+                ColorUtils.setAlphaComponent(ColorUtils.blendARGB(base.base, tone,
+                    if (tablet) (if (dark) .19f else .125f) else if (dark) .09f else .055f), 255)
             val ink = if (dark) Color.WHITE else Color.BLACK
             // Keep labels legible even for pastel or custom photographic themes.
             var accent = seed
@@ -58,15 +65,28 @@ internal data class SettingsPalette(val name: String, val accent: Int, val surfa
         fun role(attr: Int, fallback: Int) = if (characterStyle == 0) fallback
             else MaterialColors.getColor(activity, attr, fallback)
         val primary = role(androidx.appcompat.R.attr.colorPrimary, accent)
-        val card = role(MaterialAttr.colorSurfaceContainer, activity.getColor(R.color.settings_header))
+        val tablet = isTablet(activity) && characterStyle == 0
+        val dark = ColorUtils.calculateLuminance(surface) < .179
+        val neutral = if (dark) Color.WHITE else Color.BLACK
+        val cardBase = activity.getColor(R.color.settings_header)
+        val card = role(MaterialAttr.colorSurfaceContainer,
+            if (tablet) ColorUtils.blendARGB(cardBase, surface, if (dark) .30f else .20f) else cardBase)
+        fun text(attr: Int, res: Int, strength: Float): Int {
+            val original = role(attr, activity.getColor(res))
+            if (!tablet) return original
+            val candidate = ColorUtils.blendARGB(original, primary, strength)
+            return if (ColorUtils.calculateContrast(candidate, card) >= 4.5 &&
+                ColorUtils.calculateContrast(candidate, surface) >= 4.5) candidate
+            else ColorUtils.blendARGB(neutral, surface, .20f)
+        }
         val colors = mapOf(
             R.color.settings_background to role(MaterialAttr.colorSurface, surface),
             R.color.settings_header to card,
             R.color.settings_accent to primary,
             R.color.settings_accent_soft to role(MaterialAttr.colorPrimaryContainer, soft),
-            R.color.settings_text to role(MaterialAttr.colorOnSurface, activity.getColor(R.color.settings_text)),
-            R.color.settings_secondary to role(MaterialAttr.colorOnSurfaceVariant, activity.getColor(R.color.settings_secondary)),
-            R.color.settings_outline to role(MaterialAttr.colorOutlineVariant, activity.getColor(R.color.settings_outline)),
+            R.color.settings_text to text(MaterialAttr.colorOnSurface, R.color.settings_text, .12f),
+            R.color.settings_secondary to text(MaterialAttr.colorOnSurfaceVariant, R.color.settings_secondary, .18f),
+            R.color.settings_outline to if (tablet) ColorUtils.blendARGB(card, primary, .24f) else role(MaterialAttr.colorOutlineVariant, activity.getColor(R.color.settings_outline)),
         )
         val original = activity.resources.newTheme().apply { setTo(activity.theme) }
         if (ColorResourcesOverride.getInstance()?.applyIfPossible(activity, colors) == true) {

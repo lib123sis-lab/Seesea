@@ -11,6 +11,18 @@ import org.junit.Test
  * tests inject both sides through [VoicePunctuation.resolve].
  */
 class VoicePunctuationTest {
+    @Test fun guardRejectsMeaningChanges() {
+        for ((raw, wrong) in listOf(
+            "我不想取消明天的预约" to "我想取消明天的预约。",
+            "请退128.50元" to "请退12850元。",
+            "订单AB-037" to "订单AB-073。",
+            "去沃集鲜" to "去我家。",
+            "明天下午三点" to "后天下午四点。",
+            "不要取消" to "不，要取消。",
+            "取消吗？" to "取消吗？。",
+            "还有三十元" to "还有三，十元。"
+        )) assertEquals(raw, VoicePunctuation.resolve(raw, { wrong }, { it }))
+    }
 
     private val rulesOnly = { text: String -> "$text。" }
 

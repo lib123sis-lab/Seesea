@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NineKeyWholeWordTest {
+    @Test fun confirmedInitialsReserveTheSecondSlotUntilSelected() {
+        val raw = listOf("也可以", "再联系", "沃集鲜")
+        val reserved = NineKeyWholeWord.reserveInitials(raw, "中科院", false)
+        assertEquals(listOf("也可以", "中科院", "再联系", "沃集鲜"), reserved)
+        assertSame(reserved, NineKeyWholeWord.reserveInitials(reserved, "中科院", false))
+        assertEquals(listOf("中科院") + raw, NineKeyWholeWord.reserveInitials(reserved, "中科院", true))
+    }
+
     @Test fun exactWholeWordBeatsHomophonesAndPartialChips() {
         val raw = listOf("煤油", "美油", "美优", "没有", "内有")
         val ranked = NineKeyWholeWord.promote(raw, listOf("没有"))

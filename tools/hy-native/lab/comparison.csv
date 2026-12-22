@@ -16,27 +16,24 @@
 15,6,0,0,예약을 취소하지 마세요.,请不要取消预订。,请不要取消预订。,请不要取消预订。,请不要取消预订。,12721,12693,13233,13089
 16,0,29,0,请在9点前给我打电话。,אנא התקשרו אליי לפני השעה 9.,אנא התקשרו אליי לפני השעה 9.,אנא התקשרו אליי לפני השעה 9.,אנא התקשרו אליי לפני השעה 9.,18678,18450,18686,19067
 17,29,0,0,אני לא רוצה לבטל את ההזמנה.,我不想取消这个邀请。,我不想取消这个邀请。,我不想取消这个邀请。,我不想取消这个邀请。,16003,16028,16162,16199
-18,voice,0,3,那个那个，我的意思就是说，周五我可能来不了。,周五我可能来不了。,周五我可能来不了。,周五我可能来不了。,周五我可能来不了。,34737,35756,35416,34396
-19,0,0,0,因为天气的原因导致我们没能按时到达。,由于天气原因，我们未能按时到达。,由于天气原因，我们未能按时到达。,由于天气原因，我们未能按时到达。,由于天气原因，我们未能按时到达。,38278,41967,40601,37900
-20,1,1,2,He go to office yesterday.,He attended his office yesterday.,He attended his office yesterday.,He attended his office yesterday.,He attended his office yesterday.,25735,27246,26630,25246
-21,2,2,3,えっと、明日の会議は中止です。,えっと、明日の会議は中止です。,えっと、明日の会議は中止です。,明日の会議は中止です。,明日の会議は中止です。,29907,35520,30264,28421
-22,3,3,2,"Ben, en fait, je ne peux pas venir.","Ben, en fait, je ne peux pas venir.","Ben, en fait, je ne peux pas venir.","Ben, en fait, je ne peux pas venir.","Ben, en fait, je ne peux pas venir.",33532,35745,33664,30722
-23,4,4,2,"Also, äh, ich komme morgen nicht.","Auch, äh, ich komme morgen nicht.","Auch, äh, ich komme morgen nicht.","Ebenso, äh, ich komme morgen nicht.","Ebenso, äh, ich komme morgen nicht.",30795,31054,35191,31317
-24,5,5,3,"Ну, в общем, я не смогу прийти.","Ну, в общем, я не смогу прийти.","Ну, в общем, я не смогу прийти.","Ну, в общем, я не смогу прийти.","Ну, в общем, я не смогу прийти.",33367,33033,38315,33341
-25,6,6,2,"어, 그러니까 내일 못 가요.","어, 그러니까 내일 못 가요.",그러므로 내일 갈 수 없습니다.,그러므로 내일 갈 수 없습니다.,그러므로 내일 갈 수 없습니다.,28459,28292,28582,28261
-26,29,29,3,אז בעצם אני לא יכול להגיע מחר.,אז בעצם אני לא יכול להגיע מחר.,אז בעצם אני לא יכול להגיע מחר.,אז בעצם אני לא יכול להגיע מחר.,אז בעצם אני לא יכול להגיע מחר.,35532,34117,34373,34309
-27,voice,0,0,不是今天，是明天下午3点。,不是今天，是明天下午3点。,不是今天，是明天下午3点。,不是今天，是明天下午3点。,不是今天，是明天下午3点。,35132,31516,31795,32332
-28,voice,0,2,麻烦你把那个报价单发给王老师，不要发给李老师。,您好，请将该报价单发送给王老师，请勿发送给李老师。,您好，请将该报价单发送给王老师，请勿发送给李老师。,请将那份报价单发送给王老师，请勿将内容转交给李老师。,请将那份报价单发送给王老师，请勿将内容转交给李老师。,36434,36198,36330,38193
-29,0,1,6,艰难苦恨繁霜鬓,Difficulties and bitter hatred have increased the white hair on my temples,Difficulties and bitter hatred have increased the white hair on my temples,Difficulties and bitter hatred have increased the white hair on my temples,Difficulties and bitter hatred have increased the white hair on my temples,17227,17224,17747,22501
-30,0,1,0,请保留 URL https://example.org/a?q=1。,Please keep the URL https://example.org/a?q=1.,Please keep the URL https://example.org/a?q=1.,Please keep the URL https://example.org/a?q=1.,Please keep the URL https://example.org/a?q=1.,17741,17670,17650,17973
-31,0,1,0,订单号 ZX-09，金额为42.50美元。,"Order No. ZX-09, amount is $42.50.","Order No. ZX-09, amount is $42.50.","Order No. ZX-09, amount is $42.50.","Order No. ZX-09, amount is $42.50.",18229,17741,18170,18043
-32,1,2,0,I have never been to Kyoto.,私は京都に行ったことがありません。,私は京都に行ったことがありません。,私は京都に行ったことがありません。,私は京都に行ったことがありません。,13946,13680,14080,13750
-33,3,4,0,Où est la gare ?,Wo ist der Bahnhof?,Wo ist der Bahnhof?,Wo ist der Bahnhof?,Wo ist der Bahnhof?,13166,12804,14118,12904
-34,5,1,0,Я не согласен.,I disagree.,I disagree.,I disagree.,I disagree.,10883,12472,11868,10880
-35,29,1,0,הספר על השולחן.,The book about the table.,The book about the table.,The book about the table.,The book about the table.,12855,14247,14886,12762
-36,1,29,0,The train leaves at 10:30.,הרכבת יוצאת בשעה 10:30.,הרכבת יוצאת בשעה 10:30.,הרכבת יוצאת בשעה 10:30.,הרכבת יוצאת בשעה 10:30.,18584,21272,19784,18243
-37,0,1,0,下午见！,See you in the afternoon!,See you in the afternoon!,See you in the afternoon!,See you in the afternoon!,10958,10997,12852,10603
-38,0,1,0,先别关机，文件还没保存。,Don’t turn it off yet; the files haven’t been saved yet.,Don’t turn it off yet; the files haven’t been saved yet.,Don’t turn it off yet; the files haven’t been saved yet.,Don’t turn it off yet; the files haven’t been saved yet.,21112,18788,19216,16869
-39,0,1,0,可以帮我改签吗？,Can you help me re-sign the contract?,Can you help me re-sign the contract?,Can you help me re-sign the contract?,Can you help me re-sign the contract?,13731,14137,16064,13006
-40,0,1,0,我把钥匙落在出租车上了。,I left my keys on the taxi.,I left the keys on the taxi.,I left my keys on the taxi.,I left my keys on the taxi.,13131,13511,16008,12447
-41,0,1,0,请不要翻译这句话。,Please do not translate this sentence.,Please do not translate this sentence.,Please do not translate this sentence.,Please do not translate this sentence.,11809,13042,13246,11365
+18,0,0,0,因为天气的原因导致我们没能按时到达。,由于天气原因，我们未能按时到达。,由于天气原因，我们未能按时到达。,由于天气原因，我们未能按时到达。,由于天气原因，我们未能按时到达。,38278,41967,40601,37900
+19,1,1,2,He go to office yesterday.,He attended his office yesterday.,He attended his office yesterday.,He attended his office yesterday.,He attended his office yesterday.,25735,27246,26630,25246
+20,2,2,3,えっと、明日の会議は中止です。,えっと、明日の会議は中止です。,えっと、明日の会議は中止です。,明日の会議は中止です。,明日の会議は中止です。,29907,35520,30264,28421
+21,3,3,2,"Ben, en fait, je ne peux pas venir.","Ben, en fait, je ne peux pas venir.","Ben, en fait, je ne peux pas venir.","Ben, en fait, je ne peux pas venir.","Ben, en fait, je ne peux pas venir.",33532,35745,33664,30722
+22,4,4,2,"Also, äh, ich komme morgen nicht.","Auch, äh, ich komme morgen nicht.","Auch, äh, ich komme morgen nicht.","Ebenso, äh, ich komme morgen nicht.","Ebenso, äh, ich komme morgen nicht.",30795,31054,35191,31317
+23,5,5,3,"Ну, в общем, я не смогу прийти.","Ну, в общем, я не смогу прийти.","Ну, в общем, я не смогу прийти.","Ну, в общем, я не смогу прийти.","Ну, в общем, я не смогу прийти.",33367,33033,38315,33341
+24,6,6,2,"어, 그러니까 내일 못 가요.","어, 그러니까 내일 못 가요.",그러므로 내일 갈 수 없습니다.,그러므로 내일 갈 수 없습니다.,그러므로 내일 갈 수 없습니다.,28459,28292,28582,28261
+25,29,29,3,אז בעצם אני לא יכול להגיע מחר.,אז בעצם אני לא יכול להגיע מחר.,אז בעצם אני לא יכול להגיע מחר.,אז בעצם אני לא יכול להגיע מחר.,אז בעצם אני לא יכול להגיע מחר.,35532,34117,34373,34309
+26,0,1,6,艰难苦恨繁霜鬓,Difficulties and bitter hatred have increased the white hair on my temples,Difficulties and bitter hatred have increased the white hair on my temples,Difficulties and bitter hatred have increased the white hair on my temples,Difficulties and bitter hatred have increased the white hair on my temples,17227,17224,17747,22501
+27,0,1,0,请保留 URL https://example.org/a?q=1。,Please keep the URL https://example.org/a?q=1.,Please keep the URL https://example.org/a?q=1.,Please keep the URL https://example.org/a?q=1.,Please keep the URL https://example.org/a?q=1.,17741,17670,17650,17973
+28,0,1,0,订单号 ZX-09，金额为42.50美元。,"Order No. ZX-09, amount is $42.50.","Order No. ZX-09, amount is $42.50.","Order No. ZX-09, amount is $42.50.","Order No. ZX-09, amount is $42.50.",18229,17741,18170,18043
+29,1,2,0,I have never been to Kyoto.,私は京都に行ったことがありません。,私は京都に行ったことがありません。,私は京都に行ったことがありません。,私は京都に行ったことがありません。,13946,13680,14080,13750
+30,3,4,0,Où est la gare ?,Wo ist der Bahnhof?,Wo ist der Bahnhof?,Wo ist der Bahnhof?,Wo ist der Bahnhof?,13166,12804,14118,12904
+31,5,1,0,Я не согласен.,I disagree.,I disagree.,I disagree.,I disagree.,10883,12472,11868,10880
+32,29,1,0,הספר על השולחן.,The book about the table.,The book about the table.,The book about the table.,The book about the table.,12855,14247,14886,12762
+33,1,29,0,The train leaves at 10:30.,הרכבת יוצאת בשעה 10:30.,הרכבת יוצאת בשעה 10:30.,הרכבת יוצאת בשעה 10:30.,הרכבת יוצאת בשעה 10:30.,18584,21272,19784,18243
+34,0,1,0,下午见！,See you in the afternoon!,See you in the afternoon!,See you in the afternoon!,See you in the afternoon!,10958,10997,12852,10603
+35,0,1,0,先别关机，文件还没保存。,Don’t turn it off yet; the files haven’t been saved yet.,Don’t turn it off yet; the files haven’t been saved yet.,Don’t turn it off yet; the files haven’t been saved yet.,Don’t turn it off yet; the files haven’t been saved yet.,21112,18788,19216,16869
+36,0,1,0,可以帮我改签吗？,Can you help me re-sign the contract?,Can you help me re-sign the contract?,Can you help me re-sign the contract?,Can you help me re-sign the contract?,13731,14137,16064,13006
+37,0,1,0,我把钥匙落在出租车上了。,I left my keys on the taxi.,I left the keys on the taxi.,I left my keys on the taxi.,I left my keys on the taxi.,13131,13511,16008,12447
+38,0,1,0,请不要翻译这句话。,Please do not translate this sentence.,Please do not translate this sentence.,Please do not translate this sentence.,Please do not translate this sentence.,11809,13042,13246,11365

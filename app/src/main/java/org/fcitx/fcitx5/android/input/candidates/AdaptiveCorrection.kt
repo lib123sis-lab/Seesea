@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.input.candidates
+
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
+import android.content.Context
+import org.fcitx.fcitx5.android.data.correction.NeighborCorrection
+
+internal object AdaptiveCorrection {
+    data class Hit(val word: String, val target: String, val score: Int, val edits: Int,
+                   val substitutions: List<Int>, val strong: Boolean, val abbreviated: Boolean)
+
+    @Volatile private var index: CorrectionSearch? = null
+    private const val PREFS = "local_typing_slips"
+
+    internal fun accidentalEcho(code: String, leader: String, word: String, reading: String?): Boolean {
+        if (reading == null || code.length != reading.length + 1 || leader.length < 2 ||
+            word != leader + leader.last() || leader[leader.lastIndex-1] == leader.last()) return false
+        return (1..code.lastIndex).any { code[it] == code[it-1] && code.removeRange(it,it+1) == reading }
+    }
+
+    fun install(rows: List<String>) {
+        index = CorrectionSearch(rows.asSequence())
+    }
+
+    fun suggest(code: String, weights: (Int, Char) -> Int, previous: String?,
+                policy: CorrectionPolicy = CorrectionPolicy(), checkActive: () -> Unit = {}): List<Hit> =
+        index?.find(code, weights, previous, policy, checkActive).orEmpty()
+
+    // Store only capped key-pair counters, never coordinates, queries, words or editor IDs.
+    fun weights(context: Context, code: String, personal: Boolean): (Int, Char) -> Int {
+        if (!personal) return { _, _ -> 0 }
+        val touch = KeyTouchEvidence.weights(code)
+        val pairs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+        val today = System.currentTimeMillis() / 86400000L
+        return { i, target ->
+            val key = "${code[i]}$target"
+            val count = effective(pairs[key] as? Int ?: 0,pairs["day_$key"] as? Long,today)
+            touch(i, target) + preference(count)
+        }
+    }
+
+    // Old counters predate timestamps. Retain their bounded weight until reconfirmed.
+    internal fun effective(count: Int, day: Long?, today: Long): Int {
+        if (day == null) return count.coerceIn(0,5)
+        val age = (today - day).coerceIn(0L,150L)
+        return (count - (age / 30L).toInt()).coerceIn(0,5)
+    }
+
+    fun preference(count: Int) = ((count - 1) * 3).coerceIn(0, 12)
+
+    fun learn(context: Context, code: String, hit: Hit) {
+        if (hit.substitutions.isEmpty() || !CorrectionPolicy.read(context).near) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        for (pair in hit.substitutions.distinctBy { code[it / 128] to it % 128 }) {
+            val a = code[pair / 128]
+            val b = (pair % 128).toChar()
+            if (a == b || (a.isDigit() != b.isDigit())) continue
+            val key = "$a$b"
+            val today = System.currentTimeMillis() / 86400000L
+            val count = effective(prefs.getInt(key,0),prefs.getLong("day_$key",today),today)
+            editor.putInt(key,(count+1).coerceAtMost(5)).putLong("day_$key",today)
+        }
+        editor.apply()
+    }
+}

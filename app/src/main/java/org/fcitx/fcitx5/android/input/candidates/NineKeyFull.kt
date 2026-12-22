@@ -23,6 +23,7 @@ internal class NineKeyFull private constructor(
     private val pinyins: List<String>,
     private val dailyInitials: Map<String, List<String>> = emptyMap(),
     private val packed: PackedReadings? = null,
+    private val weights: Map<String, Int> = emptyMap(),
 ) {
     companion object {
         val EMPTY = NineKeyFull(emptyList(), intArrayOf(0), emptyList(), emptyList())
@@ -35,12 +36,12 @@ internal class NineKeyFull private constructor(
         fun load(context: Context): NineKeyFull = runCatching {
             val lexicon = org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.load(context)
             val packed = context.assets.open("lexicon/full.slx").use { PackedReadings.read(it) }
-            fromPacked(packed, lexicon.daily)
+            fromPacked(packed, lexicon.daily, lexicon.scores)
         }.onFailure { Timber.w(it, "Nine-key full table could not be loaded") }
             .getOrElse { EMPTY }
 
-        internal fun fromPacked(packed: PackedReadings, daily: Map<String, List<String>>) =
-            NineKeyFull(packed.keys, packed.offsets, packed.words, packed.readings, daily, packed)
+        internal fun fromPacked(packed: PackedReadings, daily: Map<String, List<String>>, weights: Map<String, Int> = emptyMap()) =
+            NineKeyFull(packed.keys, packed.offsets, packed.words, packed.readings, daily, packed, weights)
 
         fun parse(lines: Sequence<String>): NineKeyFull = parse(lines, emptySequence())
 
@@ -151,6 +152,8 @@ internal class NineKeyFull private constructor(
                 mergedWords.asList(), mergedReadings.asList(), short)
         }
     }
+
+    fun weightOf(word: String) = weights[word] ?: 0
 
     fun dailyShortWords(digits: String): List<String> = dailyInitials[digits].orEmpty()
 
@@ -292,9 +295,6 @@ internal class NineKeyFull private constructor(
 
     /** 第 [index] 个词；下标由调用方保证在 `0 until`[wordCount] 内。 */
     internal fun wordAt(index: Int): String = words[index]
-
-    /** 第 [index] 个词的首读音（`shi'fou`），与 [wordAt] 同下标。 */
-    internal fun pinyinAt(index: Int): String = pinyins[index]
 
     /**
      * Build [pinyinByWord] eagerly; the lexicon calls this on its loading thread so the first

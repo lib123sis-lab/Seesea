@@ -2,8 +2,9 @@
 package org.fcitx.fcitx5.android.ui.main.settings
 
 import org.fcitx.fcitx5.android.input.InputToolPreferences
-import org.fcitx.fcitx5.android.data.correction.NeighborCorrection
 import android.content.Context
+import androidx.preference.Preference
+import org.fcitx.fcitx5.android.utils.navigateWithAnim
 import android.os.Bundle
 import android.view.View
 import androidx.lifecycle.lifecycleScope
@@ -111,17 +112,17 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
                 true
             }
         })
-        switchGroup.addPreference(
-            asyncSwitch(
-                key = "suggestions_neighbor",
-                title = R.string.v2_typo,
-                summary = R.string.v2_typo_summary,
-                store = store(
-                    read = { NeighborCorrection.enabled(appContext) },
-                    write = { NeighborCorrection.setEnabled(appContext, it) },
-                ),
-            ) {}
-        )
+        switchGroup.addPreference(Preference(context).apply {
+            key = "suggestions_neighbor"
+            isPersistent = false
+            isIconSpaceReserved = false
+            setTitle(R.string.v2_typo)
+            setSummary(R.string.typo_options)
+            setOnPreferenceClickListener {
+                this@SuggestionsFragment.navigateWithAnim(SettingsRoute.Corrections)
+                true
+            }
+        })
 
         switchGroup.addPreference(
             asyncSwitch(
@@ -186,6 +187,7 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
 
     override fun onResume() {
         super.onResume()
+        listView.adapter?.notifyDataSetChanged()
         refreshContacts()
         // Pull values written by another settings page (or restored from a backup) into every
         // registered row; this is the hub's "all entries refresh" path, not a write.

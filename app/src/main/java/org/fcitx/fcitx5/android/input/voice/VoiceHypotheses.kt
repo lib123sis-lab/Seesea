@@ -12,7 +12,7 @@ internal class VoiceHypotheses(initialLength: Int) {
         val text = result.optString("text")
         if (text.isBlank()) return completed
         val spoken = VoiceModelPlan.spokenLanguage(language, result.optString("language"))
-        return segments.append(spoken, completed, AccentLexicon.boost(text)) { punctuate() }
+        return segments.append(spoken, completed, VoiceMeaning.safe(text, AccentLexicon.boost(text))) { punctuate() }
     }
 
     fun preview(json: String?, last: String?): String? =

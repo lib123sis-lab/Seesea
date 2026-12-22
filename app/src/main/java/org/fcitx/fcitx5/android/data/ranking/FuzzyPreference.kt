@@ -320,10 +320,5 @@ class FuzzyPreference(
             )
             return shared.compareAndSet(null, created).let { shared.get() ?: created }
         }
-
-        /** Test hook: forget the process-wide instance so a fresh one can be built. */
-        internal fun resetSharedForTests() {
-            shared.set(null)
-        }
     }
 }

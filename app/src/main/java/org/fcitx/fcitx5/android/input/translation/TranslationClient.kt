@@ -45,7 +45,10 @@ internal class TranslationClient(
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (!bound) return
             remote = Messenger(binder)
-            sendPending()
+            if (pending != null) sendPending()
+            else if (!conserving()) runCatching {
+                remote?.send(Message.obtain(null, HyService.PREPARE))
+            }
         }
         override fun onServiceDisconnected(name: ComponentName) = fail()
         override fun onBindingDied(name: ComponentName) = fail()
@@ -70,6 +73,14 @@ internal class TranslationClient(
         cancel()
         unbind()
         if (notify) done(null, R.string.hy_error)
+    }
+
+    /** Overlap service startup and integrity verification with the existing edit debounce. */
+    fun prepare() {
+        if (bound || busy || conserving() || !ModelResidency.mayPrewarm(SystemClock.elapsedRealtime())) return
+        bound = runCatching {
+            app.bindService(Intent(app, HyService::class.java), binding, Context.BIND_AUTO_CREATE)
+        }.getOrDefault(false)
     }
 
     private fun sendPending() {
@@ -117,7 +128,7 @@ internal class TranslationClient(
             power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE)
     }
 
-    fun request(from: Int, to: Int, text: String, styleOverride: Int? = null, dictation: Boolean = false) {
+    fun request(from: Int, to: Int, text: String, styleOverride: Int? = null) {
         cancel()
         if (text.length > HyPrompt.DOCUMENT_LIMIT) return done(null,R.string.hy_too_long)
         busy = true
@@ -141,8 +152,7 @@ internal class TranslationClient(
                     if (part.literal || (!rewrite && HyDocument.alreadyTarget(part.text, tag, HyPrompt.languages.getOrNull(from)))) { out.append(part.text); continue }
                     val prompt = withContext(Dispatchers.IO) {
                         val matches = if (rewrite) emptyList() else terms(part.text)
-                        if (dictation && rewrite && from == 0) HyPrompt.speechDraft(part.text, styleOverride ?: 0)
-                        else HyPrompt.build(from,to,part.text,matches,documentStyle)
+                        HyPrompt.build(from,to,part.text,matches,documentStyle)
                     }
                     val value = cache[prompt] ?: run {
                         if (out.isNotEmpty() && conserving()) delay(240)

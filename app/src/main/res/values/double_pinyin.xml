@@ -1,0 +1,6 @@
+<resources>
+    <string name="sp_xiaohe">Xiaohe Double Pinyin</string>
+    <string name="sp_ziranma">Ziranma Double Pinyin</string>
+    <string name="sp_ms">Microsoft Double Pinyin</string>
+    <string name="sp_summary">Two keys per syllable</string>
+</resources>

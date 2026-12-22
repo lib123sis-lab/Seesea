@@ -4,6 +4,10 @@
  */
 
 package org.fcitx.fcitx5.android.input.candidates.horizontal
+
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+
+import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
 import org.fcitx.fcitx5.android.data.correction.NeighborCorrection
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.candidates.PhoneCompletion
@@ -203,7 +207,59 @@ internal class StripCandidateQueries(private val host: Host) {
             nineKeyLocalActive = false
         )
 
+    private var adaptiveJob: Job? = null
+    private var adaptiveCode = ""
+    private var adaptivePolicy: CorrectionPolicy? = null
+    private var adaptiveHits = emptyList<AdaptiveCorrection.Hit>()
+
+    fun hitFor(code: String, word: String) =
+        adaptiveHits.firstOrNull { code == adaptiveCode && it.word == word }
+
+    private fun resetSearch() {
+        adaptiveJob?.cancel()
+        adaptiveJob = null
+        adaptiveCode = ""
+        adaptiveHits = emptyList()
+    }
+
+    fun corrections(code: String, eligible: Boolean): List<AdaptiveCorrection.Hit> {
+        if (!eligible || code.length !in 3..64 || code.any { it !in 'a'..'z' } ||
+            !NeighborCorrection.enabled(host.context)) {
+            if (adaptiveCode.isNotEmpty()) resetSearch()
+            return emptyList()
+        }
+        val policy = CorrectionPolicy.read(host.context,false)
+        if (code == adaptiveCode && adaptivePolicy == policy) return adaptiveHits
+        adaptivePolicy = policy
+        resetSearch()
+        adaptiveCode = code
+        val session = host.service.inputSessionId
+        val editGeneration = host.service.directEditGeneration
+        val editor = host.service.currentInputConnection ?: return emptyList()
+        val personal = PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
+        val weights = AdaptiveCorrection.weights(host.context, code, personal)
+        val previous = if (personal) contextPreviousText?.takeLast(12) else null
+        adaptiveJob = host.service.lifecycleScope.launch {
+            delay(when { code.length < 6 -> 80L; code.length < 12 -> 45L; else -> 24L })
+            val suggestions = withContext(Dispatchers.Default) {
+                AdaptiveCorrection.suggest(code, weights, previous, policy) { ensureActive() }
+            }
+            ensureActive()
+            if (code != adaptiveCode || code != host.panelPreedit || host.englishMode ||
+                host.preeditHadCommittedPart || session != host.service.inputSessionId ||
+                editGeneration != host.service.directEditGeneration ||
+                personal != PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo) ||
+                editor !== host.service.currentInputConnection || policy != CorrectionPolicy.read(host.context,false)) return@launch
+            if (suggestions.isNotEmpty()) {
+                adaptiveHits = suggestions
+                host.requestRender()
+            }
+        }
+        return emptyList()
+    }
+
     fun clearCorrections() {
+        resetSearch()
         correctionJob?.cancel()
         correctionPreedit = ""
         correctionWords = emptyArray()
@@ -250,7 +306,9 @@ internal class StripCandidateQueries(private val host: Host) {
                 host.requestRender()
             }
         }
-        val eligible = !spellEligible && NeighborCorrection.enabled(host.context) &&
+        val eligible = !spellEligible && !host.preeditHadCommittedPart &&
+            !PasswordFieldPolicy.isPassword(host.service.currentInputEditorInfo) &&
+            NeighborCorrection.enabled(host.context) &&
             NeighborCorrection.shouldQuery(preedit, host.engineTotal)
         if (!eligible) {
             correctionJob?.cancel()
@@ -274,27 +332,23 @@ internal class StripCandidateQueries(private val host: Host) {
                 return@launch
             }
             val seen = LinkedHashSet<String>(NeighborCorrection.MAX_VARIANTS)
-            // U2：末位邻键变体（最多 3 个）先查——误触绝大多数发生在最后按下的那个键上；
-            // 随后接既有的「任意位置换邻键」变体补足，总上限沿用 NeighborCorrection 的 8，
-            // 覆盖面不缩水。
-            val variants = LinkedHashSet<String>(NeighborCorrection.MAX_VARIANTS * 2)
-            variants.addAll(NeighborKeyVariants.variants(preedit))
-            variants.addAll(NeighborCorrection.variants(preedit))
-            for (variant in variants) {
-                if (seen.size >= NeighborCorrection.MAX_VARIANTS) break
+            // Only the native fallback requires an empty engine. Round-robin
+            // suggestions so an early neighbor hit cannot starve other edits.
+            val variants = linkedSetOf<String>()
+            val policy = CorrectionPolicy.read(host.context)
+            val streams = listOf(
+                if (policy.near) NeighborKeyVariants.variants(preedit) else emptyList(),
+                if (policy.near) NeighborCorrection.variants(preedit) else emptyList(),
+                if (policy.spelling) EditDistanceCorrection.variants(preedit) else emptyList())
+            for (i in 0 until streams.maxOf { it.size })
+                for (stream in streams) stream.getOrNull(i)?.let(variants::add)
+            for (variant in variants.take(36)) {
+                if (seen.size >= NeighborCorrection.MAX_VARIANTS || host.engineTotal > 0) break
                 ensureActive()
-                firstCorrection(variant)?.let(seen::add)
-            }
-            // 漏键/多键/相邻换位：与邻键纠错互斥，邻键有结果时不再跑编辑距离。
-            if (seen.isEmpty() && EditDistanceCorrection.isEligible(preedit)) {
-                for (variant in EditDistanceCorrection.variants(preedit)) {
-                    if (seen.size >= EditDistanceCorrection.MAX_RESULTS) break
-                    ensureActive()
-                    firstCorrection(variant)?.let(seen::add)
-                }
+                if (!policy.blockedPair(preedit,variant)) firstCorrection(variant)?.let(seen::add)
             }
             ensureActive()
-            if (correctionPreedit != preedit || host.engineTotal > 0) return@launch
+            if (correctionPreedit != preedit || host.engineTotal > 0 || policy != CorrectionPolicy.read(host.context)) return@launch
             correctionWords = seen.toTypedArray()
             host.requestRender()
         }
@@ -679,11 +733,14 @@ internal class StripCandidateQueries(private val host: Host) {
         CandidateSyllableText.syllables(preedit)
             ?.takeIf { it.size in SentenceWordSources.MIN_SYLLABLES..SentenceWordSources.MAX_SYLLABLES }
             ?.let(paths::add)
-        paths.addAll(PinyinLattice.segmentations(letters, NineKeySyllables.current()))
+        paths.addAll(PinyinLattice.segmentations(preedit, NineKeySyllables.current()))
         if (paths.isEmpty()) return emptyList()
         val words = LinkedHashSet<String>(SentenceWordSources.MAX_EXTRA_WORDS)
         for (path in paths) {
             if (path.size !in SentenceWordSources.MIN_SYLLABLES..SentenceWordSources.MAX_SYLLABLES) continue
+            SentenceWordSources.modalQuestion(path, snapshot.full::exactEntries,
+                org.fcitx.fcitx5.android.data.ranking.JiebaPos.current::posOf)
+                ?.takeUnless(HiddenCandidates::isHidden)?.let(combinations::add)
             val pairs = if (path.size == 4) ArrayList<String>() else null
             val extra = runCatching {
                 SentenceWordSources.extraWords(

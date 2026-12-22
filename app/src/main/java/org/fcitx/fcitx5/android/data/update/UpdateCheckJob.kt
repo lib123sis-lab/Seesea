@@ -31,6 +31,14 @@ internal object UpdateChecks {
     fun enabled(context: Context) = prefs(context).getBoolean(ENABLED, false)
     fun days(context: Context) = prefs(context).getInt(DAYS, 1).takeIf { it in periods } ?: 1
 
+    fun initializeFreshInstall(context: Context) {
+        val saved = prefs(context)
+        if (saved.contains(ENABLED) || saved.contains(DAYS)) return
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        if (info.firstInstallTime > 0L && info.firstInstallTime == info.lastUpdateTime)
+            configure(context, true, 7)
+    }
+
     fun configure(context: Context, enable: Boolean, days: Int) {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
         val first = !enabled(context)

@@ -6,9 +6,6 @@
     <!-- Voice packs -->
     <string name="i18n_models_voice_save_failed">Could not save. Try again.</string>
 
-    <!-- Handwriting packs -->
-    <string name="i18n_models_hw_category">Handwriting</string>
-    <string name="i18n_models_hw_enable">Enable handwriting recognition</string>
 
     <!-- Language and input -->
     <string name="i18n_models_lang_installed">Installed input methods</string>
@@ -61,28 +58,8 @@
     <string name="i18n_models_backup_choice_telemetry">Local input statistics</string>
     <string name="i18n_models_backup_choice_keyboard">Keyboard and candidate settings</string>
     <string name="i18n_models_backup_choice_toolbar">Toolbar settings</string>
-    <string name="i18n_models_misc_component_handwriting">Handwriting</string>
-    <string name="i18n_models_misc_component_handwriting_summary">Enable handwriting and download its pack.</string>
     <string name="i18n_models_misc_component_voice">Voice</string>
     <string name="i18n_models_misc_component_voice_summary">Set up voice typing and automatic punctuation</string>
-    <string name="i18n_models_hw_model">Handwriting pack</string>
-    <string name="i18n_models_hw_model_bundled">Bundled · works offline; an update can be downloaded</string>
-    <string name="i18n_models_hw_model_ready">In use · downloaded update, preferred over the bundled pack</string>
-    <string name="i18n_models_hw_model_absent">Not downloaded · improves cursive and complex characters</string>
-    <string name="i18n_models_hw_model_failed_retry">Not downloaded · last attempt failed: %1$s · tap to retry</string>
-    <string name="i18n_models_hw_download_title">Download handwriting pack</string>
-    <string name="i18n_models_hw_download_message">About %1$s will be downloaded.</string>
-    <string name="i18n_models_hw_download_confirm">Download</string>
-    <string name="i18n_models_hw_delete_title">Remove handwriting pack</string>
-    <string name="i18n_models_hw_delete_message">Handwriting keeps working with the bundled pack; the update can be downloaded again anytime.</string>
-    <string name="i18n_models_hw_delete_message_bundled">The bundled pack stays available, so handwriting keeps working offline.</string>
-    <string name="i18n_models_hw_delete_confirm">Remove</string>
-    <string name="i18n_models_hw_redownload">Download again</string>
-    <string name="i18n_models_hw_downloading">Downloading the handwriting pack…</string>
-    <string name="i18n_models_hw_deleting">Removing the handwriting pack…</string>
-    <string name="i18n_models_hw_download_progress">Downloading the handwriting pack… %1$d%%</string>
-    <string name="i18n_models_hw_download_failed">Handwriting pack download failed</string>
-    <string name="i18n_models_hw_missing">The handwriting pack is not downloaded. Open Components → Handwriting to download it.</string>
 
 
     <string name="i18n_models_voice_language_bilingual">中文 · English</string>

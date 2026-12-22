@@ -30,8 +30,11 @@ object AndroidToolbarSettingsRestore {
         predicate = { raw ->
             val codec = org.fcitx.fcitx5.android.data.keycustom.KeyCustomSpecs
             val entries = codec.parseTable(raw as String)
-            codec.format(entries) == raw && entries.all { codec.validate(it) == null }
-        }))
+            codec.format(entries) == raw && codec.splitLegacy(entries).size <= codec.MAX_ENTRIES && entries.all { codec.validate(it) == null }
+        })) + org.fcitx.fcitx5.android.data.keycustom.BarBindings.keys.associateWith { key ->
+            BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+                predicate = { raw -> org.fcitx.fcitx5.android.data.keycustom.BarBindings.valid(key, raw as String) })
+        }
     private val stores = listOf(INPUT_TOOLBAR, VISIBILITY, HANDWRITING, CUSTOM)
     private val layoutKeys = setOf("order", "grid-order", "hidden", "grid-hidden")
 

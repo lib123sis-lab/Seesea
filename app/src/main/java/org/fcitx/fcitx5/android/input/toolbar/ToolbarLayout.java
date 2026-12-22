@@ -10,12 +10,9 @@ import java.util.*;
  * 这样「谁在哪个面板」可以脱离 Context 单测。
  */
 public final class ToolbarLayout {
- /**
-  * 可搬动的工具 id。只收真正有工具栏按钮的工具：手写没有候选栏按钮，它在更多面板里是固定条目，
-  * 所以不放进这里，避免搬过去后渲染不出来。
-  */
+ public static final String INK_ID="ink-mode";
  public static final List<String> TOOLS=Collections.unmodifiableList(Arrays.asList(
-   "penguin","layout","clipboard","translation","voice","calculator","link"));
+   "penguin","layout","clipboard","translation","voice","calculator","link",INK_ID));
  public static final String MORE_ID="more";
  public static final String MANAGER_ID="manager";
  /** 主工具栏默认顺序（用户指定：主题、剪切板、翻译、九/26；语音默认收进更多面板）。 */
@@ -45,12 +42,24 @@ public final class ToolbarLayout {
  }
  /** 主工具栏顺序：只留已知工具；空表（首次使用或重置后）回落到默认四项。 */
  public static List<String> mainOrder(List<String> saved) {
+  return mainOrder(saved, Collections.emptyList());
+ }
+ public static List<String> mainOrder(List<String> saved,List<String> grid) {
   List<String> out=new ArrayList<>();
   for(String id:saved)if(TOOLS.contains(id)&&!out.contains(id))out.add(id);
-  if(out.isEmpty())return new ArrayList<>(MAIN_DEFAULT);
-  // 升级兼容：老用户的 order 里没有九/26 切换按钮（它是后加的），而工具栏是切布局的唯一入口，
-  // 缺失就等于「进不去九键」。这里把它补进第二位（主题之后），已有顺序其余部分不动。
-  if(!out.contains("layout")&&TOOLS.contains("layout"))out.add(Math.min(1,out.size()),"layout");
+  // Only migrate a missing layout key when neither panel owns it.
+  if(out.isEmpty() && !grid.containsAll(TOOLS)) {
+   out.addAll(MAIN_DEFAULT);
+   out.removeAll(grid);
+  }
+  if(grid.contains("layout"))out.remove("layout");
+  else if(!out.contains("layout"))out.add(Math.min(1,out.size()),"layout");
+  return out;
+ }
+ public static List<String> withInk(List<String> main,List<String> grid,boolean enabled) {
+  List<String> out=new ArrayList<>(main);
+  if(!enabled||grid.contains(INK_ID))out.remove(INK_ID);
+  else if(!out.contains(INK_ID))out.add(INK_ID);
   return out;
  }
  /**

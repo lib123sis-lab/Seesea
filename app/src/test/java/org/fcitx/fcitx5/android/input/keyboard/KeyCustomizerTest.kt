@@ -13,6 +13,55 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyCustomizerTest {
+    @Test fun everyChinesePairWorksBothWaysAndRejectsInvalidBindings() {
+        val bindings = org.fcitx.fcitx5.android.data.keycustom.BarBindings
+        assertEquals("handwriting", bindings.default("more"))
+        assertEquals("pair", bindings.default("layout"))
+        assertEquals(listOf("pinyin_26", "pinyin_9"), bindings.pair(null))
+        assertEquals(7, bindings.chinese.distinct().size)
+        var cases = 0
+        for (a in bindings.chinese) for (b in bindings.chinese) {
+            if (a == b) continue
+            val pair = bindings.pair("$a,$b")
+            assertEquals(b, bindings.next(pair, a))
+            assertEquals(a, bindings.next(pair, b))
+            assertEquals(a, bindings.next(pair, "english"))
+            cases++
+        }
+        assertEquals(42, cases)
+        for (value in listOf("stroke,stroke","handwriting,wubi","english,wubi","wubi,stroke,sp_ms"))
+            assertTrue(!bindings.valid(bindings.PAIR, value))
+        for (button in bindings.buttons) {
+            assertTrue(bindings.valid(bindings.key(button), "none"))
+            assertTrue(bindings.valid(bindings.key(button), "default"))
+            assertTrue(!bindings.valid(bindings.key(button), "unrecognized"))
+        }
+    }
+
+    @Test fun everyActionHasADispatchAndEveryTypingModeHasItsOwnScope() {
+        for ((id, _) in KeyCustomSpecs.ACTIONS) assertTrue(id, KeyCustomizer.actionFor(id) != null)
+        val modes = org.fcitx.fcitx5.android.data.keyboard.KeyboardMode.entries.filterNot { it.id == "handwriting" }
+        assertEquals(modes.size, modes.mapNotNull { KeyLayout.forMode(it.id) }.distinct().size)
+        val rules = modes.map { KeyCustomSpec("a", listOf("汉"), layout = requireNotNull(KeyLayout.forMode(it.id))) }
+        assertEquals(rules, KeyCustomSpecs.parseTable(KeyCustomSpecs.format(rules)))
+        assertEquals(null, KeyLayout.forMode("handwriting"))
+        assertEquals(listOf(KeyLayout.WUBI, KeyLayout.NINE), KeyLayout.enabled(listOf("wubi","handwriting","pinyin_9")))
+        assertEquals(listOf(KeyLayout.ENGLISH), KeyLayout.enabled(listOf("english")))
+        assertEquals(listOf(KeyLayout.ENGLISH, KeyLayout.PINYIN), KeyLayout.enabled(listOf("english","pinyin_26")))
+    }
+
+
+    @Test fun oldRulesSplitOnlyOnceAndEachSideCanBeDeletedIndependently() {
+        val old = KeyCustomSpec("a", listOf("甲"), doubleTapAction = "clipboard")
+        val english = old.copy(layout = KeyLayout.ENGLISH, popup = listOf("A"))
+        val split = KeyCustomSpecs.splitLegacy(listOf(old, english))
+        assertEquals(listOf(english, old.copy(layout = KeyLayout.PINYIN)), split)
+        val remaining = KeyCustomSpecs.parseTable(KeyCustomSpecs.format(split.drop(1)))
+        assertEquals(listOf(old.copy(layout = KeyLayout.PINYIN)), KeyCustomSpecs.splitLegacy(remaining))
+        val full = KeyCustomSpecs.splitLegacy(List(96) { old.copy(key = it.toString()) })
+        assertEquals(192, full.size)
+        assertEquals(full, KeyCustomSpecs.parseTable(KeyCustomSpecs.format(full)))
+    }
 
     @Test fun scopedRulesRoundTripAndOverrideLegacyKeys() {
         val rules = listOf(KeyCustomSpec("q", listOf("汉"), layout = KeyLayout.PINYIN),

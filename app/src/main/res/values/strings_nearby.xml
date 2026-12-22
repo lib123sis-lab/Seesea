@@ -3,8 +3,6 @@
     <string name="nearby_choose">Choose a recipient</string>
     <string name="nearby_hint">Open Nearby devices on the same network. Allow notifications to receive requests after leaving this page.</string>
     <string name="nearby_unavailable">Waiting for a connection. Retrying automatically.</string>
-    <string name="nearby_phone">My phone</string>
-    <string name="nearby_tablet">My tablet</string>
     <string name="nearby_visible">%1$s · Visible nearby</string>
     <string name="nearby_empty">No nearby devices</string>
     <string name="nearby_pick">Choose items</string>
@@ -24,27 +22,9 @@
     <string name="nearby_delete">Remove from history</string>
     <string name="nearby_delete_description">The original file will not be deleted.</string>
     <string name="nearby_delete_failed">Unable to remove this record</string>
-    <string name="nearby_windows_releases">Download for Windows (EXE)</string>
-    <string name="nearby_windows_hint">x64 · Tap to download and verify, hold to copy the mirror link</string>
-    <string name="nearby_windows_progress">Downloading via source %1$d of %2$d</string>
-    <string name="nearby_windows_saved">Windows app saved</string>
-    <string name="nearby_windows_error">Could not download or save the Windows app</string>
-    <string name="nearby_windows_retry">Please check your connection and storage, or try the original download.</string>
-    <string name="nearby_windows_source">GitHub</string>
-    <string name="nearby_windows_copy">Copy mirror link</string>
-    <string name="nearby_windows_copied">Download link copied</string>
-    <string name="nearby_windows_fallback">No browser available. Download link copied.</string>
-    <string name="nearby_windows_copy_failed">Could not copy the link</string>
     <string name="nearby_clip_pinned">Pinned</string>
     <string name="nearby_clip_recent">Recent</string>
     <string name="nearby_clip_more">More</string>
     <string name="nearby_clip_send">Send (%1$d)</string>
-    <string name="nearby_clip_limit">Choose fewer items. The text limit is 256 KiB.</string>
-    <string name="nearby_history_clear">Clear all</string>
-    <string name="nearby_history_save">Automatically save transfer history</string>
-    <string name="nearby_downloads">Open received files</string>
-    <string name="nearby_export_old">Export older received files</string>
-    <string name="nearby_export_hint">Copy completed private transfers from this app to Download/Seesea. Other apps may see them. Originals are retained.</string>
-    <string name="nearby_export_result">Available in Downloads: %1$d. Failed: %2$d.</string>
-    <string name="nearby_private_fallback">Private storage · Export from Nearby devices</string>
+    <string name="nearby_clip_limit">This text exceeds 256 KiB. Send it in full as a UTF-8 text file? The receiver may save a copy.</string>
 </resources>

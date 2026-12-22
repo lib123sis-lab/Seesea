@@ -20,6 +20,20 @@ class ModelResidencyTest {
         assertTrue(ModelResidency.mayPrewarm(60000))
     }
 
+    @Test fun editorHideRetainsOnlyEligibleVoiceSession() {
+        var evictions = 0
+        ModelResidency.enter(Kind.VOICE) { evictions++ }
+        ModelResidency.editorIdle(true)
+        assertEquals(0, evictions)
+        ModelResidency.editorIdle(false)
+        assertEquals(1, evictions)
+        ModelResidency.enter(Kind.VOICE) { evictions++ }
+        ModelResidency.enter(Kind.TRANSLATION) { evictions++ }
+        assertEquals(2, evictions)
+        ModelResidency.editorIdle(true)
+        assertEquals(3, evictions)
+    }
+
     @Test fun keepEditorHeadroom() {
         val mib = 1024L * 1024
         assertTrue(ModelResidency.tightBudget(700 * mib, 250 * mib))

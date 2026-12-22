@@ -215,12 +215,11 @@
     {
       "file": "app/src/main/java/org/fcitx/fcitx5/android/input/modes/InputModeController.kt",
       "required": [
-        "fun picker()",
-        "setSingleChoiceItems",
-        "0 -> chooseLayout(KeyboardLayoutChoice.KEY_26)",
-        "1 -> chooseLayout(KeyboardLayoutChoice.KEY_9)",
-        "2 -> if (HandwritingModelStore.ready(context))",
-        "3 -> select(Mode.ENGLISH)"
+        "fun chooseHandwritingSurface()",
+        "fun handwritingAdded()",
+        "R.string.ink_mode_keyboard",
+        "R.string.ink_mode_pad",
+        "R.string.ink_mode_typing"
       ]
     },
     {

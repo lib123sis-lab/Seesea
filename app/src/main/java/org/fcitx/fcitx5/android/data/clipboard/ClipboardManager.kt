@@ -7,7 +7,6 @@ package org.fcitx.fcitx5.android.data.clipboard
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
 import androidx.annotation.Keep
 import androidx.preference.PreferenceManager
 import androidx.room.Room
@@ -278,33 +277,21 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         }
     }
 
-    private var lastClipTimestamp = -1L
-    private var lastClipHash = 0
-
     override fun onPrimaryClipChanged() {
         val observed = generation.get()
         if (!enabledPref.getValue()) return
         val clip = clipboardManager.primaryClip ?: return
-        /**
-         * skip duplicate ClipData
-         * https://developer.android.com/reference/android/content/ClipboardManager.OnPrimaryClipChangedListener#onPrimaryClipChanged()
-         */
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val timestamp = clip.description.timestamp
-            if (timestamp == lastClipTimestamp) return
-            lastClipTimestamp = timestamp
-        } else {
-            val timestamp = System.currentTimeMillis()
-            val hash = clip.hashCode()
-            if (timestamp - lastClipTimestamp < 100L && hash == lastClipHash) return
-            lastClipTimestamp = timestamp
-            lastClipHash = hash
-        }
+        if (clip.itemCount == 0) return
+        // Timestamp alone is not an identity. Some devices give different clips the same time.
         launch {
             mutex.withLock {
                 if (!enabledPref.getValue() || observed != generation.get() || !finishPendingPurge()) return@withLock
                 val entry = ClipboardEntry.fromClipData(clip, transformer) ?: return@withLock
                 if (entry.text.isBlank()) return@withLock
+                val previous = lastEntry
+                if (previous != null && previous.timestamp == entry.timestamp &&
+                    previous.sensitive == entry.sensitive && previous.text == entry.text &&
+                    previous.type == entry.type) return@withLock
                 try {
                     clbDao.find(entry.text, entry.sensitive)?.let {
                         if (observed == generation.get()) updateLastEntry(it.copy(timestamp = entry.timestamp))

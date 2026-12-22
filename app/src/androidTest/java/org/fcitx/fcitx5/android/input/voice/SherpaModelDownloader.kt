@@ -52,11 +52,6 @@ internal object SherpaModelDownloader {
             currentCoroutineContext().ensureActive()
             SherpaVoiceModels.installGroup(context, lang, staging)
         }
-        // 用户要求取消「高精度中文语音」开关：高精度包下载完成即默认启用。删除该包仍会关闭，
-        // 崩溃自愈与引擎异常回退也仍然可以把它降级。
-        if (VoiceHighAccuracyPolicy.shouldEnableAfterDownload(lang)) {
-            VoiceQualityPreferences.enableAfterDownload(context)
-        }
         onProgress(100)
         // The voice panel may be alive behind the settings screen; let it re-check the model now.
         VoiceModelEvents.notifyInstalled()

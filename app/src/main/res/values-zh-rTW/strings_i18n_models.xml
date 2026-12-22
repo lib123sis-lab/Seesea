@@ -6,9 +6,6 @@
     <!-- 語音模型 -->
     <string name="i18n_models_voice_save_failed">無法儲存，請重試。</string>
 
-    <!-- 手寫模型 -->
-    <string name="i18n_models_hw_category">手寫</string>
-    <string name="i18n_models_hw_enable">啟用手寫辨識</string>
 
     <!-- 語言與輸入 -->
     <string name="i18n_models_lang_installed">已安裝的輸入方式</string>
@@ -61,28 +58,8 @@
     <string name="i18n_models_backup_choice_telemetry">本機輸入統計</string>
     <string name="i18n_models_backup_choice_keyboard">鍵盤與候選設定</string>
     <string name="i18n_models_backup_choice_toolbar">工具列設定</string>
-    <string name="i18n_models_misc_component_handwriting">手寫</string>
-    <string name="i18n_models_misc_component_handwriting_summary">開啟手寫並下載手寫包。</string>
     <string name="i18n_models_misc_component_voice">語音</string>
     <string name="i18n_models_misc_component_voice_summary">設定語音輸入與自動標點</string>
-    <string name="i18n_models_hw_model">手寫包</string>
-    <string name="i18n_models_hw_model_bundled">隨包內建 · 可下載更新，離線也能用</string>
-    <string name="i18n_models_hw_model_ready">使用中 · 已下載更新，優先於隨包內建</string>
-    <string name="i18n_models_hw_model_absent">未下載 · 改善連筆與複雜字辨識</string>
-    <string name="i18n_models_hw_model_failed_retry">未下載 · 上次失敗：%1$s · 點按重試</string>
-    <string name="i18n_models_hw_download_title">下載手寫包</string>
-    <string name="i18n_models_hw_download_message">將下載約 %1$s 的手寫包。</string>
-    <string name="i18n_models_hw_download_confirm">下載</string>
-    <string name="i18n_models_hw_delete_title">刪除手寫包</string>
-    <string name="i18n_models_hw_delete_message">手寫仍可用隨包內建版本，之後可隨時重新下載更新。</string>
-    <string name="i18n_models_hw_delete_message_bundled">隨包內建版本仍可用，刪除後離線手寫不受影響。</string>
-    <string name="i18n_models_hw_delete_confirm">刪除</string>
-    <string name="i18n_models_hw_redownload">重新下載</string>
-    <string name="i18n_models_hw_downloading">正在下載手寫包…</string>
-    <string name="i18n_models_hw_deleting">正在刪除手寫包…</string>
-    <string name="i18n_models_hw_download_progress">正在下載手寫包… %1$d%%</string>
-    <string name="i18n_models_hw_download_failed">手寫包下載失敗</string>
-    <string name="i18n_models_hw_missing">手寫包未下載，請在 組件管理 → 手寫 中下載。</string>
 
 
     <string name="i18n_models_voice_language_bilingual">中文 · English</string>

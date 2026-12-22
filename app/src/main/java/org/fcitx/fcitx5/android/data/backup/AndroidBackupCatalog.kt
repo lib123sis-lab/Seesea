@@ -28,6 +28,7 @@ object AndroidBackupCatalog {
     suspend fun prepare(context: Context, modules: Set<BackupModule>, checkCancelled: () -> Unit,
                         syncSecrets: ByteArray? = null,
                         includeUserDictionaries: Boolean = true,
+                        previous: BackupPrevious? = null,
                         diagnostics: () -> Map<String, ByteArray> = { emptyMap() }): BackupExportPreparation.Prepared {
         val engineContext = FcitxApplication.getInstance().directBootAwareContext
         val external = requireNotNull(engineContext.getExternalFilesDir(null)) { "应用数据目录不可用" }
@@ -83,7 +84,7 @@ object AndroidBackupCatalog {
                 dictionary = { AndroidPortableBackup.dictionary(context) },
                 packs = { org.fcitx.fcitx5.android.data.dict.DictionaryPacks.backupFiles(context) },
                 appearance = { AndroidPortableBackup.appearance(context) },
-                includeUserDictionaries = includeUserDictionaries)
+                includeUserDictionaries = includeUserDictionaries, previous = previous)
         }
     }
 
