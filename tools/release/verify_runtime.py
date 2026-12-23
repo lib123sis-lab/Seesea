@@ -80,7 +80,7 @@ def check(apk):
                 if not loads or any(h[-1]<16384 or (h[2]-h[3])%16384 for h in loads):
                     raise ValueError('16 KiB ELF check failed: '+n)
                 libraries+=1
-    if libraries!=30 or NEEDED-found:
+    if libraries!=31 or NEEDED-found:
         raise ValueError(f'ARM64 libraries: {libraries}, missing runtime members: {NEEDED-found}')
     print(f'PASS: {libraries} aligned ARM64 libraries and {len(NEEDED)} JNI constructors and callback fields')
 

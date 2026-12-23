@@ -66,7 +66,7 @@ def main():
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--restore", type=Path, help="Separate empty destination outside this repository")
     parser.add_argument("--all-plugins", action="store_true")
-    parser.add_argument("--rebuilt", type=Path, help="Require 30 independently reconstructed ARM64 .so files")
+    parser.add_argument("--rebuilt", type=Path, help="Require 31 independently reconstructed ARM64 .so files")
     parser.add_argument("--llvm", type=Path, help="NDK r28 host prebuilt directory")
     parser.add_argument("--jna", type=Path, help="JNA 5.18.1 Android AAR")
     args = parser.parse_args()
@@ -89,7 +89,7 @@ def main():
     print("19 upstream baseline gitlinks verified against " + ("tree and .gitmodules" if args.tree else ".gitmodules paths/URLs only"))
 
     expected = LOCK["arm64"]
-    require(len(expected) == 30, "Unexpected ARM64 inventory")
+    require(len(expected) == 31, "Unexpected ARM64 inventory")
     inputs = {}
     for source in ("app/src/main", "tools/full-voice"):
         for path in (ROOT / source / "jniLibs" / ABI).glob("*.so"):
@@ -113,7 +113,7 @@ def main():
             for name in names:
                 with apk.open(name) as src:
                     require(digest(src) == expected[Path(name).name], f"APK SHA256 mismatch: {name}")
-        print("APK: 30 SHA256 matches")
+        print(f"APK: {len(expected)} SHA256 matches")
     if args.archives:
         a = LOCK["archives"]
         verify_files({n: args.archives / n for n in a}, {n: v["sha256"] for n, v in a.items()}, "archives")

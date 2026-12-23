@@ -76,7 +76,7 @@ chmod +x gradlew
 
 [构建与测试](docs/RELEASE72.md) · [原生库来源](docs/native70/README.md) · [模型和资源清单](docs/assets70/README.md) · [上游项目](https://github.com/fcitx5-android/fcitx5-android) · [LICENSE](LICENSE)
 
-公开工程使用随附的 30 个 ARM64 库。19 个上游基线有固定提交和归档校验，部分历史 JNI、拼音库的精确重建仍待验证。发布签名和个人赞助配置由发布者本地提供。
+公开工程使用随附的 31 个 ARM64 库。19 个上游基线有固定提交和归档校验，部分历史 JNI、拼音库的精确重建仍待验证。发布签名和个人赞助配置由发布者本地提供。
 
 ## 参与
 

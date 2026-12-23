@@ -1,3 +1,7 @@
+## Seesea 0.78 原生库核验
+
+0.78 增加 libseesea_ink.so，共 31 个 ARM64 库。手写库的构建命令和来源见[手写文档](../HANDWRITING-CASIA-RESEARCH.md)。以下保留 0.70 的历史核验记录。
+
 # Seesea 0.70 原生来源与核验
 
 [原生锁文件](../../tools/native70/lock.json)记录 19 个上游 gitlink、6 份原始归档和 30 个 ARM64 文件的 SHA-256。来源为 [fcitx5-android 历史树](https://github.com/fcitx5-android/fcitx5-android/tree/d7e5df6ec2e6f1346684093253e8add918af3226)。本地保存的 GitHub 递归树与 .gitmodules 的 19 条路径逐一相符，5 条位于 lib，14 条位于 plugin。上游树选取依据见 [84/85 个交集文件匹配的记录](../development-v058/iteration18/c2-native-20261021/CHECKPOINT.md)。项目自己的 Git 索引仍缺这些 gitlink。恢复时采用独立目录，避免变更工程现有索引及构建方式。
