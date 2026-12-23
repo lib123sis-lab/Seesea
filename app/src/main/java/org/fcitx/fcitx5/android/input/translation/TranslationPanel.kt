@@ -440,8 +440,7 @@ internal class TranslationPanel(
                     R.string.hy_selected -> source.post { if (root.isShown && !disposed) chooseSelectionAction() }
                     R.string.hy_style -> source.post { if (root.isShown) chooseTone() }
                     R.string.hy_clear -> {
-                        ime.resetDraft()
-                        source.setText("")
+                        clearDraft()
                     }
                     R.string.hy_paste -> {
                         val value = clipboard?.primaryClip?.let { if (it.itemCount > 0) it.getItemAt(0).text else null }
@@ -493,7 +492,7 @@ internal class TranslationPanel(
                 }
             }
         }
-        slot.addView(root, -1, -2)
+        slot.addView(root, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
         slot.visibility = View.VISIBLE
         onKeyboardInput()
         if (selected) root.post { if (root.isShown && !disposed && awaitingAction) chooseSelectionAction() }
@@ -618,6 +617,25 @@ internal class TranslationPanel(
             source.setText(reverse)
             source.setSelection(reverse.length)
         }
+    }
+
+    fun clearDraft() {
+        if (disposed) return
+        replaceFromClipboard("")
+        showPreedit("")
+    }
+
+    /** Use the chosen history item, not the current system clip or host selection. */
+    fun replaceFromClipboard(text: String) {
+        ime.resetDraft()
+        awaitingAction = false
+        selectionLanguage = null
+        sessionTone = null
+        historyDraft = HyHistory.Draft()
+        invalidateResult()
+        source.setText(text)
+        source.setSelection(source.length())
+        ime.syncDraftSelection(source.selectionEnd)
     }
 
     fun onKeyboardInput() {

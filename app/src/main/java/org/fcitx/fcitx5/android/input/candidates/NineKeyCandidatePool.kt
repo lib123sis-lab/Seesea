@@ -91,7 +91,7 @@ internal object NineKeyCandidatePoolStamp {
         usageRevision: Long,
         dpBuffer: String?,
         dpSize: Int,
-        dpStaleBuffer: String?,
+        planRevision: Long,
     ): String = buildString(96) {
         append(buffer)
         append('#').append(generation)
@@ -106,6 +106,6 @@ internal object NineKeyCandidatePoolStamp {
         append('#').append(usageRevision)
         append('#').append(dpBuffer)
         append('#').append(dpSize)
-        append('#').append(dpStaleBuffer)
+        append('#').append(planRevision)
     }
 }

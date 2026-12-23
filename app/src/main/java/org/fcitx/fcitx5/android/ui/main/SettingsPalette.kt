@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.ui.main
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Color
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.color.ColorResourcesOverride
@@ -11,7 +12,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.design.IcePalette
 
-/** Scope resource replacement to the settings activity. Never tint the IME or the host app. */
+/** Override only settings and dialog resources. Never tint the host app. */
 internal data class SettingsPalette(val name: String, val accent: Int, val surface: Int, val soft: Int) {
     companion object {
         fun menuAccent(context: android.content.Context): Int {
@@ -58,43 +59,60 @@ internal data class SettingsPalette(val name: String, val accent: Int, val surfa
         return ink
     }
 
-    @Suppress("RestrictedApi")
-    fun applyTo(activity: Activity, characterStyle: Int) {
+    private fun resourceColors(context: Context, characterStyle: Int): Map<Int, Int> {
         // Character styles already define matched day/night colors. Mirror those exact values
         // into legacy @color references so they agree with views using Material attributes.
         fun role(attr: Int, fallback: Int) = if (characterStyle == 0) fallback
-            else MaterialColors.getColor(activity, attr, fallback)
-        val primary = role(androidx.appcompat.R.attr.colorPrimary, accent)
-        val tablet = isTablet(activity) && characterStyle == 0
-        val dark = ColorUtils.calculateLuminance(surface) < .179
-        val neutral = if (dark) Color.WHITE else Color.BLACK
-        val cardBase = activity.getColor(R.color.settings_header)
+            else MaterialColors.getColor(context, attr, fallback)
+        val page = role(MaterialAttr.colorSurface, surface)
+        val tablet = isTablet(context) && characterStyle == 0
+        val cardBase = context.getColor(R.color.settings_header)
         val card = role(MaterialAttr.colorSurfaceContainer,
-            if (tablet) ColorUtils.blendARGB(cardBase, surface, if (dark) .30f else .20f) else cardBase)
+            ColorUtils.blendARGB(cardBase, surface, if (tablet) .30f else .18f))
+        // A light card and page need not have the same luminance. A color
+        // passing on the page may still fail on the actual preference row.
+        val primary = role(androidx.appcompat.R.attr.colorPrimary, menuTone(accent, card))
         fun text(attr: Int, res: Int, strength: Float): Int {
-            val original = role(attr, activity.getColor(res))
-            if (!tablet) return original
-            val candidate = ColorUtils.blendARGB(original, primary, strength)
+            val original = role(attr, context.getColor(res))
+            val candidate = if (characterStyle != 0) original else
+                ColorUtils.blendARGB(original, primary, if (tablet) strength else strength * .6f)
             return if (ColorUtils.calculateContrast(candidate, card) >= 4.5 &&
-                ColorUtils.calculateContrast(candidate, surface) >= 4.5) candidate
-            else ColorUtils.blendARGB(neutral, surface, .20f)
+                ColorUtils.calculateContrast(candidate, page) >= 4.5) candidate
+            else menuTone(menuTone(candidate, card), page)
         }
-        val colors = mapOf(
-            R.color.settings_background to role(MaterialAttr.colorSurface, surface),
+        return mapOf(
+            R.color.settings_background to page,
             R.color.settings_header to card,
             R.color.settings_accent to primary,
             R.color.settings_accent_soft to role(MaterialAttr.colorPrimaryContainer, soft),
             R.color.settings_text to text(MaterialAttr.colorOnSurface, R.color.settings_text, .12f),
             R.color.settings_secondary to text(MaterialAttr.colorOnSurfaceVariant, R.color.settings_secondary, .18f),
-            R.color.settings_outline to if (tablet) ColorUtils.blendARGB(card, primary, .24f) else role(MaterialAttr.colorOutlineVariant, activity.getColor(R.color.settings_outline)),
+            R.color.settings_outline to role(MaterialAttr.colorOutlineVariant,
+                ColorUtils.blendARGB(card, primary, if (tablet) .24f else .20f)),
         )
+    }
+
+    private fun restoreBindings(context: Context, characterStyle: Int = 0) {
+        context.theme.applyStyle(R.style.Theme_FcitxSettingsTheme, true)
+        context.theme.applyStyle(R.style.ThemeOverlay_Fcitx_SettingsPalette, true)
+        if (characterStyle != 0) context.theme.applyStyle(characterStyle, true)
+    }
+
+    @Suppress("RestrictedApi")
+    fun wrapDialog(context: Context): Context {
+        val override = ColorResourcesOverride.getInstance() ?: return context
+        val wrapped = override.wrapContextIfPossible(context, resourceColors(context, 0))
+        if (wrapped !== context) restoreBindings(wrapped)
+        return wrapped
+    }
+
+    @Suppress("RestrictedApi")
+    fun applyTo(activity: Activity, characterStyle: Int) {
+        val colors = resourceColors(activity, characterStyle)
         val original = activity.resources.newTheme().apply { setTo(activity.theme) }
         if (ColorResourcesOverride.getInstance()?.applyIfPossible(activity, colors) == true) {
             activity.theme.setTo(original)
-            activity.theme.applyStyle(R.style.Theme_FcitxSettingsTheme, true)
-            // Material installs its own overlay. Restore our resource bindings afterwards.
-            activity.theme.applyStyle(R.style.ThemeOverlay_Fcitx_SettingsPalette, true)
-            if (characterStyle != 0) activity.theme.applyStyle(characterStyle, true)
+            restoreBindings(activity, characterStyle)
         }
     }
 }

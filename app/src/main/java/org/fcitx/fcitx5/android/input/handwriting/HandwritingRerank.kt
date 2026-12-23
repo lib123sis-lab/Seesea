@@ -33,6 +33,20 @@ internal object HandwritingRerank {
     private const val LOGIT_SCALE = 6.0
     private const val EPSILON = 1e-4
 
+    fun pairSupport(enabled: Boolean): ((String, String) -> Double)? {
+        if (!enabled) return null
+        val scorer = HandwritingBigram.scorer()
+        val pairs = HandwritingBigram.pairs()
+        if (scorer == null && pairs == null) return null
+        return { left, right ->
+            val a = scorer?.id(left) ?: -1
+            val b = scorer?.id(right) ?: -1
+            val evidence = if (a < 0 || b < 0 || scorer == null) 0.0
+                else ln(1.0 + scorer.normalizedBigram(a, b).toDouble().coerceAtLeast(0.0))
+            if (evidence > 0.0 || pairs == null) evidence else pairs.support(left, right)
+        }
+    }
+
     fun score(
         item: HandwritingRerankItem,
         previous: String,
@@ -93,7 +107,10 @@ internal object HandwritingRerank {
 /** Lazily maps the language model once; a failed load simply disables rerank. */
 internal object HandwritingBigram {
     @Volatile private var scorer: BigramScorer? = null
+    @Volatile private var frequent: InkPairs? = null
     @Volatile private var attempted = false
+
+    fun pairs(): InkPairs? = frequent
 
     fun prepare(context: android.content.Context) {
         if (attempted) return
@@ -101,6 +118,9 @@ internal object HandwritingBigram {
             if (attempted) return
             attempted = true
             Thread({
+                frequent = runCatching {
+                    InkPairs(context.applicationContext.assets.open("handwriting/ink-pairs.bin"))
+                }.getOrNull()
                 scorer = runCatching { BigramModel.open(context.applicationContext) }.getOrNull()
             }, "handwriting-bigram").apply { isDaemon = true }.start()
         }

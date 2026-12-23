@@ -196,7 +196,7 @@ namespace Penguin.ClipboardSync {
    if(action=="刷新")b.Glyph="\uE72C";
    b.Fill=Surface;
   }
-  Tile Row(string name,string detail,string glyph,string action,Action click,bool warning=false,string status=null,Action remove=null){
+  Tile Row(string name,string detail,string glyph,string action,Action click,bool warning=false,Action remove=null){
    var tile=Add(79,Bg,5);
    var disk=new Tile{Fill=glyph=="\uE8A5"?Hex(0xffe5d0):glyph=="\uEB9F"?Hex(0xd4f3e9):Tint,BackColor=Bg,Radius=Px(19)};
    Place(tile,disk,15,19,40,40);
@@ -208,7 +208,6 @@ namespace Penguin.ClipboardSync {
    title.AccessibleName=name;
    LabelAt(tile,detail,10f,warning?Alert:Muted,66,40,-tail,28);
    if(action!=null)Button(tile,action,click,-tail+4,18,tail-18-(remove==null?0:86),42);
-   if(status!=null){tile.Cursor=Cursors.Hand;foreach(Control c in tile.Controls)if(c is Label)c.Click+=(_,_)=>Safe(()=>Details(status));}
    return tile;
   }
   // Keep both ends of long camera names, including the extension. Never slice
@@ -385,11 +384,6 @@ namespace Penguin.ClipboardSync {
    Heading("最近记录");
    RefreshRecords();
   }
-  void Details(string info){
-   using var popup=new Form{Text="传输详情",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(Px(500),Px(240)),BackColor=Surface,Font=Font};
-   var text=new TextBox{Multiline=true,ReadOnly=true,Text=info,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=Surface,ForeColor=Ink};
-   popup.Controls.Add(text);popup.ShowDialog(this);
-  }
   void RefreshRecords(){
    int old=-body.AutoScrollPosition.Y;
    body.SuspendLayout();
@@ -403,22 +397,21 @@ namespace Penguin.ClipboardSync {
      rows.Add((clip.Stamp,()=>Row(label,clip.Source+" · "+clip.Stamp.ToString("HH:mm"),"\uE8C8","复制",()=>{
       if(clip.Picture!=null)Clipboard.SetImage(clip.Picture);else Clipboard.SetText(clip.Text);
       sendFeedback.Text="已复制到剪贴板。";
-     },false,clip.Text,()=>{history.Remove(clip);clip.Dispose();RefreshRecords();})));
+     },remove:()=>{history.Remove(clip);clip.Dispose();RefreshRecords();})));
     }
     if(filter!=1){
      var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
      foreach(var record in LocalSendRuntime.Transfers(LocalSendRuntime.VisibleTransfers)){
       var r=record;seen.Add(r.Path);
-      string info=r.Describe()+"\r\n"+r.Path+"\r\n"+r.HashNote+"\r\nSHA-256  "+r.LocalSha256+"\r\n"+r.Reason;
       string direction=r.Direction==TransferDirection.Inbound?"来自":"发送到";
       string detail=direction+r.PeerAlias+" · "+r.SizeText+" · "+r.When.ToString("HH:mm")+" · "+r.StatusText;
-      rows.Add((r.When,()=>Row(r.FileName,detail,FileIcon(r.FileName),"详情",()=>FileDetails(r,info),
+      rows.Add((r.When,()=>Row(r.FileName,detail,FileIcon(r.FileName),"打开所在文件夹",()=>ExplorerTarget.Open(r.Path,LocalSendRuntime.ReceivedDirectory),
        remove:()=>DeleteRecord(r,r.Path))));
      }
      foreach(var path in LocalSendRuntime.RecentFiles(12)){
       if(!seen.Add(path))continue;
       var when=File.GetLastWriteTime(path);
-      rows.Add((when,()=>Row(Path.GetFileName(path),"历史文件 · "+when.ToString("HH:mm"),FileIcon(path),"定位",()=>ExplorerTarget.Open(path,LocalSendRuntime.ReceivedDirectory),remove:()=>DeleteRecord(null,path))));
+      rows.Add((when,()=>Row(Path.GetFileName(path),"历史文件 · "+when.ToString("HH:mm"),FileIcon(path),"打开所在文件夹",()=>ExplorerTarget.Open(path,LocalSendRuntime.ReceivedDirectory),remove:()=>DeleteRecord(null,path))));
      }
     }
     DateTime date=DateTime.MinValue;
@@ -440,15 +433,6 @@ namespace Penguin.ClipboardSync {
     MessageBox.Show(this,"删除接收文件「"+Path.GetFileName(full)+"」及其记录？","删除接收文件",
      MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes))
     RefreshRecords();
-  }
-  void FileDetails(TransferResult row,string text){
-   using var popup=new Form{Text="传输详情",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(Px(500),Px(270)),BackColor=Surface,Font=Font};
-   var box=new TextBox{Text=text,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,BackColor=Surface,ForeColor=Ink,Dock=DockStyle.Fill};
-   var bar=new Panel{Dock=DockStyle.Bottom,Height=Px(60)};
-   popup.Controls.Add(box);popup.Controls.Add(bar);
-   if(!string.IsNullOrEmpty(row.LocalSha256))Button(bar,"复制 SHA-256",()=>Clipboard.SetText(row.LocalSha256),8,8,152,42);
-   if(File.Exists(row.Path))Button(bar,"打开文件位置",()=>ExplorerTarget.Open(row.Path,LocalSendRuntime.ReceivedDirectory),170,8,146,42);
-   popup.ShowDialog(this);
   }
   void Preferences(){
    Heading("本机设置","返回",()=>Navigate(Screen.Nearby));

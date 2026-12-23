@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.clipboard
 
+import org.fcitx.fcitx5.android.data.theme.popupFill
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -17,7 +18,6 @@ import android.widget.TextView
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.clipboard.ClipActionPolicy.ClipAction
 import org.fcitx.fcitx5.android.data.theme.Theme
-import org.fcitx.fcitx5.android.data.theme.themeColor
 import org.fcitx.fcitx5.android.data.theme.themeText
 import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
@@ -33,6 +33,7 @@ import splitties.views.dsl.core.Ui
 class ClipboardActionSheet(override val ctx: Context, private val theme: Theme) : Ui {
 
     var onPinToggle: ((Boolean) -> Unit)? = null
+    var onTranslate: (() -> Unit)? = null
     var onSend: (() -> Unit)? = null
     var onSelect: (() -> Unit)? = null
     var onDelete: (() -> Unit)? = null
@@ -65,7 +66,7 @@ class ClipboardActionSheet(override val ctx: Context, private val theme: Theme) 
         textSize = 15f
         isClickable = true
         isFocusable = true
-        setPadding(dp(12), dp(14), dp(12), dp(14))
+        setPadding(dp(4), dp(14), dp(4), dp(14))
         themeText(theme) { it.popupTextColor }
     }
 
@@ -73,7 +74,7 @@ class ClipboardActionSheet(override val ctx: Context, private val theme: Theme) 
         orientation = LinearLayout.VERTICAL
         background = GradientDrawable().apply {
             cornerRadius = dp(20).toFloat()
-            themeColor(theme) { it.popupBackgroundColor }
+            popupFill(theme) { it.popupBackgroundColor }
         }
         isClickable = true
         addView(LinearLayout(ctx).apply {
@@ -91,6 +92,13 @@ class ClipboardActionSheet(override val ctx: Context, private val theme: Theme) 
         addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(pinButton, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(actionButton().apply {
+                setText(R.string.hy_translate)
+                setOnClickListener {
+                    hide()
+                    onTranslate?.invoke()
+                }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(sendButton, LinearLayout.LayoutParams(0, -2, 1f))
             addView(deleteButton, LinearLayout.LayoutParams(0, -2, 1f))
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
@@ -117,8 +125,8 @@ class ClipboardActionSheet(override val ctx: Context, private val theme: Theme) 
             onPinToggle?.invoke(!pinned)
         }
         sendButton.apply {
-            // Same label the old popup used; the panel is Chinese-first like the sync settings.
-            text = ctx.getString(R.string.i18n_input_clip_send_paired)
+            setText(R.string.clipboard_sync_share_send)
+            contentDescription = ctx.getString(R.string.i18n_input_clip_send_paired)
             setOnClickListener {
                 hide()
                 onSend?.invoke()

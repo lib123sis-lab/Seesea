@@ -4,6 +4,8 @@
  */
 package org.fcitx.fcitx5.android.input.picker
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardGuard
 import org.fcitx.fcitx5.android.data.emoji.RecentEmoji
 import android.annotation.SuppressLint
@@ -157,26 +159,26 @@ class PickerWindow(
             return
         }
         val copied = runCatching {
-            val manager = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                as android.content.ClipboardManager
-            ClipboardGuard.setPrimaryClip(
-                context,
-                android.content.ClipData.newUri(context.contentResolver, "表情", uri)
+            ClipboardGuard.trySetPrimaryClip(
+                context, android.content.ClipData.newUri(context.contentResolver, "表情", uri)
             )
-            true
         }.getOrDefault(false)
-        if (copied && allowsLearning) {
-            pickerPagesAdapter.insertRecentImage(assetPath)
+        val session = service.inputSessionId
+        service.lifecycleScope.launch {
+            val saved = try {
+                allowsLearning && org.fcitx.fcitx5.android.data.clipboard.ClipboardManager.rememberSticker(file)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { false }
+            if (session != service.inputSessionId) return@launch
+            if ((copied || saved) && allowsLearning) pickerPagesAdapter.insertRecentImage(assetPath)
+            react(
+                if (copied || saved) org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.SUCCESS
+                else org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.WARNING
+            )
+            val message = StickerFeedback.message(copied, saved)
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
         }
-        react(
-            if (copied) org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.SUCCESS
-            else org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.WARNING
-        )
-        android.widget.Toast.makeText(
-            context,
-            if (copied) "当前应用不接受图片表情，已复制到剪贴板" else "当前应用不接受图片表情",
-            android.widget.Toast.LENGTH_SHORT
-        ).show()
     }
 
     /** The view is still the final motion gate, so this never forces an animation. */
@@ -220,7 +222,7 @@ class PickerWindow(
             imageActionListener = { path -> sendSticker(path) }
         }
         tabsUi.apply {
-            setTabs(pickerPagesAdapter.getCategoryList())
+            setTabs(pickerPagesAdapter.getCategoryList(), scrollable = key != Key.Symbol)
             setOnTabClickListener { i ->
                 pager.setCurrentItem(pickerPagesAdapter.getRangeOfCategoryIndex(i).first, false)
             }
@@ -260,7 +262,7 @@ class PickerWindow(
     }
 
     override fun onCreateBarExtension() =
-        if (key == Key.Symbol) symbolArithmeticBar else pickerLayout.tabsUi.root
+        if (key == Key.Symbol) symbolArithmeticBar else pickerLayout.tabsUi.scrollingRoot
 
     val symbolPrefs = AppPrefs.getInstance().symbols
     private val defaultEmojiSkinTonePrefs = symbolPrefs.defaultEmojiSkinTone

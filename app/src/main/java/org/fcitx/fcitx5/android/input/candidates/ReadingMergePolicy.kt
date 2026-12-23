@@ -31,7 +31,7 @@ internal object ReadingMergePolicy {
         // guesses further if a learned or full reading already anchors the list.
         val crowded = original.size >= 5 && original.first().length >= 2
         val shortSlot = when {
-            confident -> 0
+            confident || (contextual && !preserve && exact.isEmpty()) -> 0
             exact.isNotEmpty() -> maxOf(5, afterExact)
             else -> maxOf(1, afterExact)
         }

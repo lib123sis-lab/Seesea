@@ -10,9 +10,20 @@ import java.util.*;
  * 这样「谁在哪个面板」可以脱离 Context 单测。
  */
 public final class ToolbarLayout {
+    public static final int LIFT_PORTRAIT_DP = 80;
+    public static final int LIFT_LANDSCAPE_DP = 48;
+    public static int liftLimit(boolean landscape) {
+        return landscape ? LIFT_LANDSCAPE_DP : LIFT_PORTRAIT_DP;
+    }
  public static final String INK_ID="ink-mode";
  public static final List<String> TOOLS=Collections.unmodifiableList(Arrays.asList(
    "penguin","layout","clipboard","translation","voice","calculator","link",INK_ID));
+ public static final List<String> LIFT_TOOLS;
+ static {
+  List<String> ids=new ArrayList<>(TOOLS);
+  ids.addAll(Arrays.asList("more","manager","night","script","settings"));
+  LIFT_TOOLS=Collections.unmodifiableList(ids);
+ }
  public static final String MORE_ID="more";
  public static final String MANAGER_ID="manager";
  /** 主工具栏默认顺序（用户指定：主题、剪切板、翻译、九/26；语音默认收进更多面板）。 */
@@ -21,6 +32,16 @@ public final class ToolbarLayout {
  /** 更多面板默认顺序：主工具栏没占用的工具 + 工具栏管理。 */
  public static final List<String> GRID_DEFAULT=Collections.unmodifiableList(Arrays.asList(
    "calculator","link","voice",MANAGER_ID));
+ // A filtered editor must never erase a tool belonging to another theme or mode.
+ public static List<String> keepUnavailable(List<String> previous,List<String> visible,
+                                            java.util.function.Predicate<String> unavailable) {
+  List<String> result=new ArrayList<>(visible);
+  for(int i=0;i<previous.size();i++){
+   String id=previous.get(i);
+   if(unavailable.test(id)&&!result.contains(id)) result.add(Math.min(i,result.size()),id);
+  }
+  return result;
+ }
  public static String actionId(String icon,String name) {
   if(icon.startsWith("fcitx-punc"))return "fullpunctuation";
   if(icon.startsWith("fcitx-remind"))return "prediction";

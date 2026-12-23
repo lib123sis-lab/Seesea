@@ -13,6 +13,21 @@ import org.junit.Test
  */
 class NineKeyAsyncPlanGuardTest {
 
+    @Test fun identicalDigitsInANewRunOrDictionaryReplacePendingWork() {
+        val pending = mutableListOf<Runnable>()
+        val executor = org.fcitx.fcitx5.android.input.ninekey.LatestOnlyExecutor(dispatch = { pending.add(it) })
+        val completed = mutableListOf<String>()
+        fun submit(run: Long, generation: Int) = executor.submit(
+            NineKeyAsyncPlanGuard.key(run, generation, "9678")
+        ) { completed.add("$run/$generation") }!!
+        assertFalse(submit(1, 1).deduped)
+        assertTrue(submit(1, 1).deduped)
+        assertFalse(submit(1, 2).deduped)
+        assertFalse(submit(2, 2).deduped)
+        pending.single().run()
+        org.junit.Assert.assertEquals(listOf("2/2"), completed)
+    }
+
     private fun gate(
         requestSeq: Int = 7,
         currentSeq: Int = 7,

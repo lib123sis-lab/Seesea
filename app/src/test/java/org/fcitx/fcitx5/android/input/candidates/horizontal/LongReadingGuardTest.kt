@@ -47,12 +47,21 @@ class LongReadingGuardTest {
         assertEquals(listOf(1), guard.order(words.take(2), { true }, { false }, previous))
         assertNull(guard.order(words.take(2), { true }, { false }, "other"))
         assertNull(guard.order(words, { it != 0 }, { readings[it] == code }, previous))
+        val deep = listOf(words.first()) + List(40) { "我" } + words[2]
+        val next = guard.order(deep, { true }, { readings[it] == code }, previous)!!
+        assertEquals(41, next.first())
+        assertFalse(0 in next)
         assertNull(guard.order(words.take(1), { true }, { false }, previous))
     }
 
     @Test fun predicateNounSwapPreservesDictionaryAndPlaceNames() {
         val tags = mapOf("上班" to "v", "伤疤" to "n", "上海" to "ns", "学习" to "v", "雪梨" to "n")
         val q = CompositionQuality("我明天去上班", false, emptyList(), { false }, { false })
+        for (frame in listOf("正在", "打算", "准备", "继续")) {
+            val sentence = CompositionQuality("我" + frame + "学习", false, emptyList(), { false }, { false })
+            assertTrue(sentence.weakPredicate("我" + frame + "雪梨", tags::get))
+            assertFalse(sentence.weakPredicate("我" + frame + "上海", tags::get))
+        }
         assertTrue(q.weakPredicate("我明天去伤疤", tags::get))
         assertFalse(q.weakPredicate("我明天去上海", tags::get))
         assertFalse(q.weakPredicate("我明天去上班", tags::get))

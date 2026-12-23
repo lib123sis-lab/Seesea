@@ -169,19 +169,20 @@ class ManualSettingsInstrumentedTest {
         assumeTrue(Build.VERSION.SDK_INT >= 31)
         val image = java.io.File(app.filesDir, "candidate-bar-background.png")
         assumeTrue(!CandidateBarBackgroundStore.hasImage(app) && image.createNewFile())
-        val old = CandidateBarBackgroundStore.blurEnabled(app)
+        val glass = org.fcitx.fcitx5.android.data.theme.ThemeManager.prefs.glassEnabled
+        val old = glass.getValue()
         try {
             val bitmap = android.graphics.Bitmap.createBitmap(120, 24, android.graphics.Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(android.graphics.Color.CYAN)
             android.graphics.Canvas(bitmap).drawCircle(50f, 12f, 10f, android.graphics.Paint())
             image.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
-            CandidateBarBackgroundStore.setBlurEnabled(app, false)
+            glass.setValue(false)
             click("home_theme")
             page(org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeListFragment::class.java)
             await("candidate background in themes") { current()?.view?.findViewById<View>(R.id.candidate_bar_background)?.isClickable == true }
             for (enabled in listOf(true, false, true)) {
-                main { current()?.view?.findViewById<View>(R.id.candidate_bar_blur)?.performClick() }
-                await("candidate blur preference=$enabled") { CandidateBarBackgroundStore.blurEnabled(app) == enabled }
+                main { current()?.view?.findViewById<View>(R.id.keyboard_glass_switch)?.performClick() }
+                await("candidate blur preference=$enabled") { glass.getValue() == enabled }
             }
             main { assertTrue(host().navController.popBackStack()) }
             page(MainFragment::class.java)
@@ -193,7 +194,7 @@ class ManualSettingsInstrumentedTest {
             }
             await("candidate image") { layer()?.drawable != null }
             for (enabled in listOf(true, false, true)) {
-                main { CandidateBarBackgroundStore.setBlurEnabled(app, enabled) }
+                main { glass.setValue(enabled) }
                 await("candidate blur=$enabled") { layer()?.blurred == enabled }
             }
             main { CandidateBarBackgroundStore.reset(app) }
@@ -204,7 +205,7 @@ class ManualSettingsInstrumentedTest {
             }
         } finally {
             CandidateBarBackgroundStore.reset(app)
-            CandidateBarBackgroundStore.setBlurEnabled(app, old)
+            glass.setValue(old)
         }
     }
 

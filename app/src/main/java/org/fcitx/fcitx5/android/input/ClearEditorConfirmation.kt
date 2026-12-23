@@ -17,21 +17,31 @@ internal class ClearEditorConfirmation(
     private var clearEditorDialog: AlertDialog? = null
     fun dismiss() { clearEditorDialog?.dismiss() }
 
-    fun show(dialogContext: Context, originalStart: Int = -1, originalEnd: Int = -1) {
+    fun show(dialogContext: Context, originalStart: Int, originalEnd: Int,
+             draft: org.fcitx.fcitx5.android.input.translation.TranslationPanel?) {
         if (clearEditorDialog?.isShowing == true) return
         val connection = service.currentInputConnection ?: return
         val session = service.inputSessionId
         fun valid() = session == service.inputSessionId && connection === service.currentInputConnection && service.isInputViewShown
-        if (!valid()) return
+        if (!valid() || (draft != null && connection !== draft.connection)) return
         if (originalStart >= 0 && originalEnd >= 0) connection.setSelection(originalStart, originalEnd)
         val strings = dialogContext.localizedResources()
         val colors = org.fcitx.fcitx5.android.ui.common.ImeDialogColors.current()
         val dialog = org.fcitx.fcitx5.android.ui.common.materialDialogBuilder(dialogContext)
-            .setBackground(colors.background(dialogContext))
+            .apply {
+                if (!org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive)
+                    setBackground(colors.background(dialogContext))
+            }
             .setTitle(colors.label(strings.getText(R.string.i18n_input_clear_editor_title)))
             .setMessage(colors.label(strings.getText(R.string.i18n_input_clear_editor_message), colors.secondary))
             .setNegativeButton(strings.getText(R.string.i18n_input_clear_editor_cancel), null)
             .setPositiveButton(strings.getText(R.string.i18n_input_clear_editor_confirm)) { _, _ ->
+                // The translation field is a local Editable. It cannot implement the
+                // host editor's extract/select-all protocol. Never fall through to the host.
+                if (draft != null) {
+                    if (valid()) draft.clearDraft()
+                    return@setPositiveButton
+                }
                 val movement = service.directEditGeneration
                 fun ownsEdit() = valid() && movement == service.directEditGeneration
                 if (ownsEdit()) service.postFcitxJob {

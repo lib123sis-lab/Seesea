@@ -22,10 +22,13 @@ class QuestionReadingsTest {
         assertEquals("那算爱情吗", ask("nasuanaiqingma")?.word)
         assertEquals("这叫爱情吗", ask("zhejiaoaiqingma")?.word)
     }
-    @Test fun correctionIsSecondaryAndBounded() {
+    @Test fun mixedPredicativeQuestionKeepsTheLiteralReading() {
         val result = requireNotNull(ask("zhduanyihanma"))
-        assertEquals("这段遗憾吗", result.word)
-        assertEquals("这算遗憾吗", result.alternative)
+        assertEquals("这算遗憾吗", result.word)
+        assertEquals("这段遗憾吗", result.alternative)
+        assertEquals("这算成功吗", ask("zhduanchenggongma")?.word)
+        assertEquals("这段遗憾吗", ask("zhduanyihanma", false)?.word)
+        assertEquals("这段时间吗", ask("zhduanshijianma")?.word)
         assertNull(ask("zhduanyihanma", false)?.alternative)
         assertNull(ask("zheduanyihanma")?.alternative)
         assertNull(ask("zhduanshijianma")?.alternative)
@@ -47,7 +50,10 @@ class QuestionReadingsTest {
     @Test fun nativeTicketsAndBackupsStayAligned() {
         val result = requireNotNull(ask("zhduanyihanma"))
         val input = listOf("诊断遗憾吗", "这", "这段遗憾吗", "这段", "这段遗憾吗", "诊断仪悍马")
-        assertEquals(listOf(2, -2, 3, 1, 0, 5), result.order(input, result::weak))
+        assertEquals(listOf(-1, 2, 1, 3, 0, 5), result.order(input, result::weak))
+        val (words, ids) = result.rank(input.toTypedArray(), IntArray(input.size) { it + 10 }, -400, result::weak)
+        assertEquals(listOf("这算遗憾吗", "这段遗憾吗"), words.take(2))
+        assertEquals(listOf(-400, 12), ids.take(2))
         val slang = requireNotNull(ask("mawanyi"))
         assertEquals(listOf(-1, 1, 3, 0, 2),
             slang.order(listOf("骂完一", "嘛", "妈湾一", "骂完"), slang::weak))

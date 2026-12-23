@@ -3,7 +3,7 @@
     <string name="theme_gallery_classic_detail">%1$d presets and light and dark dynamic colors</string>
     <string name="theme_gallery_dynamic">System colors</string>
     <string name="theme_gallery_places">Nature and culture</string>
-    <string name="theme_gallery_places_detail">Landscapes and landmarks · %1$d themes</string>
+    <string name="theme_gallery_places_detail">%1$d landscapes · %2$d landmarks</string>
     <string name="theme_gallery_gradient">Gradients</string>
     <string name="theme_gallery_gradient_detail">%1$d gradients in light and dark</string>
     <string name="theme_gallery_custom">Custom theme</string>
@@ -32,14 +32,10 @@
     <string name="theme_scenery_aquarius">Aquarius</string>
     <string name="theme_scenery_pisces">Pisces</string>
     <string name="theme_scene_hangzhou">Hangzhou</string>
-    <string name="theme_scene_guilin">Guilin</string>
     <string name="theme_scene_xinyang">Xinyang</string>
-    <string name="theme_scene_erhai">Erhai Lake</string>
     <string name="theme_scene_seine">Seine</string>
     <string name="theme_scene_thames">Thames</string>
     <string name="theme_scene_jinhua">Jinhua</string>
-    <string name="theme_scene_journey">Journey</string>
-    <string name="theme_scene_haizi">Hai Zi</string>
     <string name="theme_scene_hesse">Hesse’s Home</string>
     <string name="theme_scene_berlin">Wings of Desire</string>
     <string name="theme_scene_paris">Paris Streets</string>

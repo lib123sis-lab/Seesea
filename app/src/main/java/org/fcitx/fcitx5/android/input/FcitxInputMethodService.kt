@@ -182,18 +182,61 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         openTranslation()
     }
 
+    internal fun translateClipboardText(text: String): Boolean {
+        if (text.isBlank()) {
+            android.widget.Toast.makeText(this, R.string.hy_empty, android.widget.Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (translator == null && !openTranslation()) return false
+        val panel = translator ?: return false
+        panel.replaceFromClipboard(text)
+        return true
+    }
+
     private fun openTranslation(): Boolean {
         val host = hostConnection() ?: return false
         val view = inputView ?: return false
         if (PasswordFieldPolicy.isPassword(currentInputEditorInfo) || currentInputEditorInfo == null ||
-            !isInputViewShown || draftComposing() || pendingPartialText.isNotEmpty()) {
+            !isInputViewShown) {
             android.widget.Toast.makeText(this, R.string.hy_protected, android.widget.Toast.LENGTH_SHORT).show()
             return false
+        }
+        val reading = if (draftComposing()) {
+            NineKeyLocalCandidates.preedit().orEmpty().ifEmpty {
+                PreeditLifecycle.lastShownPreedit.ifEmpty { composingText.toString() }
+            }
+        } else ""
+        // Keep the engine and its candidate indices alive. Only detach the exact composing
+        // span we own. No surrounding text deletion and no forced first candidate.
+        if (composing.isNotEmpty()) {
+            val raw = composingText.toString()
+            val anchor = composing.start
+            val detached = runCatching {
+                TranslationHandoff.ownsSpan(anchor, composing.end, selection.latest.start,
+                    selection.latest.end, raw, host.getTextBeforeCursor(raw.length, 0)) &&
+                    host === hostConnection() && host.setComposingText("", 1)
+            }.getOrDefault(false)
+            if (!detached) {
+                android.widget.Toast.makeText(this, R.string.hy_change, android.widget.Toast.LENGTH_SHORT).show()
+                return false
+            }
+            selection.resetTo(anchor)
+            composing.clear()
+            composingText = FormattedText.Empty
+            seatedRemainderStart = -1
+            seatedRemainderText = ""
         }
         hostStart = selection.latest.start
         hostEnd = selection.latest.end
         val selected = if (hostStart != hostEnd) host.getSelectedText(0)?.toString().orEmpty() else ""
-        changeTranslationRoute()
+        val prefix = pendingPartialText
+        if (reading.isEmpty() && prefix.isEmpty()) changeTranslationRoute()
+        else {
+            revisions.editorChanged()
+            revisions.cursorChanged()
+            commitHistory.clear()
+            commitPreeditGuard.clear()
+        }
         val live = openLiveOutput(host, selected)
         val panel = org.fcitx.fcitx5.android.input.translation.TranslationPanel(
             this, view.translationSlot, view.translationRail, view.translationSpeakers, selected, live, { endTranslation() }
@@ -207,6 +250,12 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         view.resizeTranslation()
         routeDraft(panel.connection)
         selection.resetTo(selected.length)
+        if (reading.isNotEmpty()) {
+            PreeditLifecycle.onCompositionApplied(reading)
+            panel.showPreedit(reading)
+        } else if (prefix.isNotEmpty()) {
+            panel.replaceFromClipboard(prefix)
+        }
         return true
     }
 
@@ -436,8 +485,12 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     private val keyCustomPreferences by lazy { KeyCustomStore.preferences(this) }
-    private val keyCustomChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        if (inputView != null) replaceInputView(ThemeManager.activeTheme)
+    private val keyCustomChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (inputView != null && KeyCustomStore.requiresNewKeys(key)) {
+            val active = editorActive && isInputViewShown
+            val view = replaceInputView(ThemeManager.activeTheme)
+            if (active) currentInputEditorInfo?.let { view.startInput(it, capabilityFlags, restarting = true) }
+        }
     }
 
     @Keep
@@ -571,7 +624,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     fun confirmClearEditor(dialogContext: Context, originalStart: Int = -1, originalEnd: Int = -1) =
-        clearEditor.show(dialogContext, originalStart, originalEnd)
+        clearEditor.show(dialogContext, originalStart, originalEnd, translator)
 
     fun beginVoiceCaptureForeground() = voiceNotification.beginVoiceCaptureForeground()
     fun endVoiceCaptureForeground() = voiceNotification.endVoiceCaptureForeground()
@@ -2167,6 +2220,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     private val insets = ImeInsets()
+
+    internal val isVivoGlobalSearch: Boolean
+        get() = currentInputEditorInfo?.packageName == "com.vivo.globalsearch"
 
     override fun onComputeInsets(outInsets: Insets) {
         val virtual = inputDeviceMgr.isVirtualKeyboard

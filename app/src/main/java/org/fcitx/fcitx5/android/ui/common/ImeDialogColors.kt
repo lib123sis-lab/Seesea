@@ -20,6 +20,11 @@ internal class ImeDialogColors private constructor(palette: SettingsPalette, dar
     val secondary = ColorUtils.blendARGB(surface, ink, .78f)
     val onAccent = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= 4.5) Color.WHITE else Color.BLACK
 
+    fun choiceColors(normal: Int = ink) = android.content.res.ColorStateList(
+        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+        intArrayOf(ColorUtils.blendARGB(surface, ink, .55f), accent, normal)
+    )
+
     fun background(context: Context) = GradientDrawable().apply {
         cornerRadius = context.resources.displayMetrics.density * 28f
         setColor(surface)

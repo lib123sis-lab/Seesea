@@ -13,7 +13,7 @@ import java.nio.file.StandardOpenOption
  * Memory mapped Chinese bigram model trained from a Wikipedia extract against the same vocabulary
  * that the shipped pinyin dictionary uses.
  *
- * Both assets are stored uncompressed (`androidResources { noCompress += "bin" }`) so that they can
+ * Both assets are stored uncompressed (explicit noCompress entries) so that they can
  * be mapped instead of copied. Loading is lazy: [open] is only called when a dictation result needs
  * correction, and [close] drops the mapping when the system asks for memory back.
  *

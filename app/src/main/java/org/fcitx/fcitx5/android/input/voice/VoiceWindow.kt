@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.voice
 
+import org.fcitx.fcitx5.android.data.theme.panelBackground
 import org.fcitx.fcitx5.android.data.theme.ToolPhase
 
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardGuard
@@ -57,7 +58,6 @@ import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.data.theme.bind
-import org.fcitx.fcitx5.android.data.theme.themeBackground
 import timber.log.Timber
 import org.fcitx.fcitx5.android.data.theme.themeText
 import org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow
@@ -68,7 +68,7 @@ import org.mechdancer.dependency.manager.must
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 
 /** Offline voice session; recording and models are disposed independently of Fcitx. */
-class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputWindow.ExtendedInputWindow<VoiceWindow>(), InputBroadcastReceiver {
+class VoiceWindow(language: String, private var requestedAt: Long = 0L, private val inline: Boolean = false) : InputWindow.ExtendedInputWindow<VoiceWindow>(), InputBroadcastReceiver {
     // 方言模式已取消：机器上残留的 wu/mixed 偏好统一回落到中文，避免加载不存在的模型。
     private val language: String = VoiceLanguagePolicy.effectiveLanguage(language)
     private val service by manager.inputMethodService()
@@ -132,7 +132,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
     private val toolListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
         val chosen=language
         if(key==InputToolPreferences.voiceTool(chosen).key && !toolEnabled()) toolHandler.post {
-            if(active && language==chosen) { dispose();modes.returnToMode() }
+            if(active && language==chosen) { dispose();exitVoice() }
         }
     }
     private fun toolEnabled()=InputToolPreferences.enabled(context,InputToolPreferences.voiceTool(language))
@@ -231,7 +231,12 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
         minWidth = 0; minimumWidth = 0; minHeight = dp(48); minimumHeight = dp(48)
         setPadding(dp(8), 0, dp(8), 0)
         theme.bind(this) { view, palette ->
-            view.backgroundTintList = ColorStateList.valueOf(if (prominent) palette.accentKeyBackgroundColor else palette.altKeyBackgroundColor)
+            val fill = if (prominent) palette.accentKeyBackgroundColor else palette.altKeyBackgroundColor
+            val glass = org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive
+            view.backgroundTintList = ColorStateList.valueOf(if (glass)
+                androidx.core.graphics.ColorUtils.setAlphaComponent(fill, if (prominent) 220 else 155) else fill)
+            view.strokeWidth = if (glass) dp(1) else 0
+            if (glass) view.strokeColor = ColorStateList.valueOf(0x68ffffff)
             view.setTextColor(if (prominent) palette.accentKeyTextColor else palette.altKeyTextColor)
             view.rippleColor = ColorStateList.valueOf(palette.keyPressHighlightColor)
         }
@@ -253,17 +258,17 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(4), 0, dp(4), 0)
             setOnClickListener { if (current()) showTranscriptOptions(this) }
-            themeText(theme) { it.candidateCommentColor }
+            themeText(theme) { if (inline || org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) it.keyTextColor else it.candidateCommentColor }
         }
         waveform = VoiceWaveformView(materialContext).apply {
-            theme.bind(this) { view, palette -> view.barColor = palette.candidateTextColor }
+            theme.bind(this) { view, palette -> view.barColor = if (inline || org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) palette.keyTextColor else palette.candidateTextColor }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         duration = TextView(materialContext).apply {
             text = "00:00"
             textSize = 11f
             gravity = android.view.Gravity.CENTER
-            themeText(theme) { it.candidateCommentColor }
+            themeText(theme) { if (inline || org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) it.keyTextColor else it.candidateCommentColor }
         }
         // Numeric level readout next to the waveform: the wave conveys motion, this line
         // answers "is the mic actually picking me up" at a glance and for screen readers.
@@ -277,7 +282,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
             )
             visibility = View.INVISIBLE
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            themeText(theme) { it.candidateCommentColor }
+            themeText(theme) { if (inline || org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) it.keyTextColor else it.candidateCommentColor }
         }
         transcript = TextView(materialContext).apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
@@ -344,7 +349,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
             }
             addView(voiceRecovery, LinearLayout.LayoutParams(-1, dp(48)))
         }
-        keyboard = EmbeddedKeyboardSurface(context, theme,
+        if (!inline) keyboard = EmbeddedKeyboardSurface(context, theme,
             KeyActionListener { action, source ->
                 if(current() && !insertionGuard.busy()) {
                     rockTyping()
@@ -377,14 +382,15 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
         })
         statusScroll = ScrollView(materialContext).apply { addView(panel) }
         return LinearLayout(materialContext).apply {
-            orientation = LinearLayout.VERTICAL; themeBackground(theme) { it.keyboardColor }
+            orientation = LinearLayout.VERTICAL
+            if (!inline) panelBackground(theme) { it.keyboardColor }
             addView(statusScroll, LinearLayout.LayoutParams(-1, statusViewportHeightPx))
             addView(candidateScroll, LinearLayout.LayoutParams(-1, dp(48)))
             org.fcitx.fcitx5.android.data.theme.GlassSurface.bind(candidateScroll, theme)
             candidateHost = FrameLayout(materialContext).apply { visibility = View.GONE }
             org.fcitx.fcitx5.android.data.theme.GlassSurface.bind(candidateHost, theme)
             addView(candidateHost, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(keyboard, LinearLayout.LayoutParams(-1, 0, 1f))
+            if (!inline) addView(keyboard, LinearLayout.LayoutParams(-1, 0, 1f))
         }
     }
 
@@ -546,7 +552,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
     }
 
     override fun onCandidateUpdate(data: FcitxEvent.CandidateListEvent.Data) {
-        if (!current() || !::candidateRow.isInitialized) return
+        if (inline || !current() || !::candidateRow.isInitialized) return
         if (borrowedCandidate != null) {
             if (preeditState.isEmpty) {
                 refreshTranscriptFallback()
@@ -619,11 +625,15 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
     /**
      * Restore only a verified live span. A moved cursor invalidates ownership.
      */
+    private fun exitVoice() {
+        if (inline) windows.closeInkVoice(this) else modes.returnToMode()
+    }
+
     private fun cancelDictation() {
         if (!active) return
         if (::status.isInitialized) status.text = context.getString(R.string.i18n_input_voice_cancelled)
         dispose()
-        modes.returnToMode()
+        exitVoice()
     }
 
     private fun insertTranscript() {
@@ -667,7 +677,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
                         }
                     }
                 }
-                if(current() && token==generation && !recording && transcript.text.isBlank()) modes.returnToMode()
+                if(current() && token==generation && !recording && transcript.text.isBlank()) exitVoice()
             } catch(e:kotlinx.coroutines.TimeoutCancellationException) {
                 if(current() && token == generation) {
                     status.text=context.getString(R.string.i18n_input_voice_engine_busy)
@@ -790,13 +800,11 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
                         synchronized(WarmVoiceModel.preparationLock) {
                             coroutine.ensureActive()
                             val (ticket, cached) = WarmVoiceModel.claim()
-                            if (AdaptiveInputPolicy.canPrewarm) {
-                                lease = ticket
-                                loaded = cached
-                            } else {
-                                cached?.release()
-                            }
-                            if (loaded == null) loaded = SherpaVoiceModels.createRecognizer(service, chosenLanguage)
+                            // An explicit recording can use an already prepared recognizer even
+                            // if power saving started mid-request. In that case never retain it.
+                            if (AdaptiveInputPolicy.canPrewarm) lease = ticket
+                            loaded = cached ?: SherpaVoiceModels.createRecognizer(service, chosenLanguage)
+                            timber.log.Timber.d("Qwen3-ASR detached recognizer reused=%s", cached != null)
                             coroutine.ensureActive()
                         }
                     }
@@ -1256,22 +1264,24 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
     }
 
     private fun attachPanel() {
-        if(!toolEnabled()) { modes.returnToMode();return }
+        if(!toolEnabled()) { exitVoice();return }
         toolRevision=InputToolPreferences.revision(context,InputToolPreferences.voiceTool(language))
         active = true; connection = service.currentInputConnection; inputSession = service.inputSessionId
         characterOwner = org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.openTool()
         InputToolPreferences.preferences(context).registerOnSharedPreferenceChangeListener(toolListener)
         VoiceModelEvents.addListener(modelInstallListener)
-        keyboard.punctuation(punctuation.snapshot())
-        keyboard.attach(fcitx.runImmediately { inputMethodEntryCached },returnKey.resourceId)
-        takeCandidateBar()
-        // Entering voice does not reset an existing Pinyin preedit. Replay its real
-        // candidates as well, rather than waiting for the user to type another key.
-        service.postFcitxJob {
-            if (current() && (clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty())) {
-                val values = getCandidates(0, 48)
-                withContext(Dispatchers.Main.immediate) {
-                    if (current()) onCandidateUpdate(FcitxEvent.CandidateListEvent.Data(candidates = values))
+        if (!inline) {
+            keyboard.punctuation(punctuation.snapshot())
+            keyboard.attach(fcitx.runImmediately { inputMethodEntryCached },returnKey.resourceId)
+            takeCandidateBar()
+            // Entering voice does not reset an existing Pinyin preedit. Replay its real
+            // candidates as well, rather than waiting for the user to type another key.
+            service.postFcitxJob {
+                if (current() && (clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty())) {
+                    val values = getCandidates(0, 48)
+                    withContext(Dispatchers.Main.immediate) {
+                        if (current()) onCandidateUpdate(FcitxEvent.CandidateListEvent.Data(candidates = values))
+                    }
                 }
             }
         }
@@ -1292,7 +1302,8 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L) : InputW
         InputToolPreferences.preferences(context).unregisterOnSharedPreferenceChangeListener(toolListener)
         VoiceModelEvents.removeListener(modelInstallListener)
         toolHandler.removeCallbacksAndMessages(null)
-        keyboard.release();popup.dismissAll();active = false; connection = null
+        if (::keyboard.isInitialized) keyboard.release()
+        popup.dismissAll();active = false; connection = null
         runCatching { dispose(keepWarm = !loading && !modelRefreshPending) }.onFailure { recordVoiceFailure("detach", it) }
         completed = ""; transcript.text = "" }
 

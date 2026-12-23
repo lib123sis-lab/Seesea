@@ -379,7 +379,7 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
         }
         if (folded) button(contents,getString(R.string.hy_more)) { moreHistory() }
         if (!folded && recent.isNotEmpty()) button(contents,getString(R.string.hy_recent_clear)) {
-            androidx.appcompat.app.AlertDialog.Builder(ctx)
+            org.fcitx.fcitx5.android.ui.common.materialDialogBuilder(ctx)
                 .setTitle(R.string.hy_recent_clear)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(android.R.string.ok) { _,_ -> HyHistory.clearRecent(ctx) }.show()

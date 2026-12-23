@@ -35,11 +35,11 @@ internal object WindowsRelease {
     // Shared network exits can exhaust GitHub's anonymous API quota.
     // Use the bundled checksum only while GitHub still marks this exact tag latest.
     internal fun confirmedFallback(location: String?): Release {
-        val tag = "v0.70"
+        val tag = "v0.78"
         require(location == "https://github.com/$REPO/releases/tag/$tag")
         val name = "Seesea-Windows-x64.exe"
         return Release(
-            name, 79_743_719L, "55955afe12e74e5fdeef53bffbfa7b4de67fc726bdd3cdbe39b6b1a5501ff496",
+            name, 79_717_326L, "f7ea180eccbfb1bdc2a27c97eb6d517000cdd2d7510c8a29a71d6472cb3713bb",
             "https://github.com/$REPO/releases/download/$tag/$name"
         )
     }

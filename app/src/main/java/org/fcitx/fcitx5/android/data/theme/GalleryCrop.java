@@ -32,18 +32,14 @@ public final class GalleryCrop {
         // Keep the horizon and visible water in frame for short or landscape keyboards.
         switch (name) {
             case "Everest": return new GalleryCrop(sw, sh, width, height, .38f, .24f);
-            case "Qiantang": return new GalleryCrop(sw, sh, width, height, .58f, .45f);
             // Anqing: the sun is at .41, and its reflection begins at .63.
             case "Putuo": return river(sw, sh, width, height, .50f, .49f, 1f, .63f);
             case "Sanxia": return river(sw, sh, width, height, .50f, .50f, 1f, .54f);
-            case "Guilin": return new GalleryCrop(sw, sh, width, height, .70f, .60f);
-            case "Erhai": return new GalleryCrop(sw, sh, width, height, .58f, .53f);
             case "Hangzhou": return new GalleryCrop(sw, sh, width, height, .46f, .58f);
             case "Seine": return new GalleryCrop(sw, sh, width, height, .45f, .79f);
             case "Thames": return new GalleryCrop(sw, sh, width, height, .50f, .80f);
             case "Hutiaoxia": return river(sw, sh, width, height, .69f, .72f, 1.24f, .82f);
             case "Jinhua": return new GalleryCrop(sw, sh, width, height, .50f, .64f);
-            case "Haizi": return new GalleryCrop(sw, sh, width, height, .50f, .43f);
             case "Hesse": return new GalleryCrop(sw, sh, width, height, .68f, .44f);
             case "Paris": return new GalleryCrop(sw, sh, width, height, .45f, .65f);
             default: return new GalleryCrop(sw, sh, width, height, .5f, .5f);

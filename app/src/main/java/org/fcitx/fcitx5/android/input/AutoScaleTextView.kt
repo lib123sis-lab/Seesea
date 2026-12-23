@@ -50,6 +50,17 @@ class AutoScaleTextView @JvmOverloads constructor(
             invalidate()
         }
 
+    // Small punctuation under an icon must align its visible mark, not the font baseline.
+    internal var centerGlyphInk = false
+        set(value) {
+            if (field == value) return
+            field = value
+            needsMeasureText = true
+            needsCalculateTransform = true
+            requestLayout()
+            invalidate()
+        }
+
     private lateinit var text: String
 
     private var measuredFace: android.graphics.Typeface? = null
@@ -137,6 +148,10 @@ class AutoScaleTextView @JvmOverloads constructor(
                 val em = paint.textSize
                 fontMetrics.top = min(-0.84f * em, ink.top.toFloat())
                 fontMetrics.bottom = max(0.22f * em, ink.bottom.toFloat())
+                if (centerGlyphInk && codePointCount == 1 && !ink.isEmpty) {
+                    fontMetrics.top = ink.top.toFloat()
+                    fontMetrics.bottom = ink.bottom.toFloat()
+                }
             }
             needsMeasureText = false
         }

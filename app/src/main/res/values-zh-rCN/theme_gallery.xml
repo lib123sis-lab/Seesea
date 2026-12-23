@@ -3,7 +3,7 @@
     <string name="theme_gallery_classic_detail">%1$d 款预设 · 浅色与深色动态配色</string>
     <string name="theme_gallery_dynamic">系统动态色</string>
     <string name="theme_gallery_places">自然与人文</string>
-    <string name="theme_gallery_places_detail">自然风景、人文景观 · 共 %1$d 款</string>
+    <string name="theme_gallery_places_detail">自然风景 %1$d 款 · 人文景观 %2$d 款</string>
     <string name="theme_gallery_gradient">渐变</string>
     <string name="theme_gallery_gradient_detail">晨雾、极光、潟湖等 · 浅深各 %1$d 款</string>
     <string name="theme_gallery_custom">自定义主题</string>
@@ -32,14 +32,10 @@
     <string name="theme_scenery_aquarius">水瓶座</string>
     <string name="theme_scenery_pisces">双鱼座</string>
     <string name="theme_scene_hangzhou">杭州</string>
-    <string name="theme_scene_guilin">桂林</string>
     <string name="theme_scene_xinyang">信阳</string>
-    <string name="theme_scene_erhai">洱海</string>
     <string name="theme_scene_seine">塞纳河</string>
     <string name="theme_scene_thames">泰晤士河</string>
     <string name="theme_scene_jinhua">金华</string>
-    <string name="theme_scene_journey">旅途</string>
-    <string name="theme_scene_haizi">海子</string>
     <string name="theme_scene_hesse">黑塞故居</string>
     <string name="theme_scene_berlin">柏林苍穹下</string>
     <string name="theme_scene_paris">巴黎街头</string>

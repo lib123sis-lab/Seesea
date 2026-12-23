@@ -14,7 +14,7 @@ internal class ToolbarPageAnimator(context: Context) : ViewAnimator(context) {
         super.setDisplayedChild(whichChild)
         val page = currentView ?: return
         page.animate().cancel()
-        val duration = if (isShown && isLaidOut)
+        val duration = if (whichChild != KawaiiBarStateMachine.State.Candidate.ordinal && isShown && isLaidOut)
             org.fcitx.fcitx5.android.design.MotionSpec.pressMs(context) else 0L
         page.alpha = if (duration == 0L) 1f else .78f
         if (duration > 0L) page.animate().alpha(1f).setDuration(duration).start()

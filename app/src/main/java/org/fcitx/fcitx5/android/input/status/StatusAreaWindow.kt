@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.status
 
+import org.fcitx.fcitx5.android.data.theme.panelFill
 import org.fcitx.fcitx5.android.data.theme.*
 import android.os.Build
 import android.content.SharedPreferences
@@ -183,6 +184,10 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
         }
     }
 
+    internal fun setSafeBottom(px: Int) {
+        if (view.paddingBottom != px) view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, px)
+    }
+
     private val blurControl: ToolbarBlurControl by lazy {
         ToolbarBlurControl(context) { level ->
             (view.background as? ToolbarBackdrop)?.setBlur(level)
@@ -191,14 +196,30 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     private var backdropJob: kotlinx.coroutines.Job? = null
     private var visible = false
+    private var backdropSource: Theme? = null
+    private var backdropWidth = 0
+    private var backdropHeight = 0
 
     private fun updateBackdrop(palette: Theme) {
-        backdropJob?.cancel()
         val source = (palette as? Theme.Runtime)?.source ?: palette
-        blurControl.tint(palette)
-        view.setBackgroundColor(source.barColor)
         val width = view.width
         val height = view.height
+        val shared = ThemeManager.glassActive
+        if (!shared && backdropSource === source && backdropWidth == width && backdropHeight == height) return
+        backdropJob?.cancel()
+        val changedTheme = backdropSource !== source
+        backdropSource = null
+        blurControl.tint(palette)
+        if (shared || width <= 0 || height <= 0) {
+            view.background = null
+            blurControl.visibility = View.INVISIBLE // Keep the end actions aligned.
+            return
+        }
+        // Wait for the measured aspect ratio. Keep the current frame during a resize.
+        if (changedTheme) view.background = null
+        backdropSource = source
+        backdropWidth = width
+        backdropHeight = height
         backdropJob = service.lifecycleScope.launch {
             val frosted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 ToolbarBackdrop.load(context, source, width, height)
@@ -207,6 +228,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
             blurControl.visibility = if (frosted == null) View.INVISIBLE else View.VISIBLE
             frosted?.setBlur(blurControl.percent)
             if (frosted != null) view.background = frosted
+            else view.setBackgroundColor(source.barColor.panelFill())
         }
     }
 
@@ -217,7 +239,15 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                 if (this@StatusAreaWindow.visible && (r - l != oldRight - ol || b - t != ob - ot))
                     updateBackdrop(this@StatusAreaWindow.theme)
             }
-            layoutManager = gridLayoutManager(4)
+            val grid = gridLayoutManager(4)
+            layoutManager = grid
+            addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+                val columns = org.fcitx.fcitx5.android.input.adaptive.KeyboardViewportSizing.toolColumns(
+                    r - l - paddingLeft - paddingRight, resources.displayMetrics.density,
+                    resources.configuration.fontScale
+                )
+                if (grid.spanCount != columns) grid.spanCount = columns
+            }
             adapter = this@StatusAreaWindow.adapter
         }
     }
@@ -333,6 +363,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
         visible = false
         backdropJob?.cancel()
         backdropJob = null
+        backdropSource = null
         view.background = null
         ToolbarPreferences.preferences(context).unregisterOnSharedPreferenceChangeListener(preferenceListener)
         popupMenu?.dismiss()

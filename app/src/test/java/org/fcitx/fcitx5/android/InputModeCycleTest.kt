@@ -7,6 +7,53 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InputModeCycleTest {
+    @Test fun handwritingConfirmationExpiresAcrossGlobeAndPairSwitches() {
+        var session = 1L
+        var revision = 0L
+        var layout = "pinyin_26"
+        val editor = org.fcitx.fcitx5.android.input.modes.EditorStateContract(
+            { session }, { revision }, { layout }
+        )
+        val confirmation = org.fcitx.fcitx5.android.input.modes.EditorSurface.HANDWRITING_CONFIRMATION
+        val first = editor.begin(confirmation)
+        val second = editor.begin(confirmation)
+        assertFalse(editor.isCurrent(first))
+        assertTrue(editor.isCurrent(second))
+        layout = "pinyin_9"
+        assertFalse(editor.isCurrent(second))
+        layout = "pinyin_26"
+        revision++
+        assertFalse(editor.isCurrent(second))
+        val third = editor.begin(confirmation)
+        session++
+        assertFalse(editor.isCurrent(third))
+    }
+
+    @Test fun legacyNavigationUsesVisibleBarsOnly() {
+        val nav = org.fcitx.fcitx5.android.input.LegacyNavigation
+        assertEquals(42, nav.bottom(42, 90, 126))
+        assertEquals(0, nav.bottom(0, 90, 126))
+        assertEquals(0, nav.bottom(980, 90, 126))
+        assertEquals(0, nav.bottom(1000, 1000, 0))
+    }
+
+    @Test fun savingAnyChinesePairKeepsTheLiveKeyboardAndGlobe() {
+        val bindings = org.fcitx.fcitx5.android.data.keycustom.BarBindings
+        val store = org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore
+        assertFalse(store.requiresNewKeys(bindings.PAIR))
+        assertTrue(store.requiresNewKeys("entries"))
+        assertTrue(store.requiresNewKeys(null))
+        val layouts = bindings.chinese
+        assertEquals(7, layouts.distinct().size)
+        for (first in layouts) for (second in layouts - first) {
+            val pair = bindings.pair("$first,$second")
+            assertEquals(first, bindings.next(pair, second))
+            assertEquals(second, bindings.next(pair, first))
+            assertEquals(first, bindings.next(pair, "english"))
+            assertEquals(second, InputModeCycle.shortNext(first, pair))
+        }
+    }
+
     @Test fun globeFollowsEveryEnabledKeyboardInOrder() {
         val modes = org.fcitx.fcitx5.android.data.keyboard.KeyboardMode.entries.map { it.id }
         assertEquals(14, modes.size)

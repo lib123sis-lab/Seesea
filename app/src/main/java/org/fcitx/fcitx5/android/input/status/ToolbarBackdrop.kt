@@ -30,17 +30,21 @@ internal class ToolbarBackdrop private constructor(
     }
 
     override fun draw(canvas: Canvas) {
+        // At zero leave the original deck untouched, including the contrast veil.
+        if (strength <= 0f) return
         val index = strength.toInt()
-        val alpha = brush.alpha
-        canvas.drawBitmap(layers[index], null, bounds, brush)
-        if (index < layers.lastIndex && strength > index) {
+        val originalAlpha = brush.alpha
+        val alpha = (originalAlpha * strength.coerceAtMost(1f)).toInt()
+        brush.alpha = alpha
+        canvas.drawBitmap(layers[maxOf(1, index)], null, bounds, brush)
+        if (index > 0 && index < layers.lastIndex && strength > index) {
             brush.alpha = ((strength - index) * alpha).toInt()
             canvas.drawBitmap(layers[index + 1], null, bounds, brush)
             brush.alpha = alpha
         }
         brush.color = ColorUtils.setAlphaComponent(veil, alpha * pyramid.coverage / 255)
         canvas.drawRect(bounds, brush)
-        brush.alpha = alpha
+        brush.alpha = originalAlpha
     }
 
     override fun setAlpha(alpha: Int) { brush.alpha = alpha; invalidateSelf() }

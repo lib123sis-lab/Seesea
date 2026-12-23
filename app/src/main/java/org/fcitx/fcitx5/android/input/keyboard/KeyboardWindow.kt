@@ -81,17 +81,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     internal var dismissHandwritingOverlay: (() -> Unit)? = null
 
     private fun textLayout(scope: KeyLayout, language: KeyboardMode? = null) = keyboardLayout(TextKeyboard.Name) {
-            TextKeyboard(context, theme, scope, language).apply {
-                glideSession = {
-                    val info = service.currentInputEditorInfo
-                    if (language == null && !sensitiveEditor && service.isEnglishKeyboardActive() &&
-                        currentIme?.uniqueName == "keyboard-us" && PasswordFieldPolicy.allowsLearning(info) &&
-                        org.fcitx.fcitx5.android.input.candidates.EnglishHabit.permitted(true, true, info?.inputType) &&
-                        !service.draftComposing() && service.currentInputConnection != null
-                    ) service.inputSessionId else null
-                }
-            }
-        }
+        TextKeyboard(context, theme, scope, language)
+    }
 
     internal var directMode: KeyboardMode? = null
     private val directLayouts = KeyboardMode.entries.filter { it.direct }.associateWith { textLayout(requireNotNull(KeyLayout.forMode(it.id)), it) }

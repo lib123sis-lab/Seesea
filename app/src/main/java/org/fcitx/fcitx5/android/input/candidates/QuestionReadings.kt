@@ -37,6 +37,21 @@ internal object QuestionReadings {
             return order + prefixes + others + later
         }
 
+        fun rank(words: Array<String>, ids: IntArray, base: Int, weak: (String) -> Boolean):
+            Pair<Array<String>, IntArray> {
+            require(words.size == ids.size)
+            val order = order(words.asList(), weak)
+            val ranked = Array(order.size) { i -> when (val source = order[i]) {
+                -1 -> word
+                -2 -> requireNotNull(alternative)
+                else -> words[source]
+            } }
+            return ranked to IntArray(order.size) { i ->
+                val source = order[i]
+                if (source >= 0) ids[source] else base + source + 1
+            }
+        }
+
         fun weak(other: String): Boolean {
             if (other == word || other == alternative || other.length != word.length ||
                 other.any { it !in '㐀'..'鿿' }) return false
@@ -134,15 +149,19 @@ internal object QuestionReadings {
                         ?: continue
                     if (predicate[0] in classifiers && pos(complement) !in setOf("n", "vn", "an") &&
                         !(predicate == "段" && pos(complement) == "a")) continue
-                    // A classifier is a valid literal path. Only offer a nearby
-                    // verb for a mixed reading followed by a predicative adjective.
+                    // A mixed onset + classifier + predicative adjective + 吗 is
+                    // weaker than its unique adjacent verb. Retain the literal reading.
                     val neighbor = if (particle.isNotEmpty() && correct && size < reading.length && predicate[0] in classifiers &&
                         pos(complement) in setOf("a", "an")) predicates.singleOrNull { (other, verb) ->
                         verb[0] !in classifiers && key.drop(1) == other.drop(1) &&
                             adjacent(key.first(), other.first()) && known(subject + verb)
                     }?.second else null
-                    return Choice(stem + complement + particle, stem,
-                        neighbor?.let { subject + it + complement + "吗" })
+                    val literal = stem + complement + particle
+                    if (neighbor != null && pos(complement) == "a") {
+                        val corrected = subject + neighbor
+                        return Choice(corrected + complement + particle, corrected, literal)
+                    }
+                    return Choice(literal, stem, neighbor?.let { subject + it + complement + particle })
                 }
             }
         }

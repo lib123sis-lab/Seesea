@@ -9,9 +9,12 @@ ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "app/src/main/assets"
 LOCK = ROOT / "docs/assets70/assets.json"
 PINS = {
+    "handwriting/handwritten/model.ncnn.param": "8c4d0e594d8a4644fb97411d2b6335f55fed2e1b37057bc88fced724295902a3",
+    "handwriting/handwritten/model.ncnn.bin": "86a4802e3c8b2ddf1180f3de361546517d708674381e58b3d10b766dc8fba49e",
+    "handwriting/handwritten/charset.json": "31f5700027c8692122cec5281d12c6382506b36d56075331cd73718f624d4ed2",
     "translation/Hy-MT2-1.8B-1.25Bit.gguf": "27b50a028f454891d3a38368bd8e3517f2c5d17c8196c881361f40dc095b7601",
     "handwriting/rec.onnx": "da72dc72ca4dc220df0dfde68c1dedc31c58d3e76a25871122e5056227d50092",
-    "voice/qwen3-asr/conv_frontend.onnx": "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e",
+    "voice/qwen3-asr/conv_frontend.onnx": "4be5a99e302566bfa94af3ae394764da02fc141693d70b849531f284ff954a4b",
     "voice/qwen3-asr/encoder.int8.onnx": "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9",
     "voice/qwen3-asr/decoder.int8.onnx": "4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771",
     "voice/qwen3-asr/tokenizer/merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",

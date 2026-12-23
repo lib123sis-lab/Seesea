@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
+import org.fcitx.fcitx5.android.ui.common.settingsFill
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -55,13 +56,37 @@ class FontLibraryFragment : Fragment() {
     private fun scaledSize(preview: Boolean) = (if (preview) 21f else 16f) * previewPercent / 100f
     private var fontList: RecyclerView? = null
 
+    private var rowsAdapter: Fonts? = null
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) =
-        LinearLayout(requireContext()).apply {
+        RecyclerView(requireContext()).apply {
+            id = android.R.id.list
+            layoutManager = LinearLayoutManager(context)
+            applyNavBarInsetsBottomPadding()
+            itemAnimator = null
+            fontList = this
+        }
+
+    private inner class SizeRow : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount() = 1
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            object : RecyclerView.ViewHolder(sizeControls(parent)) {}
+    }
+
+    private fun sizeControls(parent: ViewGroup) =
+        LinearLayout(parent.context).apply {
+            layoutParams = RecyclerView.LayoutParams(-1, -2).apply {
+                setMargins(context.dp(16), context.dp(2), context.dp(16), context.dp(2))
+            }
+            background = GradientDrawable().apply {
+                cornerRadius = context.dp(16).toFloat()
+                settingsFill(context, ContextCompat.getColor(context, R.color.settings_header))
+            }
             orientation = LinearLayout.VERTICAL
             val size = ThemeManager.prefs.keyboardFontPercent
-            previewPercent = size.getValue().coerceIn(85, 115)
             val label = TextView(context).apply {
-                setPadding(dp(24), dp(12), dp(24), 0)
+                setPadding(dp(16), dp(12), dp(16), 0)
                 textSize = 16f
             }
             addView(label)
@@ -72,7 +97,7 @@ class FontLibraryFragment : Fragment() {
                 keyProgressIncrement = 1
                 progress = size.getValue().coerceIn(85, 115) - 85
                 minimumHeight = dp(48)
-                setPadding(dp(24), 0, dp(24), 0)
+                setPadding(dp(16), 0, dp(16), 0)
                 fun update(index: Int) {
                     val percent = 85 + index
                     label.text = getString(R.string.font_scale_label, percent)
@@ -104,16 +129,10 @@ class FontLibraryFragment : Fragment() {
                     }
                 })
             }, LinearLayout.LayoutParams(-1, -2))
-            addView(RecyclerView(context).apply {
-                id = android.R.id.list
-                layoutManager = LinearLayoutManager(context)
-                applyNavBarInsetsBottomPadding()
-                itemAnimator = null
-                fontList = this
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
         }
 
     override fun onDestroyView() {
+        rowsAdapter = null
         fontList = null
         super.onDestroyView()
     }
@@ -133,14 +152,17 @@ class FontLibraryFragment : Fragment() {
                 imports.forEach { add(Row(KeyboardFontFamily.Imported, it)) }
                 add(Row())
             }
-            list.adapter = Fonts(rows)
+            previewPercent = ThemeManager.prefs.keyboardFontPercent.getValue().coerceIn(85, 115)
+            val fonts = Fonts(rows)
+            rowsAdapter = fonts
+            list.adapter = androidx.recyclerview.widget.ConcatAdapter(fonts, SizeRow())
         }
     }
 
     private fun select(family: KeyboardFontFamily, entry: AppearanceFonts.Entry?, face: Typeface?) {
         if (entry != null) AppearanceFonts.activate(requireContext(), entry.id, checkNotNull(face))
         if (pref.getValue() == family) ThemeManager.refreshAppearanceFont() else pref.setValue(family)
-        fontList?.adapter?.notifyDataSetChanged()
+        rowsAdapter?.notifyDataSetChanged()
     }
 
     private fun remove(entry: AppearanceFonts.Entry) {
@@ -210,7 +232,7 @@ class FontLibraryFragment : Fragment() {
                 isClickable = false
                 background = GradientDrawable().apply {
                     cornerRadius = ctx.dp(if (preview) 24 else 16).toFloat()
-                    setColor(if (active) MaterialColors.getColor(holder.box, com.google.android.material.R.attr.colorSecondaryContainer)
+                    settingsFill(ctx, if (active) MaterialColors.getColor(holder.box, com.google.android.material.R.attr.colorSecondaryContainer)
                         else ContextCompat.getColor(ctx, R.color.settings_header))
                 }
             }

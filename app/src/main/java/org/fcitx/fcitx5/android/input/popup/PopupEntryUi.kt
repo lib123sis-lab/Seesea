@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.popup
 
+import org.fcitx.fcitx5.android.data.theme.popupFill
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
@@ -36,7 +37,7 @@ class PopupEntryUi(override val ctx: Context, theme: Theme, keyHeight: Int, radi
     override val root = constraintLayout {
         background = GradientDrawable().apply {
             cornerRadius = radius
-            themeColor(theme) { it.popupBackgroundColor }
+            popupFill(theme) { it.popupBackgroundColor }
         }
         outlineProvider = ViewOutlineProvider.BACKGROUND
         elevation = dp(2f)

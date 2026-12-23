@@ -22,12 +22,11 @@ internal class SceneryPhoto(
                 ThemeManager.LandmarkThemes.any { it.backgroundAsset == theme.backgroundAsset })
         private fun liveAsset(name: String) = when (name) {
             "Putuo" -> "theme/scenery/anqing-motion.webp" // Legacy id for Anqing
-            "Guilin", "Erhai" -> "theme/scenery/${name.lowercase()}-motion.webp"
             else -> null
         }
 
         fun hasWater(name: String) = when (name) {
-            "Sanxia", "Hutiaoxia", "Qiantang", "Seine", "Thames" -> true
+            "Sanxia", "Hutiaoxia", "Seine", "Thames" -> true
             else -> android.os.Build.VERSION.SDK_INT >= 28 && liveAsset(name) != null
         }
     }
@@ -54,18 +53,16 @@ internal class SceneryPhoto(
         queued = false
         invalidateSelf()
     }
-    private val sceneWidth = if (scene == "Qiantang") 960f else 1440f
-    private val sceneHeight = if (scene == "Qiantang") 749f else 720f
+    private val sceneWidth = 1440f
+    private val sceneHeight = 720f
     private var checkAt = 0L
     private var delayMs = 0L
     private var last = 0L
     private var elapsed = 0L
-    private val tide = scene == "Qiantang"
     private val gorge = scene == "Hutiaoxia"
     private val water = Path().apply {
         if (animate && !livePhoto) {
             val points = when {
-                tide -> intArrayOf(0,185, 960,185, 960,749, 0,749)
                 // Coordinates in the normalized 1440 × 720 photo plane.
                 gorge -> intArrayOf(980,563, 1010,571, 1037,582, 1068,589, 1078,596,
                     1075,606, 1100,617, 1113,635, 1126,647, 1100,630, 1074,616,
@@ -162,17 +159,11 @@ internal class SceneryPhoto(
             }
         }
         live?.let { clip ->
-            // The stabilized Guilin video covers the lower 1728 of 2448 photo rows.
-            val clipTop = if (scene == "Guilin") image.height * 720 / 2448 else 0
-            clip.setBounds(0, clipTop, image.width, image.height)
+            clip.setBounds(0, 0, image.width, image.height)
             if (clip is android.graphics.drawable.Animatable && !clip.isRunning) clip.start()
             // Anchor the skyline to the still frame; fade in the live water below it.
-            val top = image.height * when (scene) {
-                "Guilin" -> .58f
-                "Erhai" -> .46f
-                else -> .63f
-            }
-            val bottom = top + image.height * (if (scene == "Putuo") .11f else .055f)
+            val top = image.height * .63f
+            val bottom = top + image.height * .11f
             val width = image.width.toFloat()
             val blend = shoreBlend ?: Paint(Paint.FILTER_BITMAP_FLAG).apply {
                 // Blend a narrow band of the stationary photograph back over the moving
@@ -187,7 +178,7 @@ internal class SceneryPhoto(
             canvas.clipRect(0f, top, width, image.height.toFloat())
             clip.draw(canvas)
             canvas.drawRect(0f, top, width, bottom, blend)
-            val anchors = foreground ?: RiverForeground(scene, image).also { foreground = it }
+            val anchors = foreground ?: RiverForeground(image).also { foreground = it }
             anchors.draw(canvas)
             canvas.restoreToCount(layer)
         }

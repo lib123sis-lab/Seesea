@@ -97,6 +97,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     val currentMode: Mode get() = mode
     private var revision = 0L
     private var sessionActive = false
+    private var engineRequest: EditorRequest? = null
 
     /** M-70：启动时只读模式契约的 selectedId，不再读 `input-tools.mode` 的第二份状态。 */
     private val savedKeyboardMode: KeyboardMode
@@ -293,13 +294,19 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         }
         // 切布局也算「停止继续选」：先把部分提交暂存的字落屏，否则换布局后它再也等不到提交。
         // D-04：键盘内面板切键盘要求「不提交 preedit」，那条路径传 flushPendingText = false。
-        if (doubleMode != null) {
+        // A second tap can change the layout before the previous engine activation
+        // completes. Supersede it with a full request, not a layout-only update.
+        if (doubleMode != null || engineRequest != null) {
             changePhonetic(targetMode)
             return
         }
         if (flushPendingText) runCatching { service.flushPendingPartialText("layout-switch") }
+        // A tool or picker can still cover the keyboard when the renderer is already on
+        // the requested layout. Returning to that layout must reveal the cached keyboard.
+        if (mode == Mode.PINYIN && !windows.isMainKeyboard) windows.attachWindow(KeyboardWindow)
         if (mode == Mode.PINYIN && KeyboardLayoutSwitch.isNoOp(nineKey, target)) {
             publishKeyboardSelection()
+            bar.refreshChineseLabel()
             return
         }
         val previousNineKey = nineKey
@@ -328,6 +335,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
             // 同引擎换布局是同步动作，成功即可写回唯一模式契约；不经过 select()，
             // 避免 remember=true 时误提交 preedit。
             publishKeyboardSelection()
+            bar.refreshChineseLabel()
         } else {
             // 26/9 → 引擎仍是英语/手写：走 select，由它在成功返回后写回契约。
             select(Mode.PINYIN, remember = flushPendingText, persistSelection = true)
@@ -407,6 +415,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         revision++
         val profile = if (target == Mode.PINYIN && !nineKey) doubleMode?.profile else null
         val request = editor.begin(EditorSurface.KEYBOARD)
+        engineRequest = request
         val connection = service.currentInputConnection
         fun current() = sessionActive && editor.isCurrent(request) &&
             connection != null && connection === service.currentInputConnection
@@ -500,8 +509,13 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                         "editor request failed surface=${request.surface} request=${request.requestId} " +
                             "rollback=${previous.name}:$previousLayoutFlag",
                     )
+                    val keyboard = windows.getEssentialWindow(KeyboardWindow) as KeyboardWindow
+                    keyboard.switchLayout(TextKeyboard.Name, remember = false)
+                    bar.refreshChineseLabel()
                     Toast.makeText(service, service.getString(R.string.i18n_m2_mode_switch_failed, e.message), Toast.LENGTH_LONG).show()
                 }
+            } finally {
+                if (engineRequest === request) engineRequest = null
             }
         }
     }
@@ -515,6 +529,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
             return
         }
         val toolRevision=InputToolPreferences.revision(service,InputToolPreferences.voiceTool(voiceLanguage))
+        val board = windows.currentInputWindow as? HandwritingWindow
         // M-70：语音窗口也绑定发起时的编辑器/组合/布局，切编辑器后旧请求不得再挂窗口。
         revision++
         val request = editor.begin(EditorSurface.VOICE)
@@ -525,7 +540,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
             toolRevision==InputToolPreferences.revision(service,InputToolPreferences.voiceTool(voiceLanguage))
         service.lifecycleScope.launch {
             try {
-                // Voice keeps the normal candidate bar and keyboard; no composition reset.
+                // Bind to the originating board even if the engine becomes ready later.
                 fcitx.runOnReady { if(!current())return@runOnReady }
                 if (current()) {
                     if (service.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
@@ -534,7 +549,8 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                         !org.fcitx.fcitx5.android.input.voice.VoiceEngineReport.usesArmTranslation()) {
                         org.fcitx.fcitx5.android.input.voice.WarmVoiceModel.beginRequest(service)
                     }
-                    windows.attachWindow(VoiceWindow(voiceLanguage, requestedAt))
+                    if (board != null) windows.openInkVoice(board, voiceLanguage, requestedAt)
+                    else windows.attachWindow(VoiceWindow(voiceLanguage, requestedAt))
                     Log.d(javaClass.simpleName, "editor request applied surface=${request.surface} request=${request.requestId}")
                 }
             } catch (e: CancellationException) {
@@ -644,6 +660,8 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         val selected = layoutPair().toMutableList()
         val labels = ids.map { context.localizedResources().getString(requireNotNull(SeeseaKeyboard.ofId(it)).labelRes) }
         val builder = materialDialogBuilder(context)
+        val palette = org.fcitx.fcitx5.android.ui.common.ImeDialogColors.current()
+        val choices = palette.choiceColors()
         val panel = android.widget.LinearLayout(builder.context).apply {
             orientation = android.widget.LinearLayout.VERTICAL
         }
@@ -652,6 +670,8 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         val rows = labels.mapIndexed { index, label ->
             android.widget.CheckBox(builder.context).apply {
                 text = label
+                setTextColor(choices)
+                buttonTintList = choices
                 isChecked = ids[index] in selected
                 minHeight = (48 * resources.displayMetrics.density).toInt()
                 panel.addView(this, -1, -2)
@@ -684,7 +704,16 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
             .setNegativeButton(android.R.string.cancel, null)
             .create()
         service.showDialog(dialog)
-        if (dialog.isShowing) render()
+        if (dialog.isShowing) {
+            if (!org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive)
+                dialog.window?.setBackgroundDrawable(palette.background(context))
+            dialog.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)?.setTextColor(palette.ink)
+            val actions = palette.choiceColors(palette.accent)
+            for (id in listOf(ok, android.content.DialogInterface.BUTTON_NEGATIVE)) {
+                dialog.getButton(id).setTextColor(actions)
+            }
+            render()
+        }
     }
 
     /**
@@ -822,15 +851,16 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     private fun confirmDiscardPinyinForHandwriting(
         onConfirmed: () -> Unit = { applyHandwriting() },
     ) {
+        val connection = service.currentInputConnection ?: return
         val strings = context.localizedResources()
-        val session = service.inputSessionId
+        val request = editor.begin(EditorSurface.HANDWRITING_CONFIRMATION)
         val dialog = materialDialogBuilder(context)
             .setTitle(strings.getString(R.string.keyboard_handwriting_switch_title))
             .setMessage(strings.getString(R.string.keyboard_handwriting_switch_message))
             .setPositiveButton(strings.getString(R.string.i18n_dict_continue)) { _, _ ->
                 if (sessionActive && mode == Mode.PINYIN &&
-                    session == service.inputSessionId &&
-                    service.currentInputConnection != null
+                    editor.isCurrent(request) && connection === service.currentInputConnection &&
+                    handwritingAdded() && !HandwritingWindow.isPassword(service.currentInputEditorInfo)
                 ) onConfirmed()
             }
             .setNegativeButton(strings.getString(R.string.i18n_input_hw_cancel), null)

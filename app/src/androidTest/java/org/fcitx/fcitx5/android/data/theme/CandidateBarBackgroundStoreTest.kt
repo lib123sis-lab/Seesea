@@ -46,11 +46,9 @@ class CandidateBarBackgroundStoreTest {
             assertTrue("合成图必须写成功", source.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) })
             bitmap.recycle()
             CandidateBarBackgroundStore.reset(context)
-            CandidateBarBackgroundStore.setBlurEnabled(context, true)
             assertTrue(CandidateBarBackgroundStore.save(context, Uri.fromFile(source), CandidateBarBackgroundStore.beginImageChange(context)))
             val revision = CandidateBarBackgroundStore.revision(context)
             assertTrue(CandidateBarBackgroundStore.hasImage(context))
-            assertTrue(CandidateBarBackgroundStore.blurEnabled(context))
             val saved = requireNotNull(CandidateBarBackgroundStore.read(context))
             assertTrue(maxOf(saved.width, saved.height) <= 2048)
             saved.recycle()
@@ -68,7 +66,6 @@ class CandidateBarBackgroundStoreTest {
             assertNull(CandidateBarBackgroundStore.restoreImageChange(context, resumed))
             assertFalse(CandidateBarBackgroundStore.save(context, Uri.fromFile(source), resumed))
             assertFalse(CandidateBarBackgroundStore.hasImage(context))
-            assertTrue("resetting the image keeps the independent blur setting", CandidateBarBackgroundStore.blurEnabled(context))
         } finally {
             context.close()
         }

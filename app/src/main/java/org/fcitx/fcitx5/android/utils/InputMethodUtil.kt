@@ -4,12 +4,16 @@
  */
 package org.fcitx.fcitx5.android.utils
 
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.view.inputmethod.InputMethodSubtype
+import android.widget.Toast
+import androidx.core.text.HtmlCompat
+import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 
@@ -34,16 +38,37 @@ object InputMethodUtil {
                 it.packageName == BuildConfig.APPLICATION_ID && it.serviceName == serviceName
             } ?: false
         } else {
-            getSecureSettings<String>(Settings.Secure.DEFAULT_INPUT_METHOD) == componentName
+            val selected = Settings.Secure.getString(appContext.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            selected != null && ComponentName.unflattenFromString(selected) ==
+                ComponentName(appContext, FcitxInputMethodService::class.java)
         }
     }
 
-    fun startSettingsActivity(context: Context) =
-        context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
+    fun startSettingsActivity(context: Context) {
+        // Some vendor settings apps omit or restrict the direct IME entry.
+        fun open(action: String): Boolean = try {
+            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+        if (open(Settings.ACTION_INPUT_METHOD_SETTINGS)) return
+        val hint = context.getString(R.string.enable_ime_hint, context.getString(R.string.app_name))
+        Toast.makeText(context, HtmlCompat.fromHtml(hint, HtmlCompat.FROM_HTML_MODE_LEGACY), Toast.LENGTH_LONG).show()
+        open(Settings.ACTION_SETTINGS)
+    }
 
-    fun showPicker() = appContext.inputMethodManager.showInputMethodPicker()
+    fun showPicker() {
+        try {
+            appContext.inputMethodManager.showInputMethodPicker()
+        } catch (_: SecurityException) {
+            startSettingsActivity(appContext)
+        } catch (_: android.view.WindowManager.BadTokenException) {
+            startSettingsActivity(appContext)
+        }
+    }
 
     fun firstVoiceInput(): Pair<String, InputMethodSubtype>? =
         appContext.inputMethodManager

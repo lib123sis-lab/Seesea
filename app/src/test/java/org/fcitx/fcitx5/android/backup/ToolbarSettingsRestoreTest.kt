@@ -6,10 +6,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ToolbarSettingsRestoreTest {
-    private val allowed = mapOf("input-toolbar" to setOf("order", "grid-order", "hidden", "grid-hidden", "autoAfterCommit"),
+    private val allowed = mapOf("input-toolbar" to (ToolbarSettingsRestore.liftRules.keys + setOf("order", "grid-order", "hidden", "grid-hidden", "autoAfterCommit")),
         "other" to setOf("untouched"))
     private fun plan(values: Map<String, Any>) = ToolbarSettingsRestore.decode(
         BackupPreferenceValues.encode(mapOf("input-toolbar" to values, "other" to mapOf("untouched" to "SYNTHETIC")), allowed), allowed)
+    @Test fun liftShortcutsUseOnlyToolbarActionsAndBoundedHeights() {
+        val values = mapOf("lift-left" to "translation", "lift-right" to "layout",
+            "lift-portrait" to 48, "lift-landscape" to 32)
+        assertEquals(values, plan(values).values)
+        assertTrue(runCatching { plan(mapOf("lift-left" to "globe")) }.isFailure)
+        val raised = mapOf("lift-portrait" to 80, "lift-landscape" to 48)
+        assertEquals(raised, plan(raised).values)
+        assertTrue(runCatching { plan(mapOf("lift-landscape" to 49)) }.isFailure)
+        assertTrue(runCatching { plan(mapOf("lift-portrait" to 81)) }.isFailure)
+    }
+
     private class Store : ToolbarSettingsRestore.Store {
         val values = mutableMapOf<String, Any>("order" to "[\"clipboard\"]", "unrelated" to "keep")
         val writes = mutableListOf<Map<String, Any?>>()

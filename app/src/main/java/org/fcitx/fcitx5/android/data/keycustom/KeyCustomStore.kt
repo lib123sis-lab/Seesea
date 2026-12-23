@@ -14,6 +14,9 @@ object KeyCustomStore {
     private const val PREFS = "key_customizations"
     private const val KEY_TABLE = "entries"
 
+    // Toolbar bindings are read on tap. Only a changed key table needs new key views.
+    internal fun requiresNewKeys(key: String?) = key == null || key == KEY_TABLE
+
     internal fun preferences(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(context: Context): List<KeyCustomSpec> =

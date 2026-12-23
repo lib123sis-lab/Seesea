@@ -19,6 +19,13 @@ internal object AdaptiveCorrection {
         return (1..code.lastIndex).any { code[it] == code[it-1] && code.removeRange(it,it+1) == reading }
     }
 
+    // Some editors include the current composing spelling in the cursor window.
+    // Trim it before bounding the context so long spellings cannot hide a cue.
+    fun previousContext(text: String?): String? = text
+        ?.substringAfterLast('\n')?.substringAfterLast('\r')
+        ?.trimEnd { it == ' ' || it == '\'' || it in 'a'..'z' || it in 'A'..'Z' }
+        ?.takeLast(12)?.ifBlank { null }
+
     fun install(rows: List<String>) {
         index = CorrectionSearch(rows.asSequence())
     }

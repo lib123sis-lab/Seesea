@@ -168,9 +168,10 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
         get() = def.variant != Variant.Normal || def.viewId == R.id.button_return ||
             (def is KeyDef.Appearance.Text && def.displayText in listOf("，", "。", ",", "."))
 
-    private val surfaceRadius: Float
+    protected val surfaceRadius: Float
         get() = when {
             keycapStyle.roundness > 0 -> dp(24f * keycapStyle.roundness / 100f)
+            ThemeManager.glassActive && radius == dp(4f) -> if (functionKey) dp(24f) else dp(11f)
             theme.iceKeyboardPalette() == null || radius != dp(4f) -> radius
             functionKey -> dp(32f)
             else -> dp(8f)
@@ -189,7 +190,7 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
         appearanceView.background = null
         appearanceView.padding = 0
         // key border
-        if ((bordered && def.border != Border.Off) || def.border == Border.On) {
+        if (((bordered || ThemeManager.glassActive) && def.border != Border.Off) || def.border == Border.On) {
             val ice = theme.iceKeyboardPalette()
             val baseColor = if (ice != null) when {
                 def.variant == Variant.Accent -> ice.accent
@@ -215,7 +216,12 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
                 bkgColor, theme.keyShadowColor,
                 surfaceRadius, borderOrShadowWidth, hMargin, vMargin
             )
-            appearanceView.background = keycapStyle.decorate(context, surface)
+            // Keep glyphs, hit boxes and press masks outside the translucent key surface.
+            val finish = if (ThemeManager.glassActive) {
+                if (keycapStyle.opacity == 100 && def.variant != Variant.Accent) surface.alpha = 170
+                theme.glassKeySurface(surface, surfaceRadius, dp(1), hMargin, vMargin)
+            } else surface
+            appearanceView.background = keycapStyle.decorate(context, finish)
             // foreground: press highlight or ripple
             setupPressHighlight()
         } else {
@@ -580,9 +586,12 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
             // reset
             bottomToBottom = unset; bottomMargin = 0
             // set
-            topToTop = parentId; topMargin = vMargin
+            // The nine-key word key has a capsule corner, wider than the digit keys.
+            val glassDigit = pinnedTopRight && ThemeManager.glassActive
+            val inset = if (glassDigit) maxOf(dp(5), (surfaceRadius * 0.68f).roundToInt()) else dp(4)
+            topToTop = parentId; topMargin = vMargin + if (glassDigit) dp(2) else 0
             leftToLeft = parentId; leftMargin = hMargin
-            rightToRight = parentId; rightMargin = hMargin + dp(4)
+            rightToRight = parentId; rightMargin = hMargin + inset
             horizontalBias = 1f
         }
     }
@@ -719,18 +728,27 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
         if (comma) {
             mainText.includeFontPadding = false
             mainText.gravity = Gravity.CENTER
-            mainText.setPadding(0, 0, 0, 0)
+            if (ThemeManager.glassActive) {
+                mainText.centerGlyphInk = true
+                // Only inset the lower cell. The emoji stays at 40% of the full key height.
+                val side = hMargin + dp(2)
+                mainText.setPadding(side, dp(1), side, vMargin + dp(3))
+            } else {
+                mainText.setPadding(0, 0, 0, 0)
+            }
             mainText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
             img.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            // Keep the face centered at 24% + 32% / 2 = 40% at every key height.
+            imageTextColumn.addView(android.widget.Space(ctx), LinearLayout.LayoutParams(0, 0, .24f))
         }
         imageTextColumn.addView(
             img,
-            if (comma) LinearLayout.LayoutParams(dp(13), 0, 0.42f)
+            if (comma) LinearLayout.LayoutParams(dp(13), 0, .32f)
             else LinearLayout.LayoutParams(dp(13), dp(13))
         )
         imageTextColumn.addView(
             mainText,
-            if (comma) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.58f)
+            if (comma) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, .44f)
             else LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(5)
             }
@@ -743,11 +761,7 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
     }
 
     private fun updateMargins(orientation: Int) {
-        if (comma) {
-            val inset = if (orientation == Configuration.ORIENTATION_LANDSCAPE) 0 else dp(2)
-            imageTextColumn.setPadding(0, inset, 0, inset)
-            return
-        }
+        if (comma) return
         // 图标与下方小字的间距：竖屏 5dp、横屏 2dp。
         val gap = when (orientation) {
             Configuration.ORIENTATION_LANDSCAPE -> dp(2)

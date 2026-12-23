@@ -10,8 +10,7 @@ internal class CompositionQuality(
     private val known: (String) -> Boolean,
     private val joined: (String) -> Boolean = CandidateQuality::supported,
 ) {
-    private val quantity = head.length >= 4 && head[0] in "一两二三四五六七八九十几每这那" &&
-        head[1] in "个本家件张条辆只份杯"
+    private val quantity = startsWithClassifier(head)
 
     // Only competing partial readings. Preserve literal prefixes and common possessives.
     private fun brokenPrefix(word: String): Boolean {
@@ -78,7 +77,11 @@ internal class CompositionQuality(
     internal fun weakPredicate(word: String, tag: (String) -> String?): Boolean {
         if (initials || head.length !in 4..20 || word.length != head.length ||
             word == head || word in verified || !word.regionMatches(0, head, 0, head.length - 2) ||
-            head[head.length - 3] !in "想要会能去来得该" || known(word)) return false
+            known(word)) return false
+        val frame = head.dropLast(2)
+        if (frame.last() !in "想要会能去来得该" &&
+            !frame.endsWith("正在") && !frame.endsWith("准备") &&
+            !frame.endsWith("打算") && !frame.endsWith("继续")) return false
         val target = head.takeLast(2)
         val alternative = word.takeLast(2)
         if (tag(target) != "v" || tag(alternative) != "n" || known(word.takeLast(3))) return false
@@ -97,6 +100,25 @@ internal class CompositionQuality(
         if (!known(head) && !known(head.substring(2))) return false
         return !known(word) && !org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(word) &&
             !joined(word)
+    }
+
+    // A valid suffix alone (e.g. 粗暴) cannot establish a competing three-character
+    // word. Require independent support before filling the strip with a different split.
+    internal fun weakShortAlternative(word: String, indexed: (String) -> Boolean): Boolean {
+        if (word == head || word.length != head.length || word.length !in 3..4 || word in verified)
+            return false
+        if (initials) {
+            return incompleteInitial(word) &&
+                !indexed(word) && !joined(word)
+        }
+        if (word.last() == head.last() || word[1] == head[1]) return false
+        val compete = when (word.length) {
+            3 -> head in verified && indexed(head.take(2)) && !indexed(word.take(2))
+            else -> head[0] != word[0] && head[0] == head[2] && word[0] == word[2] &&
+                indexed(head.take(2)) && indexed(head.takeLast(2)) &&
+                !indexed(word.take(2)) && !indexed(word.takeLast(2))
+        }
+        return compete && !indexed(word) && !joined(word)
     }
 
     // Prefer verified predicate phrases to unsupported 2+2 homophone splices.
@@ -153,6 +175,7 @@ internal class CompositionQuality(
                 '份' -> word[1] in "奋愤粪"
                 else -> false
             } && !known(word) && !pos.has(word) && !joined(word)) return true
+        if (weakShortAlternative(word) { known(it) || pos.has(it) }) return true
         if (speculativeInitial(word) || weakSplice(word) || weakPredicate(word, pos::posOf) ||
             weakQuestionBackup(word, pos::posOf)) return true
         // With a dictionary-backed repeated reading, reserve the leading places for
@@ -298,3 +321,9 @@ internal class CompositionQuality(
         return kept?.copyOf(count)
     }
 }
+
+internal fun startsWithClassifier(text: String) = text.length >= 4 &&
+    text[0] in "一两二三四五六七八九十几每这那" && text[1] in "个本家件张条辆只份杯"
+
+internal fun incompleteInitial(word: String) =
+    word.length == 3 && word.last() == '一' && word[1] in "谁在网是有"

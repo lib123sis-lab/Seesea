@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
@@ -163,9 +164,22 @@ class FcitxApplication : Application() {
         // Native startup reads fcitxLocale on the engine thread as soon as prewarm is dispatched.
         Locales.onLocaleChange(resources.configuration, this)
         FcitxDaemon.prewarmAsync("application")
+        if (!isDirectBootMode) coroutineScope.launch(Dispatchers.IO) {
+            val selected = android.provider.Settings.Secure.getString(
+                contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+            if (selected?.substringBefore('/') == packageName) {
+                org.fcitx.fcitx5.android.input.candidates.CandidateWarmup.start(directBootAwareContext, coroutineScope)
+            }
+        }
+        // Let the engine and first candidate dictionaries read from disk before maintenance.
+        // Keep these jobs in the application scope across editor changes.
+        fun maintenance(block: suspend () -> Unit) = coroutineScope.launch(Dispatchers.IO) {
+            delay(3_000L)
+            block()
+        }
         // One-time repair: models installed by older builds were staged in cacheDir and renamed
         // into filesDir, which kept the cache group id and made StorageStats report them as cache.
-        coroutineScope.launch(Dispatchers.IO) {
+        maintenance {
             runCatching {
                 org.fcitx.fcitx5.android.data.storage.DataDirOwnership.adoptAll(
                     listOf(
@@ -175,7 +189,7 @@ class FcitxApplication : Application() {
                 )
             }.onFailure { Timber.w(it, "model ownership repair failed") }
         }
-        if (!isDirectBootMode) coroutineScope.launch(Dispatchers.IO) {
+        if (!isDirectBootMode) maintenance {
             val state = getSharedPreferences("local_resource_cleanup", MODE_PRIVATE)
             if (!state.getBoolean("retired_models_v2", false)) {
                 runCatching {
@@ -223,12 +237,16 @@ class FcitxApplication : Application() {
         startupPhase("direct-boot-sync")
         // Bound regenerable storage (caches, crash records) on long-lived installs; runs on a
         // background thread and never touches user data.
-        org.fcitx.fcitx5.android.utils.StorageBudget.enforceAsync(directBootAwareContext)
+        maintenance { org.fcitx.fcitx5.android.utils.StorageBudget.enforceAsync(ctx) }
         if (!isDirectBootMode) {
             if (BuildConfig.BUILD_TYPE == "release") coroutineScope.launch(Dispatchers.IO) {
                 val prefs = org.fcitx.fcitx5.android.input.InputToolPreferences.preferences(this@FcitxApplication)
                 val keys = listOf("handwriting-fusion-track-weight", "handwriting-fusion-image-weight")
                 if (keys.any(prefs::contains)) prefs.edit().remove(keys[0]).remove(keys[1]).apply()
+            }
+            if (BuildConfig.BUILD_TYPE == "release") maintenance {
+                runCatching { org.fcitx.fcitx5.android.data.update.UpdateDownloads.cleanInstalled(this@FcitxApplication) }
+                    .onFailure { Timber.w("Update cleanup deferred") }
                 runCatching { ReleaseCleanup.removeEvaluationFiles(filesDir) }
                     .onFailure { Timber.w("Handwriting evaluation cleanup deferred") }
             }
@@ -236,7 +254,7 @@ class FcitxApplication : Application() {
             runCatching { org.fcitx.fcitx5.android.data.update.UpdateChecks.initializeFreshInstall(this) }
                 .onFailure { Timber.w("Update scheduling deferred") }
             // Scheduled cache/crash/archive cleanup; no-op until the configured interval elapses.
-            org.fcitx.fcitx5.android.data.backup.AutoCleanup.runIfDueAsync(this)
+            maintenance { org.fcitx.fcitx5.android.data.backup.AutoCleanup.runIfDueAsync(this@FcitxApplication) }
         }
         ContextCompat.registerReceiver(
             this,
@@ -256,6 +274,7 @@ class FcitxApplication : Application() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (translationWorker) return
         ThemeManager.onSystemPlatteChange(newConfig)
         Locales.onLocaleChange(newConfig, this)
     }

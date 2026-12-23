@@ -17,6 +17,23 @@ internal object NineKeyWholeWord {
         return out
     }
 
+    fun prefixOnly(word: String?, exact: List<String>): Boolean = word?.length == 1 &&
+        word !in exact && exact.any { it.length > 1 && it.startsWith(word) }
+
+    /** Give at most two other complete readings visible slots before partial splits.
+     * Never introduce a hidden candidate or change the span consumed by a segment. */
+    fun keepPeers(words: List<String>, exact: List<String>, partial: (String) -> Boolean): List<String> {
+        if (words.size < 3 || words[0] !in exact || exact.size < 2) return words
+        val peers = words.asSequence().drop(1).take(24)
+            .filter { it.length == 2 && it in exact && !partial(it) }.take(2).toList()
+        if (peers.isEmpty() || peers.indices.all { words[it + 1] == peers[it] }) return words
+        return buildList(words.size) {
+            add(words.first())
+            addAll(peers)
+            for (index in 1 until words.size) if (words[index] !in peers) add(words[index])
+        }
+    }
+
     fun promote(
         candidates: List<String>,
         exact: Collection<String>

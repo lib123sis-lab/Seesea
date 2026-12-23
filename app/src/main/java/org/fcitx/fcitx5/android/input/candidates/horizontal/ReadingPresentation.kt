@@ -73,17 +73,20 @@ internal object ReadingPresentation {
         tickets: IntArray, base: Int, protectFirst: Boolean, validSyllable: Boolean, code: String = "",
         partialLeader: String? = null, allowCorrection: Boolean = false, secondary: String? = null
     ): Pair<Array<String>, IntArray> {
-        val merged = matches.merge(original, protectFirst).toMutableList()
+        val pool = matches.merge(original, protectFirst)
+        val merged = if (protectFirst || validSyllable || code.isEmpty()) pool.toMutableList()
+            else matches.completePrefix(pool).toMutableList()
         // A high-confidence application initialism only breaks an ambiguous
         // consonant-initial tie. Never supersede full readings or personal choices.
-        val app = matches.priorityInitials.firstOrNull()
+        val app = matches.priorityInitials.firstOrNull().takeUnless { matches.contextual }
         if (!protectFirst && code.length in 3..8 && code.all { it in 'a'..'z' } &&
             app != null && matches.exact.isEmpty() && app in matches.abbreviated && merged.remove(app)
         ) merged.add(0, app)
         if (!protectFirst && partialLeader != null && partialLeader in matches.abbreviated &&
             matches.exact.isEmpty() && merged.remove(partialLeader)
         ) merged.add(0, partialLeader)
-        if (!protectFirst && matches.exact.isEmpty() && code.length >= 5 &&
+        if (!protectFirst && matches.exact.isEmpty() &&
+            (code.length >= 5 || (code.length == 4 && original.firstOrNull()?.length == 1)) &&
             code.all { it in 'a'..'z' && it !in "aeiouv" }) {
             val phrase = matches.abbreviated.singleOrNull()
             if (phrase != null && phrase.length == code.length && merged.remove(phrase)) merged.add(0, phrase)
@@ -153,6 +156,17 @@ internal object ReadingPresentation {
                 merged.add(0, prefix)
             } else merged.add(0, merged.removeAt(1))
         }
+        // Keep complete three-initial readings together before a native fragment.
+        // Resolve the tickets below, after placement, to preserve selection semantics.
+        if (!protectFirst && code.length == 3 && code.none { it in "aeiouv" } &&
+            matches.exact.isEmpty() && merged.size >= 3 && merged.first() in matches.abbreviated &&
+            merged[1] !in matches.abbreviated &&
+            org.fcitx.fcitx5.android.input.candidates.incompleteInitial(merged[1])) {
+            val next = (2 until minOf(merged.size, 8)).firstOrNull {
+                merged[it].length == 3 && merged[it] in matches.abbreviated
+            }
+            if (next != null) merged.add(1, merged.removeAt(next))
+        }
         val replacements = HashMap<String, Int>()
         matches.words.forEachIndexed { slot, word ->
             if (word !in positions || word !in matches.exact) replacements[word] = base - slot
@@ -164,13 +178,7 @@ internal object ReadingPresentation {
         return merged.toTypedArray() to indices
     }
 
-    /**
-     * A compact reading can be split into too many syllables (huan -> hu an).
-     * Keep the exact leader and offer its native partial selections before longer
-     * guesses. Only move live native tickets on a private render snapshot.
-     */
-    /** Reserve real engine selections for partial input after an attested leader.
-     * Never build a prefix from a substring: its native ticket must consume the right span. */
+    /** Move selectable native prefixes, keeping each ticket with its original text. */
     fun preferUsableBackups(
         words: Array<String>, ids: IntArray, verified: Collection<String>, generated: IntRange,
         protected: (String) -> Boolean, matchesFirst: (String) -> Boolean
@@ -180,18 +188,29 @@ internal object ReadingPresentation {
         val confirmed = leader in verified
         if (!confirmed && (ids[0] !in generated || leader.length != 4)) return
         val end = minOf(words.size, 24)
+        fun native(i: Int) = ids[i] >= 0 || ids[i] in nativeAlternativeIndices
+        // With a complete classifier available, a third character can cut
+        // the following noun in half (一个部落 → 一个部). Keep it further back.
+        val classifier = confirmed && leader.length == 4 &&
+            org.fcitx.fcitx5.android.input.candidates.startsWithClassifier(leader) &&
+            words[1] == leader.take(2)
         for (slot in 1..2) {
             val text = words[slot]
             if (protected(text)) return
-            if (text in verified || leader.startsWith(text) || text.length <= 1 ||
+            val cut = classifier && slot == 2 && text.length == 3 && leader.startsWith(text)
+            val alternative = confirmed && leader.length == 3 && text.length == 3 &&
+                ids[slot] in (COMMON_INDEX_BASE - 51)..COMMON_INDEX_BASE
+            if (text in verified || (!cut && leader.startsWith(text)) || text.length <= 1 ||
                 !text.all { it in '㐀'..'鿿' } ||
-                (ids[slot] < 0 && ids[slot] !in generated && ids[slot] !in nativeAlternativeIndices)) continue
+                (ids[slot] < 0 && !alternative && ids[slot] !in generated && ids[slot] !in nativeAlternativeIndices)) continue
             val range = slot + 1 until end
             val from = range.firstOrNull { i ->
-                ids[i] >= 0 && words[i].length in 2 until leader.length && leader.startsWith(words[i])
+                !cut && native(i) && words[i].length in 2 until leader.length && leader.startsWith(words[i])
             } ?: range.firstOrNull { i ->
-                ids[i] >= 0 && words[i].length == 1 &&
-                    (leader.startsWith(words[i]) || (confirmed && matchesFirst(words[i])))
+                native(i) && words[i].length == 1 && (leader.startsWith(words[i]) ||
+                    (slot == 1 && confirmed && matchesFirst(words[i])))
+            } ?: range.firstOrNull { i ->
+                confirmed && native(i) && words[i].length == 1 && matchesFirst(words[i])
             } ?: return
             if ((slot + 1..from).any { protected(words[it]) }) return
             val word = words[from]

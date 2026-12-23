@@ -9,12 +9,10 @@ internal class RiverCurrent(
     scene: String, private val water: Path, width: Float, height: Float
 ) {
     private val gorge = scene == "Hutiaoxia"
-    private val tide = scene == "Qiantang"
     private val tidalReach = scene == "Thames"
     private val river = scene == "Seine" || tidalReach
     private val period = when {
         gorge -> 1.35
-        tide -> 1.8
         river -> 2.1
         else -> 3.6
     }
@@ -32,13 +30,10 @@ internal class RiverCurrent(
     // The distant gorge has very little texture after downsampling. Use two
     // scales of broken whitewater, travelling with the channel, never across the road.
     private val rapids = if (gorge) GorgeRapids() else null
-    private val breaker = if (tide) RiverBreaker(floatArrayOf(0f,702f, 180f,636f, 368f,576f,
-        514f,512f, 608f,454f, 654f,404f, 582f,322f, 694f,283f, 960f,259f), 1f, 310) else null
 
     init {
         val wet = Region().apply { setPath(water, Region(0, 0, width.toInt(), height.toInt())) }
         val horizon = when {
-            tide -> 185f
             gorge -> 557f
             river -> 550f
             else -> 380f
@@ -68,16 +63,13 @@ internal class RiverCurrent(
                 }
                 val speed = (.27f + .73f * depth) * (.14f + .215f * clearance) *
                     (1f + .13f * sin(x * .039f + y * .058f))
-                val turn = ((x - 370f) / 290f).coerceIn(0f, 1f)
                 velocity[j] = speed * when (scene) {
-                    "Qiantang" -> 18f + 17f * turn
                     "Hutiaoxia" -> 15f
                     "Thames" -> -29f
                     "Seine" -> 26f
                     else -> 18f
                 }
                 velocity[j+1] = speed * when {
-                    tide -> 20f - 14f * turn
                     gorge -> 9f
                     river -> 4f
                     else -> 6f
@@ -114,7 +106,7 @@ internal class RiverCurrent(
         // Source-over attenuates the middle pass once more when the top is drawn.
         middleAlpha = (255 * (1.0 - bottomWeight / (1.0 - topWeight))).roundToInt()
         topAlpha = (255 * topWeight).roundToInt()
-        val angle = time * (if (gorge) 4.1 else if (tide) 2.4 else if (tidalReach) 2.65 else if (river) 3.2 else 1.35)
+        val angle = time * (if (gorge) 4.1 else if (tidalReach) 2.65 else if (river) 3.2 else 1.35)
         for (row in 1 until rows) {
             if (end[row] < 0) continue
             val a = (angle - row * 1.32).toFloat()
@@ -154,7 +146,6 @@ internal class RiverCurrent(
             paint.alpha = topAlpha
             canvas.drawBitmapMesh(image, cols, rows, third, 0, null, 0, paint)
         }
-        breaker?.draw(canvas, time)
         rapids?.draw(canvas, time)
         canvas.restoreToCount(save)
     }

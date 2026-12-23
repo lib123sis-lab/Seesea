@@ -7,6 +7,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OverlaySegmentationTest {
+    private fun line(x: Float, y: Float, x2: Float, y2: Float, time: Long) =
+        OverlaySegmentation.Stroke(listOf(floatArrayOf(x, y), floatArrayOf(x2, y2)), time, time + 100)
+
+    @Test fun stackedBarsAndSeparateSquareCharacters() {
+        val bars = listOf(line(10f, 0f, 70f, 0f, 0), line(0f, 28f, 90f, 26f, 180))
+        assertEquals(1, OverlaySegmentation.segment(bars, 30f).size)
+        val first = listOf(line(40f, 0f, 0f, 80f, 0), line(40f, 20f, 74f, 80f, 180))
+        assertEquals(2, OverlaySegmentation.segment(first + line(96f, 8f, 97f, 74f, 330), 30f).size)
+    }
+
+    @Test fun briefPauseBetweenAlignedRadicalsIsNotAWordBreak() {
+        val left = listOf(line(0f, 0f, 0f, 80f, 0), line(0f, 0f, 32f, 78f, 140))
+        val right = line(44f, 2f, 43f, 82f, 705)
+        assertEquals(1, OverlaySegmentation.segment(left + right, 40f).size)
+        assertEquals(2, OverlaySegmentation.segment(left + right.copy(startMs = 1110, endMs = 1220), 40f).size)
+    }
+
+    @Test fun fastNeighborsWithShortPenLiftAndAnAlignedGap() {
+        fun glyph(x: Float, time: Long) = listOf(line(x, 0f, x, 40f, time),
+            line(x, 40f, x + 40f, 40f, time + 120))
+        val ink = glyph(0f, 0) + glyph(61f, 240) + glyph(122f, 480)
+        val groups = OverlaySegmentation.segment(ink, 40f)
+        assertEquals(listOf(2, 2, 2), groups.map { it.strokes.size })
+        assertEquals(ink, groups.flatMap { it.strokes })
+        assertEquals(500L, OverlaySegmentation.pauseMs(listOf(ink[0], ink[1].copy(startMs = 200, endMs = 300),
+            ink[2].copy(startMs = 400, endMs = 1150))))
+    }
+
+    @Test fun tallRadicalAndReturnToTopAreOneCharacter() {
+        val left = line(12f, 10f, 12f, 102f, 0)
+        val right = line(34f, 12f, 96f, 12f, 160)
+        assertEquals(1, OverlaySegmentation.segment(listOf(left, right), 40f).size)
+    }
+
+    @Test fun enclosureAndDelayedInnerStrokeStayTogether() {
+        val box = listOf(line(0f, 0f, 0f, 80f, 0), line(0f, 0f, 75f, 80f, 140))
+        assertEquals(1, OverlaySegmentation.segment(box + line(16f, 18f, 54f, 18f, 695), 40f).size)
+        assertEquals(2, OverlaySegmentation.segment(box + line(16f, 18f, 54f, 18f, 1050), 40f).size)
+    }
+
+    @Test fun neighboringCompleteCharactersRemainSeparate() {
+        val strokes = listOf(line(0f, 0f, 78f, 80f, 0), line(95f, 0f, 170f, 80f, 150))
+        assertEquals(2, OverlaySegmentation.segment(strokes, 40f).size)
+    }
+
     @Test fun crossingStrokesStayTogetherUnlessTheWriterPaused() {
         val horizontal = OverlaySegmentation.Stroke(listOf(floatArrayOf(22f, 97f), floatArrayOf(60f, 97f)), 0, 180)
         val vertical = OverlaySegmentation.Stroke(listOf(floatArrayOf(41f, 87f), floatArrayOf(41f, 111f)), 255, 400)

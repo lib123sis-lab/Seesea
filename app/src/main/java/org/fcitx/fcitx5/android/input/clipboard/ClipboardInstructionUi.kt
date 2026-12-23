@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.clipboard
 
+import org.fcitx.fcitx5.android.data.theme.panelBackground
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
 import org.fcitx.fcitx5.android.R
@@ -34,11 +35,11 @@ sealed class ClipboardInstructionUi(override val ctx: Context, protected val the
         private val instructionText = textView {
             setText(R.string.instruction_enable_clipboard_listening)
             setPaddingDp(12, 8, 12, 8)
-            themeText(theme) { it.candidateTextColor }
+            themeText(theme) { if (ThemeManager.glassActive) it.keyTextColor else it.candidateTextColor }
         }
 
         override val root = constraintLayout {
-            themeBackground(theme) { it.barColor }
+            panelBackground(theme) { it.barColor }
             add(instructionText, lParams(wrapContent, wrapContent) {
                 topOfParent()
                 bottomOfParent()
@@ -52,13 +53,13 @@ sealed class ClipboardInstructionUi(override val ctx: Context, protected val the
 
         private val icon = imageView {
             imageDrawable = drawable(R.drawable.ic_baseline_content_paste_24)!!.apply {
-                themeTint(theme) { it.candidateTextColor }
+                themeTint(theme) { if (ThemeManager.glassActive) it.keyTextColor else it.candidateTextColor }
             }
         }
 
         private val instructionText = textView {
             setText(R.string.instruction_copy)
-            themeText(theme) { it.candidateTextColor }
+            themeText(theme) { if (ThemeManager.glassActive) it.keyTextColor else it.candidateTextColor }
         }
 
         private val character = MascotArtworkView(ctx).apply {
@@ -77,7 +78,7 @@ sealed class ClipboardInstructionUi(override val ctx: Context, protected val the
         }
 
         override val root = constraintLayout {
-            themeBackground(theme) { it.barColor }
+            panelBackground(theme) { it.barColor }
             add(illustration, lParams(wrapContent, dp(90)) {
                 topOfParent(dp(24))
                 startOfParent()

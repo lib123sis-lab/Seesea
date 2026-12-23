@@ -7,7 +7,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.PopupMenu
+import org.fcitx.fcitx5.android.ui.common.glassPopup
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
@@ -323,7 +323,7 @@ class LanguageAndInputFragment : Fragment() {
         val index = snapshot.enabledIds.indexOf(key)
         if (index < 0) return
         val ctx = requireContext()
-        PopupMenu(ctx, anchor).apply {
+        glassPopup(ctx, anchor).apply {
             menu.add(0, MENU_UP, 0, R.string.settings_language_mode_move_up).isEnabled = index > 0
             menu.add(0, MENU_DOWN, 1, R.string.settings_language_mode_move_down)
                 .isEnabled = index < snapshot.enabledIds.lastIndex

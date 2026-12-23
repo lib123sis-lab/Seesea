@@ -53,6 +53,31 @@ public final class InkEvidence {
     favored=dx>0?"干":"千";competitor=dx>0?"千":"干";
    }
   }
+  // Use stroke order and proportions only when both alternatives are
+  // independently present in the decoder (see HandwritingDecision).
+  if (favored == null && (strokes.length == 3 || strokes.length == 5)) {
+   boolean tree = strokes.length == 5;
+   float[][] upper = strokes[0], lower = strokes[tree ? 1 : 2], stem = strokes[tree ? 2 : 1];
+   float[] a = upper[0], b = upper[upper.length-1], c = lower[0], d = lower[lower.length-1];
+   float[] e = stem[0], f = stem[stem.length-1];
+   double first = b[0]-a[0], second = d[0]-c[0];
+   if (Math.min(first,second) > .32*extent && Math.abs(first-second) > .16*extent &&
+       Math.abs(a[1]-b[1]) < .13*extent && Math.abs(c[1]-d[1]) < .13*extent &&
+       c[1]-a[1] > .15*extent && Math.abs(e[0]-f[0]) < .18*extent &&
+       e[0] > Math.max(a[0],c[0]) && e[0] < Math.min(b[0],d[0]) &&
+       e[1] <= a[1]+.08*extent && f[1] >= c[1]-.08*extent && f[1]-e[1] > .48*extent) {
+    String longerTop = tree ? "末" : "士", longerBottom = tree ? "未" : "土";
+    favored = first > second ? longerTop : longerBottom;
+    competitor = first > second ? longerBottom : longerTop;
+   }
+  }
+  if (strokes.length == 4 && aligned > .85 && hiY > loY) {
+   double aspect = (hiX-loX)/(hiY-loY);
+   if (aspect < .84 || aspect > 1.18) {
+    favored = aspect < 1 ? "日" : "曰";
+    competitor = aspect < 1 ? "曰" : "日";
+   }
+  }
   return new InkEvidence(suspect,ratio,aligned,crossings,favored,competitor);
  }
  private static double distanceToStroke(float[] p,float[][] stroke){double best=Double.POSITIVE_INFINITY;for(int i=1;i<stroke.length;i++)best=Math.min(best,distance(p,stroke[i-1],stroke[i]));return best;}

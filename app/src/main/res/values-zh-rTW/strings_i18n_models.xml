@@ -18,7 +18,6 @@
     <string name="i18n_models_kb_background">候選欄背景</string>
     <string name="i18n_models_kb_choose_image">選擇圖片</string>
     <string name="i18n_models_kb_restore_default">還原預設</string>
-    <string name="i18n_models_kb_blur">候選列背景模糊</string>
 
     <!-- 模組化備份匯入 -->
     <string name="i18n_models_backup_picker_failed">無法開啟檔案選擇器</string>

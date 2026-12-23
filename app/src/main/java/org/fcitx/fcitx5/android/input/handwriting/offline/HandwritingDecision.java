@@ -17,7 +17,15 @@ public final class HandwritingDecision {
   private Candidate(String text,double score,Double probability,String source){this.text=text;this.score=score;ctcProbability=probability;this.source=source;}
  }
  private static boolean structural(SingleGlyphDecoder.Result r,InkEvidence e){return r!=null&&!r.candidates.isEmpty()&&e.favored!=null&&
-  (r.candidates.get(0).text.equals(e.favored)||r.candidates.get(0).text.equals(e.competitor));}
+  (r.candidates.get(0).text.equals(e.favored)||r.candidates.get(0).text.equals(e.competitor)) &&
+  corroboratedPair(r,e);}
+ private static boolean corroboratedPair(SingleGlyphDecoder.Result r, InkEvidence e) {
+  if ("人入干千".contains(e.favored)) return true;
+  if (r.candidates.size()<2) return false;
+  SingleGlyphDecoder.Candidate a=r.candidates.get(0), b=r.candidates.get(1);
+  return a.probability-b.probability <= .18 &&
+      b.text.equals(a.text.equals(e.favored) ? e.competitor : e.favored);
+ }
  public static boolean needsSecond(SingleGlyphDecoder.Result primary,InkEvidence e){
   if(primary.hanOnly!=null)return needsSecond(primary.hanOnly,e);
   if(e.suspect)return true;
@@ -34,6 +42,11 @@ public final class HandwritingDecision {
   List<SingleGlyphDecoder.Candidate> selected=a;String source="ctc-primary";
   if(e.suspect){
    if(!confirmed(a,b))return Collections.emptyList();
+   // Both views agree. Keep the stronger measurement and its own candidates.
+   if (b.get(0).probability > a.get(0).probability) {
+    selected=b;
+    source="ctc-secondary";
+   }
   }else if(chinese&&structural(primary,e)){
    return withStrokeEvidence(a,e,"ctc-primary");
   }else if(a.isEmpty()){
@@ -48,7 +61,12 @@ public final class HandwritingDecision {
   // cursive, but require agreement for weak, repeatedly crossing traces.
   if(chinese && e.crossings>=2 && e.pathRatio>=3 && !selected.isEmpty()){
    double confidence=selected.get(0).probability;
-   if(e.crossings>2.5*e.pathRatio && confidence<.85)return Collections.emptyList();
+   if (e.crossings > 2.5 * e.pathRatio && confidence < .85) {
+    // A clearly supported second view can recover tightly joined characters.
+    // Never accept two weak views or a contradictory leading glyph.
+    if (!e.suspect || confidence < .70 ||
+        Math.min(a.get(0).probability,b.get(0).probability) < .25) return Collections.emptyList();
+   }
    // Long axis-aligned connected radicals naturally cross several times.
    boolean erratic=e.axisFraction<.6 || e.crossings>=1.5*e.pathRatio;
    if(!e.suspect && confidence<.55 && erratic && !confirmed(a,b))return Collections.emptyList();

@@ -11,9 +11,6 @@ import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.View
-import android.view.MotionEvent
-import org.fcitx.fcitx5.android.input.candidates.EnglishGlide
-import org.fcitx.fcitx5.android.input.candidates.SwipeDecoder
 import androidx.annotation.Keep
 import androidx.core.view.allViews
 import org.fcitx.fcitx5.android.R
@@ -44,26 +41,6 @@ class TextKeyboard(
             else keys
 
         const val Name = "Text"
-
-        @Volatile private var glideWords: Map<Int, List<String>>? = null
-        private val loadingWords = java.util.concurrent.atomic.AtomicBoolean()
-        private fun bucket(first: Char, last: Char) = first.code * 128 + last.code
-        private fun loadWords(app: Context) {
-            if (glideWords != null || !loadingWords.compareAndSet(false, true)) return
-            kotlinx.coroutines.Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, Runnable {
-                try {
-                    glideWords = app.assets.open("usr/share/fcitx5/pinyin/t9-en.txt").bufferedReader().useLines { lines ->
-                        lines.map { it.substringBefore('|').trim().lowercase() }
-                            .filter { word -> word.length in 3..20 && word.all { it in 'a'..'z' } }
-                            .groupBy { bucket(it.first(), it.last()) }
-                    }
-                } catch (_: java.io.IOException) {
-                    // Keep normal key presses usable if the bundled table is missing.
-                } finally {
-                    loadingWords.set(false)
-                }
-            })
-        }
 
         private fun directRows(language: KeyboardMode): List<List<KeyDef>> {
             if (language == KeyboardMode.Stroke) {
@@ -144,85 +121,6 @@ class TextKeyboard(
 
     private val textKeys: List<TextKeyView> by lazy {
         allViews.filterIsInstance(TextKeyView::class.java).toList()
-    }
-
-    internal var glideSession: (() -> Long?)? = null
-    private var owner: Long? = null
-    private var letterKeys = emptyList<SwipeDecoder.Key>()
-    private val path = ArrayList<Pair<Float, Float>>()
-    private var crossed = false
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        letterKeys = emptyList()
-        owner = null
-    }
-
-    private fun measureLetters(): List<SwipeDecoder.Key> {
-        val rect = android.graphics.Rect()
-        return textKeys.mapNotNull { key ->
-            val def = key.def as? KeyDef.Appearance.AltText ?: return@mapNotNull null
-            val letter = def.displayText.singleOrNull()?.lowercaseChar() ?: return@mapNotNull null
-            if (letter !in 'a'..'z' || key.width <= 0) return@mapNotNull null
-            key.getDrawingRect(rect)
-            offsetDescendantRectToMyCoords(key, rect)
-            SwipeDecoder.Key(letter, rect.exactCenterX(), rect.exactCenterY(), key.width / 2f, key.height / 2f)
-        }
-    }
-
-    private fun letterAt(x: Float, y: Float) = letterKeys.firstOrNull {
-        kotlin.math.abs(it.cx - x) <= it.halfWidth && kotlin.math.abs(it.cy - y) <= it.halfHeight
-    }
-
-    // Observe without intercepting. Only a confirmed match replaces the child's UP with CANCEL.
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                owner = glideSession?.invoke()
-                path.clear()
-                crossed = false
-                if (owner != null) {
-                    loadWords(context.applicationContext)
-                    if (letterKeys.isEmpty()) letterKeys = measureLetters()
-                    if (letterAt(ev.x, ev.y) == null) owner = null else path.add(ev.x to ev.y)
-                }
-            }
-            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> if (owner != null) {
-                val first = path.first()
-                val start = letterAt(first.first, first.second)
-                if (start == null || ev.pointerCount != 1 || path.size + ev.historySize >= 256 ||
-                    (!crossed && ev.eventTime - ev.downTime >= CustomGestureView.longPressDelay)) {
-                    owner = null
-                } else {
-                    for (i in 0 until ev.historySize) path.add(ev.getHistoricalX(i) to ev.getHistoricalY(i))
-                    path.add(ev.x to ev.y)
-                    if (kotlin.math.abs(ev.x - first.first) > start.halfWidth * 2) crossed = true
-                    if (ev.actionMasked == MotionEvent.ACTION_UP) {
-                        val end = letterAt(ev.x, ev.y)
-                        val valid = crossed && end != null && owner == glideSession?.invoke()
-                        owner = null
-                        if (valid) {
-                            val words = glideWords?.get(bucket(start.letter, end.letter)).orEmpty()
-                            val word = EnglishGlide.decode(path, letterKeys, words)
-                            if (word != null) {
-                                val cancel = MotionEvent.obtain(ev)
-                                cancel.action = MotionEvent.ACTION_CANCEL
-                                try { super.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
-                                val text = when (capsState) {
-                                    CapsState.None -> word
-                                    CapsState.Once -> word.replaceFirstChar { it.uppercaseChar() }.also { switchCapsState() }
-                                    CapsState.Lock -> word.uppercase()
-                                }
-                                onAction(KeyAction.CommitAction(text), KeyActionListener.Source.Keyboard)
-                                return true
-                            }
-                        }
-                    }
-                }
-            }
-            else -> owner = null
-        }
-        return super.dispatchTouchEvent(ev)
     }
 
     private var capsState: CapsState = CapsState.None
@@ -327,7 +225,6 @@ class TextKeyboard(
         if (!doublePinyin) onPreeditUpdate("")
         // Keep the space bar label short: the rime sub-mode (schema) label would expose
         // internal schema names such as "朙月拼音" to the user.
-        if (ime.uniqueName == "keyboard-us" && glideSession?.invoke() != null) loadWords(context.applicationContext)
         // During engine warm-up the cached entry is a diagnostic placeholder.
         // Do not claim a language until we know which engine is active.
         space.mainText.text = if (ime.uniqueName.isBlank()) context.getString(R.string.keyboard_space_label)

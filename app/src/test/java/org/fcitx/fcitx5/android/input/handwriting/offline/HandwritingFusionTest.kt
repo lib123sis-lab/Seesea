@@ -7,6 +7,127 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HandwritingFusionTest {
+    @Test fun independentShapeVoteResolvesWeakStrokeMatchWithoutChangingShares() {
+        val f = HandwritingFusion
+        val track = listOf(HandwritingFusion.Track("由", .11f), HandwritingFusion.Track("田", -.76f))
+        val image = listOf(HandwritingFusion.Image("田", .99f))
+        val base = f.fuse(track, image)
+        assertEquals("由", base.first().text)
+        assertEquals(base.reversed(), f.corroborate(base, track, image, listOf("田"), false))
+        assertEquals(base, f.corroborate(base, track, image, listOf("田"), true))
+        assertEquals(base, f.corroborate(base, track, image, emptyList(), false))
+        assertEquals(base, f.corroborate(base, track, image, listOf("由"), false))
+        assertEquals(base, f.corroborate(base, track, listOf(HandwritingFusion.Image("田", .21f)), listOf("田"), false))
+        assertEquals(base, f.corroborate(base, track, listOf(HandwritingFusion.Image("田", Float.NaN)), listOf("田"), false))
+    }
+
+    @Test fun keyboardSharesTheShapeVoteAndKeepsAnEngagedStripStable() {
+        val decoded = SingleGlyphDecoder.Result(listOf(SingleGlyphDecoder.Candidate("田", .99)), 0.0, 1.0)
+        val evidence = InkEvidence.inspect(arrayOf(
+            arrayOf(floatArrayOf(0f, 0f), floatArrayOf(0f, 100f)),
+            arrayOf(floatArrayOf(0f, 0f), floatArrayOf(100f, 0f), floatArrayOf(100f, 100f)),
+            arrayOf(floatArrayOf(0f, 50f), floatArrayOf(100f, 50f)),
+            arrayOf(floatArrayOf(50f, 0f), floatArrayOf(50f, 100f)),
+            arrayOf(floatArrayOf(0f, 100f), floatArrayOf(100f, 100f)),
+        ))
+        val candidates = HandwritingDecision.choose(decoded, null, evidence, true)
+        val image = NeuralModel.Recognition(decoded, candidates, emptyList(), 1, false, 0, 0, 0, 0)
+        val matches = listOf(ZinniaModel.Match("由", .11f), ZinniaModel.Match("田", -.76f))
+        val result = NeuralModel.Fused(image, matches, false, 0, 0, false)
+        val previous = HandwritingFusion.keyboardWords(result)
+        assertEquals("由", previous.first())
+        result.additional = listOf("田")
+        val updated = HandwritingFusion.keyboardWords(result)
+        assertEquals("田", updated.first())
+        assertEquals(previous, HandwritingFusion.keyboardUpdate(previous, updated, engaged = true))
+    }
+
+    @Test fun keepStrokeLeaderWhenItAlsoLeadsTheShapeList() {
+        val f = HandwritingFusion
+        val track = listOf(HandwritingFusion.Track("枳", .197f), HandwritingFusion.Track("贴", -.566f))
+        val image = listOf(HandwritingFusion.Image("积", .969f))
+        val base = f.fuse(track, image)
+        assertEquals("枳", f.corroborate(base, track, image, listOf("枳", "积"), false).first().text)
+    }
+
+    @Test fun doNotCollapseDistinctScriptsOnAWeakTemplateVote() {
+        val f = HandwritingFusion
+        val track = listOf(HandwritingFusion.Track("酶", -.205f), HandwritingFusion.Track("赋", -.295f),
+            HandwritingFusion.Track("帼", -.351f), HandwritingFusion.Track("网", -.396f))
+        val images = listOf(HandwritingFusion.Image("惻", .677f), HandwritingFusion.Image("恻", .270f))
+        val base = f.fuse(track, images)
+        assertEquals("惻", f.corroborate(base, track, images, listOf("恻"), false).first().text)
+    }
+
+    @Test fun weakStrokeCanYieldToAnExistingImageCandidateWithAClearScoreAdvantage() {
+        val f = HandwritingFusion
+        val track = listOf(HandwritingFusion.Track("甲", .15f), HandwritingFusion.Track("乙", -.60f))
+        val images = listOf(HandwritingFusion.Image("丙", .92f))
+        val base = f.fuse(track, images)
+        assertEquals("甲", base.first().text)
+        assertEquals("丙", f.corroborate(base, track, images, listOf("丁"), false).first().text)
+        assertEquals(base, f.corroborate(base, track, images, listOf("丁"), true))
+    }
+
+    @Test fun scannedHintPreservesFirstTen() {
+        val base = "甲乙丙丁戊己庚辛壬癸子丑".map { HandwritingFusion.Fused(it.toString(), .5f, .4f, .45f, .5f) }
+        val words = base.take(5).map { it.text }
+        val match = InkDirections.Match(words, .01f, null, "寅")
+        val result = HandwritingFusion.withDirections(base, match, emptyList())
+        assertEquals(base.take(10), result.take(10))
+        assertEquals("寅", result[10].text)
+    }
+
+    @Test fun directionModelPreservesStrongEvidenceAndDoesNotInventAnEmptyResult() {
+        val f = HandwritingFusion
+        val match = InkDirections.Match(listOf("乙", "甲", "丁", "丙", "戊"), .1f)
+        val base = listOf(HandwritingFusion.Fused("甲", .5f, .4f, .45f, .5f))
+        assertTrue(f.withDirections(emptyList(), match, emptyList()).isEmpty())
+        assertEquals(base, f.withDirections(base, null, emptyList()))
+        val high = f.withDirections(base, match, listOf(HandwritingFusion.Image("甲", .91f)))
+        assertEquals(listOf("甲", "乙", "丁", "丙", "戊"), high.map { it.text })
+        assertEquals("乙", f.withDirections(base, match, emptyList()).first().text)
+        assertEquals(base.first(), high.first())
+    }
+
+    @Test fun preserveUniqueSupplementOutsideDirectionAlphabet() {
+        val base = listOf("由", "甲", "田", "日", "𠮷").map {
+            HandwritingFusion.Fused(it, 0f, 0f, 0f, 0f)
+        }
+        val match = InkDirections.Match(listOf("乙", "丙", "丁", "戊", "己"), .10f, "𠮷")
+        val out = HandwritingFusion.withDirections(base, match, emptyList()).map { it.text }
+        assertEquals("乙", out.first())
+        assertEquals("𠮷", out[4])
+        assertEquals(out.size, out.distinct().size)
+    }
+
+    @Test fun highRasterProbabilityAloneCannotReplaceAStrokeLeader() {
+        val f = HandwritingFusion
+        val track = listOf(HandwritingFusion.Track("钶", .44f), HandwritingFusion.Track("钉", -.16f))
+        val image = listOf(HandwritingFusion.Image("铜", .96f))
+        val base = f.fuse(track, image)
+        assertEquals("钶", base.first().text)
+        assertEquals(base, f.corroborate(base, track, image, listOf("舸", "灯"), false))
+    }
+
+    @Test fun strongStrokeMatchSurvivesMisleadingAppearanceVotes() {
+        val f = HandwritingFusion
+        val track = listOf(HandwritingFusion.Track("暧", 1.04f), HandwritingFusion.Track("暖", -.79f))
+        val image = listOf(HandwritingFusion.Image("暖", .98f))
+        val base = f.fuse(track, image)
+        assertEquals(base, f.corroborate(base, track, image, listOf("暖"), false))
+    }
+
+    @Test fun uniqueShapeMayResolveAmbiguityButCannotInjectANewGlyph() {
+        val f = HandwritingFusion
+        val track = listOf(HandwritingFusion.Track("甲", -.2f), HandwritingFusion.Track("乙", -.3f))
+        val images = listOf(HandwritingFusion.Image("甲", .52f), HandwritingFusion.Image("乙", .28f))
+        val base = f.fuse(track, images)
+        assertEquals("乙", f.corroborate(base, track, images, listOf("乙"), false).first().text)
+        assertEquals(base, f.corroborate(base, track, images, listOf("丙"), false))
+        assertEquals(base, f.corroborate(base, track, images, listOf("乙", "丙"), false))
+    }
+
     @Test fun structuralVoteOnlyBreaksCloseTiesWithinTheDetectedPair() {
         val evidence = InkEvidence.inspect(arrayOf(
             arrayOf(floatArrayOf(50f, 0f), floatArrayOf(0f, 100f)),

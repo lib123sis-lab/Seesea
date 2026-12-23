@@ -2,5 +2,5 @@
     <item name="library_sample" type="id" />
     <item name="library_open" type="id" />
     <item name="candidate_bar_background" type="id" />
-    <item name="candidate_bar_blur" type="id" />
+    <item name="keyboard_glass_switch" type="id" />
 </resources>

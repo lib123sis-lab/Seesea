@@ -5,6 +5,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DraftViewportTest {
+    @Test fun glassPillReservesOnlyItsOwnHeightAndGap() {
+        assertEquals(0, DraftViewport.deckOffset(false, 48, 84, 8))
+        assertEquals(0, DraftViewport.deckOffset(true, null, 84, 8))
+        assertEquals(92, DraftViewport.deckOffset(true, 48, 84, 8))
+        assertEquals(108, DraftViewport.deckOffset(true, 100, 84, 8))
+        assertEquals(180, DraftViewport.deckOffset(true, 172, 84, 8))
+    }
+
     private fun height(lines: Int, expanded: Boolean = false, size: Int = 22) =
         DraftViewport.height(lines, expanded, size, 48, 24)
 

@@ -72,7 +72,7 @@ for key, data, suffix in [('apk',android,'-arm64-v8a.apk'),('exe',windows,'Seese
             raise ValueError('Update plan differs from GitHub')
     files[key] = dict(url=url,sha256=digest,size=size)
     values[key] = url
-    values[key+'size'] = f'{size/1e6:.1f} MB' if size>=1e6 else f'{size/1000:.1f} KB'
+    values[key+'size'] = f'{size/1e6:.2f} MB（{size:,} 字节）' if size>=1e6 else f'{size/1000:.1f} KB'
     if key in ('apk', 'bridge', 'exe', 'src', 'code', 'deps', 'jar'):
         options = ''.join(f'<a href="https://{host}/{url}">{host} ↗</a>' for host in hosts)
         if mirror:

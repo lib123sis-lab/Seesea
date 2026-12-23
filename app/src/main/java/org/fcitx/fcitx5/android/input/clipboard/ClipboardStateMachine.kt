@@ -14,6 +14,9 @@ import org.fcitx.fcitx5.android.utils.EventStateMachine
 import org.fcitx.fcitx5.android.utils.TransitionBuildBlock
 
 object ClipboardStateMachine {
+    internal fun empty(reachedEnd: Boolean, textCount: Int, hasImages: Boolean) =
+        reachedEnd && textCount == 0 && !hasImages
+
 
     enum class State {
         Normal, AddMore, EnableListening

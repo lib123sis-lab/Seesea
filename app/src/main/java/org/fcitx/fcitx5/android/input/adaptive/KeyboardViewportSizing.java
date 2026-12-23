@@ -8,6 +8,11 @@ package org.fcitx.fcitx5.android.input.adaptive;
 public final class KeyboardViewportSizing {
     private KeyboardViewportSizing() {}
 
+    /** Transfer only the already clamped lift. The navigation inset stays outside the panel. */
+    public static int panelHeightPx(int baseHeight, int liftHeight, boolean fillLift) {
+        return baseHeight + (fillLift ? liftHeight : 0);
+    }
+
     public static final class Size {
         public final int keyboardHeightPx;
         public final int sidePaddingPx;
@@ -57,6 +62,18 @@ public final class KeyboardViewportSizing {
         // Floating keyboards are not attached to the navigation area. Keep that safe inset
         // outside the movable surface rather than painting a blank band under the keys.
         return new Size(height, automatic.sidePaddingPx, 0, true);
+    }
+
+    /** Keep the 48dp tool icon and a readable label together, even on narrow floating decks. */
+    public static int toolColumns(int width, float density, float fontScale) {
+        float unit = Math.max(1f, 72f * density * Math.max(1f, Math.min(1.6f, fontScale)));
+        return Math.max(1, Math.min(4, (int) (width / unit)));
+    }
+
+    /** Docked panels reserve their own chrome and the larger of the search/navigation insets. */
+    public static int dockedKeysHeightPx(int viewport, int inset, int toolbar, int strip,
+            int additional, int requested) {
+        return floatingKeysHeightPx(viewport, inset, 0, toolbar, strip, additional, 1, requested);
     }
 
     /** Bound floating key rows after reserving all other visible surfaces. */

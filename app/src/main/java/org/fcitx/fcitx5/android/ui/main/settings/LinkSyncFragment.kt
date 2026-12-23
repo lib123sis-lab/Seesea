@@ -4,7 +4,7 @@ package org.fcitx.fcitx5.android.ui.main.settings
 import org.fcitx.fcitx5.android.data.localsend.ReceivedDownloads
 import org.fcitx.fcitx5.android.data.localsend.TransferRate
 import org.fcitx.fcitx5.android.data.localsend.label
-import android.app.ProgressDialog
+import splitties.dimensions.dp
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -665,22 +665,27 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         toast(text(R.string.i18n_link_send_started))
         val cancelled = AtomicBoolean(false)
         val meter = TransferRate()
-        val progress = ProgressDialog(requireContext()).apply {
-            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
-            isIndeterminate = true
-            setProgressNumberFormat(null)
-            setProgressPercentFormat(null)
-            max = 100
-            progress = 0
-            setCancelable(true)
-            setMessage(text(R.string.clipboard_sync_share_preparing))
-            setButton(android.app.AlertDialog.BUTTON_NEGATIVE, text(R.string.i18n_link_cancel)) { _, _ ->
-                cancelled.set(true)
-                cancel()
-            }
-            setOnCancelListener { cancelled.set(true) }
-            show()
+        val builder = glassDialogBuilder(requireContext())
+        val ctx = builder.context
+        val status = android.widget.TextView(ctx).apply {
+            text = this@LinkSyncFragment.text(R.string.clipboard_sync_share_preparing)
+            textSize = 16f
         }
+        val indicator = android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = true
+        }
+        val content = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(8))
+            addView(status, android.widget.LinearLayout.LayoutParams(-1, -2))
+            addView(indicator, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(12) })
+        }
+        val progress = builder.setView(content)
+            .setNegativeButton(R.string.i18n_link_cancel) { _, _ -> cancelled.set(true) }
+            .setOnCancelListener { cancelled.set(true) }
+            .show()
+        val percent = java.text.NumberFormat.getPercentInstance()
         Thread {
             val result = runCatching {
                 LocalSendService.get(app).sendPicked(
@@ -689,19 +694,18 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
                     onAwaitingApproval = {
                         handler.post {
                             if (isAdded && progress.isShowing)
-                                progress.setMessage(text(R.string.nearby_confirm_wait))
+                                status.text = text(R.string.nearby_confirm_wait)
                         }
                     },
                     progress = { index, sent, total ->
                         val rate = meter.label(app, index, sent, total)
                         handler.post {
                             if (!isAdded || !progress.isShowing) return@post
-                            if (progress.isIndeterminate) {
-                                progress.isIndeterminate = false
-                                progress.setProgressPercentFormat(java.text.NumberFormat.getPercentInstance())
-                            }
-                            progress.setMessage(text(R.string.i18n_link_send_progress, index + 1, uris.size) + rate)
-                            progress.progress = if (total > 0) ((sent * 100) / total).toInt() else 0
+                            val fraction = if (total > 0) (sent.toDouble() / total).coerceIn(0.0, 1.0) else null
+                            indicator.isIndeterminate = fraction == null
+                            if (fraction != null) indicator.progress = (fraction * 100).toInt()
+                            status.text = text(R.string.i18n_link_send_progress, index + 1, uris.size) +
+                                rate + if (fraction == null) "" else "  " + percent.format(fraction)
                         }
                     },
                     isCancelled = { cancelled.get() },

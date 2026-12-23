@@ -5,6 +5,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NineKeyWholeWordTest {
+    @Test fun learningCannotLockAPrefixAsTheCompletePhrase() {
+        assertTrue(NineKeyWholeWord.prefixOnly("我", listOf("我去", "卧铺")))
+        assertFalse(NineKeyWholeWord.prefixOnly("先", listOf("先", "西安")))
+        assertFalse(NineKeyWholeWord.prefixOnly("我去", listOf("我去", "我去上班")))
+        assertFalse(NineKeyWholeWord.prefixOnly("我", listOf("卧铺")))
+    }
+
+    @Test fun exactPeersKeepTheirTicketAndNeverReviveAFilteredWord() {
+        val row = listOf("我去", "我", "心曲", "卧铺", "我取", "窝铺")
+        val bucket = listOf("我去", "卧铺", "我取", "窝铺", "已隐")
+        assertEquals(listOf("我去", "卧铺", "我取", "我", "心曲", "窝铺"),
+            NineKeyWholeWord.keepPeers(row, bucket) { false })
+        assertEquals(listOf("我去", "我取", "窝铺", "我", "心曲", "卧铺"),
+            NineKeyWholeWord.keepPeers(row, bucket) { it == "卧铺" })
+        assertEquals(row, NineKeyWholeWord.keepPeers(row, listOf("我取", "卧铺")) { false })
+    }
+
     @Test fun confirmedInitialsReserveTheSecondSlotUntilSelected() {
         val raw = listOf("也可以", "再联系", "沃集鲜")
         val reserved = NineKeyWholeWord.reserveInitials(raw, "中科院", false)

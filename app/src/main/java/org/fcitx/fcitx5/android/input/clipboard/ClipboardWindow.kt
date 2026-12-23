@@ -125,8 +125,15 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         Pager(PagingConfig(pageSize = 16)) { ClipboardManager.allEntries() }
     }
     private var adapterSubmitJob: Job? = null
+    private var reachedEnd = false
+    private var hasImageCards = false
     private val updateEmptyState: (androidx.paging.CombinedLoadStates) -> Unit = {
-        val empty = it.append.endOfPaginationReached && adapter.itemCount < 1
+        reachedEnd = it.append.endOfPaginationReached
+        updateClipboardEmptyState()
+    }
+
+    private fun updateClipboardEmptyState() {
+        val empty = ClipboardStateMachine.empty(reachedEnd, adapter.itemCount, hasImageCards)
         if (empty && selected.isNotEmpty()) clearSelection()
         stateMachine.push(ClipboardDbUpdated, ClipboardDbEmpty to empty)
     }
@@ -170,8 +177,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     private val adapter: ClipboardAdapter by lazy {
         object : ClipboardAdapter(
             theme,
-            context.dp(clipboardEntryRadius.toFloat()),
-            true
+            context.dp(clipboardEntryRadius.toFloat())
         ) {
             override fun onSend(entry: ClipboardEntry) {
                 sendEntry(android.content.ClipData.newPlainText(context.getString(R.string.i18n_input_clip_entry), entry.text))
@@ -398,7 +404,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                 }
         }
         if (!imagesAttached || revision != historyRevision) return
-        val signature = images.joinToString("|") { it.first.file.absolutePath + ":" + it.first.uri + ":" + it.second }
+        val signature = images.joinToString("|") { it.first.file.absolutePath + ":" + it.first.uri + ":" + it.second + ":" + it.first.file.lastModified() }
         if (signature == imageFilename) return
         val thumbnails = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             images.map { (image, pinned) ->
@@ -418,6 +424,8 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         if (!imagesAttached || revision != historyRevision) { thumbnails.forEach { it.third?.recycle() }; return }
         imageMenu?.dismiss()
         imageFilename = signature
+        hasImageCards = thumbnails.isNotEmpty()
+        updateClipboardEmptyState()
         // Same list as the text cards: images become the leading rows of the clipboard grid.
         listAdapter?.submitImages(
             thumbnails.map { (image, pinned, bitmap) ->
@@ -542,6 +550,8 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         adapterSubmitJob?.cancel()
         imageRefreshJob?.cancel()
         imagesAttached = false
+        reachedEnd = false
+        hasImageCards = false
         listAdapter?.submitImages(emptyList())
         imageFilename = null
         adapter.submitData(service.lifecycle, androidx.paging.PagingData.empty())
@@ -563,9 +573,11 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             }
             imagesAttached=true
             imageRefreshJob=service.lifecycleScope.launch {
-                try { refreshImageControls() }
-                catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch(_: Exception) { /* Keep the current cards if storage is temporarily unavailable. */ }
+                ClipboardManager.imageRevision.collect {
+                    try { refreshImageControls() }
+                    catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch(_: Exception) { /* Retain the previous cards and retry on the next update. */ }
+                }
             }
             clipboardEntriesPager.flow.collect {
                 adapter.submitData(it)
@@ -647,8 +659,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                 return@launch
             }
             ui.root.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-            val label = if (entry.sensitive) ClipboardEntry.BULLET.repeat(6)
-                else org.fcitx.fcitx5.android.input.inline.InlineSuggestionPolicy.label(entry.text)
+            val label = org.fcitx.fcitx5.android.input.inline.InlineSuggestionPolicy.label(entry.text)
                     .ifEmpty { context.getString(R.string.i18n_input_clip_blank) }
             timber.log.Timber.i(
                 "clipboard quick-send candidates=%d pinned=%d",
@@ -682,6 +693,9 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                 }
             }
         }
+        sheet.onTranslate = {
+            if (service.translateClipboardText(entry.text)) windowManager.attachWindow(KeyboardWindow)
+        }
         sheet.onSend = {
             sendEntry(android.content.ClipData.newPlainText(context.getString(R.string.i18n_input_clip_entry), entry.text))
         }
@@ -690,8 +704,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         }
         // 内容动作只是「额外」菜单项：策略给空列表时菜单仍是原来的置顶/发送/删除。
         sheet.onContentAction = { action -> performContentAction(entry.text, action) }
-        val preview = if (entry.sensitive) ClipboardEntry.BULLET.repeat(6)
-            else entry.text.take(1024).replace('\n', ' ')
+        val preview = ClipboardPreview.menu(entry.text)
         sheet.show(preview, entry.pinned, if (entry.sensitive) emptyList() else ClipActionPolicy.actionsFor(entry.text))
     }
 

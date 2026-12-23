@@ -23,6 +23,7 @@ class NineKeyCandidatePoolTest {
         pickedSplit: String? = null,
         pickedReading: String? = null,
         dpBuffer: String? = null,
+        planRevision: Long = 0L,
         hiddenIdentity: Int = 7,
     ): String = NineKeyCandidatePoolStamp.of(
         buffer = buffer,
@@ -38,8 +39,12 @@ class NineKeyCandidatePoolTest {
         usageRevision = 1,
         dpBuffer = dpBuffer,
         dpSize = 0,
-        dpStaleBuffer = null,
+        planRevision = planRevision,
     )
+
+    @Test fun lateSegmentPlanRefreshesGridEvenIfSentenceCountIsUnchanged() {
+        assertNotEquals(stamp(planRevision = 1), stamp(planRevision = 2))
+    }
 
     private fun pool(stamp: String, words: List<String> = listOf("无语")) = NineKeyCandidatePool(
         stamp = stamp,

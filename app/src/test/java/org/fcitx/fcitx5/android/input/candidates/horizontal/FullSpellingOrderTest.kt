@@ -11,6 +11,19 @@ class FullSpellingOrderTest {
                       hidden: String = "") = FullSpellingOrder.apply(code, arrayOf(*words),
         IntArray(words.size) { it + 10 }, exact, { entries[it].orEmpty() }, { it == hidden })
 
+    @Test fun completeReadingsKeepNativeTicketsAfterPrefixRestoration() {
+        for ((code, word) in listOf("woqu" to "我去", "nibiye" to "你毕业", "yuegudu" to "越孤独",
+                "baicubao" to "白醋包", "nikaixinma" to "你开心吗")) {
+            val prefix = word.dropLast(1)
+            val (words, ids) = order(code, prefix, word, exact = listOf(word))
+            assertEquals(code, listOf(word, prefix), words.toList())
+            assertEquals(code, listOf(11, 10), ids.toList())
+            assertEquals(prefix, order(code, prefix, word, exact = listOf(word), hidden = word).first.first())
+        }
+        assertEquals("我", order("woqu", "我", "我去", exact = listOf("我去", "我取")).first.first())
+        assertEquals("我取", order("woqu", "我取", "我去", exact = listOf("我去")).first.first())
+    }
+
     @Test fun longerCounterAndFullPhraseBeatCompetingPrefixes() {
         assertEquals("一件衣服", order("yijianyifu", "意见衣服", "一件衣服").first.first())
         val (words, ids) = order("tushuguan", "图书", "图书馆", exact = listOf("图书馆"))

@@ -238,7 +238,7 @@ internal class StripCandidateQueries(private val host: Host) {
         val editor = host.service.currentInputConnection ?: return emptyList()
         val personal = PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
         val weights = AdaptiveCorrection.weights(host.context, code, personal)
-        val previous = if (personal) contextPreviousText?.takeLast(12) else null
+        val previous = if (personal) AdaptiveCorrection.previousContext(contextPreviousText) else null
         adaptiveJob = host.service.lifecycleScope.launch {
             delay(when { code.length < 6 -> 80L; code.length < 12 -> 45L; else -> 24L })
             val suggestions = withContext(Dispatchers.Default) {

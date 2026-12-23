@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.ui.common
 
+import org.fcitx.fcitx5.android.ui.main.SettingsPalette
 import android.content.Context
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
@@ -26,5 +27,7 @@ internal fun materialThemedContext(
         applyOverrideConfiguration(configuration)
     }
     return if (characterStyle != 0) wrapped
-    else com.google.android.material.color.DynamicColors.wrapContextIfAvailable(wrapped)
+    else SettingsPalette
+        .resolve(theme, theme.isDark, SettingsPalette.isTablet(wrapped))
+        .wrapDialog(wrapped)
 }

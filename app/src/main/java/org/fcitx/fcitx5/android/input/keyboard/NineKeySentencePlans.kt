@@ -24,6 +24,7 @@ internal class NineKeySentencePlans(
 ) {
     private val context get() = host.context
     private companion object {
+        private val runIds = java.util.concurrent.atomic.AtomicLong()
         /** 卡顿整改（审计 A）：超过这个位数就把整句 DP 交给后台线程，主线程不再等它。 */
         private const val DP_SYNC_DIGITS = 3
 
@@ -48,7 +49,17 @@ internal class NineKeySentencePlans(
             LatestOnlyExecutor(threadName = "ninekey-dp-segment")
     }
 
-    fun invalidateSegments() = segmentedPlanCache.invalidate()
+    private var runId = runIds.incrementAndGet()
+    var planRevision = 0L
+        private set
+
+    fun invalidateSegments() {
+        runId = runIds.incrementAndGet()
+        segmentedPlanCache.invalidate()
+        dpCacheBuffer = null
+        dpCacheResult = emptyList()
+        planRevision++
+    }
 
     /**
      * 二.8：整串 DP 切分出的整句候选（`5468426842674` → `今天天气`）。
@@ -60,36 +71,20 @@ internal class NineKeySentencePlans(
      */
     fun dpSentenceCandidates(buffer: String): List<String> {
         val generation = NineKeyLexicon.generation()
+        if (!NineKeyPrefs.dpSentences(context)) return emptyList()
         if (buffer == dpCacheBuffer && generation == dpCacheGeneration) return dpCacheResult
         // 卡顿整改（审计 A）：13 位串的 DP 每键要 300+ 次四表查询，全部压在主线程，
         // 长串连打时按键会顶住。短串（≤ DP_SYNC_DIGITS）一次只要几毫秒，同步算；
         // 更长的串改到单线程后台。
         if (buffer.length > DP_SYNC_DIGITS) {
             scheduleDpSentence(buffer)
-            // 审计补丁 ①：新串的第一帧不能空手——整句 chip 消失再重现会让条上 take(30) 跟着重排，
-            // 用户看到的就是「候选栏闪一下」。旧结果覆盖的若是新串的前缀，就继续当 stale 占位
-            // （dpStaleBuffer 非空 = 这几条整句其实对应更短的那个串），后台结果回来再换掉。
-            val stale = dpCacheBuffer
-            if (stale != null &&
-                stale.isNotEmpty() &&
-                stale.length < buffer.length &&
-                buffer.startsWith(stale) &&
-                dpCacheResult.isNotEmpty()
-            ) {
-                dpStaleBuffer = stale
-                DebugBus.record(
-                    DebugBus.Level.DEBUG, "ninekey.dp.stale", "buffer=$buffer stale=$stale"
-                )
-                return dpCacheResult
-            }
-            dpStaleBuffer = null
+            // A prefix covers fewer digits. Keep only current word candidates until DP returns.
             return emptyList()
         }
         val result = computeDpSentenceCandidates(buffer)
         dpCacheBuffer = buffer
         dpCacheGeneration = generation
         dpCacheResult = result
-        dpStaleBuffer = null
         return result
     }
 
@@ -99,13 +94,6 @@ internal class NineKeySentencePlans(
     var dpCacheResult: List<String> = emptyList()
         private set
 
-    /**
-     * 当前展示的整句候选实际对应的串：非空表示它是「更短前缀」的旧结果（stale 占位）。
-     * 只用于诊断与后续替换判断，不参与排序。
-     */
-    var dpStaleBuffer: String? = null
-        private set
-
     /** 后台 DP 的在算串：同一个串只排一次任务。 */
     private fun scheduleDpSentence(buffer: String) {
         // 超长串仍然直接放弃：DP 的候选会随位数指数增长，后台线程也不该接这种活。
@@ -113,12 +101,12 @@ internal class NineKeySentencePlans(
         val snapshot = NineKeyLexicon.current()
         val generation = NineKeyLexicon.generation()
         val characters = NineKeyCharacters.current()
-        val enabled = NineKeyPrefs.dpSentences(context)
-        SENTENCE_DP_EXECUTOR.submit(buffer) { seq ->
+        val owner = runId
+        SENTENCE_DP_EXECUTOR.submit(NineKeyAsyncPlanGuard.key(owner, generation, buffer)) { seq ->
             // G76 ①：排队期间已经被新按键顶掉/词表热重载 —— 不跑 DP，直接放弃。
             if (!SENTENCE_DP_EXECUTOR.isLatest(seq)) return@submit
             if (generation != NineKeyLexicon.generation()) return@submit
-            val sentences = if (!enabled || snapshot == null) {
+            val sentences = if (snapshot == null) {
                 emptyList()
             } else {
                 NineKeyPerf.timedMicros("bg.sentence") {
@@ -130,11 +118,11 @@ internal class NineKeySentencePlans(
                 val publish = seq == SENTENCE_DP_EXECUTOR.latestSeq &&
                     currentDigits() == buffer &&
                     generation == NineKeyLexicon.generation()
-                if (publish) {
+                if (publish && owner == runId) {
+                    planRevision++
                     dpCacheBuffer = buffer
                     dpCacheGeneration = generation
                     dpCacheResult = sentences
-                    dpStaleBuffer = null
                     if (host.isAttachedToWindow) publishLocalCandidates()
                 }
             }
@@ -143,7 +131,6 @@ internal class NineKeySentencePlans(
 
     private fun computeDpSentenceCandidates(buffer: String): List<String> {
         if (buffer.length < NineKeyDpWiring.MIN_WORD_DIGITS) return emptyList()
-        if (!NineKeyPrefs.dpSentences(context)) return emptyList()
         if (buffer.length > NineKeyDpWiring.MAX_DIGITS_SYNC) {
             DebugBus.record(
                 DebugBus.Level.DEBUG, "ninekey.dp.skip", "len=${buffer.length} reason=too_long"
@@ -200,7 +187,8 @@ internal class NineKeySentencePlans(
         if (!NineKeyPrefs.dpSentences(context)) return
         val snapshot = NineKeyLexicon.current() ?: return
         val characters = NineKeyCharacters.current()
-        SEGMENT_DP_EXECUTOR.submit(buffer) { seq ->
+        val owner = runId
+        SEGMENT_DP_EXECUTOR.submit(NineKeyAsyncPlanGuard.key(owner, generation, buffer)) { seq ->
             // G76 ①：排队期间用户继续按键/词表热重载 —— 不跑 DP，直接放弃。
             if (!SEGMENT_DP_EXECUTOR.isLatest(seq)) return@submit
             if (generation != NineKeyLexicon.generation()) return@submit
@@ -236,7 +224,8 @@ internal class NineKeySentencePlans(
                     planGeneration = generation,
                     currentGeneration = NineKeyLexicon.generation(),
                 )
-                if (publish) {
+                if (publish && owner == runId) {
+                    planRevision++
                     segmentedPlanCache.put(buffer, generation, plan)
                     if (host.isAttachedToWindow) publishLocalCandidates()
                 }

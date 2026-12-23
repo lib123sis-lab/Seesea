@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.backup
 
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -8,7 +9,14 @@ import kotlinx.serialization.json.Json
 /** Explicitly selected, single-store merge. No native files, theme, clipboard or identities. */
 object ToolbarSettingsRestore {
     private const val STORE = "input-toolbar"
-    private val keys = setOf("order", "grid-order", "hidden", "grid-hidden", "autoAfterCommit")
+    private val shortcut = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+        choices = org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout.LIFT_TOOLS.toSet())
+    internal val liftRules = mapOf(
+        "lift-left" to shortcut, "lift-right" to shortcut,
+        "lift-portrait" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, 0L..ToolbarLayout.LIFT_PORTRAIT_DP.toLong()),
+        "lift-landscape" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, 0L..ToolbarLayout.LIFT_LANDSCAPE_DP.toLong())
+    )
+    private val keys = liftRules.keys + setOf("order", "grid-order", "hidden", "grid-hidden", "autoAfterCommit")
     private val allowed = mapOf(STORE to keys)
     class Plan internal constructor(values: Map<String, Any>) {
         internal val values: Map<String, Any> = freeze(values)
@@ -39,7 +47,7 @@ object ToolbarSettingsRestore {
         val encoded = BackupPreferenceValues.encode(mapOf(STORE to incoming), allowed)
         val validated = BackupPreferenceRules.decode(encoded, mapOf(STORE to mapOf(
             "order" to order, "grid-order" to order, "hidden" to hidden("more"), "grid-hidden" to hidden("manager"),
-            "autoAfterCommit" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.BOOLEAN)))).getValue(STORE)
+            "autoAfterCommit" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.BOOLEAN)).plus(liftRules))).getValue(STORE)
         return Plan(freeze(validated))
     }
 
@@ -73,6 +81,7 @@ object ToolbarSettingsRestore {
             require(before.keys.all { it in touched })
             require(before.all { (key, value) -> when (key) {
                 "autoAfterCommit" -> value is Boolean
+                "lift-portrait", "lift-landscape" -> value is Int
                 "hidden", "grid-hidden" -> value is Set<*> && value.all { it is String }
                 else -> value is String
             } })

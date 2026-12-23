@@ -18,7 +18,6 @@
     <string name="i18n_models_kb_background">Candidate bar background</string>
     <string name="i18n_models_kb_choose_image">Choose a photo</string>
     <string name="i18n_models_kb_restore_default">Restore default</string>
-    <string name="i18n_models_kb_blur">Blur candidate bar background</string>
 
     <!-- Modular backup import -->
     <string name="i18n_models_backup_picker_failed">Could not open the file picker</string>

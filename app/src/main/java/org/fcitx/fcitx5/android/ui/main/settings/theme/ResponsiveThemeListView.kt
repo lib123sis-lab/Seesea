@@ -168,7 +168,11 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
                 continue
             }
             if (lp.width == itemWidth && lp.height == itemHeight) continue
-            child.layoutParams = grid.generateDefaultLayoutParams()
+            // RecyclerView stores its ViewHolder in these attached layout params.
+            // Replacing them during a resize loses that link on the next layout.
+            lp.width = itemWidth
+            lp.height = itemHeight
+            child.layoutParams = lp
         }
     }
 }

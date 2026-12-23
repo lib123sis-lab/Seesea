@@ -45,6 +45,8 @@ class PickerTabsUi(override val ctx: Context, val theme: Theme) : Ui {
 
         val label = textView {
             textSize = 16f // sp
+            setSingleLine()
+            ellipsize = android.text.TextUtils.TruncateAt.END
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(theme.keyTextColor)
         }
@@ -70,6 +72,7 @@ class PickerTabsUi(override val ctx: Context, val theme: Theme) : Ui {
 
         fun setLabel(str: String) {
             label.text = str
+            root.contentDescription = str
             icon.isVisible = false
             label.isVisible = true
         }
@@ -99,7 +102,28 @@ class PickerTabsUi(override val ctx: Context, val theme: Theme) : Ui {
 
     override val root = constraintLayout { }
 
-    fun setTabs(categories: List<PickerData.Category>) {
+    // Emoji labels can be four Han characters wide. Measure them at the selected
+    // font scale and scroll the category row independently of the emoji pager.
+    val scrollingRoot by lazy {
+        val density = ctx.resources.displayMetrics.density
+        val row = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            for (tab in tabs) {
+                val width = maxOf(48f * density,
+                    tab.label.paint.measureText(tab.label.text.toString()) + 16f * density)
+                addView(tab.root, android.widget.LinearLayout.LayoutParams(
+                    kotlin.math.ceil(width).toInt(), android.view.ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            }
+        }
+        android.widget.HorizontalScrollView(ctx).apply {
+            isFillViewport = true
+            isHorizontalScrollBarEnabled = false
+            addView(row, android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+    }
+
+    fun setTabs(categories: List<PickerData.Category>, scrollable: Boolean) {
         tabs.forEach { root.removeView(it.root) }
         selected = -1
         tabs = Array(categories.size) {
@@ -116,6 +140,7 @@ class PickerTabsUi(override val ctx: Context, val theme: Theme) : Ui {
                 setActive(false)
             }
         }
+        if (scrollable) return
         tabs.forEachIndexed { i, tabUi ->
             root.add(tabUi.root, root.lParams {
                 centerVertically()
@@ -132,6 +157,12 @@ class PickerTabsUi(override val ctx: Context, val theme: Theme) : Ui {
         }
         tabs[index].setActive(true)
         selected = index
+        val tab = tabs[index].root
+        tab.post {
+            if (index == selected && tab.isAttachedToWindow && tab.parent !== root) {
+                tab.requestRectangleOnScreen(android.graphics.Rect(0, 0, tab.width, tab.height), false)
+            }
+        }
     }
 
     private fun onTabClick(tabUi: TabUi) {

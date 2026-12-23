@@ -29,7 +29,7 @@ internal object SherpaVoiceModels {
     }
 
     private val FILES_BILINGUAL = listOf(
-        ModelFile("conv_frontend.onnx", "conv_frontend.onnx", 44148281L, "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e"),
+        ModelFile("conv_frontend.onnx", "conv_frontend.onnx", 22082999L, "4be5a99e302566bfa94af3ae394764da02fc141693d70b849531f284ff954a4b"),
         ModelFile("encoder.int8.onnx", "encoder.int8.onnx", 182491662L, "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9"),
         ModelFile("decoder.int8.onnx", "decoder.int8.onnx", 755914231L, "4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771"),
         ModelFile("tokenizer/merges.txt", "tokenizer/merges.txt", 1671853L, "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"),
@@ -59,20 +59,41 @@ internal object SherpaVoiceModels {
     fun directory(context: Context, language: String): File =
         File(File(context.filesDir, "voice"), "qwen3-asr-sherpa")
 
+    // Immutable base APK. Never cache failures or retain a themed Activity's asset manager.
+    @Volatile private var checkedAssets: java.lang.ref.WeakReference<android.content.res.AssetManager>? = null
+    private val bundledNames = FILES_BILINGUAL.map { it.local }
+
     /** Check the directory before JNI: some native builds abort on a missing asset. */
     fun ensureBundled(context: Context): Boolean = try {
-        val names = context.assets.list(BUNDLED_ROOT).orEmpty()
-        val tokenizer = context.assets.list("$BUNDLED_ROOT/tokenizer").orEmpty()
-        FILES_BILINGUAL.all {
-            if (it.local.startsWith("tokenizer/")) it.local.substringAfter('/') in tokenizer
-            else it.local in names
+        val assets = context.assets
+        if (checkedAssets?.get() === assets) true else {
+            val names = assets.list(BUNDLED_ROOT).orEmpty()
+            val tokenizer = assets.list("$BUNDLED_ROOT/tokenizer").orEmpty()
+            val complete = bundledNames.all {
+                if (it.startsWith("tokenizer/")) it.substringAfter('/') in tokenizer else it in names
+            }
+            if (complete) checkedAssets = java.lang.ref.WeakReference(assets)
+            complete
         }
     } catch (_: java.io.IOException) {
         false
     }
 
+    // A legacy tokenizer folder may remain after migration. Reject incomplete sets
+    // before probing a stream or hashing hundreds of MiB of surviving model files.
+    private fun complete(directory: File): Boolean = FILES_BILINGUAL.all {
+        val size = File(directory, it.local).length()
+        size == it.bytes || (it.local == "conv_frontend.onnx" && size == 44148281L)
+    }
+
     private fun verified(directory: File, language: String): Boolean =
-        model(language).files.all { SherpaIntegrity.valid(File(directory, it.local), it.bytes, it.sha256) }
+        complete(directory) && model(language).files.all {
+            val file = File(directory, it.local)
+            // Older installations can still fall back to their verified FP32 extraction.
+            SherpaIntegrity.valid(file, it.bytes, it.sha256) ||
+                (it.local == "conv_frontend.onnx" && file.length() == 44148281L &&
+                    SherpaIntegrity.valid(file, 44148281L, "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e"))
+        }
 
     /** Must run on IO; the lock also covers recognizer file opening and deletion. */
     fun installGroup(context: Context, language: String, stage: File) = modelLock.withLock {
@@ -84,8 +105,7 @@ internal object SherpaVoiceModels {
     /** Cheap check only. The build verifies assets and the IO caller verifies legacy copies. */
     fun isAvailable(context: Context, language: String): Boolean = runCatching {
         if (ensureBundled(context)) return@runCatching true
-        val directory = directory(context, language)
-        model(language).files.all { File(directory, it.local).length() == it.bytes }
+        complete(directory(context, language))
     }.getOrDefault(false)
 
     /** Builds a recognizer for [language]; throws when its model files are missing. */
@@ -105,13 +125,16 @@ internal object SherpaVoiceModels {
         try {
             BundledVoiceMigration.open(
                 directory = modelDir,
-                names = FILES_BILINGUAL.map { it.local },
+                names = bundledNames,
                 verified = { verified(modelDir, lang) },
                 fromApk = {
                     if (!ensureBundled(context)) throw VoiceModelMissingException("内置语音模型尚未就绪")
+                    val started = android.os.SystemClock.elapsedRealtime()
                     val recognizer = OfflineRecognizer(context.assets, config(BUNDLED_ROOT, threads))
+                    Timber.i("Qwen3-ASR APK recognizer init ms=%d threads=%d",
+                        android.os.SystemClock.elapsedRealtime() - started, threads)
                     // Probe a real stream before retiring an old extraction on upgrade.
-                    if (modelDir.isDirectory) {
+                    if (modelDir.isDirectory && complete(modelDir)) {
                         try {
                             recognizer.createStream().release()
                         } catch (error: Throwable) {

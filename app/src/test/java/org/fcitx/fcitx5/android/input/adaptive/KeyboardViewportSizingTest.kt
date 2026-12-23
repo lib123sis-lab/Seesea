@@ -11,6 +11,18 @@ import org.junit.Test
  * keyboard instead of letting it use the full display height and get clipped by the host window.
  */
 class KeyboardViewportSizingTest {
+    @Test
+    fun dockedToolReusesLiftAndKeepsExtraPanelHeight() {
+        val base = 720
+        for (lift in listOf(0, 16, 48, 126)) {
+            val keyboard = KeyboardViewportSizing.panelHeightPx(base, lift, false)
+            val tool = KeyboardViewportSizing.panelHeightPx(base, lift, true)
+            assertEquals(base, keyboard)
+            assertEquals(keyboard + lift, tool)
+            assertEquals(tool + 200, KeyboardViewportSizing.panelHeightPx(base + 200, lift, true))
+        }
+    }
+
 
     @Test
     fun fullscreenKeepsUserHeightPercent() {

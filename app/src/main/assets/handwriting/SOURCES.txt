@@ -26,3 +26,17 @@ Training sources are SIL OFL 1.1 typefaces. No user samples were used.
 LXGW WenKai Regular (assets/fonts, assets/licenses/OFL-LXGW-WenKai.txt)
 https://github.com/google/fonts/tree/main/ofl/zhimangxing (zhimangxing.txt)
 https://github.com/google/fonts/tree/main/ofl/liujianmaocao (liujianmaocao.txt)
+
+directional.bin, Seesea directional classifier, 6938 classes, 6205796 bytes.
+Trained on 2930906 isolated Han characters from 816 writers, CASIA-OLHWDB1.0/1.1/1.2.
+See CASIA-NOTICE.txt for separate data terms. No raw handwriting included.
+SHA256 d4585f11322fc36034d1e884fa21277a46cca22011f87791134e91f3b30d1844
+
+ink-raster.bin, 7185 classes, 1896848 bytes.
+Trained on 2979670 isolated Han images from 816 writers, CASIA-HWDB1.0/1.1/1.2.
+SHA256 0fffa1cb6e0b8f892d3007c8d39a3f936534722e6816c563bc9a643304034760
+
+ink-pairs.bin, 15230 frequent pairs, 60928 bytes.
+Derived from training line labels in CASIA-OLHWDB and CASIA-HWDB 2.0/2.1/2.2.
+SHA256 8991b03c6e7c562215b40020121b0cbaba07eb18c133695eb0dbfcea1d7a3054
+See CASIA-NOTICE.txt for all three assets.

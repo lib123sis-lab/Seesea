@@ -6,6 +6,10 @@ public final class GlassPolicy {
  public static boolean active(boolean enabled, boolean powerSaver, int sdk) {
   return enabled && !powerSaver && sdk >= 31;
  }
+ /** Panels over the shared glass or a direct-input photo need no second fill. */
+ public static boolean useSharedBackdrop(boolean glass, boolean directInput, boolean separateDeck) {
+  return glass || (directInput && separateDeck);
+ }
  public static boolean motionActive(boolean glassActive, boolean animationsEnabled, boolean visible) {
   return glassActive && animationsEnabled && visible;
  }

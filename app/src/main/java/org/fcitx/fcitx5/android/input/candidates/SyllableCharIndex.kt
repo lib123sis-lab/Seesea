@@ -110,6 +110,36 @@ internal class SyllableCharIndex(
     internal fun cachedCount(): Int = synchronized(cache) { cache.size }
 
     companion object {
+        // Keep the established top three. Use only attested characters from this reading:
+        // the general POS table alone cannot disambiguate polyphonic characters.
+        private val everyday = mapOf("hua" to "滑", "tang" to "躺", "xiang" to "像",
+            "wan" to "碗", "shou" to "瘦", "jian" to "见", "jing" to "静", "dai" to "戴")
+
+        // Written frequency is a tie-breaker within a reading, not evidence that
+        // a common character uses its rare pronunciation (e.g. 会 under kuai).
+        fun frequentBackups(words: List<String>, frequency: (String) -> Int, code: String = ""): List<String> {
+            if (words.size < 5) return words
+            val tail = words.drop(3).map { it to frequency(it).coerceIn(0, 10000) }
+            // Protect curated fourth slots. Otherwise only displace a rare
+            // fourth character when the same reading has strong frequency evidence.
+            val fourth = tail.first()
+            val promote = code.isNotEmpty() && everyday[code] != fourth.first &&
+                fourth.second in 1..100 && tail.any { it.second >= 1000 }
+            val fixed = if (promote) 3 else 4
+            return words.take(fixed) + tail.drop(fixed - 3).sortedByDescending { it.second }.map { it.first }
+        }
+
+        fun commonHead(code: String, row: List<String>, attested: (String) -> Boolean): List<String> {
+            val candidates = row.take(12)
+            val head = candidates.take(3).toMutableList()
+            everyday[code]?.takeIf { it in candidates && it !in head }?.let(head::add)
+            // The previous six-item cut left even the seventh common character
+            // behind unrestricted native alternatives. Preserve order within tiers.
+            val rest = candidates.drop(3).filterNot(head::contains)
+            val (common, other) = rest.partition(attested)
+            return head + common + other.take((6 - head.size - common.size).coerceAtLeast(0))
+        }
+
         /** Keep stable tie order while avoiding repeated model reads from the sort comparator. */
         internal fun rankOnce(chars: Collection<String>, limit: Int, scorer: (String) -> Float): List<String> {
             if (chars.size <= 1) return chars.take(limit)

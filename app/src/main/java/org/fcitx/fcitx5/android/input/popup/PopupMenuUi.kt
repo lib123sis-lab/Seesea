@@ -8,8 +8,7 @@ import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
 import android.graphics.Rect
 import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.ShapeDrawable
-import android.graphics.drawable.shapes.OvalShape
+import android.graphics.drawable.GradientDrawable
 import android.widget.ImageView
 import androidx.core.graphics.ColorUtils
 import org.fcitx.fcitx5.android.data.theme.Theme
@@ -37,15 +36,17 @@ class PopupMenuUi(
     private val keySize = ctx.dp(48)
 
     private val inactiveBackground = InsetDrawable(
-        ShapeDrawable(OvalShape()).apply {
-            theme.bind(paint) { target, palette -> target.color = palette.accentKeyBackgroundColor }
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            popupFill(theme) { it.accentKeyBackgroundColor }
         },
         (keySize - ctx.dp(33)) / 2
     )
 
     private val activeBackground = InsetDrawable(
-        ShapeDrawable(OvalShape()).apply {
-            theme.bind(paint) { target, palette -> target.color = ColorUtils.compositeColors(
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            popupFill(theme) { palette -> ColorUtils.compositeColors(
                 palette.keyPressHighlightColor, palette.accentKeyBackgroundColor
             ) }
         },

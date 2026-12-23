@@ -109,6 +109,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
 
     // Cold native startup can lag the first few taps. This paint-only preview
     // never becomes a composition, selection target, or engine commit ticket.
+    internal var onPreviewVisibilityChanged: (() -> Unit)? = null
     private var pendingKeys = ""
     private var erasedFrom = ""
     internal val awaitingTypedKeys: Boolean get() = pendingKeys.isNotEmpty()
@@ -138,6 +139,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         onPreviewTimeout = null
         ui.root.removeCallbacks(expireKeys)
         if (!hasComposition) hide(PreeditLifecycle.currentGeneration)
+        onPreviewVisibilityChanged?.invoke()
     }
 
     internal fun previewBackspace(refresh: () -> Unit) {
@@ -176,6 +178,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         }
         onPreviewTimeout = refresh
         pendingKeys += key
+        if (pendingKeys.length == 1) onPreviewVisibilityChanged?.invoke()
         ui.updateLocal(pendingKeys)
         ui.root.visibility = View.VISIBLE
         armPreviewTimeout()

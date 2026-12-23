@@ -53,6 +53,12 @@ internal object ModelResidency {
         return lease
     }
 
+    /** A speculative bind must never displace another model, even during service startup. */
+    fun reservePrewarm(kind: Kind, now: Long, evict: () -> Unit): Lease? {
+        if (!mayPrewarm(now) || current != null) return null
+        return enter(kind, evict)
+    }
+
     fun allows(kind: Kind): Boolean = current?.kind == kind
 
     fun forget(evict: () -> Unit) {

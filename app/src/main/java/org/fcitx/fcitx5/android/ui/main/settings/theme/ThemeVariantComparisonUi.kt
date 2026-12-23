@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
+import org.fcitx.fcitx5.android.ui.common.settingsFill
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -29,7 +30,7 @@ internal class ThemeVariantComparisonUi(
     private val frame = FrameLayout(ctx).apply {
         background = GradientDrawable().apply {
             cornerRadius = ctx.dp(22).toFloat()
-            setColor(surface)
+            settingsFill(ctx, surface)
         }
         clipToOutline = true
         addView(preview.root)

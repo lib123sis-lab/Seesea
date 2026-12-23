@@ -8,8 +8,6 @@ import androidx.core.view.allViews
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.ActivityTestRule
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.data.theme.CandidateBarBackgroundStore
-import org.fcitx.fcitx5.android.data.theme.IsolatedCandidateTestContext
 import org.fcitx.fcitx5.android.ui.main.MainActivity
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeListFragment
@@ -22,18 +20,7 @@ import org.junit.Test
 class CandidateLiveBackdropSettingsTest {
     @get:Rule val activityRule = ActivityTestRule(MainActivity::class.java)
 
-    @Test fun systemAndCustomBlurDefaultsRespectExplicitFalse() {
-        val context = IsolatedCandidateTestContext(InstrumentationRegistry.getInstrumentation().targetContext)
-        try {
-            assertEquals(Build.VERSION.SDK_INT >= 31, CandidateBarBackgroundStore.blurEnabled(context))
-            CandidateBarBackgroundStore.setBlurEnabled(context, false)
-            assertFalse(CandidateBarBackgroundStore.blurEnabled(context))
-        } finally {
-            context.close()
-        }
-    }
-
-    @Test fun themeOffersOneSupportedBlurControl() {
+    @Test fun themeOffersOneSupportedGlassControl() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         fun host() = activityRule.activity.supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
         instrumentation.runOnMainSync { host().navController.navigate(SettingsRoute.Theme) }
@@ -52,10 +39,10 @@ class CandidateLiveBackdropSettingsTest {
                 val page = host.childFragmentManager.fragments.filterIsInstance<ThemeListFragment>().single()
                 val entries = page.requireView().allViews.toList()
                 assertEquals(1, entries.count { it.id == R.id.candidate_bar_background })
-                val toggles = entries.filterIsInstance<SwitchCompat>().filter { it.id == R.id.candidate_bar_blur }
+                val toggles = entries.filterIsInstance<SwitchCompat>().filter { it.id == R.id.keyboard_glass_switch }
                 assertEquals(if (Build.VERSION.SDK_INT >= 31) 1 else 0, toggles.size)
                 toggles.singleOrNull()?.let {
-                    assertEquals(CandidateBarBackgroundStore.blurEnabled(page.requireContext()), it.isChecked)
+                    assertEquals(org.fcitx.fcitx5.android.data.theme.ThemeManager.prefs.glassEnabled.getValue(), it.isChecked)
                 }
             } finally {
                 host.navController.popBackStack()

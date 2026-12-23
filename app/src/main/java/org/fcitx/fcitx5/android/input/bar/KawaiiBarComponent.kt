@@ -173,7 +173,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                     return@launch
                 }
                 clipboardOffer = ClipboardOffer(entry, session, revision, connection)
-                idleUi.clipboardUi.showSuggestion(entry.text, entry.sensitive)
+                idleUi.clipboardUi.showSuggestion(entry.text)
                 isClipboardFresh = true
                 launchClipboardTimeoutJob()
                 evalIdleUiState()
@@ -604,7 +604,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         }
     }
 
+    internal var onLiftContentChanged: (() -> Unit)? = null
+
+    internal fun collapseForLift(mainKeyboard: Boolean): Boolean =
+        CandidateStripPolicy.collapseIdle(true, mainKeyboard, translating,
+            !preeditEmptyState.isEmpty, localStripVisible || hasLocalCandidates(), isInlineSuggestionPresent)
+
     private fun switchUiByState(state: KawaiiBarStateMachine.State) {
+        onLiftContentChanged?.invoke()
         // §13 M-38：用户把候选项切到工具栏面板后，任何异步候选/预编辑回调只更新数据，
         // 不得把可见面板抢回候选条；面板由 hideCandidateToolbar() 关闭时再按最新数据重绘。
         if (candidateToolbar) {
@@ -644,13 +651,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private var customBackgroundPresent = false
     private var systemBlurPresent = false
     private fun updateGlassAlpha(palette: Theme = theme) {
+        val unified = ThemeManager.glassActive
+        backgroundImage.alpha = if (unified && translating) 0f else if (unified) .18f else 1f
+        glassSurface.visibility = if (unified) View.GONE else View.VISIBLE
+        contrastLayer.visibility = glassSurface.visibility
         val alpha = if (systemBlurPresent) .55f else if (customBackgroundPresent) .7f else 1f
         glassSurface.alpha = alpha
         contrastLayer.setBackgroundColor(palette.barWash(alpha))
     }
     private val systemBackdrop: BackdropController? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            SystemCandidateBlurController(service, view) { active ->
+            SystemCandidateBlurController(service, view.parent as? View ?: view) { active ->
                 systemBlurPresent = active
                 updateGlassAlpha()
             }
@@ -666,9 +677,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         }
     }
 
+    private var localStripVisible = false
     internal fun showLocalStrip(strip: View, show: Boolean) {
         if (strip.parent !== view) return
         strip.visibility = if (show) View.VISIBLE else View.GONE
+        localStripVisible = show
+        onLiftContentChanged?.invoke()
         barAnimator.visibility = if (show) View.INVISIBLE else View.VISIBLE
     }
 
@@ -680,13 +694,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     internal fun setTranslating(active: Boolean) {
         if (active == translating) return
         translating = active
+        updateGlassAlpha()
         if (active) hideCandidateToolbar()
         idleUi.buttonsUi.translating = active
         applyVoiceInputButton()
         candidateUi.toolbarButton.visibility = if (active) View.GONE else View.VISIBLE
         val params = barAnimator.layoutParams as FrameLayout.LayoutParams
-        params.marginStart = if (active) context.dp(LANGUAGE_WIDTH) else 0
-        params.marginEnd = if (active) context.dp(8) else 0
+        params.marginStart = if (active && !ThemeManager.glassActive) context.dp(LANGUAGE_WIDTH) else 0
+        params.marginEnd = if (active && !ThemeManager.glassActive) context.dp(8) else 0
         params.height = if (active) context.dp(HEIGHT) else android.view.ViewGroup.LayoutParams.MATCH_PARENT
         params.gravity = if (active) android.view.Gravity.BOTTOM else android.view.Gravity.NO_GRAVITY
         barAnimator.layoutParams = params
@@ -941,6 +956,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private val inlineRenderer: InlineSuggestionRenderer by lazy {
         InlineSuggestionRenderer(context, service, { idleUi.inlineSuggestionsBar }) { visible ->
             isInlineSuggestionPresent = visible
+            onLiftContentChanged?.invoke()
             evalIdleUiState()
         }
     }
@@ -957,6 +973,26 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     companion object {
         const val HEIGHT = DesignTokens.Size.touchTarget
         internal const val LANGUAGE_WIDTH = 48
+    }
+
+    internal fun runLiftTool(id: String) {
+        val buttons = idleUi.buttonsUi
+        when (id) {
+            "penguin" -> org.fcitx.fcitx5.android.utils.AppUtil.launchMainToThemeList(context)
+            "layout" -> buttons.layoutButton.performClick()
+            "translation" -> buttons.translationButton.performClick()
+            "clipboard" -> buttons.clipboardButton.performClick()
+            "calculator" -> buttons.calculatorButton.performClick()
+            "link" -> buttons.linkButton.performClick()
+            "voice" -> buttons.voiceButton.performClick()
+            "settings" -> buttons.settingsButton.performClick()
+            "more" -> buttons.moreButton.performClick()
+            "ink-mode" -> if (modes.handwritingAdded()) buttons.inkModeButton.performClick()
+            "night" -> ThemeManager.cycleAppearance()
+            "manager" -> org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences.showDialog(context) {
+                service.showDialog(it)
+            }
+        }
     }
 
     internal fun refreshChineseLabel() {

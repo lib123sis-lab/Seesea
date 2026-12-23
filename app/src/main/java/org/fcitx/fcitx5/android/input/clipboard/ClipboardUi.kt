@@ -4,6 +4,8 @@
  */
 package org.fcitx.fcitx5.android.input.clipboard
 
+import org.fcitx.fcitx5.android.data.theme.popupFill
+import org.fcitx.fcitx5.android.data.theme.panelBackground
 import org.fcitx.fcitx5.android.input.ports.TextOutputPort
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
@@ -76,7 +78,7 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
         isHorizontalScrollBarEnabled = false
         isFillViewport = true
         // 与键盘候选栏同色，横向可滚动，不抢装饰场景的视觉。
-        themeBackground(theme) { it.barColor }
+        panelBackground(theme) { it.barColor }
         addView(
             candidateChips,
             ViewGroup.LayoutParams(
@@ -118,7 +120,7 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
         themeText(theme) { it.popupTextColor }
         background = GradientDrawable().apply {
             cornerRadius = dp(18).toFloat()
-            themeColor(theme) { it.popupBackgroundColor }
+            popupFill(theme) { it.popupBackgroundColor }
         }
         isClickable = true
         // 提示条不抢输入焦点，避免打断正在进行的键盘输入。
@@ -157,7 +159,7 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     override val root = coordinatorLayout {
         if (!keyBorder) {
-            themeBackground(theme) { it.barColor }
+            panelBackground(theme) { it.barColor }
         }
         add(scenery, defaultLParams(matchParent, 0))
         add(viewAnimator, defaultLParams(matchParent, matchParent))

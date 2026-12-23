@@ -39,6 +39,8 @@ internal class HyService : Service() {
             return@Handler true
         }
         if (msg.what == EVICT_IDLE) {
+            // Stop a speculative verifier at its next chunk, preserving active requests.
+            if (owner == null) epoch.incrementAndGet()
             // This runs after any active inference, never cancels a request and is
             // invalidated if another request arrives before the worker can release.
             main.removeCallbacks(release)

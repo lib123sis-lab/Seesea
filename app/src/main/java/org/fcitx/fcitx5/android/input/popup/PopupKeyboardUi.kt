@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.popup
 
+import org.fcitx.fcitx5.android.data.theme.popupFill
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
 import android.graphics.Rect
@@ -79,12 +80,12 @@ class PopupKeyboardUi(
 
     private val inactiveBackground = GradientDrawable().apply {
         cornerRadius = radius
-        themeColor(theme) { it.popupBackgroundColor }
+        popupFill(theme) { it.popupBackgroundColor }
     }
 
     private val focusBackground = GradientDrawable().apply {
         cornerRadius = radius
-        themeColor(theme) { it.genericActiveBackgroundColor }
+        popupFill(theme) { it.genericActiveBackgroundColor }
     }
 
     private val rowCount: Int

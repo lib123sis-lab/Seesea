@@ -133,6 +133,7 @@ class CommonKeyActionListener :
      */
     private fun highlightedLocalCandidate(): String? {
         if (NineKeyLocalCandidates.preedit() == null) return null
+        horizontalCandidate.flushNineKeyForSpace()
         val adapter = horizontalCandidate.adapter
         val index = adapter.nativeIndices.getOrNull(0) ?: return null
         if (index >= 0 || index == NineKeyLocalCandidates.PLACEHOLDER_INDEX) return null

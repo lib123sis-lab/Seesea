@@ -81,7 +81,7 @@ internal object HandwritingPreprocess {
         out
     }
 
-    /** One midpoint pass: interior points become a 2:2 weighted average with both neighbours. */
+    /** One 1:2:1 smoothing pass, retaining sharp reversals and endpoints. */
     fun smooth(strokes: List<List<FloatArray>>): List<List<FloatArray>> = strokes.map { stroke ->
         if (stroke.size < 3) return@map stroke
         ArrayList<FloatArray>(stroke.size).apply {
@@ -90,6 +90,16 @@ internal object HandwritingPreprocess {
                 val previous = stroke[index - 1]
                 val current = stroke[index]
                 val next = stroke[index + 1]
+                // Keep hooked turns in joined strokes. Midpoint smoothing can
+                // erase the tip when both neighbours lie on the same side.
+                val ax = current[0] - previous[0]
+                val ay = current[1] - previous[1]
+                val bx = next[0] - current[0]
+                val by = next[1] - current[1]
+                if (index == stroke.lastIndex - 1 && ax * bx + ay * by < -.5f * hypot(ax, ay) * hypot(bx, by)) {
+                    add(floatArrayOf(current[0], current[1]))
+                    continue
+                }
                 add(
                     floatArrayOf(
                         (previous[0] + current[0] * 2f + next[0]) / 4f,

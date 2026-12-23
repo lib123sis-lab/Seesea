@@ -1,0 +1,8 @@
+<resources>
+    <string name="lift_title">键盘抬升</string>
+    <string name="lift_left">左侧功能</string>
+    <string name="lift_right">右侧功能</string>
+    <string name="lift_script">简繁切换</string>
+    <string name="lift_settings_short">输入法设置</string>
+    <string name="ink_center_shortcut">手写板中间键</string>
+</resources>

@@ -92,20 +92,22 @@ class MainActivity : AppCompatActivity() {
     internal fun applySettingsBackground(view: View) {
         val surface = settingsSurface()
         val tablet = SettingsPalette.isTablet(this)
-        if (!ThemeManager.glassActive && !tablet) {
+        // Keep gutters and system-bar edges at the same surface tone across a glass toggle.
+        // Only the masked cards need a blur target.
+        if (!tablet) {
             val background = android.graphics.drawable.ColorDrawable(surface)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && view is SettingsBlurRoot) view.setBackdrop(background, false) else view.background = background
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && view is SettingsBlurRoot) view.setBackdrop(background, ThemeManager.glassActive) else view.background = background
             return
         }
         // A quiet, theme-colored backdrop gives translucent cards something to reveal.
         // This is in-app color layering, not a capture or blur of other windows.
         val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, surface)
-        val secondary = if (tablet) {
+        val secondary = run {
             val theme = ThemeManager.activeTheme
             val stop = (theme as? org.fcitx.fcitx5.android.data.theme.Theme.Builtin)?.gradientColors?.lastOrNull()
             androidx.core.graphics.ColorUtils.setAlphaComponent(stop ?: theme.backgroundColor, 255)
-        } else MaterialColors.getColor(this, com.google.android.material.R.attr.colorSecondary, primary)
-        val tint = tablet && !ThemeManager.isCharacter() && ThemeManager.activeTheme.name != "AMOLEDBlack"
+        }
+        val tint = !ThemeManager.isCharacter() && ThemeManager.activeTheme.name != "AMOLEDBlack"
         val background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
             intArrayOf(

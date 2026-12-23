@@ -41,12 +41,13 @@ internal class TranslationClient(
         }
         true
     })
+    private var preparation: ModelResidency.Lease? = null
     private val binding = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (!bound) return
             remote = Messenger(binder)
             if (pending != null) sendPending()
-            else if (!conserving()) runCatching {
+            else if (ModelResidency.allows(preparation) && !conserving()) runCatching {
                 remote?.send(Message.obtain(null, HyService.PREPARE))
             }
         }
@@ -62,6 +63,7 @@ internal class TranslationClient(
     }
 
     private fun unbind() {
+        preparation = null
         ModelResidency.forget(dropIdle)
         if (bound) app.unbindService(binding)
         bound = false
@@ -77,10 +79,14 @@ internal class TranslationClient(
 
     /** Overlap service startup and integrity verification with the existing edit debounce. */
     fun prepare() {
-        if (bound || busy || conserving() || !ModelResidency.mayPrewarm(SystemClock.elapsedRealtime())) return
+        if (bound || busy || conserving()) return
+        preparation = ModelResidency.reservePrewarm(
+            ModelResidency.Kind.TRANSLATION, SystemClock.elapsedRealtime(), dropIdle
+        ) ?: return
         bound = runCatching {
             app.bindService(Intent(app, HyService::class.java), binding, Context.BIND_AUTO_CREATE)
         }.getOrDefault(false)
+        if (!bound) unbind()
     }
 
     private fun sendPending() {

@@ -68,3 +68,6 @@
 -keepclassmembers class org.fcitx.fcitx5.android.input.picker.SymbolArithmeticBar {
     *** listener;
 }
+
+# Static JNI symbols in libseesea_ink.
+-keep class org.fcitx.fcitx5.android.input.handwriting.offline.HandwrittenModel { native <methods>; }

@@ -9,6 +9,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ModelResidencyTest {
+    @Test fun delayedTranslationBindCannotDisplaceAnotherModel() {
+        ModelResidency.pressure(100)
+        assertNull(ModelResidency.reservePrewarm(Kind.TRANSLATION, 30_099) {})
+        var stopped = 0
+        val pending = ModelResidency.reservePrewarm(Kind.TRANSLATION, 30_100) { stopped++ }
+        assertTrue(ModelResidency.allows(pending))
+        val voice = ModelResidency.enter(Kind.VOICE) {}
+        assertFalse(ModelResidency.allows(pending))
+        assertEquals(1, stopped)
+        assertNull(ModelResidency.reservePrewarm(Kind.TRANSLATION, 40_000) {})
+        assertTrue(ModelResidency.allows(voice))
+        ModelResidency.enter(Kind.HANDWRITING) {}
+        assertNull(ModelResidency.reservePrewarm(Kind.TRANSLATION, 50_000) {})
+    }
+
     @Test fun repeatedMemoryPressureExtendsCooldown() {
         assertFalse(ModelResidency.underPressure(20)) // window hidden
         assertTrue(ModelResidency.underPressure(10))

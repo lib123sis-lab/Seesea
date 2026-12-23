@@ -39,7 +39,7 @@ internal object AndroidPortableBackup {
             if (family == KeyboardFontFamily.Imported && selected == null) KeyboardFontFamily.Default else family,
             prefs.keyboardFontPercent.getValue().coerceIn(85, 115),
             PortableAppearance.exportStyles(context.getSharedPreferences("keycap-style", Context.MODE_PRIVATE).all),
-            CandidateBarBackgroundStore.blurEnabled(context), image.name in assets, fonts, selected,
+            prefs.glassEnabled.getValue(), image.name in assets, fonts, selected,
             CandidateBarBackgroundStore.toolbarBlur(context)
         ).checked()
         return Json.encodeToString(state).toByteArray() to assets.map { (path, file) ->
@@ -112,7 +112,7 @@ internal object AndroidPortableBackup {
             check(CandidateBarBackgroundStore.save(context, Uri.fromFile(image),
                 CandidateBarBackgroundStore.beginImageChange(context)))
         } else CandidateBarBackgroundStore.reset(context)
-        CandidateBarBackgroundStore.setBlurEnabled(context, state.blur)
+        // Legacy portable backups include a per-candidate blur bit. Never let it change global glass.
         CandidateBarBackgroundStore.setToolbarBlur(context, state.toolbarBlur)
         val styles = context.getSharedPreferences("keycap-style", Context.MODE_PRIVATE).edit().clear()
         state.styles.forEach { (key, value) -> styles.putInt(key, value) }

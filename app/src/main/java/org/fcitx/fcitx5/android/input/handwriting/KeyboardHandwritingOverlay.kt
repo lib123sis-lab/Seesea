@@ -66,6 +66,7 @@ internal class KeyboardHandwritingOverlay(
     private val recognizeTask = Runnable { recognize(false) }
     private val previewTask = Runnable { recognize(true) }
     private var previewTrack: List<org.fcitx.fcitx5.android.input.handwriting.offline.ZinniaModel.Match>? = null
+    private val choices = InkSessionChoices()
     private var previousWord = ""
     private var previousSession = -1L
     private var previousEdit = -1L
@@ -254,12 +255,13 @@ internal class KeyboardHandwritingOverlay(
                     HandwritingOverlayAssembly.assemble(groups.map { group ->
                         RecognitionWorker.checkCurrentJob()
                         val strokes = group.strokes.map { it.points.toTypedArray() }
-                        val image = model.recognizeFused(strokes, true, null).image
-                        image?.candidates.orEmpty().map {
+                        val part = model.recognizeFused(strokes, true, null)
+                        HandwritingOverlayAssembly.withCommon(part.common, part.image?.candidates.orEmpty().filter { it.text.codePointCount(0, it.text.length) == 1 }.map {
                             HandwritingOverlayAssembly.Item(it.text, it.ctcProbability ?:
                                 (1.0 / (1.0 + kotlin.math.exp(-it.score))))
-                        }
-                    }).map { it.text }
+                        })
+                    }, pairSupport = HandwritingRerank.pairSupport(
+                        HandwritingPreferences.rerankEnabled(context))).map { it.text }
                 } catch (_: IllegalArgumentException) { emptyList() }
             } else emptyList()
             val index = if (allowPersonal) UserShortcutIndex.current else null
@@ -281,7 +283,8 @@ internal class KeyboardHandwritingOverlay(
             val engaged = stripTouched || (candidateScroll?.scrollX ?: 0) > 0 ||
                 (0 until childCount).any { getChildAt(it).run { isPressed || isFocused || isAccessibilityFocused } }
             val originals = words.associateBy { NineKeyScript.output(context, it) }
-            val display = originals.keys.toList()
+            val display = choices.order(service.inputSessionId,
+                PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), originals.keys.toList()) { it }
             val next = HandwritingFusion.keyboardUpdate(shownWords, display, engaged)
             var kept = 0
             while (kept < minOf(childCount, shownWords.size, next.size) && shownWords[kept] == next[kept]) kept++
@@ -305,8 +308,11 @@ internal class KeyboardHandwritingOverlay(
                     isFocusable = true
                     setOnClickListener {
                         if (isCurrent(stamp)) {
+                            val leader = shownWords.firstOrNull()
                             pad?.clear()
                             service.commitText(word)
+                            choices.selected(service.inputSessionId, service.directEditGeneration,
+                                PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), leader, word)
                             close()
                             if (PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) {
                                 previousSession = service.inputSessionId

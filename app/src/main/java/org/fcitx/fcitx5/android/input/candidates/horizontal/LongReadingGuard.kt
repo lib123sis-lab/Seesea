@@ -45,7 +45,10 @@ internal class LongReadingGuard(
         val front = words.indices.take(32)
         val obsolete = front.filter { i -> eligible(i) && stale(words[i]) }.toSet()
         if (obsolete.isEmpty()) return null
-        val winner = front.firstOrNull { it !in obsolete && words[it].length >= 4 && exact(words[it]) }
+        // The exact continuation can be on the next page during rapid typing.
+        // Scan verified alternatives beyond the first page only for a stale head.
+        val candidates = if (0 in obsolete) words.indices.take(96) else front
+        val winner = candidates.firstOrNull { it !in obsolete && words[it].length >= 4 && exact(words[it]) }
         val keep = words.indices.filter { it !in obsolete }.toMutableList()
         if (keep.isEmpty()) return null
         if (winner == null) {

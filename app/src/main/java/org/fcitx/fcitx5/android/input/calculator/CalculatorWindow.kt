@@ -82,13 +82,17 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
             isClickable = true; isFocusable = true
             contentDescription = context.getString(R.string.i18n_m2_calculator_result_desc)
             theme.bind(this) { view, palette ->
-                val art = CalculatorArtworkDrawable.palette(palette.name)
+                val art = if (ThemeManager.glassActive) null else CalculatorArtworkDrawable.palette(palette.name)
                 val shape = GradientDrawable().apply {
                     setColor(if (art?.family == 2) android.graphics.Color.rgb(255, 249, 232) else if (art != null) android.graphics.Color.TRANSPARENT else palette.altKeyBackgroundColor)
                     if (art?.family == 2) this.shape = GradientDrawable.OVAL else cornerRadius = resultRadius
                 }
                 val mask = GradientDrawable().apply { setColor(android.graphics.Color.WHITE); cornerRadius = resultRadius }
-                view.background = RippleDrawable(ColorStateList.valueOf((palette.altKeyTextColor and 0x00ffffff) or 0x24000000), shape, mask)
+                val face = if (ThemeManager.glassActive) {
+                    shape.alpha = 116
+                    palette.glassKeySurface(shape, resultRadius, context.dp(1))
+                } else shape
+                view.background = RippleDrawable(ColorStateList.valueOf((palette.altKeyTextColor and 0x00ffffff) or 0x24000000), face, mask)
                 view.setTextColor(if (art?.family == 2) android.graphics.Color.rgb(52, 40, 32) else art?.fieldInk ?: palette.altKeyTextColor)
             }
             setPadding(context.dp(8), 0, context.dp(8), 0)
@@ -104,7 +108,7 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
         }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            theme.bind(this) { view, palette -> view.setBackgroundColor(palette.keyboardColor) }
+            theme.bind(this) { view, palette -> view.setBackgroundColor(palette.keyboardColor.panelFill()) }
             // A narrower frame hands the freed space to the keys without moving the artwork band.
             val padding = context.dp(4); setPadding(padding, padding, padding, padding)
         }
@@ -119,7 +123,7 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             isClickable = true; isFocusable = true
             theme.bind(this) { view, palette ->
-                val art = CalculatorArtworkDrawable.palette(palette.name)
+                val art = if (ThemeManager.glassActive) null else CalculatorArtworkDrawable.palette(palette.name)
                 val fill = when (role) { 3 -> art?.control ?: palette.altKeyBackgroundColor
                     2 -> palette.accentKeyBackgroundColor
                     1 -> art?.action ?: palette.altKeyBackgroundColor; else -> palette.keyBackgroundColor }
@@ -133,7 +137,11 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
                 val mask = GradientDrawable().apply {
                     setColor(android.graphics.Color.WHITE); cornerRadius = keyRadius
                 }
-                view.background = RippleDrawable(ColorStateList.valueOf((foreground and 0x00ffffff) or 0x24000000), shape, mask)
+                val face = if (ThemeManager.glassActive) {
+                    shape.alpha = if (role == 2) 225 else 158
+                    palette.glassKeySurface(shape, keyRadius, context.dp(1))
+                } else shape
+                view.background = RippleDrawable(ColorStateList.valueOf((foreground and 0x00ffffff) or 0x24000000), face, mask)
             }
             contentDescription = when (key) { "C" -> context.getString(R.string.i18n_m2_calculator_clear); "⌫" -> context.getString(R.string.i18n_m2_calculator_backspace)
                 "÷" -> context.getString(R.string.i18n_m2_calculator_divide); "×" -> context.getString(R.string.i18n_m2_calculator_multiply); "−" -> context.getString(R.string.i18n_m2_calculator_minus); "+" -> context.getString(R.string.i18n_m2_calculator_plus); else -> key }
@@ -151,8 +159,8 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
         header = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             theme.bind(this) { view, palette ->
-                val art = CalculatorArtworkDrawable.palette(palette.name)
-                view.setBackgroundColor(if (art?.family == 1) art.field else palette.keyboardColor)
+                val art = if (ThemeManager.glassActive) null else CalculatorArtworkDrawable.palette(palette.name)
+                view.setBackgroundColor(if (art?.family == 1) art.field else palette.keyboardColor.panelFill())
             }
             // Platform click dispatch avoids CustomGestureView's forced down/up feedback,
             // and a canceled touch therefore never produces calculator feedback.
@@ -160,10 +168,10 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
                 setImageResource(org.fcitx.fcitx5.android.R.drawable.ic_baseline_arrow_back_24)
                 setPadding(context.dp(10), context.dp(10), context.dp(10), context.dp(10))
                 theme.bind(this) { view, palette ->
-                    val art = CalculatorArtworkDrawable.palette(palette.name)
+                    val art = if (ThemeManager.glassActive) null else CalculatorArtworkDrawable.palette(palette.name)
                     view.imageTintList = ColorStateList.valueOf(if (art?.family == 1) art.fieldInk else palette.altKeyTextColor)
                     val shape = GradientDrawable().apply {
-                        setColor(if (art?.family == 1) art.field else palette.keyboardColor); cornerRadius = keyRadius
+                        setColor(if (art?.family == 1) art.field else palette.keyboardColor.panelFill()); cornerRadius = keyRadius
                     }
                     val mask = GradientDrawable().apply {
                         setColor(android.graphics.Color.WHITE); cornerRadius = keyRadius
@@ -182,12 +190,12 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
                 text = context.getString(R.string.i18n_m2_calculator_title); textSize = 16f; includeFontPadding = false
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 theme.bind(this) { view, palette ->
-                    val art = CalculatorArtworkDrawable.palette(palette.name)
+                    val art = if (ThemeManager.glassActive) null else CalculatorArtworkDrawable.palette(palette.name)
                     view.setTextColor(if (art?.family == 1) art.fieldInk else palette.keyTextColor)
                 }
             }, LinearLayout.LayoutParams(-2, -2))
             theme.bind(expression) { view, palette ->
-                val art = CalculatorArtworkDrawable.palette(palette.name)
+                val art = if (ThemeManager.glassActive) null else CalculatorArtworkDrawable.palette(palette.name)
                 view.setTextColor(if (art?.family == 1) art.fieldInk else palette.keyTextColor)
             }
             addView(expression, LinearLayout.LayoutParams(0, -1, 1f).apply {
@@ -206,7 +214,7 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
         }
         val display = LinearLayout(context).apply {
             theme.bind(this) { view, palette ->
-                view.background = CalculatorArtworkDrawable.forTheme(palette.name) ?: GradientDrawable().apply {
+                view.background = if (ThemeManager.glassActive) null else CalculatorArtworkDrawable.forTheme(palette.name) ?: GradientDrawable().apply {
                     setColor(palette.keyBackgroundColor); cornerRadius = context.dp(22).toFloat()
                 }
             }

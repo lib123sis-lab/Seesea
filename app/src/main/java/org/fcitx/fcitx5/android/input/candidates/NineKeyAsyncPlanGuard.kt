@@ -15,6 +15,8 @@ package org.fcitx.fcitx5.android.input.candidates
  * 这三条以前是内联在 `post { }` 里的 `&&` 链，没有单测；抽出来是为了让「过期结果丢弃」这件事可以被钉住。
  */
 internal object NineKeyAsyncPlanGuard {
+    // Both executors are shared by keyboard views. Only deduplicate within the same run.
+    fun key(runId: Long, generation: Int, digits: String) = "$runId:$generation:$digits"
 
     /**
      * @param requestSeq 排队时拿到的序号

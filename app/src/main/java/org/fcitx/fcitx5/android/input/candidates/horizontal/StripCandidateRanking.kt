@@ -11,6 +11,7 @@ import org.fcitx.fcitx5.android.data.lm.CharBigramScorer
 import org.fcitx.fcitx5.android.data.lm.LmCache
 import org.fcitx.fcitx5.android.data.lexicon.PinyinAbbrevIndex
 import org.fcitx.fcitx5.android.input.candidates.ArithmeticSuggestions
+import org.fcitx.fcitx5.android.input.candidates.SyllableCharIndex
 import org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars
 import org.fcitx.fcitx5.android.input.candidates.UnitConversionSuggestions
 import org.fcitx.fcitx5.android.input.bar.CandidateChipType
@@ -19,6 +20,7 @@ import org.fcitx.fcitx5.android.data.contacts.ContactCandidateIndex
 import org.fcitx.fcitx5.android.input.candidates.CandidateLayers
 import org.fcitx.fcitx5.android.input.candidates.CompositeCandidateScore
 import org.fcitx.fcitx5.android.input.candidates.CommonPhrases
+import org.fcitx.fcitx5.android.input.candidates.ExactPhrasePromotion
 import org.fcitx.fcitx5.android.input.candidates.HotwordCandidates
 import org.fcitx.fcitx5.android.data.pinyin.NineKeyPinyinModel
 import org.fcitx.fcitx5.android.input.candidates.CandidateRemainderFilter
@@ -366,16 +368,16 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         val lettersOnlyPreedit = exactQuery.isNotEmpty() &&
             host.panelPreedit.all { it in 'a'..'z' || it == '\'' } &&
             NineKeyLocalCandidates.preedit() == null
-        val singleSyllableInput = lettersOnlyPreedit && SingleSyllableChars.hasReading(exactQuery)
+        // Snapshot once for this frame. Never block a cold first keystroke on
+        // the worker that owns the reading table's initialization lock.
+        val readingRow = if (lettersOnlyPreedit && exactQuery.length in 1..6)
+            SingleSyllableChars.exactCharactersIfReady(exactQuery).orEmpty() else emptyList()
+        val singleSyllableInput = readingRow.isNotEmpty()
         val exactSyllableHead = LinkedHashMap<String, Int>()
-        val exactChars = if (singleSyllableInput) {
-            SingleSyllableChars.exactCharacters(exactQuery).toHashSet()
-        } else {
-            emptySet()
-        }
+        val exactChars = readingRow.toHashSet()
         if (!host.englishMode && lettersOnlyPreedit && exactQuery.length in 1..6) {
             val exactSyllableChars = if (singleSyllableInput) {
-                (SingleSyllableChars.exactCharacters(exactQuery).take(12) +
+                (readingRow.take(12) +
                     SingleSyllableChars.charsOf(exactQuery, 24)).distinct()
             } else {
                 emptyList()
@@ -564,7 +566,9 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         } else emptyList()
         val prefixHead = preferredNativePrefix?.let { listOf(it to byText.getValue(it)) }.orEmpty()
         val singles = if (singleSyllableInput && exactQuery.length >= 2) {
-            SingleSyllableChars.exactCharacters(exactQuery).take(6).mapNotNull { word ->
+            val tags = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
+            val head = SyllableCharIndex.commonHead(exactQuery, readingRow, tags::has)
+            SyllableCharIndex.frequentBackups(head, tags::characterFrequency, exactQuery).mapNotNull { word ->
                 byText[word]?.let { word to it }
             }
         } else exactSyllableHead.toList()
@@ -680,6 +684,10 @@ internal class StripCandidateRanking(private val host: Host, private val queries
                 queries.contacts.unifiedWords.forEach { (text, type) -> append(text, type) }
             } else {
                 queries.contacts.contactsWords.forEach { append(it, CandidateChipType.CONTACT) }
+            }
+            if (nineKeyDigits == null && !host.englishMode && !host.preeditHadCommittedPart &&
+                preedit.startsWith("ns") && org.fcitx.fcitx5.android.data.correction.CorrectionPolicy.read(host.context).near) {
+                ExactPhrasePromotion.neighborParticle(preedit)?.let { append(it, CandidateChipType.SPELL) }
             }
             queries.correctionWords.forEach { append(it, CandidateChipType.NORMAL) }
             // 二.4：单字拼写建议排在整句纠错之后、补全之前，只建议不自动改字。

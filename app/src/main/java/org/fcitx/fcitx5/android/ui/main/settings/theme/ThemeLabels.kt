@@ -25,7 +25,6 @@ object ThemeLabels {
         "MonetLight" -> ctx.getString(R.string.theme_gallery_dynamic) + " · " + ctx.getString(R.string.theme_gallery_light)
         "MonetDark" -> ctx.getString(R.string.theme_gallery_dynamic) + " · " + ctx.getString(R.string.theme_gallery_dark)
         "Everest" -> ctx.getString(R.string.theme_scenery_everest)
-        "Qiantang" -> ctx.getString(R.string.theme_scenery_qiantang)
         "Putuo" -> ctx.getString(R.string.theme_scenery_putuo)
         "Communards" -> ctx.getString(R.string.theme_landmark_communards)
         "Pantheon" -> ctx.getString(R.string.theme_landmark_pantheon)
@@ -58,14 +57,10 @@ object ThemeLabels {
         "Aquarius" -> ctx.getString(R.string.theme_scenery_aquarius)
         "Pisces" -> ctx.getString(R.string.theme_scenery_pisces)
         "Hangzhou" -> ctx.getString(R.string.theme_scene_hangzhou)
-        "Guilin" -> ctx.getString(R.string.theme_scene_guilin)
         "Xinyang" -> ctx.getString(R.string.theme_scene_xinyang)
-        "Erhai" -> ctx.getString(R.string.theme_scene_erhai)
         "Seine" -> ctx.getString(R.string.theme_scene_seine)
         "Thames" -> ctx.getString(R.string.theme_scene_thames)
         "Jinhua" -> ctx.getString(R.string.theme_scene_jinhua)
-        "Journey" -> ctx.getString(R.string.theme_scene_journey)
-        "Haizi" -> ctx.getString(R.string.theme_scene_haizi)
         "Hesse" -> ctx.getString(R.string.theme_scene_hesse)
         "Berlin" -> ctx.getString(R.string.theme_scene_berlin)
         "Paris" -> ctx.getString(R.string.theme_scene_paris)
@@ -76,7 +71,6 @@ object ThemeLabels {
         "Nantaihang" -> ctx.getString(R.string.theme_scenery_nantaihang)
         "Hutiaoxia" -> ctx.getString(R.string.theme_scenery_hutiaoxia)
         "Nalanda" -> ctx.getString(R.string.theme_landmark_nalanda)
-        "Tengwang" -> ctx.getString(R.string.theme_landmark_tengwang)
         "Louvre" -> ctx.getString(R.string.theme_landmark_louvre)
         "MaterialLight" -> ctx.getString(R.string.theme_preset_material_light)
         "MaterialDark" -> ctx.getString(R.string.theme_preset_material_dark)
@@ -90,7 +84,7 @@ object ThemeLabels {
         "DawnMistLight", "DawnMistDark" -> ctx.getString(R.string.theme_gradient_dawn_mist)
         "AuroraLight", "AuroraDark" -> ctx.getString(R.string.theme_gradient_aurora)
         "LagoonLight", "LagoonDark" -> ctx.getString(R.string.theme_gradient_lagoon)
-        // Character themes keep the Chinese family name; custom themes keep their own name.
-        else -> theme.name.substringBefore('·')
+        // Custom ids are persistence keys, never user-facing titles.
+        else -> if (theme is Theme.Custom) custom(ctx, theme) else theme.name.substringBefore('·')
     }
 }

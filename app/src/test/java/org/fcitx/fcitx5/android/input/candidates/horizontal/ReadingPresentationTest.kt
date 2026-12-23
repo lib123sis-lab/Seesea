@@ -6,6 +6,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ReadingPresentationTest {
+    @Test fun unambiguousInitialsBeatAnIsolatedCharacterButKeepPinnedChoices() {
+        for ((code, phrase) in listOf("wbmb" to "我不明白", "jjyw" to "津津有味")) {
+            val hits = CommonReadings.Matches(emptyList(), listOf(phrase), emptyList())
+            fun rank(pin: Boolean) = ReadingPresentation.merge(hits, listOf("甲"), mapOf("甲" to 0),
+                intArrayOf(11), -100, pin, false, code)
+            val (words, tickets) = rank(false)
+            assertEquals(listOf(phrase, "甲"), words.toList())
+            assertEquals(listOf(-100, 11), tickets.toList())
+            assertEquals("甲", rank(true).first.first())
+        }
+    }
+
     @Test fun singleSyllableDropsCompletionsButKeepsExactTicketsAndPins() {
         for ((code, single, noise) in listOf(Triple("ge", "个", "个人"), Triple("du", "读", "对啊"),
             Triple("dui", "对", "对啊"), Triple("sha", "啥", "是啊"), Triple("shua", "刷", "叔"), Triple("chan", "产", "长沙"), Triple("chan", "馋", "淳安"))) {

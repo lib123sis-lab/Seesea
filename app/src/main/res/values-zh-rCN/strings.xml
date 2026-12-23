@@ -61,7 +61,6 @@
     <string name="virtual_keyboard">虚拟键盘</string>
     <string name="clipboard_suggestion_timeout">剪贴板提示超时</string>
     <string name="version">版本</string>
-    <string name="build_time">构建时间</string>
     <string name="build_git_hash">构建 Git 哈希</string>
     <string name="licenses_of_third_party_libraries">第三方库许可证</string>
     <string name="github_repo">GitHub 仓库</string>
@@ -368,7 +367,6 @@
     <string name="theme_group_universe">宇宙</string>
     <string name="theme_group_landmarks">人文景观</string>
     <string name="theme_landmark_nalanda">那烂陀寺</string>
-    <string name="theme_landmark_tengwang">南京</string>
     <string name="theme_landmark_louvre">卢浮宫</string>
     <string name="theme_group_nature">自然风景</string>
     <string name="theme_gradient_dawn_mist">晨雾</string>
@@ -378,7 +376,6 @@
     <string name="theme_scenery_earth">地球</string>
     <string name="theme_scenery_moon">月球</string>
     <string name="theme_scenery_everest">珠穆朗玛峰</string>
-    <string name="theme_scenery_qiantang">钱塘江</string>
     <string name="theme_scenery_putuo">安庆</string>
     <string name="theme_landmark_communards">巴黎公社墙</string>
     <string name="theme_landmark_pantheon">先贤祠</string>

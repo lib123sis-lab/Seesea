@@ -6,7 +6,7 @@ import java.security.MessageDigest
 val prepareBundledVoice by tasks.registering(Sync::class) {
     val archive = layout.projectDirectory.file("src/main/assets/voice/model-qwen3-asr.zip")
     val expected = mapOf(
-        "conv_frontend.onnx" to "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e",
+        "conv_frontend.onnx" to "4be5a99e302566bfa94af3ae394764da02fc141693d70b849531f284ff954a4b",
         "encoder.int8.onnx" to "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9",
         "decoder.int8.onnx" to "4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771",
         "tokenizer/merges.txt" to "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",

@@ -51,6 +51,27 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
             "https://github.com/notofonts/noto-cjk"
         ),
         Entry(
+            R.string.i18n_license_qwen_asr_title,
+            R.string.i18n_license_qwen_asr_summary,
+            "voice/LICENSE-APACHE-2.0.txt",
+            R.string.i18n_license_qwen_asr_note,
+            "https://huggingface.co/Qwen/Qwen3-ASR-0.6B"
+        ),
+        Entry(
+            R.string.i18n_license_silero_title,
+            R.string.i18n_license_silero_summary,
+            "licenses/MIT-silero-vad.txt",
+            R.string.i18n_license_silero_note,
+            "https://github.com/snakers4/silero-vad"
+        ),
+        Entry(
+            R.string.i18n_license_hy_mt_title,
+            R.string.i18n_license_hy_mt_summary,
+            "translation/Hy-MT2-LICENSE.txt",
+            R.string.i18n_license_hy_mt_note,
+            "https://huggingface.co/tencent/Hy-MT2-1.8B-1.25Bit-GGUF"
+        ),
+        Entry(
             R.string.i18n_license_sherpa_title,
             R.string.i18n_license_sherpa_summary,
             "licenses/APACHE-2.0.txt",
@@ -63,6 +84,27 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
             "licenses/APACHE-2.0.txt",
             R.string.i18n_license_paddle_note,
             "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx"
+        ),
+        Entry(
+            R.string.i18n_license_handwritten_title,
+            R.string.i18n_license_handwritten_summary,
+            "licenses/APACHE-2.0.txt",
+            R.string.i18n_license_handwritten_note,
+            "https://huggingface.co/Ismantic/Handwritten"
+        ),
+        Entry(
+            R.string.i18n_license_ncnn_title,
+            R.string.i18n_license_ncnn_summary,
+            "handwriting/handwritten/NCNN-LICENSE.txt",
+            R.string.i18n_license_ncnn_note,
+            "https://github.com/Tencent/ncnn"
+        ),
+        Entry(
+            R.string.i18n_license_casia_title,
+            R.string.i18n_license_casia_summary,
+            "handwriting/CASIA-NOTICE.txt",
+            R.string.i18n_license_casia_note,
+            "https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html"
         ),
         Entry(
             R.string.i18n_license_tegaki_title,

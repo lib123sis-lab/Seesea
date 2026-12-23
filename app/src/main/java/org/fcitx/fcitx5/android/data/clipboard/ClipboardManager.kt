@@ -12,6 +12,8 @@ import androidx.preference.PreferenceManager
 import androidx.room.Room
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
+import org.fcitx.fcitx5.android.data.clipboard.sync.SyncImages
+import org.fcitx.fcitx5.android.data.clipboard.sync.ImagePayload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -274,6 +276,38 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         withContext(coroutineContext) {
             clbDb.clearAllTables()
             updateItemCount()
+        }
+    }
+
+    private val imageUpdates = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    internal val imageRevision: kotlinx.coroutines.flow.StateFlow<Long> get() = imageUpdates
+
+    /** Save only the PNG that our picker just generated, never a subsequently copied system URI. */
+    internal suspend fun rememberSticker(file: java.io.File): Boolean {
+        val observed = generation.get()
+        fun allowed() = enabledPref.getValue() && observed == generation.get()
+        if (!allowed()) return false
+        return withContext(Dispatchers.IO) {
+            mutex.withLock {
+                if (!allowed() || !finishPendingPurge()) return@withLock false
+                if (file.length() !in 1L..ImagePayload.MAX_DATA.toLong()) return@withLock false
+                val bytes = file.readBytes()
+                val duplicate = SyncImages.list(appContext).firstOrNull {
+                    it.mime == "image/png" && it.file.length() == bytes.size.toLong() &&
+                        it.file.readBytes().contentEquals(bytes)
+                }
+                if (!allowed()) return@withLock false
+                if (duplicate == null || !duplicate.file.setLastModified(System.currentTimeMillis())) {
+                    val staged = SyncImages.stage(appContext, ImagePayload.pack(ImagePayload.PNG, bytes))
+                    try {
+                        if (SyncImages.publish(appContext, staged, ::allowed) == null) return@withLock false
+                    } finally {
+                        SyncImages.discard(staged)
+                    }
+                }
+                imageUpdates.value += 1
+                true
+            }
         }
     }
 

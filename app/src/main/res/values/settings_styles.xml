@@ -73,7 +73,7 @@
         <item name="colorOnSurface">@color/settings_text</item>
         <item name="colorOnSurfaceVariant">@color/settings_secondary</item>
         <item name="colorSecondary">@color/settings_accent</item>
-        <item name="android:colorPrimary">@color/settings_background</item>
+        <item name="android:colorPrimary">@color/settings_accent</item>
         <item name="colorAccent">@color/settings_accent</item>
         <item name="colorControlNormal">@color/settings_secondary</item>
         <item name="android:colorControlNormal">@color/settings_secondary</item>
@@ -92,6 +92,18 @@
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Fcitx.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Fcitx.Medium</item>
         <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Fcitx.Large</item>
+        <item name="colorTertiary">@color/settings_accent</item>
+        <item name="colorOnTertiary">@color/settings_background</item>
+        <item name="colorTertiaryContainer">@color/settings_accent_soft</item>
+        <item name="colorOnTertiaryContainer">@color/settings_text</item>
+        <item name="colorSecondaryContainer">@color/settings_accent_soft</item>
+        <item name="colorOnSecondaryContainer">@color/settings_text</item>
+        <item name="colorOnSecondary">@color/settings_background</item>
+        <item name="colorSurfaceVariant">@color/settings_header</item>
+        <item name="colorSurfaceContainerLowest">@color/settings_background</item>
+        <item name="colorSurfaceContainerHighest">@color/settings_header</item>
+        <item name="colorOutline">@color/settings_secondary</item>
+        <item name="android:textColorLink">@color/settings_accent</item>
     </style>
     <!-- Static palette handed to Material's DynamicColors entry point. Keeping the same
          tokens as Theme.FcitxSettingsTheme means day/night, custom character themes and
@@ -116,9 +128,14 @@
         <item name="colorSurfaceContainerHighest">@color/settings_header</item>
         <item name="colorSurfaceVariant">@color/settings_header</item>
         <item name="colorOnSurfaceVariant">@color/settings_secondary</item>
-        <item name="colorOutline">@color/settings_outline</item>
+        <item name="colorOutline">@color/settings_secondary</item>
         <item name="colorOutlineVariant">@color/settings_outline</item>
         <item name="colorControlNormal">@color/settings_secondary</item>
+        <item name="colorTertiary">@color/settings_accent</item>
+        <item name="colorOnTertiary">@color/settings_background</item>
+        <item name="colorTertiaryContainer">@color/settings_accent_soft</item>
+        <item name="colorOnTertiaryContainer">@color/settings_text</item>
+        <item name="android:textColorLink">@color/settings_accent</item>
     </style>
     <style name="ShapeAppearance.Fcitx.Small" parent="ShapeAppearance.Material3.Corner.Small">
         <item name="cornerSize">12dp</item>

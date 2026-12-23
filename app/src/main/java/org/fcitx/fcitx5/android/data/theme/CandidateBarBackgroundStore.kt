@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import android.system.Os
 import android.util.AtomicFile
 import java.io.File
@@ -22,13 +21,6 @@ object CandidateBarBackgroundStore {
 
     fun revision(context: Context): String = preferences(context).getString("revision", "") ?: ""
     private fun scoped(key: String) = key + ":" + ThemeManager.activeTheme.name
-    internal fun isBlurKey(key: String?) = key == "blur" || key == scoped("blur")
-
-    // Existing global values remain the initial defaults until each theme is adjusted.
-    fun blurEnabled(context: Context): Boolean = with(preferences(context)) {
-        getBoolean(scoped("blur"), getBoolean("blur", Build.VERSION.SDK_INT >= 31))
-    }
-    fun setBlurEnabled(context: Context, enabled: Boolean) { preferences(context).edit().putBoolean(scoped("blur"), enabled).apply() }
     fun toolbarBlur(context: Context): Int = with(preferences(context)) {
         getInt(scoped("toolbar-blur"), getInt("toolbar-blur", 60)).coerceIn(0, 100)
     }

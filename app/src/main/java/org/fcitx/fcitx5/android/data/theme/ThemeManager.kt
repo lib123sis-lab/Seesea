@@ -254,24 +254,17 @@ object ThemeManager {
             accent = 0xff874416, spaceBar = 0xaaffffff
         ),
         sceneryTheme(
-            name = "Qiantang", asset = "theme/scenery/qiantang.jpg", isDark = false,
-            base = 0xff706455, keyBackground = 0x99ffffff, keyText = 0xff181b22,
-            accent = 0xff58483b, spaceBar = 0xaaffffff
-        ),
-        sceneryTheme(
             // Keep legacy IDs for stored appearance and keycap data.
             name = "Putuo", asset = "theme/scenery/anqing.webp", isDark = false,
             base = 0xff93501c, keyBackground = 0x99ffffff, keyText = 0xff181b22,
             accent = 0xff76370f, spaceBar = 0xaaffffff
         ),
         landscape("Hangzhou", "scenery", 0xff466657, 0xff265442),
-        landscape("Guilin", "scenery", 0xff656d52, 0xff415038),
         sceneryTheme(
             name = "Xinyang", asset = "theme/scenery/xinyang.webp",
             base = 0xff586d37, keyBackground = 0xdffffef9, keyText = 0xff162611,
             accent = 0xff38521f, spaceBar = 0xeafffdf7
         ),
-        landscape("Erhai", "scenery", 0xff567587, 0xff254b62),
         landscape("Seine", "scenery", 0xff53677b, 0xff30476a),
         landscape("Thames", "scenery", 0xff466785, 0xff165679),
     )
@@ -286,11 +279,6 @@ object ThemeManager {
             name = "Nalanda", asset = "theme/landmark/nalanda.jpg",
             base = 0xff91502b, keyBackground = 0x8cffffff, keyText = 0xff2a1c14,
             accent = 0xffff7c3d20, spaceBar = 0x8cffffff
-        ),
-        sceneryTheme(
-            name = "Tengwang", asset = "theme/landmark/nanjing.webp",
-            base = 0xff705645, keyBackground = 0x8cffffff, keyText = 0xff10221f,
-            accent = 0xff674028, spaceBar = 0x8cffffff
         ),
         sceneryTheme(
             name = "Louvre", asset = "theme/landmark/louvre.jpg", isDark = true,
@@ -313,8 +301,6 @@ object ThemeManager {
             accent = 0xff704331, spaceBar = 0xaaffffff
         ),
         landscape("Jinhua", "landmark", 0xff576579, 0xff455e79),
-        landscape("Journey", "landmark", 0xff42699b, 0xff235c97),
-        landscape("Haizi", "landmark", 0xff865742, 0xff733b2c),
         landscape("Hesse", "landmark", 0xff706147, 0xff704033),
         landscape("Berlin", "landmark", 0xff606368, 0xff393d42),
         landscape("Paris", "landmark", 0xff515151, 0xff343434),
@@ -331,7 +317,6 @@ object ThemeManager {
             "Xinyang" -> return 0xe0dae8bf.toInt() // foliage against the white road
             "Everest" -> return 0xc2ffe0ac.toInt()
             "Putuo" -> return 0xc4ffdcad.toInt()
-            "Qiantang" -> return 0xc0e4ded1.toInt()
             "Seine" -> return 0xbce0d9de.toInt()
             "Thames" -> return 0xbcc4e1ef.toInt()
             "Berlin", "Paris", "Mercury", "Moon" -> return 0xbcd6d6d6.toInt()
@@ -570,14 +555,17 @@ object ThemeManager {
 
     fun isPenguin(theme: Theme = activeTheme) = PenguinTheme.isPenguin(theme)
     fun isCharacter(theme: Theme = activeTheme) = isPenguin(theme)
-    val glassActive get() = GlassPolicy.active(prefs.glassEnabled.getValue(), powerSaveMode, Build.VERSION.SDK_INT)
+    // System broadcasts and every input session refresh this snapshot.
+    // Avoid a PowerManager call for every key, touch and animation frame.
+    val glassActive get() = GlassPolicy.active(prefs.glassEnabled.getValue(),
+        lastSystemState?.second ?: powerSaveMode, Build.VERSION.SDK_INT)
     val powerSaveMode get()=(appContext.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
     /**
      * 上一次看到的系统状态（深色 / 省电）。键盘每次弹出都会调 [refreshSystemState]，
      * 但绝大多数时候系统状态没变；不缓存的话每次都要重读主题偏好、对自定义主题还要
      * 两次 File.exists，再触发一次全键盘 applyTheme。
      */
-    private var lastSystemState: Pair<Boolean, Boolean>? = null
+    @Volatile private var lastSystemState: Pair<Boolean, Boolean>? = null
 
     fun refreshSystemState(): Unit = UiTiming.measure("theme.refreshSystemState", 8L) {
         val dark = appContext.resources.configuration.isDarkMode()
@@ -636,7 +624,7 @@ object ThemeManager {
         if (prefs.dayNightModePrefNames.contains(key)) {
             activeTheme = evaluateActiveTheme()
         } else {
-            if(key!=prefs.penguinAnimation.key && key!=prefs.normalModeTheme.key && key!=prefs.glassEnabled.key) styleRevision++
+            if(key!=prefs.penguinAnimation.key && key!=prefs.normalModeTheme.key) styleRevision++
             fireChange()
         }
     }

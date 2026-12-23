@@ -1,3 +1,8 @@
+## Seesea 0.78 手写资源
+
+- [Handwritten 常用字模型与融合回放](docs/HANDWRITING-FUSION-REPLAY.md) 和 [ncnn 许可](app/src/main/assets/handwriting/handwritten/NCNN-LICENSE.txt)。
+- 笔画方向、字形与相邻字统计来自中国科学院自动化研究所 CASIA-OLHWDB 和 CASIA-HWDB。详见[数据来源及使用条件](app/src/main/assets/handwriting/CASIA-NOTICE.txt)和[评测范围](docs/HANDWRITING-CASIA-RESEARCH.md)。不包含原始笔迹或扫描页。原始数据的使用条件独立于软件许可。
+
 ## 2026-12-18 · Seesea 0.70 交付核对
 
 当前模型、词库及图像依据见 [0.70 资源复核](docs/assets70/README.md) 和 [逐文件摘要](docs/assets70/assets.json)。本轮更新了中英双语模型映射及 jieba 的 MIT 声明。后文保留各阶段原始记录。
@@ -127,3 +132,8 @@ SLX1、readings.tsv 和内部 SQLite 主库均为已有资料的派生格式。�
 旧条目仅作历史记录。当前照片、宇宙六图和南看海道具的许可边界见 [主题复核](docs/theme-clearance-20261216.md)。私人使用声明不代表公开分发许可。
 
 南看海六组配件于 2026-12-16 按用户批准的透明图集换入。当前扩展目录只保留 WebP 运行素材及索引，旧 PNG 不再随源码重复保存。参考图权利及公开分发范围仍需另行确认。详见上方复核表。
+
+## Seesea 0.76 离线语音与翻译
+
+- 语音识别使用 [Qwen3-ASR-0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) 的 INT8 模型，Apache-2.0。模型来源、归档摘要与 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 运行库声明见 [语音资源说明](app/src/main/assets/voice/NOTICE.txt)。语音活动检测使用 [Silero VAD](app/src/main/assets/licenses/MIT-silero-vad.txt)，MIT。
+- [腾讯 Hy-MT2-1.8B](app/src/main/assets/translation/Hy-MT2-LICENSE.txt) 使用 Apache-2.0，Seesea 的量化修改见 [说明](app/src/main/assets/translation/SEESEA-NOTICE.txt)。

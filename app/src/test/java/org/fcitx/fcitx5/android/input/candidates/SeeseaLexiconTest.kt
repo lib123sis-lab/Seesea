@@ -13,13 +13,16 @@ class SeeseaLexiconTest {
         for (table in listOf(cold,
             CommonReadings.build(source.rows.asSequence(), frequencies = source.scores))) {
             for (correct in listOf(false, true)) {
-                for ((code, target) in mapOf("haodebuji" to "好的不急", "gaoshenme" to "搞什么", "yoxi" to "哟西")) {
+                for ((code, target) in mapOf("haodebuji" to "好的不急", "gaoshenme" to "搞什么", "yoxi" to "哟西", "yaoxi" to "哟西")) {
                     val hits = table.lookup(code, correct)
                     val noise = listOf("高什么", "好得不及", "好的布吉")
                     assertEquals(target, hits.merge(noise, false).first())
                     assertEquals(noise.first(), hits.merge(noise, true).first())
                     assertTrue(target in table.lookup(NineKeyCandidateRules.encodeDigits(code), correct).exact)
                 }
+                assertEquals("yo xi", table.readingOf("哟西", "yaoxi"))
+                assertEquals("yao xi", table.readingOf("哟西", "92694"))
+                assertEquals("yo xi", table.readingOf("哟西", "9694"))
                 if (table !== cold) assertEquals(listOf("游戏", "哟西"), table.lookup("youxi", correct).exact.take(2))
             }
         }

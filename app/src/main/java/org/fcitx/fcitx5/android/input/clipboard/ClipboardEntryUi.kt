@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.clipboard
 
+import org.fcitx.fcitx5.android.data.theme.glassKeySurface
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
 import android.content.res.ColorStateList
@@ -88,7 +89,11 @@ class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radi
             GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
         ) }
         theme.bind(this) { view, palette ->
-            view.background = ClipboardCardDrawable(palette, radius, view.resources.displayMetrics.density)
+            val density = view.resources.displayMetrics.density
+            val card = ClipboardCardDrawable(palette, radius, density)
+            view.background = if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive)
+                palette.glassKeySurface(card, radius, density.toInt().coerceAtLeast(1))
+            else card
         }
         add(layout, lParams(matchParent, matchParent))
         addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {

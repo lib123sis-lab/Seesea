@@ -149,6 +149,9 @@ internal object HandwritingFusion {
                 "入" -> first.text == "人"
                 "干" -> first.text == "千"
                 "千" -> first.text == "干"
+                "日", "曰" -> first.text in setOf("日", "曰")
+                "未", "末" -> first.text in setOf("未", "末")
+                "土", "士" -> first.text in setOf("土", "士")
                 else -> false
             }
         val raster = connected && candidates.any {
@@ -157,6 +160,115 @@ internal object HandwritingFusion {
         if (!(structural && gap in 0f..0.12f || raster && gap in 0f..0.06f)) return fused
         // Swap the order only. Keep measured shares intact for uncertainty reporting.
         return listOf(second, first) + fused.drop(2)
+    }
+
+    // Use the existing shape classifier as a vote, never as an independent
+    // source of automatic input. Keep the original shares and all tap choices.
+    fun corroborate(
+        ranked: List<Fused>, tracks: List<Track>, images: List<Image>,
+        shapes: List<String>, suspect: Boolean,
+    ): List<Fused> {
+        if (suspect || ranked.size < 2 || tracks.size < 2 || shapes.isEmpty()) return ranked
+        val stroke = tracks.first()
+        val lead = stroke.score - tracks[1].score
+        if (lead !in 0f..(4 * TEMPERATURE) || ranked.first().share < ranked[1].share) return ranked
+        val raster = images.maxByOrNull { it.probability } ?: return ranked
+        val leader = ranked.first().text
+        if (leader != stroke.text && leader != raster.text || images.any { it.probability !in 0f..1f }) return ranked
+        if (leader == stroke.text && shapes.first() == leader && lead >= .5f) return ranked
+        val vote = when {
+            // A confident OCR result alone can still confuse similar radicals.
+            raster.probability >= .55f && raster.text in shapes -> raster.text
+            // A unique template can resolve a close OCR pair if the stroke
+            // classifier has no clear winner either.
+            lead <= TEMPERATURE && raster.probability < .80f && shapes.size == 1 &&
+                images.any { it.text == shapes.first() && it.probability >= .20f } -> shapes.first()
+            else -> leader
+        }
+        if (leader == raster.text && vote != leader && raster.probability >= .60f &&
+            raster.probability - (images.firstOrNull { it.text == vote }?.probability ?: 0f) > .35f
+        ) return ranked
+
+        val choice = calibratedChoice(ranked, tracks, images, shapes, vote, raster, lead)
+        if (choice.length != 1 || choice[0].code !in 0x4e00..0x9fff) return ranked
+        val index = ranked.indexOfFirst { it.text == choice }
+        if (index !in 1..3) return ranked
+        return ranked.toMutableList().apply { add(0, removeAt(index)) }
+    }
+
+    // Conditional logit from tools/handwriting/train_consensus.py. Only the
+    // synthetic calibration set is used for the coefficients shipped here.
+    private fun calibratedChoice(
+        ranked: List<Fused>, tracks: List<Track>, images: List<Image>, shapes: List<String>,
+        vote: String, raster: Image, lead: Float,
+    ): String {
+        val stroke = tracks.first()
+        fun score(text: String): Float {
+            val p = images.firstOrNull { it.text == text }?.probability
+            var value = if (text == stroke.text) -.214f + 1.255f * stroke.score + 3.101f * lead else 0f
+            if (tracks.any { it.text == text }) value += .194f
+            if (p != null) value += 2.799f * p + 3.238f
+            if (text in shapes) value += 1.267f
+            if (text == shapes.first()) value += 1.157f
+            if (text == shapes.singleOrNull()) value += .462f
+            return value
+        }
+        var best = vote
+        var high = score(vote)
+        val threshold = high + 1.5f
+        for (index in 0 until minOf(4, ranked.size)) {
+            val text = ranked[index].text
+            val value = score(text)
+            if (value > high) {
+                high = value
+                best = text
+            }
+        }
+        if (high <= threshold) return vote
+        val support = images.firstOrNull { it.text == best }?.probability ?: return vote
+        if (support < .25f || best != raster.text && (raster.probability >= .6f || shapes.size != 1)) return vote
+        val weakStroke = stroke.score < .30f && stroke.text !in shapes &&
+            best == raster.text && support >= .40f
+        return if (weakStroke || best in shapes || tracks.any { it.text == best }) best else vote
+    }
+
+    fun withDirections(
+        base: List<Fused>, match: InkDirections.Match?, images: List<Image>,
+    ): List<Fused> {
+        if (match == null || base.isEmpty() || base.first().text.singleOrNull()?.code?.let { it in 0x3400..0x9fff } != true) return base
+        val strong = images.any { it.text == base.first().text && it.probability >= .85f }
+        val ordered = linkedMapOf<String, Fused>()
+        fun add(text: String) {
+            ordered.putIfAbsent(text, base.firstOrNull { it.text == text } ?: Fused(text, 0f, 0f, 0f, 0f))
+        }
+        if (strong || match.margin < .05f) add(base.first().text)
+        add(match.words.first())
+        base.take(3).forEach { add(it.text) }
+        match.words.forEach(::add)
+        // Reserve the existing first ten. A scan-only hint may extend the scrollable tail.
+        base.forEach {
+            if (ordered.size == 10) match.rasterHint?.let(::add)
+            ordered.putIfAbsent(it.text, it)
+        }
+        match.rasterHint?.let(::add)
+        // A unique shape outside the direction alphabet cannot be proposed
+        // by that model. Keep its existing first-page slot without moving the leader.
+        val outside = match.outside ?: return ordered.values.toList()
+        val source = base.indexOfFirst { it.text == outside }
+        if (source != 4 || base[source].fused != 0f) return ordered.values.toList()
+        val result = ordered.values.toMutableList()
+        val index = result.indexOfFirst { it.text == outside }
+        if (index > 4) result.add(4, result.removeAt(index))
+        return result
+    }
+
+    fun withCommon(base: List<Fused>, common: CommonGlyphs?): List<Fused> {
+        if (common == null || base.isEmpty()) return base
+        val words = base.map { it.text }
+        val ordered = common.merge(words)
+        if (ordered == words) return base
+        val byText = base.associateBy { it.text }
+        return ordered.map { word -> byText[word] ?: Fused(word, 0f, 0f, 0f, 0f) }
     }
 
     fun keyboardWords(result: NeuralModel.Fused, connected: Boolean = false, rank: (List<Fused>) -> List<Fused> = { it }): List<String> {
@@ -172,7 +284,9 @@ internal object HandwritingFusion {
             limit = SCROLLABLE_LIMIT,
         )
         val ranked = refine(rank(fused), raster?.candidates.orEmpty(), connected, raster?.suspectTrace == true)
-        return scrollableWords(ranked, raster?.uncertainCandidates.orEmpty(), raster?.suspectTrace == true)
+        val confirmed = corroborate(ranked, tracks, images, result.additional, raster?.suspectTrace == true)
+        val ordered = withCommon(withDirections(confirmed, result.directional, images), result.common)
+        return scrollableWords(ordered, raster?.uncertainCandidates.orEmpty(), raster?.suspectTrace == true)
     }
 
     // A glyph missing from the stroke alphabet can only come from raster recognition.

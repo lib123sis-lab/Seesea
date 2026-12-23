@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
+import org.fcitx.fcitx5.android.ui.common.settingsFill
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import android.content.Context
 import android.content.Intent
@@ -159,7 +160,7 @@ class CustomThemeActivity : AppCompatActivity() {
                     orientation = LinearLayout.VERTICAL
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(22f)
-                        setColor(androidx.core.content.ContextCompat.getColor(context, R.color.settings_header))
+                        settingsFill(context, androidx.core.content.ContextCompat.getColor(context, R.color.settings_header))
                     }
                     clipToOutline = true
                     rows.forEach { addView(it, -1, if (it is LinearLayout) -2 else dp(52)) }

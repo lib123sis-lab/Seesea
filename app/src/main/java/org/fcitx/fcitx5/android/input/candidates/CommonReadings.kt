@@ -379,6 +379,22 @@ internal class CommonReadings private constructor(private val scores: Map<String
     fun partialLeader(code: String, matches: Matches, head: String?): String? {
         if (matches.exact.isEmpty() && code.all { it in 'a'..'z' }) {
             longCompletion(code, matches.abbreviated, head)?.let { return it }
+            // One initial followed by complete syllables (w + ai + ni). Only displace
+            // an unverified fragment, never a known word or an ambiguous expansion.
+            if (code.length in 5..14 && head != null && head.length in 1..2 &&
+                head !in matches.abbreviated && head !in verifiedPairs && head !in scores &&
+                !org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(head) &&
+                matches.abbreviated.any { it.length in 3..5 }) {
+                var leader: String? = null
+                for ((word, reading) in mixed[code.take(2)].orEmpty()) {
+                    if (word.length !in 3..5 || word !in matches.abbreviated ||
+                        reading.first() != code.first() ||
+                        reading.substringAfter(' ').replace(" ", "") != code.drop(1)) continue
+                    if (leader != null && word != leader) return null
+                    leader = word
+                }
+                if (leader != null) return leader
+            }
         }
         if (code.length !in 3..7 || head?.length != 2 || matches.exact.isNotEmpty() ||
             head !in matches.abbreviated || code.any { it !in 'a'..'z' }) return null
@@ -566,6 +582,12 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 bucket.sortBy { priority.getValue(it) }
             }
         }
+        // Match the colloquial input without teaching the pronunciation index 哟 = yao.
+        if (word == "哟西" && letters == "yoxi") {
+            full.getOrPut("yaoxi") { ArrayList(1) }.add(entry)
+            // Nine-key preedit must encode all five pressed keys, not the four of yo xi.
+            full.getOrPut(digits("yaoxi")) { ArrayList(1) }.add(Entry(word, "yao xi"))
+        }
         for (code in listOf(letters, fullDigits)) {
             if (code !in full) longReadings.add(code)
             val bucket = full.getOrPut(code) { ArrayList(1) }
@@ -644,12 +666,28 @@ internal class CommonReadings private constructor(private val scores: Map<String
             return Matches(listOf(word), emptyList(), alternatives - word, gridOnly = gridOnly)
         }
 
+        // Keep the selectable prefix, but let its verified whole reading consume the run first.
+        fun prefixOnly(word: String?): Boolean = !contextual && NineKeyWholeWord.prefixOnly(word, exact)
+
+        fun completePrefix(words: List<String>, partial: (String) -> Boolean = { false }): List<String> {
+            if (contextual || exact.isEmpty()) return words
+            val head = words.firstOrNull() ?: return words
+            if (!prefixOnly(head)) return words
+            val full = exact.firstOrNull { it.length > 1 && it.startsWith(head) && it in words && !partial(it) }
+                ?: return words
+            return words.toMutableList().apply { remove(full); add(0, full) }
+        }
+
         fun exactOnly(): Matches = if (exact.isEmpty()) NONE else Matches(exact, emptyList(), emptyList())
 
         fun inContext(previous: String?): Matches {
-            if (exact.size < 2 || previous.isNullOrBlank()) return this
-            val preferred = ReadingContext.preferred(exact, previous) ?: return this
-            return copy(exact = listOf(preferred) + (exact - preferred), contextual = true)
+            if (previous.isNullOrBlank()) return this
+            val choices = exact.ifEmpty { abbreviated }
+            if (choices.size < 2) return this
+            val preferred = ReadingContext.preferred(choices, previous) ?: return this
+            val ordered = listOf(preferred) + (choices - preferred)
+            return if (exact.isNotEmpty()) copy(exact = ordered, contextual = true)
+            else copy(abbreviated = ordered, contextual = true)
         }
         fun withInitial(word: String?): Matches {
             if (word == null || exact.isNotEmpty()) return this

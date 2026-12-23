@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.candidates.expanded
 
+import org.fcitx.fcitx5.android.data.theme.panelBackground
 import android.graphics.Typeface
 import org.fcitx.fcitx5.android.input.candidates.CandidateTypography
 import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
@@ -435,7 +436,7 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
             if (bottom - top != oldBottom - oldTop) fitRows(bottom - top)
         }
         if (!keyBorder) {
-            themeBackground(theme) { it.barColor }
+            panelBackground(theme) { it.barColor }
         }
 
         add(header, lParams {

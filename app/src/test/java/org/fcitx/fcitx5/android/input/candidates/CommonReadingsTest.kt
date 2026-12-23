@@ -5,6 +5,87 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CommonReadingsTest {
+    @Test fun compressedFirstSyllableOnlyDisplacesUnverifiedFragments() {
+        val table = CommonReadings.build(sequenceOf("我爱你\two ai ni", "你好吗\tni hao ma"))
+        for ((code, phrase) in listOf("waini" to "我爱你", "nhaoma" to "你好吗")) {
+            val hits = table.lookup(code, false)
+            assertEquals(phrase, table.partialLeader(code, hits, "歪尼"))
+            assertNull(table.partialLeader(code, hits.excluding(setOf(phrase)), "歪尼"))
+            assertNull(table.partialLeader(code, hits.copy(exact = listOf("外拟")), "外拟"))
+        }
+        val other = CommonReadings.build(sequenceOf("我爱你\two ai ni", "我爱泥\two ai ni"))
+        assertNull(other.partialLeader("waini", other.lookup("waini", false), "歪尼"))
+    }
+
+    @Test fun wholeReadingsSurviveSingleCharacterAndDigitCollisions() {
+        val table = CommonReadings.build(sequenceOf("我去\two qu", "我来\two lai", "你去\tni qu"))
+        for ((code, word) in listOf("woqu" to "我去", "9678" to "我去", "96524" to "我来", "6478" to "你去")) {
+            val hits = table.lookup(code, false)
+            val prefix = word.take(1)
+            val row = listOf(prefix, "卧铺", "心曲", "我取", word)
+            assertEquals(listOf(word) + row.dropLast(1), hits.completePrefix(row))
+            assertEquals(row, hits.completePrefix(row) { it == word })
+            assertEquals(row, hits.excluding(setOf(word)).completePrefix(row))
+            assertEquals(row, hits.copy(contextual = true).completePrefix(row))
+            assertEquals(row.reversed(), hits.completePrefix(row.reversed()))
+        }
+    }
+
+    @Test fun wholeSyllablesRetainExplicitNamesAndRepeatedChoices() {
+        val row = listOf("吉安", "件", "见", "建")
+        assertEquals("啊", ReadingContext.syllableHead("a", listOf("安", "啊"), null, null))
+        assertEquals("见", ReadingContext.syllableHead("jian", row, null, ""))
+        assertNull(ReadingContext.syllableHead("jian", row, null, "准备去"))
+        assertNull(ReadingContext.syllableHead("ji'an", row, null, ""))
+        assertEquals("建", ReadingContext.syllableHead("jian", row, "建", ""))
+        assertEquals("先", ReadingContext.syllableHead("xian", listOf("西安","先"), null, null))
+        assertNull(ReadingContext.syllableHead("xian", listOf("西安","先"), null, "陕西"))
+        val table = org.fcitx.fcitx5.android.data.ranking.JiebaPos.parse("滑\tv\t2933\n猾\ta\t20")
+        val head = listOf("化","花","华","话")
+        assertEquals(head + listOf("滑","猾"), SyllableCharIndex.frequentBackups(
+            head + listOf("猾","滑"), table::characterFrequency))
+    }
+
+    @Test fun rareFourthSlotsYieldOnlyWithReadingAndFrequencyEvidence() {
+        val row = listOf("同", "通", "痛", "侗", "桶")
+        val counts = mapOf("侗" to 12, "桶" to 2000)
+        assertEquals("桶", SyllableCharIndex.frequentBackups(row, counts::getValue, "tong")[3])
+        assertEquals(row, SyllableCharIndex.frequentBackups(row, { 0 }, "tong"))
+        val fixed = listOf("化", "花", "华", "滑", "话")
+        assertEquals(fixed, SyllableCharIndex.frequentBackups(fixed, { if (it == "滑") 5 else 5000 }, "hua"))
+    }
+
+    @Test fun frequentSingleCharactersKeepTheirReadingAndReachTheFirstPage() {
+        val row = "化花华话画划滑哗桦猾華骅".map { it.toString() }
+        val order = SyllableCharIndex.commonHead("hua", row) { it in listOf("话", "画", "滑", "划") }
+        assertEquals("化花华滑话画划", order.joinToString(""))
+        assertEquals(row.take(3), SyllableCharIndex.commonHead("hua", row.take(3)) { true })
+        val generic = SyllableCharIndex.commonHead("other", row) { it == "划" || it == "哗" }
+        assertEquals(listOf("化", "花", "华", "划", "哗"), generic.take(5))
+        assertEquals(generic.distinct(), generic)
+    }
+
+    @Test fun contextualBoundaries() {
+        val choices = listOf("三文鱼", "上万元")
+        assertEquals("上万元", ReadingContext.preferred(choices, "项目预算： SWY"))
+        assertEquals("三文鱼", ReadingContext.preferred(choices, "点一份swy"))
+        assertNull(ReadingContext.preferred(choices, "预算。swy"))
+        assertNull(ReadingContext.preferred(choices, "价值\nswy"))
+        assertEquals("查理九世", ReadingContext.preferred(listOf("查理九世", "产品介绍"), "重读《cljs"))
+    }
+
+    @Test fun contextBreaksInitialTiesWithoutReplacingPinsOrExactSpellings() {
+        val base = CommonReadings.Matches(emptyList(), listOf("三文鱼", "上万元"), emptyList())
+        val price = base.inContext("整套设备价值swy")
+        assertEquals("上万元", price.merge(listOf("三文鱼"), false).first())
+        assertEquals("三文鱼", price.merge(listOf("三文鱼"), true).first())
+        assertEquals("三文鱼", base.inContext("我想吃").abbreviated.first())
+        assertSame(base, base.inContext("价值。"))
+        val full = base.copy(exact = listOf("三文鱼"))
+        assertSame(full, full.inContext("价值"))
+        assertEquals("三文鱼", base.abbreviated.first())
+    }
+
     @Test fun packedFullWordRequiresUniqueLettersAndDoesNotOverrideShortcuts() {
         val code = "jinjinyouwei"
         val digits = NineKeyCandidateRules.encodeDigits(code)
@@ -173,6 +254,16 @@ class CommonReadingsTest {
                 "tingqingchunde" to "挺青春的", "daiqujian" to "待取件", "shoushiwu" to "手势舞")) {
             assertTrue(code, target in db.lookup(code, false).words)
         }
+        for ((code, word) in listOf("baicubao" to "白醋包", "chencubao" to "陈醋包",
+                "baicaibao" to "白菜包", "suancaibao" to "酸菜包",
+                "kuaididai" to "快递袋", "lajidaijia" to "垃圾袋架",
+                "xiyiningzhu" to "洗衣凝珠", "shoujizhijia" to "手机支架",
+                "jiangyoubao" to "酱油包", "tiaoliaobao" to "调料包")) {
+            assertEquals(word, db.lookup(code, false).wholePhrase(code))
+        }
+        val happy = db.lookup("nikaixinma", false)
+        assertEquals("你开心吗", happy.exact.firstOrNull())
+        assertEquals("你开心吗", happy.wholePhrase("nikaixinma"))
         assertTrue("沃集鲜" in db.lookup("wojixian", false).exact)
         for (key in listOf("huyishi", "hys")) {
             assertTrue(key, "湖一师" in db.lookup(key, false).words)

@@ -1,0 +1,8 @@
+<resources>
+    <string name="lift_title">Keyboard lift</string>
+    <string name="lift_left">Left shortcut</string>
+    <string name="lift_right">Right shortcut</string>
+    <string name="lift_script">Simplified / Traditional</string>
+    <string name="lift_settings_short">Settings</string>
+    <string name="ink_center_shortcut">Handwriting shortcut</string>
+</resources>

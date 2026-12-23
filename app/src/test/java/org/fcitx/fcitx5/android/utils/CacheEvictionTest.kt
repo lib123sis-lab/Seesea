@@ -23,6 +23,17 @@ class CacheEvictionTest {
         assertTrue(voice.exists())
     }
 
+    @Test fun updaterFilesSurviveRestartButAbandonedRangesCanExpire() {
+        val dir = temp.newFolder("updates")
+        val files = listOf("apk", "part", "part.resume", "rebuild").map {
+            dir.resolve("target.$it").apply { writeBytes(ByteArray(9)) }
+        }
+        val now = System.currentTimeMillis()
+        assertEquals(0L, CacheEviction.free(temp.root, 100, true, now))
+        assertTrue(files.all { it.exists() })
+        assertEquals(36L, CacheEviction.free(temp.root, 100, true, now + 90_000_000))
+    }
+
     @Test fun oldestFirstStopsAtQuota() {
         val old = temp.newFile("old").apply { writeBytes(ByteArray(9)); setLastModified(1000L) }
         val keep = temp.newFile("recent").apply { writeBytes(ByteArray(3)) }

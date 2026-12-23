@@ -560,6 +560,13 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     private val digitBuffer: String get() = session.digits
 
     override fun onAction(action: KeyAction, source: KeyActionListener.Source) {
+        // A commit can arrive before Choreographer has shown the last digit.
+        if (digitPublishScheduled && (action is KeyAction.ToggleExpandAction ||
+                action is KeyAction.CommitAction || (action is KeyAction.SymAction &&
+                    (action.sym.sym == FcitxKeyMapping.FcitxKey_space ||
+                        action.sym.sym == FcitxKeyMapping.FcitxKey_Return)))) {
+            publishLocalCandidates()
+        }
         if (action is KeyAction.FcitxKeyAction && (action.act == "," || action.act == ".")) {
             val mark = if (action.act == ",") "，" else "。"
             onAction(KeyAction.CommitAction(mark), source)
@@ -726,12 +733,21 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         if (fixtureTimingActive()) fixtureDigitActionNs = System.nanoTime()
         if (digitPublishScheduled) return
         digitPublishScheduled = true
-        postOnAnimation {
-            digitPublishScheduled = false
-            val actionNs = fixtureDigitActionNs
-            fixtureDigitActionNs = 0L
-            if (isAttachedToWindow) publishLocalCandidates(actionNs)
-        }
+        postOnAnimation(publishDigits)
+    }
+
+    private val publishDigits = Runnable {
+        digitPublishScheduled = false
+        val actionNs = fixtureDigitActionNs
+        fixtureDigitActionNs = 0L
+        if (isAttachedToWindow) publishLocalCandidates(actionNs)
+    }
+
+    private fun cancelDigitPublish() {
+        if (!digitPublishScheduled) return
+        removeCallbacks(publishDigits)
+        digitPublishScheduled = false
+        fixtureDigitActionNs = 0L
     }
 
     /**
@@ -1391,7 +1407,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             usageRevision = NineKeyUsage.revision(),
             dpBuffer = plans.dpCacheBuffer,
             dpSize = plans.dpCacheResult.size,
-            dpStaleBuffer = plans.dpStaleBuffer,
+            planRevision = plans.planRevision,
         ) + if (buffer.length in 4..64) "|${CorrectionPolicy.read(context, true)}" else "|literal"
     }
 
@@ -1426,6 +1442,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         fixtureActionNs: Long = 0L,
         forceSideColumn: Boolean = false,
     ) {
+        cancelDigitPublish()
         val buffer = NineKeyCandidateRules.digitsOnly(digitBuffer)
         if (adaptiveCode.isNotEmpty() && adaptiveCode != buffer) resetAdaptive()
         NineKeyLocalCandidates.exactReadingExtra.value?.let {
@@ -1625,6 +1642,10 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         // segment. Keep it through both merges even if a late sentence worker republishes.
         val learnedLeader = if (frequentExact.isEmpty() || pickedSeg != null || explicitFilter != null) null
             else runCatching { UserCandidateRanker.get(context).repeatedSelection(buffer, baseWords) }.getOrNull()
+                ?.takeUnless { learned ->
+                    syllables.entries(buffer).isEmpty() &&
+                        NineKeyWholeWord.prefixOnly(learned, frequentExact)
+                }
         val joined = NineKeyWholeWord.merge(learnedLeader, dpSentences, baseWords)
         val prioritized = if (learnedLeader == null) NineKeyWholeWord.promote(joined, frequentExact) else joined
         val visibleWords = if (prioritized.size > NineKeyResultLimits.TierQuotas.TOTAL_MAX) {
@@ -1918,7 +1939,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         } else visible
         val move = if (carried == null && !lockedReading && !narrowed && shortcuts.isEmpty() && overrideText == null &&
             currentLearningSession() != null && PinnedCandidates.words(context, buffer).isEmpty())
-            UserCandidateRanker.get(context).sharedMove(recalledWords, buffer) else null
+            UserCandidateRanker.get(context).sharedMove(recalledWords, buffer)?.takeUnless { (from, to) ->
+                to == 0 && exactChars.isEmpty() && common.prefixOnly(recalledWords[from])
+            } else null
         alternate?.let(shortcutWords::add)
         shortcutWords.addAll(tail)
         shortcutWords.addAll(alternatives)
@@ -1971,8 +1994,20 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                     (pickedInitials == null || commonIndex.initialsOf(word, buffer) == pickedInitials)
             }
         } else null
-        val orderedPublished = if (verified == null) corrected else
+        val reserved = if (verified == null) corrected else
             NineKeyWholeWord.reserveInitials(corrected, verified, pickedInitials != null)
+        val orderedPublished = if (freeReading && unclaimed && !focusedTail && carried == null &&
+            (move == null || common.prefixOnly(reserved.firstOrNull())) &&
+            exactChars.isEmpty() &&
+            NineKeySyllableEditor.activeIndex < 0) {
+            val whole = common.completePrefix(reserved) { word -> allSegmentChips.any { it.word == word } }
+            if (buffer.length in 4..6 && !common.contextual && whole.firstOrNull() in common.exact &&
+                whole.first().length == 2 && lexicon != null && move == null) {
+                val peers = ArrayList<String>(8)
+                lexicon.full.appendExact(buffer, peers, max = 8)
+                NineKeyWholeWord.keepPeers(whole, peers) { word -> allSegmentChips.any { it.word == word } }
+            } else whole
+        } else reserved
         // Correct the hint after final ranking without changing native commit spans.
         val compact = if ((selectedKey == null || selectedMixed.isNotEmpty()) && overrideText == null && pickedSegmentation == null &&
             shortcuts.isEmpty() && buffer.length >= 2) {
@@ -2580,6 +2615,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
      * so nothing can outlive its buffer.
      */
     private fun clearLocalState(reason: String = "unknown") {
+        cancelDigitPublish()
         resetAdaptive()
         prefixSession.clear()
         exactReadingEpoch++
@@ -2964,6 +3000,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     }
 
     override fun onDetachedFromWindow() {
+        cancelDigitPublish()
         learningAttachEpoch++
         NineKeyLexicon.removeReadyListener(lexiconReadyListener)
         // 视图真的销毁时丢掉还没跑的深前缀预取（[onDetach] 已经 flush 过一份）。

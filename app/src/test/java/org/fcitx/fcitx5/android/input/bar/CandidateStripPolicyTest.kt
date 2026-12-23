@@ -10,6 +10,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CandidateStripPolicyTest {
+    @org.junit.Test fun liftOnlyCollapsesAnIdleTypingKeyboard() {
+        fun hidden(lift: Boolean = true, main: Boolean = true, translating: Boolean = false,
+                   composing: Boolean = false, local: Boolean = false, inline: Boolean = false) =
+            CandidateStripPolicy.collapseIdle(lift, main, translating, composing, local, inline)
+        org.junit.Assert.assertTrue(hidden())
+        for (visible in listOf(hidden(false), hidden(main = false), hidden(translating = true),
+            hidden(composing = true), hidden(local = true), hidden(inline = true)))
+            org.junit.Assert.assertFalse(visible)
+    }
 
     @Test
     fun engineCandidatesNeedActivePreedit() {

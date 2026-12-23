@@ -65,6 +65,15 @@ abstract class BaseInputView(
                 insetsBottom = max(gesturesBottom, context.navbarFrameHeight())
             }
         }
+        // Legacy Huawei/Honor firmware may expose only the legacy bottom inset.
+        // Never use the IME's own height or reserve space for a hidden navigation bar.
+        if (insetsBottom <= 0 && android.os.Build.VERSION.SDK_INT < 33 &&
+            (android.os.Build.MANUFACTURER.equals("HUAWEI", true) ||
+                android.os.Build.MANUFACTURER.equals("HONOR", true))) {
+            @Suppress("DEPRECATION")
+            return LegacyNavigation.bottom(windowInsets.systemWindowInsetBottom,
+                windowInsets.stableInsetBottom, context.navbarFrameHeight())
+        }
         return insetsBottom
     }
 

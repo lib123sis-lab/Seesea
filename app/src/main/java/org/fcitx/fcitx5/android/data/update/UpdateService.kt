@@ -131,9 +131,24 @@ internal class UpdateService : Service() {
                 val patch = File(dir, delta.sha + ".part")
                 val result = File(dir, full.sha256 + ".rebuild")
                 try {
-                    receive(delta.asset(full), patch, routes, delta.hashes)
+                    val code = update.code
+                    var saved = code?.let { runCatching { UpdateDownloads.find(this, it, delta.sha) }.getOrNull() }
+                    currentCoroutineContext().ensureActive()
+                    if (saved == null) {
+                        receive(delta.asset(full), patch, routes, delta.hashes)
+                        // A read-only or full public volume must not force another 1+ GiB download.
+                        saved = code?.let { runCatching { UpdateDownloads.publish(this, it, delta.sha, patch) }.getOrNull() }
+                        currentCoroutineContext().ensureActive()
+                    }
                     report(getString(R.string.update_rebuilding))
-                    UpdatePlan.restore(source, patch, result, full)
+                    if (saved != null) {
+                        UpdateDownloads.open(this, saved).use {
+                            patch.delete()
+                            UpdatePlan.restore(source, it, result, full)
+                        }
+                    } else {
+                        UpdatePlan.restore(source, patch, result, full)
+                    }
                     AndroidRelease.verify(this, result, update)
                     check(result.renameTo(target))
                     patch.delete()

@@ -30,10 +30,20 @@ internal object FullSpellingOrder {
     fun apply(code: String, words: Array<String>, ids: IntArray, exact: List<String>,
               lookup: (String) -> List<String>, hidden: (String) -> Boolean): Pair<Array<String>, IntArray> {
         val unchanged = words to ids
-        if (code.length !in 5..40 || words.isEmpty() || words.size != ids.size ||
+        if (code.length !in 4..40 || words.isEmpty() || words.size != ids.size ||
             code.any { it !in 'a'..'z' }) return unchanged
         val head = words[0]
         if (head in exact) return unchanged
+        // A two-character word can occupy just four keys. Move its own ticket
+        // only over its literal prefix, never over another complete reading.
+        if (head.length == 1) {
+            val pair = exact.singleOrNull { it.length == 2 && it.startsWith(head) }
+            if (pair != null && !hidden(pair)) {
+                val at = words.indexOf(pair)
+                if (at > 0 && head !in lookup(code)) return StripPromotion.move(words, ids, at, 0)
+            }
+        }
+        if (code.length < 5) return unchanged
         // A unique verified whole word beats an unattested homophone of the same length.
         val whole = exact.singleOrNull()?.takeIf { it.length >= 3 &&
             (it.length == head.length || (head.isNotEmpty() && it.startsWith(head))) }

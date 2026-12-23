@@ -119,13 +119,11 @@ class ThemeListFragment : GlassDynamicListFragment() {
 
     private var overview: GalleryOverview? = null
     private var imageLabel: TextView? = null
-    private var blurRow: androidx.appcompat.widget.SwitchCompat? = null
 
     private fun refreshBackgroundSummary() {
         val present = CandidateBarBackgroundStore.hasImage(requireContext())
         imageLabel?.setText(if (present) R.string.i18n_models_kb_background_present
             else R.string.i18n_models_kb_background_default)
-        blurRow?.visibility = if (present) View.VISIBLE else View.GONE
     }
 
     private fun chooseCandidateImage() {
@@ -145,18 +143,21 @@ class ThemeListFragment : GlassDynamicListFragment() {
 
     private fun LinearLayout.candidateImageControls() {
         if (Build.VERSION.SDK_INT >= 31) {
+            val glass = ThemeManager.prefs.glassEnabled
             val toggle = androidx.appcompat.widget.SwitchCompat(context).apply {
-                id = R.id.candidate_bar_blur
+                id = R.id.keyboard_glass_switch
                 val inset = (16 * resources.displayMetrics.density).toInt()
                 minimumHeight = inset * 3
                 setPadding(inset, 0, inset, 0)
-                setText(R.string.i18n_models_kb_blur)
+                setText(R.string.glass_enabled)
                 textSize = 16f
-                isChecked = CandidateBarBackgroundStore.blurEnabled(context)
-                setOnCheckedChangeListener { _, value -> CandidateBarBackgroundStore.setBlurEnabled(context, value) }
+                isChecked = glass.getValue()
+                setOnCheckedChangeListener { _, checked ->
+                    glass.setValue(checked)
+                    post { if (isAttachedToWindow) themeListAdapter.notifyDataSetChanged() }
+                }
             }
             addView(toggle, LinearLayout.LayoutParams(-1, 0, 1f))
-            blurRow = toggle
         }
         refreshBackgroundSummary()
     }
@@ -342,6 +343,10 @@ class ThemeListFragment : GlassDynamicListFragment() {
                         }
                     }
                 }
+                GallerySection.Characters -> {
+                    header(R.string.theme_group_characters)
+                    add(ThemeListAdapter.Item.Feature(PenguinTheme.Light, PenguinTheme.Dark))
+                }
                 GallerySection.Classic -> {
                     header(GallerySection.Classic.title)
                     cards(presets)
@@ -374,10 +379,9 @@ class ThemeListFragment : GlassDynamicListFragment() {
     private fun updateSelectedThemes(activeTheme: Theme? = null) {
         if (section == null) {
             val root = overview ?: return
-            val character = characterVariant(PenguinTheme.Light, PenguinTheme.Dark)
-            root.populate(character, ::chooseAppearance, { navigateWithAnim(SettingsRoute.FontLibrary) },
+            root.populate(::chooseAppearance, { navigateWithAnim(SettingsRoute.FontLibrary) },
                 ::chooseCandidateImage, { imageLabel = it }, { candidateImageControls() },
-                { previewTheme(character) }, ::openSection)
+                ::openSection)
             return
         }
         val active = activeTheme ?: ThemeManager.activeTheme
@@ -487,7 +491,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
             actions += getString(R.string.theme_customize) to { customizeTheme(theme) }
         }
         ctx.showSettingsActions(
-            if (theme is Theme.Custom) ThemeLabels.custom(ctx, theme) else ThemeLabels.of(ctx, theme),
+            ThemeLabels.of(ctx, theme),
             actions.map { it.first }
         ) { index ->
             actions[index].second()
@@ -533,7 +537,6 @@ class ThemeListFragment : GlassDynamicListFragment() {
     override fun onDestroyView() {
         overview = null
         imageLabel = null
-        blurRow = null
         ThemeManager.removeOnChangedListener(onThemeChangeListener)
         super.onDestroyView()
     }

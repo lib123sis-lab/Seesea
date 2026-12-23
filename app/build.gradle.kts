@@ -158,7 +158,13 @@ android {
         ignoreAssetsPattern = "verified-vocabulary.tsv:common-readings.tsv:daily-vocabulary.tsv:personal-vocabulary.tsv:music-vocabulary.tsv:hotwords.tsv:t9-full.txt:!.svn:!.git:!.ds_store:!*.scc:.*:CVS:thumbs.db:picasa.ini:*~:modern-cn.dict:daily-cn.dict:personal-cn.dict:v056-daily-source.txt:v056-additions-source.txt:daily-customphrase:vocabulary-v054.json:model-en.zip:model-cn.zip:model-qwen3-asr.zip:word-trigram.bin:word-trigram.meta.json:word-bigram.meta.json:angry.png:battlecat.png:calculator_8f.png:celebration.png:celebration_8f.png:confused.png:focused.png:fox.png:goodbye.png:handwriting_8f.png:idle_8f.png:penguin.png:proud.png:puzzled.png:reading_8f.png:resting.png:shy.png:smile.png:stretch.png:success.png:success_8f.png:surprised.png:thinking.png:thinking_8f.png:translation_8f.png:typing_8f.png:warning.png:welcome.png:welcome_8f.png"
         // The bigram model is mmapped straight from the APK (AssetFileDescriptor), so it must be
         // stored instead of deflated.
-        noCompress += "bin"
+        // CodeTable reads keyboards/*.bin sequentially on a background
+        // thread. Let AAPT compress those six tables, keeping mapped files
+        // and handwriting model access unchanged.
+        noCompress += listOf(
+            "vocab.bin", "zh-bigram.bin", "word-bigram.bin", "word-trigram.bin",
+            "directional.bin", "ink-centroids.bin", "ink-pairs.bin", "ink-raster.bin", "model.ncnn.bin"
+        )
         noCompress += "gguf"
         noCompress += listOf("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx")
         // Only the ranking ONNX needs openFd. Sherpa streams deflated assets.

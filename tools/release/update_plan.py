@@ -27,6 +27,9 @@ def write_patch(base, target, output):
             start, end = offset(a, prev), offset(b, entry)
             if end < pos:
                 raise ValueError('overlap')
+            # offset() reads the local header. Compare payloads after names and alignment padding.
+            a.seek(start)
+            b.seek(end)
             left = size
             while left:
                 n = min(BLOCK, left)

@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import android.annotation.SuppressLint
+import org.fcitx.fcitx5.android.data.theme.glassKeySurface
 import android.content.Context
 import android.graphics.Typeface
 import android.view.Gravity
@@ -9,7 +10,7 @@ import android.view.Menu
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.PopupMenu
+import org.fcitx.fcitx5.android.ui.common.glassPopup
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.edit
@@ -81,7 +82,6 @@ class NineKeySideColumn(
         private const val SWIPE_THRESHOLD_DP = 18f
         private const val SEGMENT_SWIPE_DP = 24f
         private const val EDGE_DRAG_DP = 6f
-        private const val CROSSFADE_MS = 120L
         /** 实锤 2：左栏最多铺 4 行音节候选，其余滚动可达。 */
         private const val MAX_SYLLABLE_ROWS = 4
         private const val MIN_WIDTH_DP = 48
@@ -187,7 +187,6 @@ class NineKeySideColumn(
             if (resolved == widthDp) return
             widthDp = resolved
             prefs().edit { putInt(KEY_WIDTH_DP, resolved) }
-            applyWidth()
             onWidthChanged?.invoke(resolved)
         }
 
@@ -210,8 +209,7 @@ class NineKeySideColumn(
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER
-        // 用户反馈 ①：容器 x 起点在键盘 0 位置，内部自己留 8dp 边距，槽位块才不会顶出屏幕。
-        setPadding(dp(5f), 0, dp(5f), 0)
+
         setWillNotDraw(false)
         clipToPadding = false
         clipChildren = false
@@ -219,10 +217,12 @@ class NineKeySideColumn(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        applyWidth()
+        // The host owns both the side width and all four row margins. An
+        // unmodified column retains its proportional width on reattachment.
+        if (prefs().getInt(KEY_WIDTH_DP, 0) > 0) onWidthChanged?.invoke(widthDp)
     }
 
-    /** L6: symbols ↔ segments switches with a short cross-fade; height stays locked. */
+    /** Preserve the column surface across symbol and reading changes. */
     private fun beginMode(next: Mode) {
         if (mode == next) {
             animate().cancel()
@@ -238,8 +238,8 @@ class NineKeySideColumn(
         if (next != Mode.HINTS) visibleInitials = emptyList()
         if (next != Mode.IDLE) idleSlotColumn = null
         animate().cancel()
-        alpha = 0f
-        animate().alpha(1f).setDuration(CROSSFADE_MS).start()
+        // Do not blank the whole strip while rapid input changes the active reading.
+        alpha = 1f
     }
 
     /**
@@ -450,14 +450,14 @@ class NineKeySideColumn(
                 scaleMode = AutoScaleTextView.Mode.Proportional
                 // 用户反馈 ①：文字在块内居中；块 = 槽位矩形，点击热区也就是这块。
                 gravity = Gravity.CENTER
-                setTextColor(theme.altKeyTextColor)
+                setTextColor(sideInk(false))
                 typeface = if (text == selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 KeyboardTypeface.apply(this)
                 setPadding(dp(2f), 0, dp(2f), 0)
                 background = null
                 // 用户反馈 ①④：4 个槽位等分整栏、从第 1 行开始；间距取主键盘 keyVerticalMargin。
                 layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                    val gap = dp(ThemeManager.prefs.keyVerticalMargin.getValue().toFloat())
+                    val gap = verticalGap
                     topMargin = gap
                     bottomMargin = gap
                 }
@@ -475,7 +475,7 @@ class NineKeySideColumn(
         repeat(MAX_SYLLABLE_ROWS - items.take(MAX_SYLLABLE_ROWS).size) {
             addChild(TextView(context).apply {
                 layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                    val gap = dp(ThemeManager.prefs.keyVerticalMargin.getValue().toFloat())
+                    val gap = verticalGap
                     topMargin = gap
                     bottomMargin = gap
                 }
@@ -564,7 +564,7 @@ class NineKeySideColumn(
     }
     private val splitRows by lazy(LazyThreadSafetyMode.NONE) {
         NineKeySplitRows(
-            context, theme, gestures, ::slotBackground,
+            context, theme, gestures, ::slotBackground, ::sideInk,
             setActiveLabel = { activeRowLabel = it },
             commitAll = { onCommitAll?.invoke() },
             select = { initials, index ->
@@ -584,7 +584,7 @@ class NineKeySideColumn(
         // already detached or the popup could not attach to the IME window. Every step is guarded
         // and recorded so the next report carries an actionable stack instead of a silent exit.
         try {
-            val popup = PopupMenu(context, anchor)
+            val popup = glassPopup(context, anchor)
             rows.forEachIndexed { menuIndex, row ->
                 val count = row.candidateCount.takeIf { it > 0 } ?: runCatching {
                     onSegmentationCount?.invoke(row)
@@ -639,7 +639,7 @@ class NineKeySideColumn(
         view.textSize = 16f
         view.alignLeft = false
         view.gravity = Gravity.CENTER
-        view.setTextColor(theme.altKeyTextColor)
+        view.setTextColor(sideInk(false))
         view.typeface = Typeface.DEFAULT
         KeyboardTypeface.apply(view)
         view.setPadding(dp(2f), 0, dp(2f), 0)
@@ -664,10 +664,32 @@ class NineKeySideColumn(
     }
 
     // 左栏共用圆角底板，分隔线随拼音列表滚动。
+    private val sideStyle by lazy { org.fcitx.fcitx5.android.data.theme.KeycapStyle.read(context, theme.name) }
+    private fun sideInk(active: Boolean): Int {
+        val key = when {
+            active -> theme.accentKeyBackgroundColor
+            glass -> androidx.core.graphics.ColorUtils.setAlphaComponent(theme.keyBackgroundColor, 120)
+            else -> theme.altKeyBackgroundColor
+        }
+        val ink = if (active) theme.accentKeyTextColor else theme.altKeyTextColor
+        val base = androidx.core.graphics.ColorUtils.setAlphaComponent(theme.backgroundColor, 255)
+        val surface = androidx.core.graphics.ColorUtils.compositeColors(key, base)
+        if (androidx.core.graphics.ColorUtils.calculateContrast(ink, surface) >= 4.5) return ink
+        return if (androidx.core.graphics.ColorUtils.calculateContrast(android.graphics.Color.WHITE, surface) >= 4.5)
+            android.graphics.Color.WHITE else android.graphics.Color.BLACK
+    }
+    private val landscape get() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    private val verticalGap get() = with(ThemeManager.prefs) {
+        dp((if (landscape) keyVerticalMarginLandscape else keyVerticalMargin).getValue().toFloat())
+    }
+    private val glass = ThemeManager.glassActive
+    private val sideGap = ThemeManager.prefs.run {
+        dp((if (landscape) keyHorizontalMarginLandscape else keyHorizontalMargin).getValue().toFloat())
+    }
     private val columnSurface by lazy { slotBackground() }
-    private val columnInset = dp(ThemeManager.prefs.keyVerticalMargin.getValue().toFloat())
+    private val columnInset = verticalGap
     private val separator = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = theme.altKeyTextColor
+        color = sideInk(false)
         alpha = 76
         strokeWidth = resources.displayMetrics.density.coerceAtLeast(1f)
     }
@@ -685,7 +707,7 @@ class NineKeySideColumn(
         val rows = scroller?.getChildAt(0) as? LinearLayout ?: this
         val dy = if (scroller == null) 0 else scroller.top + rows.top - scroller.scrollY
         val inset = columnInset
-        val edge = paddingLeft + dp(6f)
+        val edge = paddingLeft + dp(6f) + if (glass) sideGap else 0
         val save = canvas.save()
         canvas.clipRect(0, inset, width, height - inset)
         super.dispatchDraw(canvas)
@@ -700,17 +722,35 @@ class NineKeySideColumn(
     }
 
     private fun slotBackground(
-        @androidx.annotation.ColorInt color: Int = theme.altKeyBackgroundColor,
+        @androidx.annotation.ColorInt color: Int = if (glass) theme.keyBackgroundColor else theme.altKeyBackgroundColor,
     ): Drawable {
         val prefs = ThemeManager.prefs
+        if (glass) {
+            val radius = when {
+                sideStyle.roundness > 0 -> dp(24f * sideStyle.roundness / 100f)
+                prefs.keyRadius.getValue() == 4 -> dp(11f)
+                else -> dp(prefs.keyRadius.getValue().toFloat())
+            }.toFloat()
+            val fill = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = radius
+                setColor(color)
+                alpha = if (color == theme.accentKeyBackgroundColor) 235 else 120
+            }
+            // Inset the complete face once so the outer gutter shows only the keyboard backdrop.
+            val face = theme.glassKeySurface(fill, radius, dp(1f))
+            return android.graphics.drawable.InsetDrawable(face, sideGap, verticalGap, sideGap, verticalGap)
+        }
         return shadowedKeyBackgroundDrawable(
             color,
             theme.keyShadowColor,
-            if (theme.iceKeyboardPalette() != null && prefs.keyRadius.getValue() == 4)
-                dp(26f).toFloat() else dp(prefs.keyRadius.getValue().toFloat().coerceAtLeast(13f)).toFloat(),
+            when {
+                sideStyle.roundness > 0 -> dp(24f * sideStyle.roundness / 100f)
+                theme.iceKeyboardPalette() != null && prefs.keyRadius.getValue() == 4 -> dp(8f)
+                else -> dp(prefs.keyRadius.getValue().toFloat())
+            }.toFloat(),
             dp(1f),
-            dp(prefs.keyHorizontalMargin.getValue().toFloat()),
-            dp(prefs.keyVerticalMargin.getValue().toFloat()),
+            dp((if (landscape) prefs.keyHorizontalMarginLandscape else prefs.keyHorizontalMargin).getValue().toFloat()),
+            verticalGap,
         )
     }
 
@@ -733,19 +773,6 @@ class NineKeySideColumn(
 
     override fun onTouchEvent(ev: MotionEvent): Boolean =
         gestures.touch(ev) || super.onTouchEvent(ev)
-
-    /**
-     * #47: this only resizes the column itself. The host keyboard is expected to react to
-     * [requestedWidthDp] and shift its digit rows; that call site is wired by the Lead.
-     */
-    private fun applyWidth() {
-        val params = layoutParams ?: return
-        val target = dp(widthDp.toFloat())
-        if (params.width == target) return
-        params.width = target
-        layoutParams = params
-        requestLayout()
-    }
 
     private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

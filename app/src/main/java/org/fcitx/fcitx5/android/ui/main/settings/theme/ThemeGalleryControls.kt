@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
+import org.fcitx.fcitx5.android.ui.common.settingsFill
 import android.graphics.Canvas
-import org.fcitx.fcitx5.android.data.theme.KeyboardAppearance
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -20,10 +20,10 @@ import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PenguinAppearance
 import splitties.dimensions.dp
 import org.fcitx.fcitx5.android.data.theme.AppearanceFonts
 import org.fcitx.fcitx5.android.data.theme.KeyboardFontFamily
-import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 
 internal enum class GallerySection(val title: Int, val detail: Int) {
+    Characters(R.string.theme_group_characters, R.string.i18n_theme_character_nankanhai),
     Classic(R.string.theme_gallery_classic, R.string.theme_gallery_classic_detail),
     Places(R.string.theme_gallery_places, R.string.theme_gallery_places_detail),
     Universe(R.string.theme_group_universe, R.string.theme_gallery_universe_detail),
@@ -32,8 +32,8 @@ internal enum class GallerySection(val title: Int, val detail: Int) {
 }
 
 private fun View.color(attr: Int) = MaterialColors.getColor(this, attr)
-private fun View.rounded(fill: Int, radius: Int) = GradientDrawable().also {
-    it.setColor(fill)
+private fun View.rounded(fill: Int, radius: Int, card: Boolean = false) = GradientDrawable().also {
+    if (card) it.settingsFill(context, fill) else it.setColor(fill)
     it.cornerRadius = dp(radius).toFloat()
 }
 
@@ -67,15 +67,15 @@ internal fun LinearLayout.galleryControls(
 
 /** Use the measured window, including split screen, to choose stacked or side-by-side panels. */
 internal class GalleryOverview(context: android.content.Context) : LinearLayout(context) {
-    fun populate(character: Theme, choose: (PenguinAppearance) -> Unit, font: () -> Unit,
+    fun populate(choose: (PenguinAppearance) -> Unit, font: () -> Unit,
                  image: () -> Unit, bind: (TextView) -> Unit, extra: LinearLayout.() -> Unit,
-                 preview: () -> Unit, open: (GallerySection) -> Unit) {
+                 open: (GallerySection) -> Unit) {
         removeAllViews()
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
-                background = rounded(androidx.core.content.ContextCompat.getColor(context, R.color.settings_header), 22)
+                background = rounded(androidx.core.content.ContextCompat.getColor(context, R.color.settings_header), 22, card = true)
                 clipToOutline = true
                 setPadding(dp(6), dp(5), dp(6), dp(3))
                 galleryControls(ThemeManager.appearanceMode, choose)
@@ -83,7 +83,6 @@ internal class GalleryOverview(context: android.content.Context) : LinearLayout(
                 galleryImageRow(image, bind)
                 extra()
             })
-            addView(characterCard(character, preview))
         })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -117,20 +116,17 @@ internal class GalleryOverview(context: android.content.Context) : LinearLayout(
         } ?: 0
         val available = (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0)
         val gap = if (available < dp(500)) dp(4) else dp(10)
-        val budget = (available - gap * (if (wide) 1 else 2)).coerceAtLeast(0)
-        val count = rows + if (wide) 1 else 6
-        val unit = minOf(dp(if (tablet) 88 else 48), (budget - dp(8)).coerceAtLeast(0) / count)
-        val settingsHeight = minOf(budget, unit * rows + dp(8))
-        val heroHeight = minOf(dp(if (tablet) 260 else 124), (budget - settingsHeight - (if (wide) 0 else unit * 5)).coerceAtLeast(0))
+        val linksCount = GallerySection.values().size
+        val budget = (available - if (wide) 0 else gap).coerceAtLeast(0)
+        val unit = minOf(dp(if (tablet) 88 else 48), (budget - dp(8)).coerceAtLeast(0) /
+            maxOf(1, if (wide) rows else rows + linksCount))
+        val settingsHeight = if (wide) minOf(budget, dp(if (tablet) 110 else 60) * rows + dp(8))
+            else minOf(budget, unit * rows + dp(8))
         settings?.layoutParams?.height = settingsHeight
-        (controls?.getChildAt(1)?.layoutParams as? LinearLayout.LayoutParams)?.apply {
-            height = heroHeight
-            topMargin = gap
-        }
-        val controlHeight = heroHeight + gap + settingsHeight
-        val linkHeight = if (wide && tablet) controlHeight
-            else minOf(dp(if (tablet) 94 else 62) * 5, if (wide) available else budget - heroHeight - settingsHeight)
-        val iconSize = minOf(dp(if (tablet) 44 else 36), (linkHeight / 5 - dp(8)).coerceAtLeast(0))
+        val controlHeight = settingsHeight
+        val linkHeight = minOf(dp(if (tablet) 94 else 68) * linksCount,
+            if (wide) available else budget - settingsHeight)
+        val iconSize = minOf(dp(if (tablet) 44 else 36), (linkHeight / linksCount - dp(8)).coerceAtLeast(0))
         (getChildAt(1) as? LinearLayout)?.let { links ->
             for (index in 0 until links.childCount) {
                 val row = links.getChildAt(index) as? LinearLayout ?: continue
@@ -152,80 +148,6 @@ internal class GalleryOverview(context: android.content.Context) : LinearLayout(
     }
 }
 
-private fun LinearLayout.characterCard(character: Theme, preview: () -> Unit): View {
-    val appearance = KeyboardAppearance.capture(context, character, ThemeManager.prefs.keyBorder.getValue())
-    val deck = if (appearance.border) character.backgroundColor else character.keyboardColor
-    fun ink(color: Int) = appearance.style.readableInk(color, 0, deck)
-    val accent = character.accentKeyBackgroundColor
-    return LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(18), 0, dp(10), 0)
-        background = appearance.backdrop(context)
-        outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: android.graphics.Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, dp(22).toFloat())
-            }
-        }
-        clipToOutline = true
-        val edge = rounded(0, 22).apply { setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 88)) }
-        foreground = RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, 36)),
-            edge, rounded(-1, 22))
-        isSelected = ThemeManager.isCharacter(ThemeManager.activeTheme)
-        val name = character.name.substringBefore('·')
-        contentDescription = context.getString(R.string.i18n_misc_theme_preview, name)
-        setOnClickListener { preview() }
-        addView(object : LinearLayout(context) {
-            val caption = TextView(context).apply {
-                setText(R.string.theme_group_characters)
-                setTextColor(ink(accent))
-                textSize = 12f
-                letterSpacing = 0.08f
-                setSingleLine()
-            }
-            val heading = TextView(context).apply {
-                text = name
-                setTextColor(ink(character.keyTextColor))
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setSingleLine()
-            }
-            init {
-                orientation = VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(caption)
-                addView(heading)
-            }
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val h = MeasureSpec.getSize(heightMeasureSpec)
-                caption.visibility = if (h >= dp(76)) VISIBLE else GONE
-                heading.textSize = if (h >= dp(76)) 26f else 18f
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            }
-        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        addView(object : android.widget.ImageView(context) {
-            val brush = Paint(Paint.ANTI_ALIAS_FLAG)
-            override fun onDraw(canvas: Canvas) {
-                val radius = minOf(height * .52f, width * .44f)
-                brush.color = ColorUtils.setAlphaComponent(accent, 32)
-                canvas.drawCircle(width / 2f, height * .56f, radius, brush)
-                brush.color = ColorUtils.setAlphaComponent(accent, 68)
-                canvas.drawCircle(width * .11f, height * .22f, dp(3).toFloat(), brush)
-                canvas.drawCircle(width * .89f, height * .69f, dp(5).toFloat(), brush)
-                super.onDraw(canvas)
-            }
-        }.apply {
-            setImageBitmap(ThemeFeatureArt.load(resources, character.name))
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setPadding(0, dp(2), 0, dp(2))
-        }, LinearLayout.LayoutParams(0, MATCH_PARENT, .85f))
-        addView(TextView(context).apply {
-            text = "›"
-            textSize = 26f
-            setTextColor(ink(character.keyTextColor))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        })
-    }
-}
-
 internal fun LinearLayout.galleryLinks(
     open: (GallerySection) -> Unit
 ) {
@@ -233,7 +155,7 @@ internal fun LinearLayout.galleryLinks(
     val ink = color(com.google.android.material.R.attr.colorOnSurface)
     val accent = org.fcitx.fcitx5.android.ui.main.SettingsPalette.menuAccent(context)
     val secondary = color(com.google.android.material.R.attr.colorOnSurfaceVariant)
-    background = rounded(surface, 22)
+    background = rounded(surface, 22, card = true)
     clipToOutline = true
     val sections = GallerySection.values()
     val presets = ThemeManager.BuiltinThemes.count {
@@ -248,10 +170,10 @@ internal fun LinearLayout.galleryLinks(
         val detail = when (section) {
             GallerySection.Classic -> context.getString(section.detail, presets)
             GallerySection.Places -> context.getString(section.detail,
-                ThemeManager.SceneryThemes.size + ThemeManager.LandmarkThemes.size)
+                ThemeManager.SceneryThemes.size, ThemeManager.LandmarkThemes.size)
             GallerySection.Universe -> context.getString(section.detail, ThemeManager.UniverseThemes.size)
             GallerySection.Gradient -> context.getString(section.detail, ThemeManager.GradientThemes.size / 2)
-            GallerySection.Custom -> context.getString(section.detail)
+            GallerySection.Characters, GallerySection.Custom -> context.getString(section.detail)
         }
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -311,6 +233,14 @@ private fun LinearLayout.galleryIcon(section: GallerySection, accent: Int): View
         override fun onDraw(canvas: Canvas) {
             canvas.scale(width / 40f, height / 40f)
             when (section) {
+                GallerySection.Characters -> {
+                    canvas.drawOval(11f, 9f, 29f, 32f, brush)
+                    canvas.drawCircle(17f, 16f, 1f, brush)
+                    canvas.drawCircle(23f, 16f, 1f, brush)
+                    canvas.drawLine(18f, 20f, 22f, 20f, brush)
+                    canvas.drawLine(11f, 19f, 7f, 26f, brush)
+                    canvas.drawLine(29f, 19f, 33f, 26f, brush)
+                }
                 GallerySection.Classic -> {
                     canvas.drawCircle(20f, 20f, 10f, brush)
                     canvas.drawCircle(15f, 19f, 1f, brush)

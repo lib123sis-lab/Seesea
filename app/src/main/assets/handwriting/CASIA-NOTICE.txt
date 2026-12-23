@@ -1,0 +1,15 @@
+Seesea offline handwriting models
+
+Training data from the Institute of Automation, Chinese Academy of Sciences (CASIA).
+CASIA-OLHWDB and CASIA-HWDB 1.0, 1.1 and 1.2 isolated characters
+and 2.0, 2.1 and 2.2 text pages. Official training partitions supply
+directional and raster statistics and frequent character pairs.
+The test partitions are used for evaluation only. The institute retains
+copyright in the original samples. No original trajectories, images or pages are included.
+Use of the original samples is restricted to academic research by the applicant group.
+The software license does not relicense the datasets or imply permission to redistribute them.
+
+C.-L. Liu, F. Yin, D.-H. Wang, Q.-F. Wang, CASIA online and offline Chinese
+handwriting databases, ICDAR 2011, Beijing, China, pp. 37-41.
+https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html
+https://nlpr.ia.ac.cn/databases/handwriting/Download.html

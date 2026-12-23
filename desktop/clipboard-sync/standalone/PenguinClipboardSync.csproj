@@ -19,8 +19,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <DebugType>embedded</DebugType>
-    <Version>0.70</Version>
+    <DebugType>none</DebugType>
+    <Version>0.78</Version>
     <FileVersion>$(Version)</FileVersion>
     <AssemblyVersion>$(Version).0.0</AssemblyVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

@@ -93,7 +93,9 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
      */
     val layoutButton = TextView(ctx).apply {
         gravity = Gravity.CENTER
-        textSize = 15f
+        includeFontPadding = false
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        textSize = 20f
         isClickable = true
         isFocusable = true
         isSingleLine = true
@@ -129,7 +131,11 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
             "sp_ms" -> ctx.getString(R.string.custom_ms)
             else -> label
         }
-        layoutButton.textSize = if (layoutButton.text.length > 2) 12f else 15f
+        layoutButton.textSize = when (layoutButton.text.length) {
+            1 -> 22f
+            2 -> 19f
+            else -> 13f
+        }
         layoutButton.contentDescription = ctx.getString(R.string.i18n_m2_toolbar_layout) + " · " + label
     }
 

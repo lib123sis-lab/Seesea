@@ -12,6 +12,18 @@ import org.junit.Test
  * smartReorder experiment was rolled back for main-thread cost).
  */
 class ExactPhrasePromotionTest {
+    @Test fun completeReadingsAndAlternativeTickets() {
+        for ((head, word) in listOf("说" to "越孤独", "里" to "你毕业")) {
+            val result = ExactPhrasePromotion.promote(arrayOf(head, word), intArrayOf(7, 12), word)
+            assertArrayEquals(arrayOf(word, head), result.first)
+            assertArrayEquals(intArrayOf(12, 7), result.second)
+        }
+        val result = ExactPhrasePromotion.placeAlternative(arrayOf("那你", "😲", "哪里", "纳尼"), intArrayOf(4, -99999, 6, 8), "纳尼")
+        assertArrayEquals(arrayOf("那你", "😲", "纳尼", "哪里"), result.first)
+        assertArrayEquals(intArrayOf(4, -99999, 8, 6), result.second)
+        org.junit.Assert.assertEquals("那你", ExactPhrasePromotion.neighborParticle("nsni"))
+    }
+
 
     @Test
     fun exactCodePhraseWinsTheFirstChip() {

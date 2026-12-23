@@ -11,7 +11,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.ImageView
 import android.widget.TextView
-import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
@@ -23,7 +22,6 @@ import org.fcitx.fcitx5.android.utils.LongClickPreference
 import org.fcitx.fcitx5.android.utils.setup
 import org.fcitx.fcitx5.android.utils.addCategory
 import org.fcitx.fcitx5.android.utils.addPreference
-import org.fcitx.fcitx5.android.utils.formatDateTime
 import org.fcitx.fcitx5.android.utils.settingsNavigationSource
 import org.fcitx.fcitx5.android.utils.sectionEntryMotion
 import androidx.preference.Preference
@@ -77,7 +75,10 @@ class AboutFragment : PaddingPreferenceFragment() {
             val website = "https://lib123sis-lab.github.io/Seesea/"
             val repo = "https://github.com/lib123sis-lab/Seesea"
             addPreference(LongClickPreference(context).apply {
-                setup(context.getString(R.string.seesea_site), website) { openLink(website) }
+                // Only shorten the visible label. Open and copy always use the canonical URL.
+                val address = if (resources.configuration.screenWidthDp < 420)
+                    website.removePrefix("https://").trimEnd('/') else website
+                setup(context.getString(R.string.seesea_site), address) { openLink(website) }
                 setOnPreferenceLongClickListener { copyLink(website) }
             })
             addPreference(R.string.settings_about_feedback, "lib123ai@outlook.com") {
@@ -98,7 +99,6 @@ class AboutFragment : PaddingPreferenceFragment() {
                 isIconSpaceReserved = false
                 addPreference(UpdatePreference(this@AboutFragment))
                 addAutomaticChecks()
-                addInfo(R.string.build_time, formatDateTime(BuildConfig.BUILD_TIME))
             }
         }
     }

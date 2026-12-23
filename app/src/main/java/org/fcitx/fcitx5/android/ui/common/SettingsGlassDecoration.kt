@@ -12,13 +12,11 @@ import android.graphics.RectF
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.Build
-import android.os.PowerManager
 import android.view.View
 import android.view.MotionEvent
 import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroupAdapter
-import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.GlassPolicy
@@ -90,17 +88,20 @@ class SettingsGlassDecoration(private val context:Context, private val compact:B
    return false
   }
  }
- fun attach(parent:RecyclerView) { list=parent;parent.addOnItemTouchListener(touchListener);ThemeManager.addOnChangedListener(themeListener) }
+ fun attach(parent:RecyclerView) {
+  if (list === parent) return
+  if (list != null) detach()
+  list=parent
+  parent.addOnItemTouchListener(touchListener)
+  ThemeManager.addOnChangedListener(themeListener)
+  themeListener.onThemeChange(ThemeManager.activeTheme)
+ }
  fun detach() {
   animator?.cancel();animator=null;target=null;level=0f
   ThemeManager.removeOnChangedListener(themeListener)
   list?.removeOnItemTouchListener(touchListener);list=null
  }
- private fun evaluateActive():Boolean {
-  val prefs=PreferenceManager.getDefaultSharedPreferences(context)
-  val saver=context.getSystemService(PowerManager::class.java).isPowerSaveMode
-  return GlassPolicy.active(prefs.getBoolean("glass_enabled",true),saver,Build.VERSION.SDK_INT)
- }
+ private fun evaluateActive() = ThemeManager.glassActive
  private var glass = evaluateActive()
 
  /**
@@ -113,6 +114,12 @@ class SettingsGlassDecoration(private val context:Context, private val compact:B
   surface=resolveSurface()
   border=resolveBorder()
   glass=evaluateActive()
+  if (!glass) {
+   animator?.cancel()
+   animator=null
+   level=0f
+   target=null
+  }
   list?.invalidate()
  }
 

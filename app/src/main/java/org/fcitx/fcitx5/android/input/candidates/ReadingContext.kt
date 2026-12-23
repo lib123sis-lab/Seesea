@@ -3,8 +3,32 @@ package org.fcitx.fcitx5.android.input.candidates
 
 /** Keep contextual data out of cold dictionary construction and non-ambiguous input. */
 internal object ReadingContext {
+    private val ambiguous = mapOf(
+        "jian" to ("见" to "吉安"), "xian" to ("先" to "西安"), "luan" to ("乱" to "六安"),
+        "kuan" to ("款" to "酷安"), "bian" to ("边" to "彼岸"), "jie" to ("接" to "饥饿"),
+        "yue" to ("月" to "余额")
+    )
+
+    fun syllableHead(code: String, choices: List<String>, repeated: String?, previous: String?): String? {
+        if (repeated != null && repeated in choices) return repeated
+        if (code == "a" && choices.firstOrNull() == "安" && "啊" in choices) return "啊"
+        val (single, phrase) = ambiguous[code] ?: return null
+        if (choices.firstOrNull() != phrase || single !in choices) return null
+        val tail = previous.orEmpty().removeSuffix(code).trimEnd(' ')
+        val cues = when (phrase) {
+            "西安", "吉安", "六安" -> listOf("去", "到", "回", "在", "从", "前往", "陕西", "江西", "安徽")
+            "余额" -> listOf("查询", "剩余", "账户", "可用", "查看")
+            "酷安" -> listOf("打开", "下载", "上")
+            "彼岸" -> listOf("到达", "理想的", "抵达")
+            else -> listOf("感到", "忍受", "十分", "陷入")
+        }
+        return if (cues.any(tail::endsWith)) null else single
+    }
+
     fun preferred(exact: List<String>, previous: String): String? {
-        val tail = previous.trimEnd { it.isWhitespace() || it in 'a'..'z' || it == '\'' }
+        val tail = previous.substringAfterLast('\n').substringAfterLast('\r')
+            .trimEnd { it == ' ' || it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }
+            .trimEnd { it == ' ' || it in "：:《“「" }
         var longest = 0
         var preferred: String? = null
         for (word in exact) {
@@ -18,8 +42,19 @@ internal object ReadingContext {
         return preferred
     }
 
-    // Only break ties among attested words with identical complete input.
+    // Break ties only among attested choices for this input. Never generate a new word.
     private val collocations = mapOf(
+        "三文鱼" to listOf("爱吃", "想吃", "来份", "一份", "刺身", "进口", "新鲜的", "点一份", "买点", "生吃"),
+        "上万元" to listOf("花了", "价值", "损失", "售价", "高达", "总价", "节省了", "每月", "预算", "报价", "花费", "合计"),
+        "津津有味" to listOf("吃得", "看得", "听得", "读得", "讲得"),
+        "经济业务" to listOf("这笔", "每笔", "会计处理", "记录这笔"),
+        "会议室" to listOf("预约", "开会去", "预订", "走进", "一号", "借用", "腾出", "订个", "进入"),
+        "湖一师" to listOf("考上", "报考", "就读于", "毕业于", "录取到", "考进", "就读"),
+        "产品介绍" to listOf("查看", "阅读", "一份", "这份"),
+        "查理九世" to listOf("小说", "看完", "读完", "这本", "重读", "这套书"),
+        "支付宝" to listOf("打开", "使用", "用", "转到"),
+        "芥末" to listOf("蘸点", "加点", "挤点", "少放"),
+        "结膜" to listOf("眼球", "眼部", "检查眼", "眼睑"),
         "纪念" to listOf("为了", "值得", "以此", "隆重", "表示"),
         "几年" to listOf("最近", "过去", "前", "这", "再过", "好", "等了"),
         "纪年" to listOf("干支", "公元", "年号"),

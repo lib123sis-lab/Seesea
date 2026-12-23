@@ -17,6 +17,10 @@ import org.fcitx.fcitx5.android.core.candidates.CandidateKind
  * though the engine preedit may be momentarily empty, so they keep the strip alive on their own.
  */
 internal object CandidateStripPolicy {
+    fun collapseIdle(liftVisible: Boolean, mainKeyboard: Boolean, translating: Boolean,
+                     composing: Boolean, local: Boolean, inline: Boolean): Boolean =
+        liftVisible && mainKeyboard && !translating && !composing && !local && !inline
+
 
     /** True when the strip should be able to show candidates for the current composition. */
     fun showStrip(preeditEmpty: Boolean, engineCandidates: Boolean, localCandidates: Boolean): Boolean =

@@ -64,6 +64,17 @@ class CorrectionSearchTest {
         assertTrue(fixture.find("mxyxo", none).isEmpty())
     }
 
+    @Test fun contextSurvivesComposingTextAndDisambiguatesAllThreeSlipTypes() {
+        for (typed in listOf("shouui", "shoui", "shouyyi")) {
+            for ((cue, word) in listOf("投资" to "收益", "从中" to "受益")) {
+                val previous = AdaptiveCorrection.previousContext(cue + "  " + typed)
+                assertEquals(word, fixture.find(typed, none, previous).first().word)
+            }
+        }
+        assertEquals("从中", AdaptiveCorrection.previousContext("从中 wo'ming'tian'qu'shang'ban"))
+        assertNull(AdaptiveCorrection.previousContext("投资\nshouui"))
+    }
+
     @Test fun contextAndLearningOnlyBreakPlausibleTies() {
         val ambiguous = fixture.find("shouui", none)
         assertFalse(ambiguous.first().strong)

@@ -8,6 +8,14 @@ import org.junit.Test
 class HandwritingOverlayAssemblyTest {
     private fun item(text: String, confidence: Double) = HandwritingOverlayAssembly.Item(text, confidence)
 
+    @Test fun contextResolvesSmallDifferencesButPreservesClearInkAndConfidence() {
+        fun best(score: Double) = HandwritingOverlayAssembly.assemble(
+            listOf(listOf(item("泥", .9), item("你", score)), listOf(item("好", .95))),
+            pairSupport = { a, b -> if (a + b == "你好") 1.0 else 0.0 }).first()
+        assertEquals(item("你好", .89), best(.89))
+        assertEquals(item("泥好", .9), best(.83))
+    }
+
     @Test fun weakSuffixDoesNotReorderTheRecognizedPrefix() {
         val out = HandwritingOverlayAssembly.assemble(
             listOf(listOf(item("我", 0.96), item("余", 0.60)), listOf(item("来", 0.45)), listOf(item("了", 0.8)))

@@ -3,6 +3,8 @@ package org.fcitx.fcitx5.android.input.modes
 
 import org.fcitx.fcitx5.android.input.InputToolPreferences
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
+import org.fcitx.fcitx5.android.data.theme.glassKeySurface
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -51,7 +53,8 @@ internal class KeyboardPickerDialog(
         val onAccent = colors.onAccent
         val cardSurface = colors.soft
         val cardOutline = colors.accent
-        builder.setBackground(colors.background(themed))
+        val glass = ThemeManager.glassActive
+        if (!glass) builder.setBackground(colors.background(themed))
 
         fun rounded(color: Int, radiusDp: Int = 20): GradientDrawable =
             GradientDrawable().apply {
@@ -135,11 +138,13 @@ internal class KeyboardPickerDialog(
                     ColorStateList.valueOf(
                         ColorUtils.setAlphaComponent(if (checked) onAccent else accent, 40)
                     ),
-                    rounded(if (checked) accent else cardSurface).apply {
-                        if (!checked) setStroke(
-                            maxOf(1, density.toInt()),
-                            ColorUtils.setAlphaComponent(cardOutline, 64)
-                        )
+                    if (glass) {
+                        val face = rounded(if (checked) accent else cardSurface).apply {
+                            alpha = if (checked) 226 else 120
+                        }
+                        ThemeManager.activeTheme.glassKeySurface(face, px(20).toFloat(), px(1))
+                    } else rounded(if (checked) accent else cardSurface).apply {
+                        if (!checked) setStroke(px(1), ColorUtils.setAlphaComponent(cardOutline, 64))
                     },
                     rounded(Color.WHITE)
                 )
@@ -183,6 +188,11 @@ internal class KeyboardPickerDialog(
                 labels,
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
+            if (glass && checked) card.addView(android.widget.ImageView(themed).apply {
+                setImageResource(R.drawable.ic_baseline_check_24)
+                imageTintList = ColorStateList.valueOf(onAccent)
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(px(22), px(22)).apply { marginStart = px(8) })
             card to keyboard
         }
         cards.forEachIndexed { index, (card, _) ->

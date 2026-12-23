@@ -20,7 +20,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.PopupMenu
+import org.fcitx.fcitx5.android.ui.common.glassPopup
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -31,7 +31,8 @@ import androidx.core.view.updatePadding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.fcitx.fcitx5.android.ui.common.glassDialogBuilder
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.localsend.LocalSendProtocol
@@ -98,7 +99,14 @@ class ClipboardShareActivity : AppCompatActivity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(base, base, base, base)
-            setBackgroundColor(color(com.google.android.material.R.attr.colorSurface))
+            val surface = color(com.google.android.material.R.attr.colorSurface)
+            if (ThemeManager.glassActive) {
+                val accent = color(androidx.appcompat.R.attr.colorPrimary)
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(ColorUtils.blendARGB(surface, accent, .10f), surface,
+                        ColorUtils.blendARGB(surface, accent, .05f)))
+            } else setBackgroundColor(surface)
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -213,7 +221,7 @@ class ClipboardShareActivity : AppCompatActivity() {
             finish()
             return
         }
-        MaterialAlertDialogBuilder(this)
+        glassDialogBuilder(this)
             .setMessage(R.string.clipboard_sync_share_exit_confirm)
             .setNegativeButton(R.string.clipboard_sync_share_stay) { dialog, _ -> dialog.dismiss() }
             .setPositiveButton(R.string.clipboard_sync_share_leave) { _, _ -> finish() }
@@ -356,7 +364,7 @@ class ClipboardShareActivity : AppCompatActivity() {
     }
 
     private fun showPeerMenu(anchor: View) {
-        val menu = PopupMenu(this, anchor)
+        val menu = glassPopup(this, anchor)
         peers.forEachIndexed { index, peer -> menu.menu.add(0, index, index, peer.alias) }
         menu.setOnMenuItemClickListener {
             target = peers.getOrNull(it.itemId)
@@ -387,7 +395,7 @@ class ClipboardShareActivity : AppCompatActivity() {
     }
 
     private fun showTargetChooser() {
-        MaterialAlertDialogBuilder(this)
+        glassDialogBuilder(this)
             .setTitle(R.string.i18n_link_choose_receiver)
             .setItems(peers.map { it.alias }.toTypedArray()) { _, which ->
                 target = peers[which]
@@ -591,6 +599,10 @@ class ClipboardShareActivity : AppCompatActivity() {
             strokeColor = ColorUtils.setAlphaComponent(
                 color(com.google.android.material.R.attr.colorOutline), 38
             )
+            if (ThemeManager.glassActive) {
+                setCardBackgroundColor(ColorUtils.setAlphaComponent(
+                    color(com.google.android.material.R.attr.colorSurfaceContainer), 208))
+            }
             cardElevation = 0f
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) }
             addView(body)

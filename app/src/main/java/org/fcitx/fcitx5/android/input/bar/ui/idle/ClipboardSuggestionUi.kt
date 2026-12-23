@@ -98,7 +98,7 @@ class ClipboardSuggestionUi(override val ctx: Context, private val theme: Theme)
         addView(sendCodeButton,android.widget.LinearLayout.LayoutParams(dp(DesignTokens.Size.touchTarget),matchParent))
     }
 
-    internal fun showSuggestion(value: String, masked: Boolean = false) {
+    internal fun showSuggestion(value: String) {
         codeToSend = VerificationCode.extract(value)
         fillCodeButton.visibility = if (VerificationCode.extractForLocalFill(value) != null)
             android.view.View.VISIBLE else android.view.View.GONE
@@ -106,8 +106,8 @@ class ClipboardSuggestionUi(override val ctx: Context, private val theme: Theme)
         // LocalSend sends the whole copied message even when a code was recognized.
         sendCodeButton.contentDescription = ctx.getString(R.string.i18n_m2_bar_send_clipboard_desc)
         sendCodeButton.isEnabled = true
-        text.text = if (masked) "••••••" else InlineSuggestionPolicy.label(value)
-        text.contentDescription = if (masked) text.text else InlineSuggestionPolicy.snippet(value)
+        text.text = InlineSuggestionPolicy.label(value)
+        text.contentDescription = InlineSuggestionPolicy.snippet(value)
     }
 
     internal fun clearSuggestion() {

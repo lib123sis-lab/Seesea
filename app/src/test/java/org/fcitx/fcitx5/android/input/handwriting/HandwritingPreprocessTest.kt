@@ -8,6 +8,11 @@ import org.junit.Test
 import kotlin.math.abs
 
 class HandwritingPreprocessTest {
+    @Test fun sharpHookSurvivesSmoothing() {
+        val hook = listOf(floatArrayOf(0f, 0f), floatArrayOf(0f, 10f), floatArrayOf(-2f, 7f))
+        assertTrue(HandwritingPreprocess.smooth(listOf(hook)).single()[1].contentEquals(hook[1]))
+    }
+
 
     @Test fun jitterIsReducedByMidpointSmoothing() {
         val jittery = listOf(

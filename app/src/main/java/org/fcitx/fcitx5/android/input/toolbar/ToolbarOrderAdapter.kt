@@ -4,6 +4,10 @@ package org.fcitx.fcitx5.android.input.toolbar
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.content.res.ColorStateList
+import androidx.core.graphics.ColorUtils
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
@@ -63,6 +67,16 @@ internal class ToolbarDragHandle(context: Context) : View(context) {
         val centerY = height / 2f
         val upperY = centerY - 7f * density
         val lowerY = centerY + 7f * density
+        if (ThemeManager.glassActive) {
+            paint.shader = null
+            paint.color = ColorUtils.setAlphaComponent(MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorOnSurface, ThemeManager.activeTheme.keyTextColor), 175)
+            for (x in -1..1) {
+                canvas.drawCircle(centerX + x * 7f * density, centerY - 4f * density, 2f * density, paint)
+                canvas.drawCircle(centerX + x * 7f * density, centerY + 4f * density, 2f * density, paint)
+            }
+            return
+        }
         // A dot is a single solid rainbow colour; adjacent dots walk the palette and wrap after 7.
         val rainbow = intArrayOf(
             0xFFFF3B30.toInt(), 0xFFFF9500.toInt(), 0xFFFFCC00.toInt(), 0xFF34C759.toInt(),
@@ -97,6 +111,24 @@ internal class ToolbarOrderAdapter(
     private fun dp(value: Int) = (value * density).toInt()
     private val rows = initialRows.toMutableList()
     private var helper: ItemTouchHelper? = null
+    private val glass = ThemeManager.glassActive
+    private val ink = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
+    private val accent = MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimary, ink)
+
+    private fun glassRow(dragging: Boolean): GradientDrawable {
+        val dark = ColorUtils.calculateLuminance(ink) > .45
+        val base = if (dark) 0xff242839.toInt() else Color.WHITE
+        val tint = ColorUtils.blendARGB(base, accent, if (dragging) .20f else .065f)
+        val start = ColorUtils.blendARGB(tint, Color.WHITE, if (dark) .08f else .35f)
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
+            ColorUtils.setAlphaComponent(start, if (dragging) 250 else 182),
+            ColorUtils.setAlphaComponent(tint, if (dragging) 242 else 105)
+        )).apply {
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(1), ColorUtils.setAlphaComponent(if (dragging) accent else ink, if (dragging) 156 else 40))
+        }
+    }
+
     private var draggedGroup: String? = null
     /** 跨面板拖动落点：id → 目标段 + 目标段内下标，等手势结束再落盘。 */
     private var crossMove: Triple<String, String, Int>? = null
@@ -151,6 +183,7 @@ internal class ToolbarOrderAdapter(
                 super.onSelectedChanged(viewHolder, actionState)
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
                     viewHolder?.itemView?.apply {
+                        if (glass) background = glassRow(true)
                         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         animate().scaleX(1.025f).scaleY(1.025f).translationZ(dp(8).toFloat()).setDuration(130).start()
                     }
@@ -159,6 +192,7 @@ internal class ToolbarOrderAdapter(
 
             override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
                 super.clearView(recyclerView, viewHolder)
+                if (glass && viewHolder is EntryHolder) viewHolder.itemView.background = glassRow(false)
                 viewHolder.itemView.animate().scaleX(1f).scaleY(1f).translationZ(0f).setDuration(130).start()
                 crossMove?.let { (id, targetKey, index) -> moveTool(id, targetKey, index) }
                 crossMove = null
@@ -240,15 +274,18 @@ internal class ToolbarOrderAdapter(
             }
             return object : RecyclerView.ViewHolder(title) {}
         }
-        val card = MaterialCardView(context).apply {
-            layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(dp(4), dp(4), dp(4), dp(4))
-            }
+        val card = if (glass) android.widget.FrameLayout(context).apply {
+            background = glassRow(false)
+            clipToOutline = true
+        } else MaterialCardView(context).apply {
             radius = dp(14).toFloat()
             strokeWidth = dp(1)
             strokeColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant, Color.LTGRAY)
             setCardBackgroundColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerLow, Color.WHITE))
             cardElevation = 0f
+        }
+        card.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(dp(4), dp(4), dp(4), dp(4))
         }
         val line = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -260,7 +297,17 @@ internal class ToolbarOrderAdapter(
             setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK))
             gravity = Gravity.CENTER_VERTICAL
         }
-        val toggleView = MaterialSwitch(context)
+        val toggleView = MaterialSwitch(context).apply {
+            if (glass) {
+                val states = arrayOf(intArrayOf(-android.R.attr.state_enabled),
+                    intArrayOf(android.R.attr.state_checked), intArrayOf())
+                trackTintList = ColorStateList(states, intArrayOf(
+                    ColorUtils.setAlphaComponent(accent, 90), accent, ColorUtils.setAlphaComponent(ink, 45)))
+                thumbTintList = ColorStateList(states, intArrayOf(
+                    ColorUtils.setAlphaComponent(ink, 100),
+                    if (ColorUtils.calculateLuminance(accent) > .4) Color.BLACK else Color.WHITE, ink))
+            }
+        }
         val handle = ToolbarDragHandle(context)
         line.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         line.addView(toggleView, LinearLayout.LayoutParams(dp(60), ViewGroup.LayoutParams.WRAP_CONTENT))

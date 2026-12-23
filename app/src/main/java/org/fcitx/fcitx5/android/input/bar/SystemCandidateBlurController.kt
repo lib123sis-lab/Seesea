@@ -66,7 +66,7 @@ internal class SystemCandidateBlurController(
     private var lastGeometryCheck = 0L
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
         val now = SystemClock.uptimeMillis()
-        if (now - lastGeometryCheck >= 100L) { lastGeometryCheck = now; refresh() }
+        if (supported && now - lastGeometryCheck >= 100L) { lastGeometryCheck = now; refresh() }
         true
     }
     private val receiver = object : BroadcastReceiver() {
@@ -146,8 +146,7 @@ internal class SystemCandidateBlurController(
     /** Keep one delayed retry only while this window/session can use it. */
     private fun scheduleRetry() {
         handler.removeCallbacks(retry)
-        if (running && CandidateBarBackgroundStore.blurEnabled(service) &&
-            ThemeManager.glassActive && ThemeManager.inputSessionActive &&
+        if (running && ThemeManager.glassActive && ThemeManager.inputSessionActive &&
             service.currentInputConnection != null && bar.isAttachedToWindow &&
             bar.isShown && bar.windowVisibility == View.VISIBLE &&
             power?.isInteractive == true &&
@@ -164,11 +163,11 @@ internal class SystemCandidateBlurController(
     }
 
     private fun wanted(): Placement? {
+        if (!supported || service.isVivoGlobalSearch || !ThemeManager.glassActive) return null
         val root = bar.rootView
         val connection = service.currentInputConnection
         val allowed = SystemCandidateBlurPolicy.allowed(Build.VERSION.SDK_INT,
-            CandidateBarBackgroundStore.blurEnabled(service),
-            ThemeManager.glassActive, bar.isAttachedToWindow, bar.isShown && bar.windowVisibility == View.VISIBLE,
+            true, true, bar.isAttachedToWindow, bar.isShown && bar.windowVisibility == View.VISIBLE,
             bar.isHardwareAccelerated, power?.isInteractive == true, keyguard?.isKeyguardLocked != false,
             org.fcitx.fcitx5.android.data.prefs.PowerSavePrefs.blurPaused(service),
             running && ThemeManager.inputSessionActive, connection != null, supported)
@@ -185,7 +184,7 @@ internal class SystemCandidateBlurController(
 
     override fun refresh() {
         if (!running) return
-        if (!CandidateBarBackgroundStore.blurEnabled(service)) {
+        if (service.isVivoGlobalSearch || !ThemeManager.glassActive) {
             handler.removeCallbacks(retry)
             endMonitoring(); close(); return
         }
@@ -202,8 +201,7 @@ internal class SystemCandidateBlurController(
             val dialog = Dialog(service, R.style.Theme_Fcitx_CandidateSystemBlur)
             val window = requireNotNull(dialog.window)
             val shape = GradientDrawable().apply {
-                cornerRadius = if (next.height > (KawaiiBarComponent.HEIGHT * bar.resources.displayMetrics.density + .5f).toInt())
-                    next.height / 2f else 16f * bar.resources.displayMetrics.density
+                cornerRadius = 22f * bar.resources.displayMetrics.density
                 setColor(Color.TRANSPARENT)
             }
             window.setBackgroundDrawable(shape)

@@ -13,11 +13,14 @@ package org.fcitx.fcitx5.android.data.ranking
  */
 internal class JiebaPos private constructor(
     private val posByWord: Map<String, String>,
+    private val characterCounts: Map<String, Int> = emptyMap(),
 ) {
 
     val size: Int get() = posByWord.size
 
     fun posOf(word: String): String? = posByWord[word]
+
+    fun characterFrequency(word: String): Int = characterCounts[word] ?: 0
 
     fun has(word: String): Boolean = posByWord.containsKey(word)
 
@@ -49,6 +52,7 @@ internal class JiebaPos private constructor(
         /** Parse `word<TAB>pos` lines; blank lines and `#` comments are skipped. */
         fun parse(lines: Sequence<String>): JiebaPos {
             val map = LinkedHashMap<String, String>(256)
+            val counts = HashMap<String, Int>()
             lines.forEach { raw ->
                 val line = raw.trim()
                 if (line.isEmpty() || line.startsWith("#")) return@forEach
@@ -58,8 +62,9 @@ internal class JiebaPos private constructor(
                 val pos = line.substring(tab + 1).substringBefore('\t').trim()
                 if (word.isEmpty() || pos.isEmpty()) return@forEach
                 map[word] = pos
+                if (word.length == 1) line.substringAfterLast('\t').toIntOrNull()?.let { counts[word] = it }
             }
-            return if (map.isEmpty()) EMPTY else JiebaPos(map)
+            return if (map.isEmpty()) EMPTY else JiebaPos(map, counts)
         }
 
         fun parse(text: String): JiebaPos = parse(text.lineSequence())

@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.data.update
 
 import java.io.DataInputStream
 import java.io.File
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.security.Signature
@@ -68,9 +69,11 @@ internal data class UpdatePlan(
         }
 
         fun hex(value: ByteArray) = value.joinToString("") { "%02x".format(it) }
-        suspend fun fileHash(file: File): String {
+        suspend fun fileHash(file: File): String = streamHash(file.inputStream())
+
+        suspend fun streamHash(stream: InputStream): String {
             val hash = MessageDigest.getInstance("SHA-256")
-            file.inputStream().buffered().use { input ->
+            stream.buffered().use { input ->
                 val buffer = ByteArray(131072)
                 while (true) {
                     currentCoroutineContext().ensureActive()
@@ -83,11 +86,14 @@ internal data class UpdatePlan(
         }
 
         // Records are big-endian: literal length, old APK offset and copy length, then literal bytes.
-        suspend fun restore(base: File, patch: File, output: File, full: ReleaseTransport.Release) {
+        suspend fun restore(base: File, patch: File, output: File, full: ReleaseTransport.Release) =
+            patch.inputStream().use { restore(base, it, output, full) }
+
+        suspend fun restore(base: File, patch: InputStream, output: File, full: ReleaseTransport.Release) {
             var complete = false
             try {
                 RandomAccessFile(base, "r").use { old ->
-                    DataInputStream(GZIPInputStream(patch.inputStream().buffered())).use { input ->
+                    DataInputStream(GZIPInputStream(patch.buffered())).use { input ->
                         require(input.readInt() == 0x53534431)
                         val count = input.readInt()
                         require(count in 1..100000)

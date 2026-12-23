@@ -109,4 +109,8 @@
     <string name="i18n_input_emoji_recommend_title">Emoji suggestions</string>
     <string name="i18n_input_hw_x_desc">Undo last stroke, long press to clear</string>
 
+    <string name="sticker_saved_both">Image declined. Saved to the system clipboard and Seesea.</string>
+    <string name="sticker_saved_history">Image declined. Saved to Seesea only.</string>
+    <string name="sticker_saved_system">Image declined. Copied to the system clipboard only.</string>
+    <string name="sticker_copy_failed">Image declined. Could not copy the sticker.</string>
 </resources>

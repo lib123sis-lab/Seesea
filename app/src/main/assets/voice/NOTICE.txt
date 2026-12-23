@@ -3,7 +3,8 @@ Seesea offline ASR
 Speech recognition engine: sherpa-onnx, k2-fsa / Next-gen Kaldi contributors.
 https://github.com/k2-fsa/sherpa-onnx
 
-Bundled model: Qwen/Qwen3-ASR-0.6B (INT8)
+Bundled model: Qwen/Qwen3-ASR-0.6B (INT8 encoder and decoder)
+Seesea stores the convolution frontend weights in lossless BF16 with FP32 Cast nodes.
 https://huggingface.co/Qwen/Qwen3-ASR-0.6B
 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2
 Archive SHA256 393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96

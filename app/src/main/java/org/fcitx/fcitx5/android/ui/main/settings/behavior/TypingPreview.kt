@@ -40,7 +40,6 @@ internal class TypingPreview(ctx: Context) : Preference(ctx) {
     private var imageLayer: CandidateBarBackgroundView? = null
     private val chips = ctx.getSharedPreferences(CandidateChipDensity.PREF_FILE, Context.MODE_PRIVATE)
     private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, name ->
-        if (CandidateBarBackgroundStore.isBlurKey(name)) imageLayer?.refreshBlur()
         if (name == "revision") loadImage()
         if (name == CandidateChipDensity.PREF_KEY) sampleRow?.requestLayout()
     }

@@ -203,9 +203,13 @@ internal class SettingsBlurRoot private constructor(context: Context, content: V
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
             if (w <= 0 || h <= 0) { glow = null; return }
-            val accent = MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimary, Color.GRAY)
+            val surface = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurface, Color.GRAY)
+            val primary = MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimary, surface)
+            // Avoid a dark halo on light themes. Interpolate the same hue to zero alpha.
+            val accent = if (ColorUtils.calculateLuminance(primary) < ColorUtils.calculateLuminance(surface))
+                Color.WHITE else primary
             glow = RadialGradient(w * .72f, h * .38f, maxOf(w, h) * .5f,
-                ColorUtils.setAlphaComponent(accent, 12), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                ColorUtils.setAlphaComponent(accent, 12), ColorUtils.setAlphaComponent(accent, 0), Shader.TileMode.CLAMP)
         }
         fun setScroll(value: Int) {
             if (scroll == value) return

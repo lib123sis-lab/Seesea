@@ -38,6 +38,8 @@ import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
 import org.fcitx.fcitx5.android.data.theme.separateDeck
+import org.fcitx.fcitx5.android.data.theme.glassKeySurface
+import org.fcitx.fcitx5.android.input.translation.DraftViewport
 import org.fcitx.fcitx5.android.data.theme.keyboardBackdrop
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.bind
@@ -128,6 +130,7 @@ class InputView(
     private val inkModeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.KEY_ENABLED) {
             inkKeyboardAdded = inkModes.snapshot().handwritingAdded
+            bottomPaddingSpace.refresh()
             if (!inkKeyboardAdded) {
                 forgetInkStart()
                 keyboardHandwriting?.close()
@@ -180,7 +183,10 @@ class InputView(
     private val rightPaddingSpace = view(::View) {
         setOnClickListener(placeholderOnClickListener)
     }
-    private val bottomPaddingSpace = view(::View) {
+    private val bottomPaddingSpace = org.fcitx.fcitx5.android.input.toolbar.LiftBar(
+        service, theme, ::updateKeyboardSize, ::runLiftTool
+    ).apply {
+        id = View.generateViewId()
         // height as keyboardBottomPadding
         // bottomMargin as WindowInsets (Navigation Bar) offset
         setOnClickListener(placeholderOnClickListener)
@@ -207,6 +213,7 @@ class InputView(
     private val modes = InputModeController()
     private val windowManager = InputWindowManager()
     private val kawaiiBar = KawaiiBarComponent()
+    private fun runLiftTool(id: String) = kawaiiBar.runLiftTool(id)
     private val horizontalCandidate = HorizontalCandidateComponent()
     private val keyboardWindow = KeyboardWindow()
     private val transfer = LayoutCompositionTransfer(service, modes, keyboardWindow, fcitx)
@@ -763,12 +770,16 @@ class InputView(
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (tabletSmallKeyboard && (w != oldw || h != oldh)) {
-            if (resizing || floatingDragActive) cancelFloatingGesture()
-            updateKeyboardSize()
-        }
+        if (!keyboardViewReady || w <= 0 || h <= 0) return
+        // A split-screen divider can move without changing the keyboard child's own size.
+        if (tabletSmallKeyboard && (resizing || floatingDragActive)) cancelFloatingGesture()
+        if (tabletSmallKeyboard || h != oldh) updateKeyboardSize()
     }
     private var floatingSafeBottom = 0
+    // The vivo launcher listens to drags starting near the lower edge, including
+    // horizontal ones. Leave its gesture strip clear without changing saved lift.
+    private var searchInset = 0
+    private val liftInset get() = maxOf(floatingSafeBottom, searchInset)
     /** Latest [EditorInfo] of the session; drives [updateStripPlacement]. */
     private var hostEditorInfo: EditorInfo? = null
 
@@ -931,6 +942,47 @@ class InputView(
         visibility = View.GONE
     }
 
+    private fun layoutTranslationPill(detached: Boolean, panelHeight: Int) {
+        val inset = if (detached) dp(8) else 0
+        val slot = translationSlot.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
+        val rail = translationRail.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
+        val slotHeight = if (detached) panelHeight else ViewGroup.LayoutParams.WRAP_CONTENT
+        val railHeight = if (detached) panelHeight else ViewGroup.LayoutParams.MATCH_PARENT
+        if (slot.height != slotHeight || slot.marginStart != inset) {
+            slot.height = slotHeight
+            slot.marginStart = inset
+            slot.marginEnd = inset
+            translationSlot.layoutParams = slot
+        }
+        if (rail.height != railHeight || rail.marginStart != inset) {
+            rail.height = railHeight
+            rail.marginStart = inset
+            translationRail.layoutParams = rail
+        }
+        val radius = if (detached) dp(26f) else 0f
+        roundSurface(translationSlot, radius)
+        translationSlot.elevation = if (detached) dp(3f) else 0f
+        translationRail.elevation = translationSlot.elevation + dp(2f)
+        if (!detached) translationSlot.background = null
+        else if (translationSlot.background == null) {
+            translationSlot.background = pillBackground(theme)
+        }
+    }
+
+    private fun pillBackground(palette: Theme): android.graphics.drawable.Drawable {
+        val radius = dp(26f)
+        val base = palette.barColor
+        fun tintAt(alpha: Int) = androidx.core.graphics.ColorUtils.setAlphaComponent(base, alpha)
+        val tint = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(tintAt(202), tintAt(if (palette.isDark) 176 else 158), tintAt(194))
+        ).apply {
+            cornerRadius = radius
+            setStroke(dp(1), if (palette.isDark) 0x6099bada else 0x66ffffff)
+        }
+        return palette.glassKeySurface(tint, radius, dp(1))
+    }
+
     internal val translationRail = android.widget.FrameLayout(themedContext).apply {
         id = View.generateViewId()
         visibility = View.GONE
@@ -981,7 +1033,7 @@ class InputView(
     init {
         // MUST call before any operation
         setupScope()
-        windowManager.onDirectInputChanged = { customBackground.directInputActive = it }
+        customBackground.directInputActive = true // All IME panels share this backdrop.
         // 纠正建议会从后台协程（输入事件的 Worker 线程）回调；直接在回调里改 TextView
         // 会抛 CalledFromWrongThreadException 让输入法进程崩溃（大写字母 + 输出键可复现），
         // 因此统一切回主线程再更新候选栏。
@@ -1024,6 +1076,15 @@ class InputView(
 
         theme.bind(customBackground) { view, palette ->
             view.imageDrawable = palette.keyboardBackdrop(context, keyBorder, allowMotion = true)
+            view.foreground = if (!ThemeManager.glassActive) null else
+                android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    if (palette.isDark) intArrayOf(0x54536985, 0x88252b39.toInt(), 0x65484e68, 0x88456372.toInt())
+                    else intArrayOf(0x98ffffff.toInt(), 0x77b5d6f6, 0x87e3d9f2.toInt(), 0x70fff0ce, 0x8db6dfec.toInt())
+                ).apply {
+                    cornerRadius = dp(22f)
+                    setStroke(dp(1), 0x70ffffff)
+                }
         }
 
         keyboardView = constraintLayout {
@@ -1041,7 +1102,7 @@ class InputView(
                 bottomOfParent()
                 centerHorizontally()
             })
-            // One background and one blur window for both rows. Only foreground content changes.
+            // The translation pill and strip share a host, with independent glass surfaces.
             kawaiiBar.view.addView(translationSlot, android.widget.FrameLayout.LayoutParams(matchParent, wrapContent))
             kawaiiBar.view.addView(translationRail, android.widget.FrameLayout.LayoutParams(
                 dp(KawaiiBarComponent.LANGUAGE_WIDTH), matchParent, android.view.Gravity.START))
@@ -1085,6 +1146,11 @@ class InputView(
         applyStripPreeditLayout()
 
         windowManager.onAdditionalHeightChanged = { updateKeyboardSize() }
+        preedit.onPreviewVisibilityChanged = { kawaiiBar.onLiftContentChanged?.invoke() }
+        kawaiiBar.onLiftContentChanged = {
+            if (bottomPaddingSpace.shortcutsVisible &&
+                (kawaiiBar.view.visibility == GONE) != hideTopBar()) updateKeyboardSize()
+        }
         // A floating IME can resize while retaining the same service and theme.
         // Recompute only on actual width changes to avoid a layout feedback loop.
         keyboardView.addOnLayoutChangeListener { _, left, top, right, bottom, _, oldTop, _, oldBottom ->
@@ -1180,17 +1246,37 @@ class InputView(
     }
 
     override fun applyTheme(palette: Theme) {
-        val previousDeck = theme.separateDeck
         super.applyTheme(palette)
-        if (previousDeck != theme.separateDeck) updateKeyboardSize()
+        if (keyboardViewReady) {
+            if (ThemeManager.glassActive && translationSlot.visibility == VISIBLE)
+                translationSlot.background = pillBackground(palette)
+            updateKeyboardSize()
+        }
     }
 
+    private fun hideTopBar() = windowManager.hideOrdinaryBar ||
+        (!tabletSmallKeyboard && bottomPaddingSpace.shortcutsVisible && !preedit.awaitingTypedKeys &&
+            kawaiiBar.collapseForLift(windowManager.isMainKeyboard))
+
     private fun updateKeyboardSize() {
-        // Leave the gesture band clear between the independent candidate pill and key deck.
+        val glass = ThemeManager.glassActive
+        // Docked tools use the lift for content. Keep the saved lift for the next keyboard.
+        val fillLift = !tabletSmallKeyboard && !windowManager.isMainKeyboard
+        bottomPaddingSpace.visibility = if (fillLift) View.GONE else View.VISIBLE
         val photoDeck = theme.separateDeck
-        val backgroundTopToTop = LayoutParams.UNSET
-        val backgroundTopToBottom = if (photoDeck) keyboardHeightDragHandle.id else kawaiiBar.view.id
-        val backgroundTopMargin = 0
+        val backgroundTopToTop = if (glass) LayoutParams.PARENT_ID else LayoutParams.UNSET
+        val backgroundTopToBottom = when {
+            glass -> LayoutParams.UNSET
+            photoDeck -> keyboardHeightDragHandle.id
+            else -> kawaiiBar.view.id
+        }
+        val panel = translationSlot.takeIf { it.visibility == View.VISIBLE }?.getChildAt(0)
+        val detached = glass && panel != null
+        // The three language actions share the pill. Keep the candidate strip on the deck.
+        val gap = dp(8)
+        val backgroundTopMargin = DraftViewport.deckOffset(glass, panel?.minimumHeight, dp(84), gap)
+        val panelHeight = if (detached) backgroundTopMargin - gap else panel?.minimumHeight ?: 0
+        layoutTranslationPill(detached, panelHeight)
         val backgroundBottomToBottom = if (tabletSmallKeyboard) LayoutParams.UNSET else LayoutParams.PARENT_ID
         val backgroundBottomToTop = if (tabletSmallKeyboard) floatingDragHandle.id else LayoutParams.UNSET
         val backgroundParams = customBackground.layoutParams as LayoutParams
@@ -1203,8 +1289,7 @@ class InputView(
             if (sameBackground) probe.backgroundSame[bucket]++
         }
         floatingDragHandle.visibility=if(tabletSmallKeyboard) VISIBLE else GONE
-        // Only the keys have a continuous backing in floating mode. The bar and
-        // bottom drag handle remain separate surfaces over the host application.
+        roundSurface(keyboardView, if (glass) dp(22f) else 0f)
         if (!sameBackground) {
             backgroundParams.topToTop = backgroundTopToTop
             backgroundParams.topToBottom = backgroundTopToBottom
@@ -1213,11 +1298,11 @@ class InputView(
             backgroundParams.bottomToTop = backgroundBottomToTop
             customBackground.layoutParams = backgroundParams
         }
-        roundSurface(customBackground, when { tabletSmallKeyboard -> dp(20f); photoDeck -> dp(16f); else -> 0f })
+        roundSurface(customBackground, when { detached -> dp(22f); glass -> 0f; tabletSmallKeyboard -> dp(20f); photoDeck -> dp(16f); else -> 0f })
         roundSurface(windowManager.view, if (tabletSmallKeyboard) dp(20).toFloat() else 0f)
-        val panel = translationSlot.takeIf { it.visibility == View.VISIBLE }?.getChildAt(0)
-        val barHeight = dp(KawaiiBarComponent.HEIGHT) + (panel?.minimumHeight ?: 0)
+        val barHeight = dp(KawaiiBarComponent.HEIGHT) + if (detached) backgroundTopMargin else panelHeight
         roundSurface(kawaiiBar.view, when {
+            glass -> 0f
             panel != null -> minOf(dp(44f), barHeight / 2f)
             else -> dp(DesignTokens.Radius.capsule.toFloat())
         })
@@ -1232,8 +1317,8 @@ class InputView(
             if (!tabletSmallKeyboard) keyboardParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
             keyboardView.layoutParams = keyboardParams
         }
-        val inset = if (panel != null) dp(6) else 0
-        val barWidth = if (panel == null) targetWidth else if (tabletSmallKeyboard) targetWidth - inset * 2 else 0
+        val inset = if (panel != null && !detached) dp(6) else 0
+        val barWidth = if (panel == null || detached) targetWidth else if (tabletSmallKeyboard) targetWidth - inset * 2 else 0
         val barParams = kawaiiBar.view.layoutParams as? LayoutParams
         if (barParams != null && (barParams.width != barWidth || barParams.height != barHeight ||
                 barParams.marginStart != inset)) {
@@ -1248,8 +1333,9 @@ class InputView(
         val adaptiveSize = applyKeyboardHeightDrag(resolveKeyboardSize())
         // GONE removes pixels, touch targets and occupied height; height=0 means MATCH_CONSTRAINT here.
         // The gone anchor retains its top constraint so existing below(...) constraints stay stable.
-        kawaiiBar.view.visibility = if (windowManager.hideOrdinaryBar) View.GONE else View.VISIBLE
-        kawaiiBar.view.importantForAccessibility = if (windowManager.hideOrdinaryBar) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        val hideTop = hideTopBar()
+        kawaiiBar.view.visibility = if (hideTop) View.GONE else View.VISIBLE
+        kawaiiBar.view.importantForAccessibility = if (hideTop) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         // G26: no bar means no grab strip; the floating tablet panel keeps its own resize handle.
         keyboardHeightDragHandle.visibility =
             if (kawaiiBar.view.visibility == View.VISIBLE && !tabletSmallKeyboard) View.VISIBLE
@@ -1276,18 +1362,36 @@ class InputView(
             if (preedit.ui.root.visibility == View.VISIBLE) preedit.ui.root.height else 0,
             toolbarHeight, handleHeight, windowManager.additionalHeightPx,
             if (floatingKeysHeightDp > 0) dp(120) else 1, requestedHeight
-        ) else requestedHeight
-        val windowHeight = keysHeight + windowManager.additionalHeightPx
+        ) else KeyboardViewportSizing.dockedKeysHeightPx(
+            height, liftInset, toolbarHeight,
+            if (hideTop) 0 else dp(KeyboardHeightDragHandle.STRIP_HEIGHT_DP),
+            windowManager.additionalHeightPx, requestedHeight
+        )
+        val baseHeight = keysHeight + windowManager.additionalHeightPx
         if (tabletSmallKeyboard && keyboardParams != null) {
             // Pin the floating surface height. During the initial pass it may not have params yet.
-            val surfaceHeight = windowHeight + toolbarHeight + handleHeight
+            val surfaceHeight = baseHeight + toolbarHeight + handleHeight
             if (keyboardParams.height != surfaceHeight) {
                 keyboardParams.height = surfaceHeight
                 keyboardView.layoutParams = keyboardParams
             }
         }
-        val paddingHeight = if (tabletSmallKeyboard) 0 else adaptiveSize.bottomPaddingPx
-        val paddingBottom = if (tabletSmallKeyboard) 0 else floatingSafeBottom
+        val lift = dp(bottomPaddingSpace.requestedDp())
+        val screen = resources.configuration.screenHeightDp
+        val configured = if (screen > 0) dp(screen) else resources.displayMetrics.heightPixels
+        val viewport = if (height > 0) minOf(height, configured) else configured
+        // Reserve room for composition even while the idle strip is collapsed.
+        val available = (viewport - liftInset - baseHeight - barHeight -
+            dp(KeyboardHeightDragHandle.STRIP_HEIGHT_DP) - dp(48)).coerceAtLeast(0)
+        // Only reserve the shortfall to the safe grip position. Count navigation
+        // insets and the existing lift toward it, including on three-button devices.
+        val minLift = if (searchInset > 0) maxOf(dp(20), dp(44) - liftInset) else dp(20)
+        val paddingHeight = when {
+            tabletSmallKeyboard -> 0
+            adaptiveSize.tiny -> adaptiveSize.bottomPaddingPx
+            else -> minOf(maxOf(minLift, if (lift == 0) adaptiveSize.bottomPaddingPx else lift), available)
+        }
+        val paddingBottom = if (tabletSmallKeyboard) 0 else liftInset
         val paddingParams = bottomPaddingSpace.layoutParams as LayoutParams
         if (paddingParams.height == paddingHeight && paddingParams.bottomMargin == paddingBottom) {
             startupFrameProbe?.let { it.paddingSame[it.bucket()]++ }
@@ -1315,19 +1419,44 @@ class InputView(
         // MATCH_PARENT avoids a second ConstraintLayout measurement of the key tree.
         val windowWidth = if (!tabletSmallKeyboard && !hasSidePadding)
             ViewGroup.LayoutParams.MATCH_PARENT else LayoutParams.MATCH_CONSTRAINT
+        // Carry the panel surface behind the navigation inset. Only the controls need
+        // safe padding. The extra search grip clearance belongs to the main keyboard.
+        val active = windowManager.currentInputWindow
+        val coverBottom = fillLift && (active is org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow ||
+            active is org.fcitx.fcitx5.android.input.status.StatusAreaWindow)
+        val safeBottom = if (coverBottom) floatingSafeBottom.coerceIn(0, paddingBottom) else 0
+        when (active) {
+            is org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow -> active.setSafeBottom(safeBottom)
+            is org.fcitx.fcitx5.android.input.status.StatusAreaWindow -> active.setSafeBottom(safeBottom)
+            else -> Unit
+        }
+        val outerBottom = if (coverBottom) 0 else paddingBottom
+        val windowHeight = KeyboardViewportSizing.panelHeightPx(baseHeight, paddingHeight, fillLift) +
+            (paddingBottom - outerBottom)
         if (windowParams.width != windowWidth || windowParams.height != windowHeight ||
+            windowParams.goneBottomMargin != outerBottom ||
             windowParams.startToStart != parentEdge ||
             windowParams.endToEnd != parentEdge || windowParams.startToEnd != startToEnd ||
             windowParams.endToStart != endToStart) {
             windowParams.width = windowWidth
             windowParams.height = windowHeight
+            windowParams.goneBottomMargin = outerBottom
             windowParams.startToStart = parentEdge
             windowParams.endToEnd = parentEdge
             windowParams.startToEnd = startToEnd
             windowParams.endToStart = endToStart
             windowManager.view.layoutParams = windowParams
         }
-        preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
+        // Start on the straight top edge of the rounded strip. Keep the popup hit area
+        // aligned by padding its container instead of translating the visible text.
+        val cornerInset = when {
+            stripPlacement.insideKeyboard -> 0
+            glass -> dp(22)
+            panel != null -> minOf(dp(44), barHeight / 2)
+            else -> dp(DesignTokens.Radius.capsule)
+        }
+        val previewInset = maxOf(sidePadding, cornerInset)
+        preedit.ui.root.setPadding(previewInset, 0, previewInset, 0)
         val barPadding = if (panel == null) sidePadding else 0
         kawaiiBar.view.setPadding(barPadding, 0, barPadding, 0)
         placeFloatingKeyboard()
@@ -1336,7 +1465,7 @@ class InputView(
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
         val oldSafeBottom = floatingSafeBottom
         floatingSafeBottom=getNavBarBottomInset(insets)
-        val paddingBottom = if (tabletSmallKeyboard) 0 else floatingSafeBottom
+        val paddingBottom = if (tabletSmallKeyboard) 0 else liftInset
         val paddingParams = bottomPaddingSpace.layoutParams as LayoutParams
         val sameBottom = paddingParams.bottomMargin == paddingBottom
         startupFrameProbe?.let { probe ->
@@ -1348,7 +1477,7 @@ class InputView(
             paddingParams.bottomMargin = paddingBottom
             bottomPaddingSpace.layoutParams = paddingParams
         }
-        if (tabletSmallKeyboard && oldSafeBottom != floatingSafeBottom) {
+        if (oldSafeBottom != floatingSafeBottom) {
             cancelFloatingGesture()
             updateKeyboardSize()
         } else placeFloatingKeyboard()
@@ -1372,6 +1501,11 @@ class InputView(
         customBackground.sessionActive = true
         modes.preparePreferences()
         hostEditorInfo = info
+        val safeEdge = if (service.isVivoGlobalSearch) dp(20) else 0
+        if (searchInset != safeEdge) {
+            searchInset = safeEdge
+            updateKeyboardSize()
+        }
         updateStripPlacement()
         broadcaster.onStartInput(info, capFlags)
         returnKeyDrawable.updateDrawableOnEditorInfo(info)

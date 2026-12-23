@@ -19,6 +19,7 @@ internal class NineKeySplitRows(
     private val theme: Theme,
     private val gestures: NineKeySideGestures,
     private val slotBackground: (Int) -> Drawable,
+    private val sideInk: (Boolean) -> Int,
     private val setActiveLabel: (TextView) -> Unit,
     private val commitAll: () -> Unit,
     private val select: (String, Int) -> Unit,
@@ -93,7 +94,7 @@ internal class NineKeySplitRows(
         val label = TextView(context).apply {
             text = row.word ?: row.text
             textSize = fontSizeFor(row.syllables)
-            setTextColor(if (active) theme.accentKeyTextColor else theme.altKeyTextColor)
+            setTextColor(sideInk(active))
             typeface = Typeface.DEFAULT
             KeyboardTypeface.apply(this)
             gravity = Gravity.CENTER
@@ -138,7 +139,7 @@ internal class NineKeySplitRows(
         this.text = text
         textSize = size
         gravity = Gravity.CENTER
-        setTextColor(theme.altKeyTextColor)
+        setTextColor(sideInk(false))
         typeface = Typeface.DEFAULT
         KeyboardTypeface.apply(this)
         val inset = dp(if (fitHint) 2f else 6f)

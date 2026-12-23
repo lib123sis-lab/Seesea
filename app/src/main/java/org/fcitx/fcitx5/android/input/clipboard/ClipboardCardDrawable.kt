@@ -25,7 +25,8 @@ internal class ClipboardCardDrawable(private val theme: Theme, private val radiu
         PenguinTheme.isPenguin(theme) -> 2
         else -> 0
     }
-    private val base = theme.clipboardEntryColor
+    private val base = if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive)
+        ColorUtils.setAlphaComponent(theme.clipboardEntryColor, 185) else theme.clipboardEntryColor
     private val accent = if (kind == 3) theme.keyPressHighlightColor else theme.accentKeyBackgroundColor
     private var gradient: Shader? = null
 

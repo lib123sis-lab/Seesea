@@ -14,7 +14,7 @@ object AndroidBackupPreferences {
         BackupTypingControls.STORE to BackupTypingControls.rules.keys,
         "input-tools" to setOf("mode", "nine-key", "handwriting-pause-ms", "nine_key_pinned_candidates"),
         "nine-key-segmentation" to setOf("locks"),
-        "input-toolbar" to setOf("hidden", "order", "grid-hidden", "grid-order", "autoAfterCommit"),
+        "input-toolbar" to (ToolbarSettingsRestore.liftRules.keys + setOf("hidden", "order", "grid-hidden", "grid-order", "autoAfterCommit")),
         LegacyToolbarVisibilitySchema.STORE to LegacyToolbarVisibilitySchema.KEYS,
         "key_customizations" to (setOf("entries") + org.fcitx.fcitx5.android.data.keycustom.BarBindings.keys),
         "handwriting-menu" to setOf("order", "hidden")

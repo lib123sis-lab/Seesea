@@ -148,7 +148,11 @@ class ThemePreviewDialog : DialogFragment() {
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(surface)
+            if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) {
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
+                    androidx.core.graphics.ColorUtils.blendARGB(surface, primary, .10f), surface,
+                    androidx.core.graphics.ColorUtils.blendARGB(surface, primary, .06f)))
+            } else setBackgroundColor(surface)
             setPadding(dp(16), dp(8), dp(16), dp(16))
         }
 

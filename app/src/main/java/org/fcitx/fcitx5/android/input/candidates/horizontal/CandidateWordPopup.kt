@@ -26,7 +26,11 @@ internal object CandidateWordPopup {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             background = GradientDrawable().apply {
                 cornerRadius = dp(20).toFloat()
-                setColor(surface)
+                if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) {
+                    colors = intArrayOf(ColorUtils.blendARGB(surface, android.graphics.Color.WHITE, .12f),
+                        ColorUtils.setAlphaComponent(surface, 238))
+                    setStroke(dp(1), 0x66ffffff)
+                } else setColor(surface)
             }
             clipToOutline = true
         }

@@ -16,7 +16,7 @@ internal data class EditorSnapshot(
 
 /** 请求来自哪个界面；同一界面的新请求会让旧请求失效。 */
 internal enum class EditorSurface {
-    KEYBOARD, PICKER, VOICE, CALCULATOR
+    KEYBOARD, PICKER, VOICE, CALCULATOR, HANDWRITING_CONFIRMATION
 }
 
 internal data class EditorRequest(

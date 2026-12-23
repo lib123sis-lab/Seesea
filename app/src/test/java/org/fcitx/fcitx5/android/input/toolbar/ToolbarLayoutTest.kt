@@ -16,6 +16,15 @@ import org.junit.Test
  * 两个问题同时存在了整版。这里用纯函数把两段顺序的解析与搬移钉死。
  */
 class ToolbarLayoutTest {
+    @Test fun filteredEditorKeepsCharacterAndHandwritingSlots() {
+        val before = listOf("penguin", "clipboard", "ink-mode", "layout")
+        val saved = ToolbarLayout.keepUnavailable(before, listOf("layout", "clipboard")) {
+            it == "penguin" || it == "ink-mode"
+        }
+        assertEquals(listOf("penguin", "layout", "ink-mode", "clipboard"), saved)
+        assertTrue(ToolbarLayout.LIFT_TOOLS.containsAll(ToolbarLayout.TOOLS))
+        assertFalse("globe" in ToolbarLayout.LIFT_TOOLS)
+    }
     @Test fun inkSwitchFollowsHandwritingAndStaysInOnePanel() {
         val old = listOf("clipboard", "layout")
         val main = ToolbarLayout.withInk(old, emptyList(), true)

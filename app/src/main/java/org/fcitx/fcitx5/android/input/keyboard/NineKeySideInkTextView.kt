@@ -57,6 +57,8 @@ internal class InkCenteredTextView(context: Context) : TextView(context) {
         val x = centerX - (bounds.left + bounds.right) / 2f
 
         val align = paint.textAlign
+        // Direct drawing bypasses TextView.onDraw, including its stateful text color.
+        paint.color = currentTextColor
         paint.textAlign = Paint.Align.LEFT
         val drawX = if (alignLeft) contentLeft - bounds.left else x
         canvas.drawText(glyphs, drawX, baseline, paint)

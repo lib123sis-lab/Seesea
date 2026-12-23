@@ -53,7 +53,7 @@ object AndroidBackupRestoreRules {
                 "handwriting-pause-ms" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.LONG, integerRange = 700L..3000L),
                 "nine_key_pinned_candidates" to pinnedCandidates),
             "nine-key-segmentation" to mapOf("locks" to segmentationLocks),
-            "input-toolbar" to mapOf("order" to order, "grid-order" to order, "hidden" to hidden, "grid-hidden" to hidden, "autoAfterCommit" to bool),
+            "input-toolbar" to mapOf("order" to order, "grid-order" to order, "hidden" to hidden, "grid-hidden" to hidden, "autoAfterCommit" to bool).plus(ToolbarSettingsRestore.liftRules),
             LegacyToolbarVisibilitySchema.STORE to LegacyToolbarVisibilitySchema.KEYS.associateWith { bool },
             "key_customizations" to AndroidToolbarSettingsRestore.customRules,
             "handwriting-menu" to mapOf("order" to order, "hidden" to hidden)

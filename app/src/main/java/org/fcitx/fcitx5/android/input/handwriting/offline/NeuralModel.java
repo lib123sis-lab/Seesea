@@ -79,10 +79,46 @@ public final class NeuralModel implements AutoCloseable {
         public long processingMillis(){return preprocessMillis+inferenceMillis+decodeMillis;}
     }
     /** Result of the two-path pass: stroke candidates are ready before the raster pass finishes. */
+    private HandwrittenModel commonModel;
+    private boolean commonChecked;
+
+    private void loadCommon() {
+        if (commonChecked) return;
+        commonChecked = true;
+        try {
+            commonModel = new HandwrittenModel(assets);
+        } catch (Exception | LinkageError unavailable) {
+            Timber.tag(LogTags.HANDWRITING).w(unavailable, "Handwritten unavailable, keeping extended recognizer");
+        }
+    }
+
+    private CommonGlyphs predictCommon(List<float[][]> strokes) {
+        loadCommon();
+        if (commonModel == null) return null;
+        Bitmap ink = null;
+        try {
+            ink = drawInk(InkGeometry.normalize(strokes), 1f);
+            return commonModel.predict(ink);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        } catch (RuntimeException | LinkageError failure) {
+            Timber.tag(LogTags.HANDWRITING).w(failure, "Handwritten failed, keeping extended recognizer");
+            commonModel.close();
+            commonModel = null;
+            return null;
+        } finally {
+            if (ink != null) ink.recycle();
+        }
+    }
+
     private InkCentroids ink;
+    private InkDirections directions;
+    private boolean directionsChecked;
     private boolean inkFailed;
     public static final class Fused {
         public List<String> additional=Collections.emptyList();
+        public InkDirections.Match directional;
+        public CommonGlyphs common;
         public final Recognition image;
         public final List<ZinniaModel.Match> track;
         public final boolean shapeLike, rasterOnlyLeader;
@@ -167,12 +203,41 @@ public final class NeuralModel implements AutoCloseable {
         }
         Fused result=new Fused(image,track,shapeLike,trackMillis,millis(started),rasterOnlyLeader);
         result.additional=extra;
+        if (chinese && onTrack!=null && image!=null && !image.suspectTrace &&
+                (!track.isEmpty() || !image.candidates.isEmpty())) {
+            if (!directionsChecked) {
+                directionsChecked=true;
+                try {
+                    InkCentroids raster=null;
+                    try {
+                        raster=new InkCentroids(assets.open("handwriting/ink-raster.bin"));
+                    } catch (java.io.IOException invalid) {
+                        Timber.tag(LogTags.HANDWRITING).w(invalid,"Handwriting raster unavailable");
+                    }
+                    directions=new InkDirections(assets.open("handwriting/directional.bin"),raster);
+                } catch (java.io.IOException invalid) {
+                    Timber.tag(LogTags.HANDWRITING).w(invalid,"Direction classifier unavailable");
+                }
+            }
+            if (directions!=null && !InkLayout.analyze(strokes).multi &&
+                    image.candidates.stream().allMatch(c -> c.text.codePointCount(0,c.text.length())==1)) {
+                result.directional=directions.rank(strokes, RecognitionWorker::checkCurrentJob, extra);
+            }
+        }
+        if (chinese && image != null && !image.suspectTrace && !InkLayout.analyze(strokes).multi &&
+                image.candidates.stream().allMatch(c -> c.text.codePointCount(0, c.text.length()) == 1)) {
+            RecognitionWorker.checkCurrentJob();
+            result.common = predictCommon(strokes);
+            RecognitionWorker.checkCurrentJob();
+        }
         return result;
     }
     /** Loads the optional stroke model before the first submission so the fast path stays fast. */
     public void warmUp() {
         RecognitionWorker.checkCurrentJob();
         strokeModel();
+        RecognitionWorker.checkCurrentJob();
+        loadCommon();
     }
     /** Immutable dp traces. Clear input uses one view; uncertain ink gets a second, smaller view. */
     public Recognition recognize(List<float[][]> strokes,boolean chinese) throws Exception {
@@ -358,20 +423,25 @@ public final class NeuralModel implements AutoCloseable {
         }finally{image.recycle();}
     }
     private static float pixel(float value,float factor){return ((value-.5f)*factor+.5f)*192;}
+    private static Bitmap drawInk(float[][][] normalized, float factor) {
+        Bitmap drawing = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(drawing);canvas.drawColor(Color.WHITE);
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.BLACK);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(9);
+        paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+        for(float[][] stroke:normalized) {
+            Path path=new Path();path.moveTo(pixel(stroke[0][0],factor),pixel(stroke[0][1],factor));
+            for(int i=1;i<stroke.length;i++)path.lineTo(pixel(stroke[i][0],factor),pixel(stroke[i][1],factor));
+            if(stroke.length==1)canvas.drawPoint(pixel(stroke[0][0],factor),pixel(stroke[0][1],factor),paint);else canvas.drawPath(path,paint);
+        }
+        return drawing;
+    }
+
     private static FloatBuffer raster(float[][][] normalized,float factor) {
         RecognitionWorker.checkCurrentJob();
-        Bitmap drawing=Bitmap.createBitmap(192,192,Bitmap.Config.ARGB_8888),scaled=null;
         FloatBuffer input=ByteBuffer.allocateDirect(3*48*48*4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        Bitmap drawing=drawInk(normalized, factor),scaled=null;
         try {
-            Canvas canvas=new Canvas(drawing);canvas.drawColor(Color.WHITE);
-            Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-            paint.setColor(Color.BLACK);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(9);
-            paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
-            for(float[][] stroke:normalized) {
-                Path path=new Path();path.moveTo(pixel(stroke[0][0],factor),pixel(stroke[0][1],factor));
-                for(int i=1;i<stroke.length;i++)path.lineTo(pixel(stroke[i][0],factor),pixel(stroke[i][1],factor));
-                if(stroke.length==1)canvas.drawPoint(pixel(stroke[0][0],factor),pixel(stroke[0][1],factor),paint);else canvas.drawPath(path,paint);
-            }
             scaled=Bitmap.createScaledBitmap(drawing,48,48,true);
             int[] pixels=new int[48*48];scaled.getPixels(pixels,0,48,0,0,48,48);
             for(int channel=0;channel<3;channel++)for(int px:pixels)input.put(((px>>(channel*8))&255)/127.5f-1f);
@@ -388,5 +458,10 @@ public final class NeuralModel implements AutoCloseable {
         }
         return strokeModel;
     }
-    @Override public void close() throws OrtException {strokeModel=null;if(session!=null)session.close();}
+    @Override public void close() throws OrtException {
+        strokeModel = null;
+        if (commonModel != null) commonModel.close();
+        commonModel = null;
+        if (session != null) session.close();
+    }
 }

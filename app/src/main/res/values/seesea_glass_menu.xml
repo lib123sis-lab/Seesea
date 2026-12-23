@@ -1,0 +1,9 @@
+<resources>
+    <style name="SeeseaGlassMenuOverlay" parent="">
+        <item name="android:popupMenuStyle">@style/SeeseaGlassMenu</item>
+    </style>
+    <style name="SeeseaGlassMenu" parent="@android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/seesea_glass_popup</item>
+        <item name="android:popupElevation">6dp</item>
+    </style>
+</resources>

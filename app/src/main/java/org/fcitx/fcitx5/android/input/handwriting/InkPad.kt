@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.handwriting
 
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import android.content.Context
 import androidx.core.view.doOnLayout
 import android.graphics.*
@@ -38,10 +39,12 @@ internal class InkPad(
         strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
     init { setBackgroundColor(Color.WHITE); contentDescription = context.getString(R.string.i18n_input_inkpad_desc); clipToOutline = true }
-    fun applyPalette(theme: org.fcitx.fcitx5.android.data.theme.Theme) {
-        val padBackground = theme.keyBackgroundColor
+    fun applyPalette(theme: org.fcitx.fcitx5.android.data.theme.Theme, sharedSurface: Boolean = false) {
+        val glass = ThemeManager.glassActive
+        val padBackground = if (glass) ColorUtils.setAlphaComponent(theme.keyBackgroundColor, 108)
+            else theme.keyBackgroundColor
         paint.color = readableInk(theme.keyTextColor, padBackground, theme.keyboardColor)
-        background = GradientDrawable().apply {
+        background = if (glass || sharedSurface) null else GradientDrawable().apply {
             setColor(padBackground)
             cornerRadius = 16f * density
             setStroke(density.coerceAtLeast(1f).toInt(), theme.dividerColor)

@@ -92,7 +92,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     private var swipeTotalY = 0
     private var gestureConsumed = false
     private var gestureActive = false
-    private var glassTouchLight: GlassTouchLight? = null
+    private val glassTouchLight = GlassTouchLight(this)
 
     var doubleTapEnabled = false
 
@@ -250,7 +250,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 if (!isEnabled) return false
                 gestureActive = true
                 if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) {
-                    (glassTouchLight ?: GlassTouchLight(this).also { glassTouchLight = it }).press(x, y)
+                    glassTouchLight.press(x, y)
                 }
                 slideHold.down(event.rawX, event.rawY, SystemClock.uptimeMillis())
                 val imeAtDown = imeService()
@@ -314,7 +314,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
             }
             MotionEvent.ACTION_UP -> {
                 gestureActive = false
-                glassTouchLight?.release()
+                glassTouchLight.release()
                 isPressed = false
                 emitKeyHaptic(keyUp = true)
                 val pressCurrent = pressStillCurrent()
@@ -395,7 +395,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
             }
             MotionEvent.ACTION_CANCEL -> {
                 gestureActive = false
-                glassTouchLight?.release()
+                glassTouchLight.release()
                 isPressed = false
                 dispatchGestureEvent(GestureType.Cancel, event.x, event.y)
                 resetState()
@@ -414,7 +414,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
 
     override fun onDrawForeground(canvas: android.graphics.Canvas) {
         super.onDrawForeground(canvas)
-        glassTouchLight?.draw(canvas)
+        glassTouchLight.draw(canvas)
     }
 
     private fun dispatchGestureEvent(
@@ -478,7 +478,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     }
 
     override fun onDetachedFromWindow() {
-        glassTouchLight?.stop()
+        glassTouchLight.stop()
         if (gestureActive) {
             gestureActive = false
             dispatchGestureEvent(GestureType.Cancel, swipeLastX, swipeLastY)

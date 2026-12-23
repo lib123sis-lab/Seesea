@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - `zh_CN.lm`（二.1 上下文 bigram，5.6MB）；
  * 外加拼写建议的读音表与九键 emoji 表。任何一张在按键帧里读盘都会让首帧掉帧。
  *
- * 这里在输入法服务首次创建时一次性把四张表读进内存，按固定顺序、单线程执行，
+ * 默认输入法在应用启动后异步预热，服务首次创建时兜底，按固定顺序、单线程执行，
  * 只跑一次；重复调用直接返回。读失败只记日志，不阻塞输入。
  */
 internal object CandidateWarmup {
@@ -42,8 +42,8 @@ internal object CandidateWarmup {
         "abbrev-letters",
         "single-syllable-chars",
         "nine-key-lexicon",
-        "word-bigram",
         "common-readings",
+        "word-bigram",
         "jieba-pos",
         "spell-lexicon",
         "context-scorer",
@@ -75,10 +75,10 @@ internal object CandidateWarmup {
         warm(ledger, "abbrev-letters") { PinyinAbbrevIndex.install(app) }
         warm(ledger, "single-syllable-chars") { SingleSyllableChars.warm() }
         warm(ledger, "nine-key-lexicon") { NineKeyLexicon.prewarm(app) }
+        warm(ledger, "common-readings") { CommonReadings.install(app) }
         warm(ledger, "word-bigram") {
             org.fcitx.fcitx5.android.data.lm.WordBigramProvider.install(app)
         }
-        warm(ledger, "common-readings") { CommonReadings.install(app) }
         warm(ledger, "jieba-pos") { JiebaPos.install { path -> app.assets.open(path) } }
         warm(ledger, "spell-lexicon") { SpellSuggest.defaultLexicon() }
         warm(ledger, "context-scorer") { ContextScorerLoader.open(app) }

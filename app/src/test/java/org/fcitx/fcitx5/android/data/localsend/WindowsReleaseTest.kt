@@ -67,7 +67,7 @@ class WindowsReleaseTest {
 
     @Test fun fallbackNeverSilentlyDowngrades() {
         val page = WindowsRelease.PAGE.removeSuffix("latest") + "tag/"
-        assertEquals(79743719L, WindowsRelease.confirmedFallback(page + "v0.70").size)
+        assertEquals(79717326L, WindowsRelease.confirmedFallback(page + "v0.78").size)
         for (location in listOf(null, page + "v0.71", page + "v0.69.2", "https://example.org/tag/v0.70")) {
             assertTrue(runCatching { WindowsRelease.confirmedFallback(location) }.isFailure)
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.keyboard
 
+import org.fcitx.fcitx5.android.data.theme.panelFill
 import android.view.Gravity
 import org.fcitx.fcitx5.android.data.theme.barInk
 import android.widget.FrameLayout
@@ -27,7 +28,7 @@ internal class LocalCodeBar(
     private val barHeight = (44 * context.resources.displayMetrics.density).toInt()
     private val row = LinearLayout(context)
     private val viewport = HorizontalScrollView(context).apply {
-        setBackgroundColor(theme.barColor)
+        setBackgroundColor(theme.barColor.panelFill())
         isHorizontalScrollBarEnabled = false
         visibility = android.view.View.GONE
         addView(row)

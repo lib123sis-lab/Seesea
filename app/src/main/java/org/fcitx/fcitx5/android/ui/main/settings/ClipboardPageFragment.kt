@@ -87,7 +87,7 @@ class ClipboardPageFragment : PaddingPreferenceFragment() {
     private fun showRecent(start: Int = 0) {
         viewLifecycleOwner.lifecycleScope.launch {
             ClipboardManager.pruneNow()
-            val rows = ClipboardManager.recent(20).filterNot { it.sensitive }
+            val rows = ClipboardManager.recent(20)
             if (!isResumed) return@launch
             val builder = glassDialogBuilder(requireContext()).setTitle(R.string.manual_recent)
                 .setNegativeButton(android.R.string.cancel, null)

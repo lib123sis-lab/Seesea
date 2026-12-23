@@ -109,4 +109,8 @@
     <string name="i18n_input_emoji_recommend_title">Emoji 建议</string>
     <string name="i18n_input_hw_x_desc">撤销上一笔，长按清空</string>
 
+    <string name="sticker_saved_both">当前应用不接收图片，已复制到系统剪贴板和 Seesea 剪贴栏</string>
+    <string name="sticker_saved_history">当前应用不接收图片，仅保存到 Seesea 剪贴栏</string>
+    <string name="sticker_saved_system">当前应用不接收图片，仅复制到系统剪贴板</string>
+    <string name="sticker_copy_failed">当前应用不接收图片，表情复制失败</string>
 </resources>

@@ -7,6 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EmojiSlotTest {
+    @Test fun semanticFaceKeepsItsOwnTicketWithoutAnExtraPicker() {
+        val suggestion = org.fcitx.fcitx5.android.input.candidates.horizontal.EmojiSuggestions
+        for (code in listOf("nani", "jingdai", "wuyu", "xiexie", "ganga")) {
+            val face = requireNotNull(suggestion.forInput(code, null))
+            val (texts, indices) = EmojiSlot.pin(arrayOf("纳尼", "那你", face, "😊", "😂"),
+                intArrayOf(0, 1, -99999, CandidateEmoji.ENTRY_INDEX, 3), semantic = face)
+            assertArrayEquals(arrayOf("纳尼", face, "那你"), texts)
+            assertEquals(-99999, indices[1])
+        }
+        assertEquals("那你", ExactPhrasePromotion.neighborParticle("nsni"))
+        assertEquals(null, ExactPhrasePromotion.neighborParticle("nsnihao"))
+    }
+
 
     private val emojiAux = -99_999
 
@@ -22,7 +35,7 @@ class EmojiSlotTest {
             listOf("星爸", "辛巴", "🤣", "新八", "😊"),
             listOf(0, 1, emojiAux, 2, CandidateEmoji.ENTRY_INDEX),
         )
-        assertArrayEquals(arrayOf("星爸", "🤣", "辛巴", "新八", "😊"), texts)
+        assertArrayEquals(arrayOf("星爸", "🤣", "辛巴", "新八"), texts)
     }
 
     @Test
@@ -61,7 +74,7 @@ class EmojiSlotTest {
             listOf("对不起", "🤣", "😂", "😊"),
             listOf(0, emojiAux, emojiAux, CandidateEmoji.ENTRY_INDEX),
         )
-        assertArrayEquals(arrayOf("对不起", "🤣", "😊"), texts)
+        assertArrayEquals(arrayOf("对不起", "🤣"), texts)
     }
 
     @Test
@@ -71,7 +84,7 @@ class EmojiSlotTest {
             listOf("思考", "思想", "🤔", "新八", "😊"),
             listOf(0, 1, emojiAux, 2, CandidateEmoji.ENTRY_INDEX),
         )
-        assertArrayEquals(arrayOf("思考", "🤔", "思想", "新八", "😊"), texts)
+        assertArrayEquals(arrayOf("思考", "🤔", "思想", "新八"), texts)
     }
 
     @Test
@@ -87,7 +100,7 @@ class EmojiSlotTest {
             listOf("对不起", "🤔", "🤣", "😊"),
             listOf(0, emojiAux, emojiAux, CandidateEmoji.ENTRY_INDEX),
         )
-        assertArrayEquals(arrayOf("对不起", "🤣", "😊"), texts)
+        assertArrayEquals(arrayOf("对不起", "🤣"), texts)
     }
 
     @Test

@@ -5,7 +5,6 @@ import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.core.view.ancestors
 import androidx.core.view.children
 import org.fcitx.fcitx5.android.data.theme.AppearanceFonts
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -15,6 +14,8 @@ import java.util.WeakHashMap
 internal class SettingsAppearanceTypeface(private val root: View) {
     private data class Applied(val original: Typeface?, val custom: Typeface)
     private val views = WeakHashMap<TextView, Applied>()
+    // Android 6–10 cannot install a resource palette. Tint standard controls once per view.
+    private val legacyColors = if (android.os.Build.VERSION.SDK_INT < 30) LegacyControls(root) else null
     private var familyTypeface: Typeface? = null
     private val styles = mutableMapOf<Int, Typeface>()
     private val lists = WeakHashMap<androidx.recyclerview.widget.RecyclerView, Boolean>()
@@ -46,17 +47,14 @@ internal class SettingsAppearanceTypeface(private val root: View) {
     }
 
     private fun applyTree(view: View, selected: Typeface?, scale: Float) {
-        if (view is TextView) {
+        legacyColors?.bind(view)
+        if (view is TextView && view.getTag(org.fcitx.fcitx5.android.R.id.about_managed_size) != true) {
             val sp = when (view.id) {
                 android.R.id.title -> 16f
                 android.R.id.summary -> 14f
                 else -> null
             }
-            // The one-screen About layout has already measured the labels against
-            // the available space. Apply the font family without resizing the labels again.
-            if (sp != null && view.ancestors.none {
-                    it is androidx.recyclerview.widget.RecyclerView && it.layoutManager is AboutLayout
-                }) {
+            if (sp != null) {
                 val px = android.util.TypedValue.applyDimension(
                     android.util.TypedValue.COMPLEX_UNIT_SP, sp * scale, view.resources.displayMetrics
                 )
@@ -86,5 +84,29 @@ internal class SettingsAppearanceTypeface(private val root: View) {
             view.addOnChildAttachStateChangeListener(attach)
         }
         if (view is ViewGroup) view.children.forEach { applyTree(it, selected, scale) }
+    }
+}
+
+private class LegacyControls(root: View) {
+    private val applied = WeakHashMap<View, Boolean>()
+    private val accent = SettingsPalette.menuAccent(root.context)
+    private val checked = android.content.res.ColorStateList(
+        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+        intArrayOf(androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 96), accent,
+            root.context.getColor(org.fcitx.fcitx5.android.R.color.settings_secondary))
+    )
+
+    fun bind(view: View) {
+        if (view !is android.widget.CompoundButton && view !is android.widget.SeekBar) return
+        if (applied.put(view, true) != null) return
+        when (view) {
+            is androidx.appcompat.widget.SwitchCompat -> view.thumbTintList = checked
+            is android.widget.Switch -> view.thumbTintList = checked
+            is android.widget.CompoundButton -> view.buttonTintList = checked
+            is android.widget.SeekBar -> {
+                view.progressTintList = android.content.res.ColorStateList.valueOf(accent)
+                view.thumbTintList = view.progressTintList
+            }
+        }
     }
 }

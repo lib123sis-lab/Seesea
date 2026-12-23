@@ -17,12 +17,10 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.utils.DeviceUtil
 import org.fcitx.fcitx5.android.utils.item
 import splitties.resources.styledColor
-import kotlin.math.min
 
 abstract class ClipboardAdapter(
     private val theme: Theme,
-    private val entryRadius: Float,
-    private val maskSensitive: Boolean
+    private val entryRadius: Float
 ) : PagingDataAdapter<ClipboardEntry, ClipboardAdapter.ViewHolder>(diffCallback) {
 
     companion object {
@@ -42,44 +40,6 @@ abstract class ClipboardAdapter(
             }
         }
 
-        /**
-         * excerpt text to show on ClipboardEntryUi, to reduce render time of very long text
-         * @param str text to excerpt
-         * @param mask mask text content with "•"
-         * @param lines max output lines
-         * @param chars max chars per output line
-         */
-        fun excerptText(
-            str: String,
-            mask: Boolean = false,
-            lines: Int = 4,
-            chars: Int = 128
-        ): String = buildString {
-            val length = str.length
-            var lineBreak = -1
-            for (i in 1..lines) {
-                val start = lineBreak + 1   // skip previous '\n'
-                val excerptEnd = min(start + chars, length)
-                lineBreak = str.indexOf('\n', start)
-                if (lineBreak < 0) {
-                    // no line breaks remaining, substring to end of text
-                    if (mask) {
-                        append(ClipboardEntry.BULLET.repeat(excerptEnd - start))
-                    } else {
-                        append(str.substring(start, excerptEnd))
-                    }
-                    break
-                } else {
-                    val end = min(excerptEnd, lineBreak)
-                    // append one line exactly
-                    if (mask) {
-                        append(ClipboardEntry.BULLET.repeat(end - start))
-                    } else {
-                        appendLine(str.substring(start, end))
-                    }
-                }
-            }
-        }
     }
 
     private var popupMenu: PopupMenu? = null
@@ -104,10 +64,9 @@ abstract class ClipboardAdapter(
             // 标签只做输入法内部的事：记录动作类型（不记录内容）后，走与普通点按完全相同的
             // 「提交到当前输入框」路径；这里刻意不启动拨号/浏览器/地图 Activity，原因见
             // ClipboardEntryUi.setEntry 的注释。
-            val masked = entry.sensitive && maskSensitive
-            val suggestion = if (masked) null else ClipboardSmartActions.classify(entry.text)
+            val suggestion = if (entry.sensitive) null else ClipboardSmartActions.classify(entry.text)
             val order = selectionIndex(entry.id)
-            val label = if (masked) ClipboardEntry.BULLET.repeat(6) else excerptText(entry.text)
+            val label = ClipboardPreview.card(entry.text)
             root.isSelected = order >= 0
             setEntry(
                 if (order >= 0) "✓  " + (order + 1) + " · " + label else label,

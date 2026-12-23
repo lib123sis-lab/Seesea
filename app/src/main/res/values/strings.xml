@@ -61,7 +61,6 @@
     <string name="virtual_keyboard">Virtual Keyboard</string>
     <string name="clipboard_suggestion_timeout">Clipboard suggestion timeout</string>
     <string name="version">Version</string>
-    <string name="build_time">Build time</string>
     <string name="build_git_hash">Build Git hash</string>
     <string name="licenses_of_third_party_libraries">Licenses of third-party libraries</string>
     <string name="github_repo">GitHub repository</string>
@@ -368,7 +367,6 @@
     <string name="theme_group_universe">Universe</string>
     <string name="theme_group_landmarks">Landmarks</string>
     <string name="theme_landmark_nalanda">Nalanda</string>
-    <string name="theme_landmark_tengwang">Nanjing</string>
     <string name="theme_landmark_louvre">Louvre</string>
     <string name="theme_group_nature">Nature scenery</string>
     <string name="theme_gradient_dawn_mist">Dawn mist</string>
@@ -378,7 +376,6 @@
     <string name="theme_scenery_earth">Earth</string>
     <string name="theme_scenery_moon">Moon</string>
     <string name="theme_scenery_everest">Mount Everest</string>
-    <string name="theme_scenery_qiantang">Qiantang River</string>
     <string name="theme_scenery_putuo">Anqing</string>
     <string name="theme_landmark_communards">Communards’ Wall</string>
     <string name="theme_landmark_pantheon">Panthéon</string>

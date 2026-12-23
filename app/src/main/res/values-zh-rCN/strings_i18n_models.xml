@@ -18,7 +18,6 @@
     <string name="i18n_models_kb_background">候选栏背景</string>
     <string name="i18n_models_kb_choose_image">选择图片</string>
     <string name="i18n_models_kb_restore_default">恢复默认</string>
-    <string name="i18n_models_kb_blur">候选栏背景模糊</string>
 
     <!-- 模块化备份导入 -->
     <string name="i18n_models_backup_picker_failed">无法打开文件选择器</string>

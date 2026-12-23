@@ -34,8 +34,14 @@ internal class AboutLayout : RecyclerView.LayoutManager() {
         val rowDp = free / density / column.size
         val compact = rowDp < 55
         val narrow = span / density < 330 || rowDp < 41
-        val titleSp = if (narrow) 13f else if (compact) 15f else 17f
-        val detailSp = if (narrow) 10f else if (compact) 12f else 14f
+        // Only the default portrait layout owns these sizes. Keep larger user fonts untouched.
+        val titleSp = 16f
+        val detailSp = 14f
+        fun TextView.aboutSize(sp: Float) {
+            setTag(R.id.about_managed_size, true)
+            textSize = sp
+        }
+        val textHeights = IntArray(column.size)
         val desired = column.mapIndexed { i, row ->
             val title = row.findViewById<TextView>(android.R.id.title)
             val detail = row.findViewById<TextView>(android.R.id.summary)
@@ -48,64 +54,65 @@ internal class AboutLayout : RecyclerView.LayoutManager() {
                 row.setPaddingRelative(row.paddingStart, gap, row.paddingEnd, gap)
                 row.findViewById<TextView>(R.id.about_app_name).apply {
                     includeFontPadding = false
-                    textSize = titleSp + 3
                     isVerticalScrollBarEnabled = false
                 }
                 row.findViewById<TextView>(R.id.about_app_version).apply {
                     includeFontPadding = false
-                    textSize = minOf(12f, detailSp)
                     isVerticalScrollBarEnabled = false
                     (layoutParams as android.view.ViewGroup.MarginLayoutParams).topMargin = gap
                 }
             }
             if (row is TextView) {
                 row.setPaddingRelative(row.paddingStart, 0, row.paddingEnd, 0)
+                row.aboutSize(detailSp)
                 row.gravity = android.view.Gravity.CENTER_VERTICAL
                 row.isVerticalScrollBarEnabled = false
                 row.includeFontPadding = false
-                row.textSize = if (narrow) 12f else 14f
             } else if (title != null) {
                 val block = title.parent as? android.widget.RelativeLayout
                 block?.apply {
                     minimumHeight = 0
                     setPaddingRelative(paddingStart, 0, paddingEnd, 0)
                 }
+                title.aboutSize(titleSp)
+                detail?.aboutSize(detailSp)
                 title.isVerticalScrollBarEnabled = false
                 title.includeFontPadding = false
-                title.textSize = titleSp
                 detail?.apply {
                     isVerticalScrollBarEnabled = false
                     includeFontPadding = false
-                    val target = detailSp * density
-                    val needed = if (text.startsWith("https://") && measuredWidth > 0)
-                        android.text.TextPaint(paint).apply { textSize = target }.measureText(text.toString()) else 0f
-                    val px = if (needed > measuredWidth) maxOf(9f * density, target * measuredWidth / needed * .98f)
-                        else target
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
+                    if (text.startsWith("https://")) maxLines = 2
                 }
             }
             val inset = bounds[i]
             val w = (span - inset.left - inset.right).coerceAtLeast(1)
             val naturalHeight = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             row.measure(exact(w), naturalHeight)
-            if (detail?.visibility == View.VISIBLE && detail.text.startsWith("https://") &&
-                detail.measuredWidth > 0 && detail.lineCount > 1) {
-                val needed = detail.paint.measureText(detail.text.toString())
-                if (needed > detail.measuredWidth) {
-                    detail.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
-                        maxOf(9f * density, detail.textSize * detail.measuredWidth / needed * .98f))
-                    row.measure(exact(w), naturalHeight)
-                }
+            // A wrapped URL needs both lines even when most other rows fit on one.
+            textHeights[i] = when {
+                icon != null -> row.measuredHeight
+                row is TextView -> row.measuredHeight
+                title != null -> title.measuredHeight +
+                    (detail?.takeIf { it.visibility == View.VISIBLE }?.measuredHeight ?: 0) +
+                    (if (detail?.visibility == View.VISIBLE) 5 * density else 4 * density).toInt()
+                else -> 0
             }
             val min = if (icon != null) 52 else if (row is TextView) 22 else if (detail?.visibility == View.VISIBLE) 48 else 42
             maxOf(row.measuredHeight, (min * density).toInt())
         }
+        val reserved = textHeights.sum()
+        val keepText = reserved <= free
+        val extra = free - reserved
+        val flexible = desired.indices.sumOf { (desired[it] - textHeights[it]).coerceAtLeast(0) }
         var weight = desired.sum()
         var remaining = free
         var y = paddingTop
         column.forEachIndexed { i, row ->
             val inset = bounds[i]
             val h = if (weight <= remaining) desired[i] + (remaining - weight) / (column.size - i)
+                else if (i == column.lastIndex) remaining
+                else if (keepText && flexible > 0) textHeights[i] +
+                    (extra.toLong() * (desired[i] - textHeights[i]).coerceAtLeast(0) / flexible).toInt()
                 else (remaining.toLong() * desired[i] / weight).toInt()
             remaining -= h
             weight -= desired[i]

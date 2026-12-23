@@ -7,7 +7,7 @@ import java.io.File
 internal object CacheEviction {
     private const val GRACE_MS = 24 * 60 * 60 * 1000L
     private val staging = listOf("voice-pack-download-", "voice-model-download-", "handwriting-models.",
-        "clipboard-sync-staging", "send-", "seesea-win-", "modular-", "personal-file-restores",
+        "clipboard-sync-staging", "send-", "seesea-win-", "modular-", "updates", "personal-file-restores",
         "dict-", "dictionary-", "all-dictionary-downloads", "cropped", "diagnostics")
 
     fun free(root: File, target: Long, protectStaging: Boolean, now: Long = System.currentTimeMillis()): Long {

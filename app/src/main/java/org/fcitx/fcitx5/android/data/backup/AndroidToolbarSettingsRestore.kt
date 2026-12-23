@@ -58,7 +58,7 @@ object AndroidToolbarSettingsRestore {
             "hidden" to hiddenRule,
             "grid-hidden" to hiddenRule,
             "autoAfterCommit" to boolRule
-        )
+        ).plus(ToolbarSettingsRestore.liftRules)
         VISIBILITY -> LegacyToolbarVisibilitySchema.KEYS.associateWith { boolRule }
         HANDWRITING -> mapOf("order" to orderRule, "hidden" to hiddenRule)
         else -> error("未知工具栏设置存储：$store")
@@ -161,6 +161,7 @@ object AndroidToolbarSettingsRestore {
         for ((key, value) in values) when (value) {
             null -> editor.remove(key)
             is Boolean -> editor.putBoolean(key, value)
+            is Int -> editor.putInt(key, value)
             is String -> editor.putString(key, value)
             is Set<*> -> editor.putStringSet(key, value.map { it as String }.toSet())
             else -> error("工具栏设置类型不支持：$key")

@@ -6,6 +6,8 @@ package org.fcitx.fcitx5.android.input.wm
 
 import org.fcitx.fcitx5.android.input.ports.WindowPort
 import android.view.View
+import org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow
+import org.fcitx.fcitx5.android.input.voice.VoiceWindow
 import android.widget.FrameLayout
 import androidx.transition.Transition
 import androidx.transition.TransitionManager
@@ -42,10 +44,40 @@ class InputWindowManager : UniqueViewComponent<InputWindowManager, FrameLayout>(
     val currentInputWindow: InputWindow? get() = currentWindow
     val isMainKeyboard: Boolean get() = currentWindow is org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
     val hideOrdinaryBar: Boolean get() = currentWindow?.hideOrdinaryBar ?: false
-    val additionalHeightPx: Int get() = currentWindow?.additionalHeightPx ?: 0
+    val additionalHeightPx: Int get() = (currentWindow?.additionalHeightPx ?: 0) + (inkVoice?.first?.additionalHeightPx ?: 0)
     var onAdditionalHeightChanged: (() -> Unit)? = null
-    var onDirectInputChanged: ((Boolean) -> Unit)? = null
     private var currentView: View? = null
+    private var inkVoice: Pair<VoiceWindow, View>? = null
+
+    // The board remains attached and owns its strokes while the voice controls are open.
+    internal fun openInkVoice(board: HandwritingWindow, language: String, requestedAt: Long) {
+        if (currentWindow !== board || inkVoice != null) return
+        val voice = VoiceWindow(language, requestedAt, inline = true)
+        scope += voice
+        try {
+            val panel = voice.onCreateView()
+            board.showSpeech(panel)
+            inkVoice = voice to panel
+            voice.onAttached()
+            onAdditionalHeightChanged?.invoke()
+        } catch (failure: Throwable) {
+            if (inkVoice == null) scope -= voice else closeInkVoice()
+            throw failure
+        }
+    }
+
+    internal fun closeInkVoice(owner: VoiceWindow? = null) {
+        val (voice, panel) = inkVoice ?: return
+        if (owner != null && voice !== owner) return
+        inkVoice = null
+        try {
+            voice.onDetached()
+        } finally {
+            (panel.parent as? android.view.ViewGroup)?.removeView(panel)
+            scope -= voice
+            onAdditionalHeightChanged?.invoke()
+        }
+    }
 
     private fun prepareAnimation(
         exitAnimation: Transition?,
@@ -125,6 +157,7 @@ class InputWindowManager : UniqueViewComponent<InputWindowManager, FrameLayout>(
             Timber.d("Skip attaching $window")
             return
         }
+        closeInkVoice()
         val newView = if (window is EssentialWindow) {
             // keep the view for essential windows
             essentialWindows[window.key]?.second ?: window.onCreateView()
@@ -136,8 +169,9 @@ class InputWindowManager : UniqueViewComponent<InputWindowManager, FrameLayout>(
         }
         val directInput = window is org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow ||
             window is org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow
-        onDirectInputChanged?.invoke(directInput)
-        org.fcitx.fcitx5.android.data.theme.GlassSurface.bind(newView, theme, directInput)
+        // The more panel manages its own zero-to-full photo backdrop, including theme changes.
+        if (window !is org.fcitx.fcitx5.android.input.status.StatusAreaWindow)
+            org.fcitx.fcitx5.android.data.theme.GlassSurface.bind(newView, theme, directInput)
         if (currentWindow != null) {
             val oldWindow = currentWindow!!
             val oldView = currentView!!

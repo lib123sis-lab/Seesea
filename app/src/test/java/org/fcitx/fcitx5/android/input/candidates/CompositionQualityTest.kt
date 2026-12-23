@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CompositionQualityTest {
+    @Test fun shortAlternativesNeedEvidenceAcrossTheJoin() {
+        val indexed = setOf("手势", "陈醋", "粗暴", "白醋", "白菜", "三文鱼", "上万元")
+        fun weak(head: String, word: String, initials: Boolean = false, known: Set<String> = indexed) =
+            CompositionQuality(head, initials, listOf(head), known::contains) { false }
+                .weakShortAlternative(word, known::contains)
+        assertTrue(weak("手势舞", "手食物"))
+        assertTrue(weak("陈醋包", "成粗暴"))
+        assertFalse(weak("陈醋包", "成粗暴", known = indexed + "成粗暴"))
+        assertTrue(weak("白醋白菜", "伯卒伯才"))
+        assertTrue(weak("三文鱼", "是谁一", true))
+        assertFalse(weak("三文鱼", "上万元", true))
+        assertFalse(weak("白醋包", "白菜包"))
+    }
+
     @Test fun classifiersKeepAttestedAlternatives() {
         assertTrue(filter("一张照片").defer("一章照片"))
         assertTrue(filter("一杯咖啡").defer("一悲咖啡"))

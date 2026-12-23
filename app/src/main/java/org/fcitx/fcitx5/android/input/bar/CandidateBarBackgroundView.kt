@@ -8,7 +8,7 @@ import android.os.Build
 import android.view.View
 import android.widget.ImageView
 import androidx.annotation.RequiresApi
-import org.fcitx.fcitx5.android.data.theme.CandidateBarBackgroundStore
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
 
 /** Only this image layer is blurred; candidate text, buttons and host windows are separate. */
 internal class CandidateBarBackgroundView(context: Context, clippedByParent: Boolean = false) : ImageView(context) {
@@ -31,7 +31,7 @@ internal class CandidateBarBackgroundView(context: Context, clippedByParent: Boo
 
     fun refreshBlur() {
         val enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && drawable != null &&
-            CandidateBarBackgroundStore.blurEnabled(context) && isAttachedToWindow && isShown &&
+            ThemeManager.glassActive && isAttachedToWindow && isShown &&
             windowVisibility == View.VISIBLE && isHardwareAccelerated &&
             !org.fcitx.fcitx5.android.data.prefs.PowerSavePrefs.blurPaused(context)
         if (blurred == enabled) return
@@ -39,10 +39,17 @@ internal class CandidateBarBackgroundView(context: Context, clippedByParent: Boo
         blurred = enabled
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); post { refreshBlur() } }
+    private val glassListener = ThemeManager.OnThemeChangeListener { refreshBlur() }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ThemeManager.addOnChangedListener(glassListener)
+        post { refreshBlur() }
+    }
     override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); refreshBlur() }
     override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); refreshBlur() }
     override fun onDetachedFromWindow() {
+        ThemeManager.removeOnChangedListener(glassListener)
         if (blurred && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurApi31.apply(this, false)
         blurred = false
         super.onDetachedFromWindow()

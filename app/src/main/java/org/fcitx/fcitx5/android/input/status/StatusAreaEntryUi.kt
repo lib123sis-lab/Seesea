@@ -44,7 +44,9 @@ class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : U
     private val bkgDrawable = ShapeDrawable(OvalShape())
 
     val bkg = frameLayout {
-        background = bkgDrawable
+        background = if (ThemeManager.glassActive)
+            theme.glassKeySurface(bkgDrawable, dp(24).toFloat(), dp(1))
+        else bkgDrawable
     }
 
     val icon = imageView {
@@ -114,6 +116,8 @@ class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : U
         }
         bkgDrawable.paint.color =
             if (entry.active) theme.genericActiveBackgroundColor else theme.keyBackgroundColor
+        if (ThemeManager.glassActive) bkgDrawable.alpha = if (entry.active) 222 else 152
+        bkgDrawable.invalidateSelf()
         label.text = entry.label
     }
 

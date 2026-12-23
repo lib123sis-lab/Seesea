@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.ui.main.settings
 
+import org.fcitx.fcitx5.android.ui.common.settingsFill
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -81,7 +82,7 @@ internal fun BottomSheetDialog.styleSettingsSheet() {
     findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.apply {
         val radius = context.dp(DesignTokens.Radius.settingsCard).toFloat()
         background = GradientDrawable().apply {
-            setColor(context.getColor(R.color.settings_header))
+            settingsFill(context, context.getColor(R.color.settings_header), sheet = true)
             cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
         }
         clipToOutline = true

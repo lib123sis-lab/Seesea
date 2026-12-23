@@ -109,4 +109,8 @@
     <string name="i18n_input_emoji_recommend_title">Emoji 建議</string>
     <string name="i18n_input_hw_x_desc">復原上一筆，長按清空</string>
 
+    <string name="sticker_saved_both">目前應用程式不接收圖片，已複製到系統剪貼簿和 Seesea 剪貼欄</string>
+    <string name="sticker_saved_history">目前應用程式不接收圖片，僅儲存到 Seesea 剪貼欄</string>
+    <string name="sticker_saved_system">目前應用程式不接收圖片，僅複製到系統剪貼簿</string>
+    <string name="sticker_copy_failed">目前應用程式不接收圖片，表情複製失敗</string>
 </resources>

@@ -77,7 +77,7 @@ object ToolbarPreferences {
      */
     val REMOVED: Set<String> = setOf("inputmethod", "reload", "keyboard", "fullpunctuation", "prediction")
 
-    private fun toolLabels(context: Context) = linkedMapOf(
+    internal fun toolLabels(context: Context) = linkedMapOf(
         "penguin" to context.getString(R.string.i18n_m2_toolbar_theme),
         "layout" to context.getString(R.string.i18n_m2_toolbar_layout),
         "translation" to context.getString(R.string.hy_translate),
@@ -106,14 +106,17 @@ object ToolbarPreferences {
     fun visibleMain(context: Context): List<String> =
         ToolbarLayout.visible(hidden(context), mainOrder(context)).filter { available(context, it) }
 
-    private fun available(context: Context, id: String) = id != ToolbarLayout.INK_ID ||
-        org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(context).snapshot().handwritingAdded
+    internal fun available(context: Context, id: String) = when (id) {
+        "penguin" -> org.fcitx.fcitx5.android.data.theme.ThemeManager.isCharacter()
+        ToolbarLayout.INK_ID -> org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(context).snapshot().handwritingAdded
+        else -> true
+    }
 
     /** 更多面板实际绘制顺序；[available] 是本次真正可渲染的 id，管理器固定收尾。 */
     fun visibleGrid(context: Context, available: List<String>): List<String> {
         val main = mainOrder(context).toSet()
         val hiddenNow = gridHidden(context)
-        val others = available.filter { it != ToolbarLayout.MANAGER_ID && it !in main && it !in REMOVED }
+        val others = available.filter { it != ToolbarLayout.MANAGER_ID && it !in main && it !in REMOVED && ToolbarPreferences.available(context, it) }
         val ids = ToolbarLayout.ordered(gridOrder(context), others)
             .filter { it == ToolbarLayout.MANAGER_ID || it !in hiddenNow }
             .filter { it in others || it == ToolbarLayout.MANAGER_ID }
@@ -127,8 +130,13 @@ object ToolbarPreferences {
     fun moveTool(context: Context, id: String, targetKey: String, index: Int) {
         if (id !in ToolbarLayout.TOOLS) return
         val prefs = preferences(context)
+        val currentMain = mainOrder(context)
+        val currentGrid = gridOrder(context)
+        val destination = if (targetKey == "grid-order") currentGrid else currentMain
+        val anchor = destination.filter { available(context, it) }.getOrNull(index)
         val (main, grid) = ToolbarLayout.moveAcross(
-            mainOrder(context), gridOrder(context), id, targetKey, index
+            currentMain, currentGrid, id, targetKey,
+            if (anchor == null) destination.size else destination.indexOf(anchor)
         )
         prefs.edit()
             .putString("order", JSONArray(main.asList()).toString())
@@ -155,7 +163,9 @@ object ToolbarPreferences {
 
     /** 面板内排序（同段拖拽）。 */
     fun reorder(context: Context, key: String, ids: List<String>) {
-        preferences(context).edit().putString(key, JSONArray(ids).toString()).apply()
+        val previous = if (key == "order") mainOrder(context) else gridOrder(context)
+        val saved = ToolbarLayout.keepUnavailable(previous, ids) { !available(context, it) }
+        preferences(context).edit().putString(key, JSONArray(saved).toString()).apply()
     }
 
     fun showDialog(
@@ -164,12 +174,10 @@ object ToolbarPreferences {
         showDialog: (Dialog) -> Unit
     ) {
         val prefs = preferences(context)
-        val themed = DynamicColors.wrapContextIfAvailable(
-            org.fcitx.fcitx5.android.ui.common.materialThemedContext(
-                context,
-                org.fcitx.fcitx5.android.data.theme.ThemeManager.activeTheme
-            )
-        )
+        val palette = org.fcitx.fcitx5.android.data.theme.ThemeManager.activeTheme
+        val owner = org.fcitx.fcitx5.android.ui.common.materialThemedContext(context, palette)
+        val glass = org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive
+        val themed = if (glass) owner else DynamicColors.wrapContextIfAvailable(owner)
         val labels = LinkedHashMap(toolLabels(themed)).apply {
             putAll(moreEntries.filterKeys { it !in REMOVED && it !in keys })
         }
@@ -232,6 +240,8 @@ object ToolbarPreferences {
         content.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         content.addView(TextView(themed).apply {
             text = themed.getString(R.string.i18n_m2_toolbar_description)
+            if (glass) setTextColor(com.google.android.material.color.MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorOnSurface, palette.keyTextColor))
             textSize = 12f
             setPadding(dp(4), dp(8), dp(4), 0)
         }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
