@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
+import org.fcitx.fcitx5.android.input.candidates.CommonReadings
 import org.fcitx.fcitx5.android.input.candidates.ExactPhrasePromotion
 
 /** Final first-page pass. Never scan the lexicon or infer a noun from individual characters. */
@@ -26,6 +27,113 @@ internal object FullSpellingOrder {
         "位" to "老师 朋友 同学 先生 女士 医生 客人",
         "份" to "工作 文件 资料 合同 报告 申请 简历"
     ).mapValues { it.value.split(' ').toSet() }
+
+    // A preceding determiner can cause the engine to split 输入法 into 书 + 如法.
+    // Only promote a complete candidate already offered for this exact input.
+    private val determiners = mapOf("ben" to "本", "gai" to "该", "zhege" to "这个",
+        "nage" to "那个", "zhekuan" to "这款", "nakuan" to "那款", "yikuan" to "一款",
+        "yige" to "一个", "zhezhong" to "这种", "nazhong" to "那种")
+
+    private val deviceNouns = setOf("输入法", "中文输入法", "文件夹", "应用程序", "浏览器", "数据库",
+        "服务器", "客户端", "处理器", "显示器", "计算器", "充电器", "笔记本", "手机壳", "笔记本电脑")
+
+    fun hasDeterminer(code: String) = code.length >= 8 && determiners.keys.any { code.startsWith(it) }
+
+    fun nounPhrase(code: String, words: Array<String>, ids: IntArray,
+                   lookup: (String) -> List<String>, supported: (String) -> Boolean,
+                   protected: (Int) -> Boolean): Pair<Array<String>, IntArray> {
+        val unchanged = words to ids
+        if (words.size < 2 || words.size != ids.size) return unchanged
+        val start = determiners.entries.firstOrNull { code.startsWith(it.key) } ?: return unchanged
+        val prefix = start.value
+        val tail = code.substring(start.key.length)
+        val noun = if (tail == "shurufa") "输入法" else
+            lookup(tail).singleOrNull { it in deviceNouns } ?: return unchanged
+        val phrase = prefix + noun
+        val at = words.indexOf(phrase)
+        if (at < 0 || protected(0)) return unchanged
+        // A completion such as 打开文件夹 cannot consume the literal 该文件夹.
+        // Keep attested homophones, native prefixes and same-length verb + noun
+        // alternatives such as 改输入法. Defer unsupported whole-run guesses.
+        if (at > 0 && (words[0].length < phrase.length ||
+                words[0].any { it !in '㐀'..'鿿' } || words[0] in lookup(code))) return unchanged
+        val keep = buildList {
+            add(at)
+            for (i in words.indices) {
+                if (i == at) continue
+                val word = words[i]
+                if (word.length < phrase.length || word.any { it !in '㐀'..'鿿' } ||
+                    (word.length == phrase.length && word.endsWith(noun)) ||
+                    protected(i) || (word.length == phrase.length && supported(word))) add(i)
+            }
+        }
+        if (at == 0 && keep.size == words.size) return unchanged
+        return Array(keep.size) { words[keep[it]] } to IntArray(keep.size) { ids[keep[it]] }
+    }
+
+    // Once an entire question is confirmed, retain its selectable prefixes.
+    // Short competing assemblies belong in the expanded list, not ahead of
+    // longer choices. Never manufacture a prefix with a synthetic commit span.
+    fun questionBackups(code: String, words: Array<String>, ids: IntArray,
+                        protected: (Int) -> Boolean): Pair<Array<String>, IntArray> {
+        val unchanged = words to ids
+        if (words.size < 2 || words.size != ids.size) return unchanged
+        val prefix = CommonReadings.questionStart(code)?.second ?: return unchanged
+        if (protected(0)) return unchanged
+        val at = words.indices.firstOrNull { i ->
+            val word = words[i]
+            word.length >= prefix.length + 3 && word.startsWith(prefix) && word.endsWith("吗")
+        } ?: return unchanged
+        val head = words[at]
+        // Only restore a displaced question over an equally long homophone
+        // sharing the entire object. Do not override a different sentence.
+        if (at > 0 && (words[0].length != head.length ||
+                !words[0].regionMatches(prefix.length, head, prefix.length, head.length - prefix.length - 1)))
+            return unchanged
+        val keep = buildList {
+            add(at)
+            for (i in words.indices) {
+                if (i == at) continue
+                val word = words[i]
+                val competing = word.length in 1..prefix.length && !head.startsWith(word)
+                val wrongFrame = word.length == head.length &&
+                    (!word.startsWith(prefix) || !word.endsWith("吗")) &&
+                    word.regionMatches(prefix.length, head, prefix.length, head.length - prefix.length - 1)
+                if (!(competing || wrongFrame) || word.any { it !in '㐀'..'鿿' } || protected(i)) add(i)
+            }
+        }
+        if (at == 0 && keep.size == words.size) return unchanged
+        return Array(keep.size) { words[keep[it]] } to IntArray(keep.size) { ids[keep[it]] }
+    }
+
+    /** Rescue an existing complete spelling even without a phrase-table hit.
+     * Move its original ticket so a tap consumes the same input as before. */
+    fun finalReading(code: String, words: Array<String>, ids: IntArray, exact: List<String>,
+                     reading: (String) -> String?, protected: (Int) -> Boolean): Pair<Array<String>, IntArray> {
+        if (code.length !in 6..40 || words.size < 2 || words.size != ids.size ||
+            words[0].isEmpty() || words[0][0] !in '㐀'..'鿿' || words[0] in exact ||
+            protected(0) || code.any { it !in 'a'..'z' }) return words to ids
+        if (words[0].length > 1) {
+            // A generated sentence may have inherited a different subject.
+            // Reject that substitution only with a verified question for this exact code.
+            if (!code.startsWith("ni") || !code.endsWith("ma")) return words to ids
+            val expected = if (code.startsWith("nin")) '您' else '你'
+            val head = words[0]
+            if (head[0] == expected || head[0] !in "我他她它您你") return words to ids
+            val target = expected + head.drop(1)
+            val at = words.indexOf(target)
+            if (at < 1 || protected(at) || (target !in exact && reading(target) != code)) return words to ids
+            val keep = listOf(at) + (1 until words.size).filter { it != at }
+            return Array(keep.size) { words[keep[it]] } to IntArray(keep.size) { ids[keep[it]] }
+        }
+        val candidates = 1 until minOf(words.size, 16)
+        fun eligible(i: Int) = words[i].length in 3..code.length &&
+            words[i].all { it in '㐀'..'鿿' } && !protected(i)
+        val index = candidates.firstOrNull { words[it] in exact && eligible(it) }
+            ?: candidates.firstOrNull { ids[it] >= 0 && eligible(it) && reading(words[it]) == code }
+            ?: return words to ids
+        return StripPromotion.move(words, ids, index, 0)
+    }
 
     fun apply(code: String, words: Array<String>, ids: IntArray, exact: List<String>,
               lookup: (String) -> List<String>, hidden: (String) -> Boolean): Pair<Array<String>, IntArray> {

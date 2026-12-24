@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.handwriting
 
+import org.fcitx.fcitx5.android.input.handwriting.offline.CommonGlyphs
+import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingDecision.Candidate
+import org.fcitx.fcitx5.android.input.handwriting.offline.NeuralModel
+
 /**
  * Turns per-character candidate groups (one group per [OverlaySegmentation] group) into whole
  * phrase candidates, e.g. `你` + `好` → `你好`.
@@ -10,8 +14,24 @@ package org.fcitx.fcitx5.android.input.handwriting
  * [HandwritingWindow] so the merge rules are unit-testable on the JVM.
  */
 internal object HandwritingOverlayAssembly {
+    fun group(result: NeuralModel.Fused): List<Item> {
+        val image = result.image ?: return emptyList()
+        val glyphs = singles(image.candidates, image.uncertainCandidates, image.suspectTrace)
+        return withCommon(result.common, glyphs)
+    }
+
+    fun singles(accepted: List<Candidate>, uncertain: List<Candidate>, suspect: Boolean): List<Item> {
+        fun extract(source: List<Candidate>) = source.mapNotNull {
+            if (it.text.codePointCount(0, it.text.length) != 1) return@mapNotNull null
+            val probability = it.ctcProbability ?: (1.0 / (1.0 + kotlin.math.exp(-it.score)))
+            if (!probability.isFinite()) null else Item(it.text, probability.coerceIn(0.0, 1.0))
+        }
+        val primary = extract(accepted)
+        return if (primary.isEmpty() && !suspect) extract(uncertain) else primary
+    }
+
     // Preserve the group's confidence distribution when replacing a common slot.
-    fun withCommon(common: org.fcitx.fcitx5.android.input.handwriting.offline.CommonGlyphs?, items: List<Item>): List<Item> {
+    fun withCommon(common: CommonGlyphs?, items: List<Item>): List<Item> {
         if (common == null || items.isEmpty()) return items
         val ranked = items.sortedByDescending { it.confidence }
         return common.merge(ranked.map { it.text }).mapIndexed { index, text ->
@@ -19,7 +39,7 @@ internal object HandwritingOverlayAssembly {
         }
     }
 
-    /** Candidates kept per group before the beam, bounding the product to 5^groups. */
+    /** Candidates retained per character before combining with the previous beam. */
     const val GROUP_CANDIDATES = 5
 
     /** Phrase candidates handed to the recognition reranker. */
@@ -37,35 +57,50 @@ internal object HandwritingOverlayAssembly {
     ): List<Item> {
         if (groups.isEmpty() || limit <= 0) return emptyList()
         val kept = groups.map { group ->
-            group.filter { it.text.isNotEmpty() }
+            group.filter { it.text.isNotEmpty() && it.confidence.isFinite() }
                 .sortedByDescending { it.confidence }
                 .distinctBy { it.text }
                 .take(GROUP_CANDIDATES)
         }
         if (kept.any { it.isEmpty() }) return emptyList()
-        var beam = kept.first().distinctBy { it.text }
+        // A weak suffix can tie very different prefixes on minimum confidence.
+        // Only let context promote a phrase if EVERY glyph is close to its own leader.
+        // Preserve the 0.90/0.80 contextual tie when both phrases share a weaker
+        // suffix. A larger per-glyph deficit cannot be hidden by that suffix.
+        val glyphTolerance = .10
+        val bonus = .025
+        data class Path(val item: Item, val near: Boolean, val support: Double)
+        fun List<Item>.near(item: Item) = first().confidence <= item.confidence + glyphTolerance
+        var beam = kept.first().map { Path(it, kept.first().near(it), 0.0) }
+        val pairs = hashMapOf<Pair<Char, Char>, Double>()
+        fun support(a: Char, b: Char): Double {
+            if (pairSupport == null) return 0.0
+            return pairs.getOrPut(a to b) {
+                pairSupport(a.toString(), b.toString()).takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
+            }
+        }
         for (index in 1 until kept.size) {
-            val merged = LinkedHashMap<String, Double>(beam.size * kept[index].size)
+            val merged = LinkedHashMap<String, Path>()
+            val group = kept[index]
             for (prefix in beam) {
-                for (suffix in kept[index]) {
-                    val text = prefix.text + suffix.text
-                    val confidence = minOf(prefix.confidence, suffix.confidence)
-                    val previous = merged[text]
-                    if (previous == null || confidence > previous) merged[text] = confidence
+                for (suffix in group) {
+                    val text = prefix.item.text + suffix.text
+                    val confidence = minOf(prefix.item.confidence, suffix.confidence)
+                    val near = pairSupport != null && prefix.near && group.near(suffix) &&
+                        text.all { it.code in 0x4e00..0x9fff }
+                    // Only the newly joined boundary needs scoring. Each group is one glyph.
+                    val sum = if (near) prefix.support + support(prefix.item.text.last(), suffix.text.first()) else 0.0
+                    val old = merged[text]
+                    if (old == null || confidence > old.item.confidence ||
+                        (confidence == old.item.confidence && near && !old.near)) {
+                        merged[text] = Path(Item(text, confidence), near, sum)
+                    }
                 }
             }
-            // Evaluate each pair once per phrase. Only a near tie may be
-            // influenced by context. Preserve the original ink confidence.
-            beam = merged.entries.map { Item(it.key, it.value) to
-                if (pairSupport == null || it.key.any { ch -> ch.code !in 0x4e00..0x9fff }) 0.0
-                else (1 until it.key.length).sumOf { j ->
-                    pairSupport(it.key[j-1].toString(), it.key[j].toString())
-                        .takeIf { value -> value.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0
-                } / (it.key.length - 1).coerceAtLeast(1)
-            }.sortedByDescending { (item, support) -> item.confidence + support * .025 }
-                .map { it.first }
-                .take(limit)
+            beam = merged.values.sortedByDescending {
+                it.item.confidence + bonus * it.support / (it.item.text.length - 1)
+            }.take(limit)
         }
-        return beam.take(limit)
+        return beam.take(limit).map { it.item }
     }
 }

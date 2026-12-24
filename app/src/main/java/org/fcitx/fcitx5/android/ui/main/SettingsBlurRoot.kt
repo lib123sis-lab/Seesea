@@ -83,7 +83,31 @@ internal class SettingsBlurRoot private constructor(context: Context, content: V
     private var configured = false
     private var running = false
 
-    private fun setGlassEnabled(enabled: Boolean) {
+    private var pendingGlass = false
+    private val startGlass = Runnable {
+        if (pendingGlass && isAttachedToWindow && hostActive) {
+            pendingGlass = false
+            setGlassEnabled(ThemeManager.glassActive, afterDraw = true)
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (pendingGlass) {
+            removeCallbacks(startGlass)
+            post(startGlass)
+        }
+    }
+
+    private fun setGlassEnabled(enabled: Boolean, afterDraw: Boolean = false) {
+        // Submit the first frame with the same glow and translucent cards before
+        // allocating the full-window blur target. A stopped page must not restart it.
+        if (!configured && !afterDraw && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            pendingGlass = enabled
+            backdrop.setGlowEnabled(enabled)
+            if (!enabled) removeCallbacks(startGlass)
+            return
+        }
         if (running == enabled) return
         if (enabled && !configured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             blur.setupWith(target).setBlurRadius(16f)
@@ -104,6 +128,7 @@ internal class SettingsBlurRoot private constructor(context: Context, content: V
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(startGlass)
         viewTreeObserver.removeOnPreDrawListener(preDraw)
         if (running) blur.setBlurAutoUpdate(false)
         super.onDetachedFromWindow()

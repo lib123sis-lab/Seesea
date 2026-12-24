@@ -256,10 +256,7 @@ internal class KeyboardHandwritingOverlay(
                         RecognitionWorker.checkCurrentJob()
                         val strokes = group.strokes.map { it.points.toTypedArray() }
                         val part = model.recognizeFused(strokes, true, null)
-                        HandwritingOverlayAssembly.withCommon(part.common, part.image?.candidates.orEmpty().filter { it.text.codePointCount(0, it.text.length) == 1 }.map {
-                            HandwritingOverlayAssembly.Item(it.text, it.ctcProbability ?:
-                                (1.0 / (1.0 + kotlin.math.exp(-it.score))))
-                        })
+                        HandwritingOverlayAssembly.group(part)
                     }, pairSupport = HandwritingRerank.pairSupport(
                         HandwritingPreferences.rerankEnabled(context))).map { it.text }
                 } catch (_: IllegalArgumentException) { emptyList() }

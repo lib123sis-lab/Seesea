@@ -30,12 +30,25 @@ internal object NineKeySingleDigit {
         else -> ""
     }
 
+    // First two shipped hits plus everyday initials. No asset reads, model
+    // initialization or word-index lock on the first frame of a cold process.
+    private val starters = listOf(
+        "阿啊不把吧出吃", "额饿的都到对多大", "火化和好干给还个", "几井了就来看可里",
+        "哦嗯你那吗能没么", "十士是去上说让什", "填天他她听太", "一我在有要也这"
+    ).map { row -> row.map { it.toString() } }
+
+    fun firstFrame(digit: Char, selectedLetter: Char?): List<String> {
+        if (selectedLetter != null) return SingleSyllableChars.frequentLetters(selectedLetter.toString())
+        return starters.getOrNull(digit - '2').orEmpty()
+    }
+
     fun candidates(
         digit: Char,
         selectedLetter: Char?,
         syllables: NineKeySyllables,
         characters: NineKeyCharacters,
         limit: Int = CANDIDATE_LIMIT,
+        codes: Collection<String> = syllables.codes(),
     ): List<String> {
         val letters = lettersFor(digit)
         if (letters.isEmpty()) return emptyList()
@@ -45,7 +58,7 @@ internal object NineKeySingleDigit {
             letters
         }
         val hits = ArrayList<Pair<Double, String>>()
-        for (code in syllables.codes()) {
+        for (code in codes) {
             if (code.firstOrNull() != digit) continue
             for (entry in syllables.entries(code)) {
                 val initial = entry.syllable.firstOrNull() ?: continue

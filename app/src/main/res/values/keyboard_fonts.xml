@@ -1,13 +1,29 @@
 <resources>
     <string name="keyboard_font_family">Appearance font</string>
     <string name="keyboard_font_default">System default</string>
-    <string name="keyboard_font_sans">Sans serif</string>
-    <string name="keyboard_font_serif">Serif</string>
-    <string name="keyboard_font_monospace">Monospace</string>
     <string name="keyboard_font_wenkai">LXGW WenKai</string>
     <string name="keyboard_font_noto_serif">Noto Serif CJK SC</string>
     <string name="keyboard_font_imported">Imported font</string>
     <string name="keyboard_font_import">Import font</string>
     <string name="keyboard_font_import_failed">Could not import the font. Choose a valid TTF or OTF file under 32 MB.</string>
     <string name="keyboard_font_ofl">SIL Open Font License 1.1</string>
+    <string name="font_color">Font color</string>
+    <string name="font_auto">Follow theme</string>
+    <string name="font_vendor_license">Font license</string>
+    <string name="font_credit">Seesea uses MiSans and HarmonyOS Sans Fonts.</string>
+    <string name="font_reset">Restore default color</string>
+    <string name="font_hue">Hue</string>
+    <string name="font_sv">Saturation and brightness</string>
+    <string name="keyboard_font_mi">MiSans</string>
+    <string name="keyboard_font_harmony">HarmonyOS Sans</string>
+    <string name="font_custom">Custom</string>
+    <string-array name="font_color_names">
+        <item>Black</item>
+        <item>White</item>
+        <item>Red</item>
+        <item>Orange</item>
+        <item>Green</item>
+        <item>Blue</item>
+        <item>Purple</item>
+    </string-array>
 </resources>

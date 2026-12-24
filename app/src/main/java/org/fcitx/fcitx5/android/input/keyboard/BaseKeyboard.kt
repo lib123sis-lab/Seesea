@@ -330,24 +330,52 @@ abstract class BaseKeyboard(
                     }
                 }
             }
-            if (def is SpaceKey) {
-                // M-22: the horizontal-dominant drag belongs to InputView's CursorTouchpad
-                // (CursorDragPolicy, 10dp). This key-local path is only the fallback for a
-                // diagonal move the touchpad deliberately refuses, and it is also what cancels
-                // the long-press picker once the horizontal distance crosses the same threshold.
+            val fullSpace = id == org.fcitx.fcitx5.android.R.id.button_space
+            if (fullSpace || id == org.fcitx.fcitx5.android.R.id.button_mini_space) {
+                val voiceThreshold = dp(CursorDragPolicy.VOICE_SWIPE_DP)
+                var originX = 0f
+                var originY = 0f
                 swipeEnabled = true
                 swipeRepeatEnabled = true
-                swipeThresholdX = selectionSwipeThreshold
-                swipeThresholdY = disabledSwipeThreshold
+                swipeThresholdX = if (fullSpace) selectionSwipeThreshold else disabledSwipeThreshold
+                swipeThresholdY = voiceThreshold
                 onGestureListener = OnGestureListener { _, event ->
-                    if (event.type == GestureType.Move && event.countX != 0) {
-                        val key = if (event.countX < 0) FcitxKeyMapping.FcitxKey_Left
-                            else FcitxKeyMapping.FcitxKey_Right
-                        repeat(event.countX.absoluteValue) {
-                            onAction(KeyAction.SymAction(KeySym(key)))
+                    val dx = event.x - originX
+                    val dy = event.y - originY
+                    when (event.type) {
+                        GestureType.Down -> {
+                            originX = event.x
+                            originY = event.y
+                            false
                         }
-                        true
-                    } else false
+                        GestureType.Move -> {
+                            if (CursorDragPolicy.voiceEligible(dx, dy, voiceThreshold,
+                                    event.consumed, longPressTriggered)) {
+                                armSpaceVoice { onAction(KeyAction.VoiceAction) }
+                                return@OnGestureListener false
+                            }
+                            cancelSpaceVoice()
+                            // CursorTouchpad usually owns horizontal drags. Never emit
+                            // fallback arrow keys for incidental drift during a flick.
+                            if (!fullSpace || event.countX == 0 || dx.absoluteValue <= dy.absoluteValue) false
+                            else {
+                                val key = if (event.countX < 0) FcitxKeyMapping.FcitxKey_Left
+                                    else FcitxKeyMapping.FcitxKey_Right
+                                repeat(event.countX.absoluteValue) {
+                                    onAction(KeyAction.SymAction(KeySym(key)))
+                                }
+                                true
+                            }
+                        }
+                        GestureType.Up -> {
+                            cancelSpaceVoice()
+                            val voice = CursorDragPolicy.voiceEligible(dx, dy, voiceThreshold,
+                                event.consumed, longPressTriggered)
+                            if (voice) onAction(KeyAction.VoiceAction)
+                            voice
+                        }
+                        GestureType.Cancel -> false
+                    }
                 }
             }
             def.behaviors.forEach {

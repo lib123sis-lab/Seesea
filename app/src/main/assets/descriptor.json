@@ -1,5 +1,5 @@
 {
-    "sha256": "108bcd58b46d18282411fc0bedad1b61af7d5397fbd4f743f13ee031c16a6940",
+    "sha256": "fe9063c5991ab879ff9b321f80e216e3b6c76976d5db2007252bb985bc49f169",
     "files": {
         "README.md": "44f14481e629d9e10ae43dc91151ac0fefa271dc0fb52c4944ec3f2add5d9dbc",
         "corrector": "",
@@ -305,10 +305,12 @@
         "licenses": "",
         "licenses/APACHE-2.0.txt": "bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6",
         "licenses/GPL-3.0.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+        "licenses/HarmonyOS-Sans.txt": "327e0147d4a3ca2d89e81abce45b210576b0f9fe2b29d900f64b58039f12a102",
         "licenses/LGPL-2.1.txt": "a190dc9c8043755d90f8b0a75fa66b9e42d4af4c980bf5ddc633f0124db3cee7",
         "licenses/MIT-jieba.txt": "18ba0984839f85853b29fadaf992f7dba8fd0ca0fbeae34de2b8735222dc7a37",
         "licenses/MIT-pinyin-data.txt": "f4fdd4efaf59c27f6639e10c3438d94f16744817199fceb7c7ab6cb41d19833b",
         "licenses/MIT-silero-vad.txt": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
+        "licenses/MiSans.txt": "43e73d2761615d00bfa60e5bddab21544e4846bc75bf77bd207ad8cd037d6664",
         "licenses/OFL-LXGW-WenKai.txt": "3cef2c071f2ef65c6ee31dcdd291d226d3e7ec3b2aba1cb10c025d86ef86368c",
         "licenses/OFL-Noto-Serif-CJK.txt": "849f4ea9c214fa4ac3593b770c699f387534b11ce671264c1b10d85bdcb5997b",
         "licenses/bcprov-LICENSE.txt": "b3c0e23a6fd287e05c4849faa17632d0b31bdc31fccc409caeb7661caea9d967",
@@ -334,7 +336,7 @@
         "pinyin": "",
         "pinyin/abbrev-letters.tsv": "935b8e70727d6dfb03281717be8f3d310aa0e6dabb8b6bb7d4ff0cd2ff8b2b8c",
         "pinyin/syllable-chars.tsv": "7931faf4ef9e72a87876bb050f10aec6ff56e2f434dd62e28302f176cde53878",
-        "release-notes.txt": "846692601f48a3fdf672e4597e07307c98152037989409a9c8d45126adc50c85",
+        "release-notes.txt": "93b572d377f4789c7fe905f67968ccb926ff3c5fac9ecdf18ffeab8068c64c2d",
         "usr": "",
         "usr/share": "",
         "usr/share/fcitx5": "",

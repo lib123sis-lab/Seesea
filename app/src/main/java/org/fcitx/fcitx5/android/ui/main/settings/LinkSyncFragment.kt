@@ -135,8 +135,11 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
             setOnPreferenceClickListener {
                 val current = ReceivedDownloads.tree(ctx)
                 fun choose() {
-                    runCatching { directoryPicker.launch(current) }
-                        .onFailure { toast(text(R.string.receive_directory_failed)) }
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val initial = documentStartFolder(current)
+                        runCatching { directoryPicker.launch(initial) }
+                            .onFailure { toast(text(R.string.receive_directory_failed)) }
+                    }
                 }
                 if (current == null) choose()
                 else glassDialogBuilder(ctx).setTitle(R.string.receive_directory)

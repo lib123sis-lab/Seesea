@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CursorDragPolicyTest {
+    @Test fun voiceNeedsAnUpwardSwipeWithoutPriorCursorOrHold() {
+        fun swipe(x: Float, y: Float, consumed: Boolean = false, held: Boolean = false) =
+            CursorDragPolicy.voiceEligible(x, y, 24f, consumed, held)
+        assertTrue(swipe(0f, -24f))
+        assertTrue(swipe(-12f, -36f))
+        assertFalse(swipe(0f, -23f))
+        assertFalse(swipe(0f, 42f))
+        assertFalse(swipe(23f, -25f))
+        assertFalse(swipe(0f, -42f, consumed = true))
+        assertFalse(swipe(0f, -42f, held = true))
+        assertFalse(swipe(0f, 0f))
+    }
+
     @Test fun spaceIsInterceptedBeforeItsOwnFirstSwipeAction() {
         assertFalse(CursorDragPolicy.intercept(true, 9.9f, 0f, 10f, 12f))
         assertTrue(CursorDragPolicy.intercept(true, 10f, 0f, 10f, 12f))

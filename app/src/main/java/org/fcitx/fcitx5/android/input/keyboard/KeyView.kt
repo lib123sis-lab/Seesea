@@ -473,7 +473,7 @@ open class TextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Text) 
         // keep original typeface, apply textStyle only
         setTypeface(typeface, def.textStyle)
         KeyboardTypeface.apply(this)
-        bindInk({ setTextColor(it) }) { palette ->
+        bindInk({ setTextColor(ThemeManager.prefs.fontInk(it)) }) { palette ->
             when (def.variant) {
                 Variant.Normal -> palette.keyTextColor
                 Variant.AltForeground, Variant.Alternative -> palette.altKeyTextColor
@@ -528,7 +528,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
         maxLines = 1
         text = def.altText
         textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
-        bindInk({ setTextColor(it) }) { palette ->
+        bindInk({ setTextColor(ThemeManager.prefs.fontInk(it)) }) { palette ->
             when (def.variant) {
                 Variant.Normal, Variant.AltForeground, Variant.Alternative -> palette.iceKeyboardPalette()?.secondary ?: palette.altKeyTextColor
                 Variant.Accent -> palette.accentKeyTextColor

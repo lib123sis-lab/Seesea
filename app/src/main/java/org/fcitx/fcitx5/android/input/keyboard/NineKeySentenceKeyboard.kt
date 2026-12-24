@@ -194,7 +194,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 NineKeyBackspaceKey(RETURN_COLUMN_WIDTH)
             ),
             listOf(digit('4', "GHI"), digit('5', "JKL"), digit('6', "MNO"), NineKeyContextKey()),
-            listOf(digit('7', "PQRS"), digit('8', "TUV"), digit('9', "WXYZ"), LayoutSwitchKey("?123", "", RETURN_COLUMN_WIDTH)),
+            listOf(digit('7', "PQRS"), digit('8', "TUV"), digit('9', "WXYZ"), LayoutSwitchKey("?123", NumberKeyboard.Name, RETURN_COLUMN_WIDTH)),
             standardBottomRow(nineKey = true)
         )
     }
@@ -733,7 +733,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         if (fixtureTimingActive()) fixtureDigitActionNs = System.nanoTime()
         if (digitPublishScheduled) return
         digitPublishScheduled = true
-        postOnAnimation(publishDigits)
+        // The strip already coalesces its own frame. Publish the first digit
+        // on the next loop turn so a fresh row need not wait through two vsyncs.
+        if (digitBuffer.length == 1) post(publishDigits) else postOnAnimation(publishDigits)
     }
 
     private val publishDigits = Runnable {
@@ -1391,6 +1393,8 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         return emptyList()
     }
 
+    private val pendingSyllables = NineKeySyllables(emptyMap())
+
     private fun publishSignature(buffer: String): String {
         val lexicon = NineKeyLexicon.current()
         return NineKeyCandidatePoolStamp.of(
@@ -1408,7 +1412,11 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             dpBuffer = plans.dpCacheBuffer,
             dpSize = plans.dpCacheResult.size,
             planRevision = plans.planRevision,
-        ) + if (buffer.length in 4..64) "|${CorrectionPolicy.read(context, true)}" else "|literal"
+        ) + when {
+            lexicon == null -> "|loading"
+            buffer.length in 4..64 -> "|${CorrectionPolicy.read(context, true)}"
+            else -> "|literal"
+        }
     }
 
     /**
@@ -1479,7 +1487,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         // A finished run publishes an empty buffer once; the next run must start a fresh timer
         // even when it happens to reuse the same digits.
         if (buffer.isEmpty()) perfInputBuffer = null
-        val syllables = NineKeySyllables.current() ?: NineKeySyllables.load(context)
+        val syllables = NineKeySyllables.current() ?: pendingSyllables
         val selection = sideReading
         if (selection != null) {
             if (selection.validFor(buffer) && pickedReading == selection.syllables.joinToString("")) {
@@ -1490,7 +1498,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         }
         // P：分段 DP（13 位串要试几百条音节边）改为按「数字串 + 音节表」单槽复用。一次按键里
         // 发布会被重发多次（预测/整句 DP/分词计划就绪），这些重发的切分完全相同，不该重跑 DP。
-        val segmentRun = if (buffer.isEmpty()) {
+        val segmentRun = if (buffer.isEmpty() || syllables === pendingSyllables) {
             SegmentRun(emptyList(), false)
         } else {
             NineKeyPerf.timedMicros("publish.segment") {
@@ -1945,7 +1953,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         alternate?.let(shortcutWords::add)
         shortcutWords.addAll(tail)
         shortcutWords.addAll(alternatives)
-        val (assembledWords, allSegmentChips, focusedTail) = NineKeyPublication.assemble(
+        val (assembledWords, assembledChips, focusedTail) = NineKeyPublication.assemble(
             buffer, recalledWords, move, literalLabel, commonIndex,
             freeReading && !narrowed && !lockedReading && shortcuts.isEmpty() && available,
             hiddenWords(), shortcutWords, carried?.word,
@@ -1953,6 +1961,17 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 if (carried == null) emptySet() else
                     (PinnedCandidates.words(context, buffer) + learnedShortcuts + shortcuts.map { it.value }).toSet())
         )
+        // A late automatic segment can duplicate a complete reading. Keep one
+        // full-run ticket for that label. Explicit segment choices stay untouched.
+        val peers = ArrayList<String>(8)
+        val spellings = ArrayList<String>(8)
+        if (freeReading && available && !focusedTail && carried == null && buffer.length in 4..6 &&
+            shortcuts.isEmpty() && exactChars.isEmpty() && NineKeySyllableEditor.activeIndex < 0) {
+            lexicon?.full?.appendExact(buffer, peers, spellings, max = 8)
+        }
+        val allSegmentChips = if (peers.isEmpty()) assembledChips else assembledChips.filterNot {
+            it.word.length == 2 && it.word in peers && readingDigits(it.word) == buffer
+        }
         val qualityOrder = if (freeReading && !narrowed && !lockedReading && !focusedTail &&
             carried == null && move == null &&
             frequentExact.isNotEmpty() && PinnedCandidates.words(context, buffer).isEmpty()) {
@@ -1996,23 +2015,40 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         } else null
         val reserved = if (verified == null) corrected else
             NineKeyWholeWord.reserveInitials(corrected, verified, pickedInitials != null)
-        val orderedPublished = if (freeReading && unclaimed && !focusedTail && carried == null &&
+        val rankedPeers = if (freeReading && unclaimed && !focusedTail && carried == null &&
             (move == null || common.prefixOnly(reserved.firstOrNull())) &&
             exactChars.isEmpty() &&
             NineKeySyllableEditor.activeIndex < 0) {
             val whole = common.completePrefix(reserved) { word -> allSegmentChips.any { it.word == word } }
             if (buffer.length in 4..6 && !common.contextual && whole.firstOrNull() in common.exact &&
                 whole.first().length == 2 && lexicon != null && move == null) {
-                val peers = ArrayList<String>(8)
-                lexicon.full.appendExact(buffer, peers, max = 8)
                 NineKeyWholeWord.keepPeers(whole, peers) { word -> allSegmentChips.any { it.word == word } }
             } else whole
         } else reserved
+        // A repeated generic selection should not mask an explicit collocation.
+        // Apply this after learned moves but never over a pin, shortcut or manual reading.
+        val peer = if (buffer.length in 4..6 && freeReading && available && shortcuts.isEmpty() &&
+            learnedShortcuts.isEmpty() && !focusedTail && carried == null && exactChars.isEmpty() &&
+            NineKeySyllableEditor.activeIndex < 0 && lexicon != null && contextScoringOn &&
+            !lastCommittedWord.isNullOrBlank() && currentLearningSession() != null &&
+            rankedPeers.firstOrNull()?.length == 2) {
+            NineKeyWholeWord.contextualPeer(buffer, lastCommittedWord, rankedPeers, peers, spellings) { word ->
+                allSegmentChips.any { it.word == word } || added.any { it.word == word }
+            }
+        } else null
+        val contextual = if (peer == null) rankedPeers else listOf(peer.first) + (rankedPeers - peer.first)
+        val slots = if (freeReading && available && !lockedReading && !focusedTail && carried == null &&
+            shortcuts.isEmpty() && NineKeySyllableEditor.activeIndex < 0 && currentLearningSession() != null)
+            UserCandidateRanker.get(context).selectionSlots(buffer) {
+                it in contextual || it in assembledWords
+            } else null
+        val orderedPublished = slots?.order(contextual, assembledWords) ?: contextual
+        val peerReading = peer?.takeIf { it.first == orderedPublished.firstOrNull() }?.second
         // Correct the hint after final ranking without changing native commit spans.
         val compact = if ((selectedKey == null || selectedMixed.isNotEmpty()) && overrideText == null && pickedSegmentation == null &&
             shortcuts.isEmpty() && buffer.length >= 2) {
             orderedPublished.firstOrNull()?.let { word ->
-                carried?.takeIf { it.word == word }?.spelling ?: commonIndex.previewSpelling(word, buffer)
+                peerReading ?: carried?.takeIf { it.word == word }?.spelling ?: commonIndex.previewSpelling(word, buffer)
             }
         } else null
         NineKeyLocalCandidates.setSegmentationPreview(
@@ -2020,7 +2056,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         )
         NineKeyLocalCandidates.setPreedit(compact ?: preview)
         // A full reading verified against this run can lead the column even after beam pruning.
-        val automaticSplit = NineKeyPreviewText.exactSegmentation(buffer, firstCandidateReading)?.let { exact ->
+        val automaticSplit = NineKeyPreviewText.exactSegmentation(buffer, peerReading ?: firstCandidateReading)?.let { exact ->
             segmentations.firstOrNull { it.syllables == exact.syllables } ?: exact.also {
                 segmentations = segmentations + it
             }

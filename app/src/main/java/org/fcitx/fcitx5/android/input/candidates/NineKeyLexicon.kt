@@ -195,9 +195,6 @@ internal object NineKeyLexicon {
      * `Context` (and no `View`) is retained by this object.
      */
     fun prewarm(context: Context) {
-        // 九键条也要把 26 键那张「常用短语」表载入：排序层（NineKeyRanking）只在表已载入时
-        // 才会把 喜欢/无语 这类短语提到同码候选前面。表本身只解析一次，这里是无害的 no-op。
-        runCatching { CommonPhrases.load(context) }
         // m03301: the user edits `data/pinyin/customphrase` in settings while this process keeps
         // its snapshot alive. Without this stamp the nine-key table stayed the one parsed at
         // start-up and newly added phrases never appeared.
@@ -225,8 +222,11 @@ internal object NineKeyLexicon {
                 val indexStartedAt = System.nanoTime()
                 val indexShard = NineKeyPerf.strictModeProbe("nine-key index shard") {
                     runCatching {
-                        NineKeySyllables.load(appContext)
-                        NineKeyCharacters.load(appContext)
+                        val syllables = NineKeySyllables.load(appContext)
+                        NineKeyCharacters.load(appContext).warmRows(syllables)
+                        // CommonPhrases may contend with the 26-key loader. Keep
+                        // that wait off the input thread and behind single-key data.
+                        runCatching { CommonPhrases.load(appContext) }
                         NineKeyEmoji.load(appContext)
                         loadIndexShard(appContext)
                     }.onFailure {
@@ -332,8 +332,8 @@ internal object NineKeyLexicon {
         val startedAt = System.nanoTime()
         val indexShard = NineKeyPerf.strictModeProbe("nine-key index shard") {
             runCatching {
-                NineKeySyllables.load(appContext)
-                NineKeyCharacters.load(appContext)
+                val syllables = NineKeySyllables.load(appContext)
+                NineKeyCharacters.load(appContext).warmRows(syllables)
                 NineKeyEmoji.load(appContext)
                 loadIndexShard(appContext)
             }.onFailure {

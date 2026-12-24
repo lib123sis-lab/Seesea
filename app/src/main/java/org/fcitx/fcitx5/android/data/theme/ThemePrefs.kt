@@ -84,6 +84,10 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
 
     val keyRippleEffect = switch(R.string.key_ripple_effect, "key_ripple_effect", true)
 
+    // Zero follows the theme. Custom colors are opaque ARGB, including black.
+    val keyboardFontColor = int(R.string.font_color, "keyboard_font_color", 0, -16777216, 0, visibleUiOn = { false })
+    fun fontInk(original: Int): Int = keyboardFontColor.getValue().takeIf { it in -16777216..-1 } ?: original
+
     val keyboardFontPercent = int(R.string.font_scale_title, "keyboard_font_percent", 100, 85, 115, "%", 1)
     val textScale: Float get() = keyboardFontPercent.getValue().coerceIn(85, 115) / 100f
 

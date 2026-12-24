@@ -12,7 +12,9 @@ import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.SeekBar
+import androidx.core.view.ViewCompat
+import com.google.android.material.slider.Slider
+import org.fcitx.fcitx5.android.ui.main.settings.styleControl
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -33,6 +35,7 @@ import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.utils.applyNavBarInsetsBottomPadding
 import splitties.dimensions.dp
+import kotlin.math.roundToInt
 
 class FontLibraryFragment : Fragment() {
     private val pref get() = ThemeManager.prefs.keyboardFontFamily
@@ -52,7 +55,7 @@ class FontLibraryFragment : Fragment() {
         }
     }
 
-    private var previewPercent = 100
+    private var previewPercent = 100f
     private fun scaledSize(preview: Boolean) = (if (preview) 21f else 16f) * previewPercent / 100f
     private var fontList: RecyclerView? = null
 
@@ -74,6 +77,46 @@ class FontLibraryFragment : Fragment() {
             object : RecyclerView.ViewHolder(sizeControls(parent)) {}
     }
 
+    private inner class ColorRow : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount() = 1
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            object : RecyclerView.ViewHolder(TextView(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(-1, -2).apply {
+                    setMargins(context.dp(16), context.dp(2), context.dp(16), context.dp(2))
+                }
+                background = GradientDrawable().apply {
+                    cornerRadius = context.dp(16).toFloat()
+                    settingsFill(context, ContextCompat.getColor(context, R.color.settings_header))
+                }
+                textSize = 16f
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(56)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                compoundDrawablePadding = dp(12)
+            }) {}
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val row = holder.itemView as TextView
+            val color = ThemeManager.prefs.keyboardFontColor.getValue()
+            val value = if (color == 0) getString(R.string.font_auto) else getString(R.string.font_custom)
+            row.text = getString(R.string.font_color) + "    " + value
+            val swatch = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ThemeManager.prefs.fontInk(ThemeManager.activeTheme.keyTextColor))
+                setStroke(row.dp(1), 0x55808080)
+                setBounds(0, 0, row.dp(24), row.dp(24))
+            }
+            row.setCompoundDrawablesRelative(null, null, swatch, null)
+            row.setOnClickListener {
+                showFontColorPicker(row.context, ThemeManager.prefs.fontInk(ThemeManager.activeTheme.keyTextColor)) {
+                    ThemeManager.prefs.keyboardFontColor.setValue(it)
+                    rowsAdapter?.notifyItemChanged(0)
+                    notifyItemChanged(0)
+                }
+            }
+        }
+    }
+
     private fun sizeControls(parent: ViewGroup) =
         LinearLayout(parent.context).apply {
             layoutParams = RecyclerView.LayoutParams(-1, -2).apply {
@@ -85,50 +128,62 @@ class FontLibraryFragment : Fragment() {
             }
             orientation = LinearLayout.VERTICAL
             val size = ThemeManager.prefs.keyboardFontPercent
-            val label = TextView(context).apply {
-                setPadding(dp(16), dp(12), dp(16), 0)
-                textSize = 16f
+            val amount = TextView(context).apply {
+                textSize = 15f
+                gravity = Gravity.END
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            addView(label)
-            addView(SeekBar(context).apply {
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPaddingRelative(dp(16), dp(12), dp(16), 0)
+                addView(TextView(context).apply {
+                    setText(R.string.font_scale_title)
+                    textSize = 16f
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(amount)
+            })
+            addView(Slider(context).apply {
                 id = android.R.id.progress
                 contentDescription = getString(R.string.font_scale_title)
-                max = 30
-                keyProgressIncrement = 1
-                progress = size.getValue().coerceIn(85, 115) - 85
-                minimumHeight = dp(48)
-                setPadding(dp(16), 0, dp(16), 0)
-                fun update(index: Int) {
-                    val percent = 85 + index
-                    label.text = getString(R.string.font_scale_label, percent)
-                    label.textSize = 16f * percent / 100f
+                valueFrom = 85f
+                valueTo = 115f
+                stepSize = 0f
+                value = size.getValue().coerceIn(85, 115).toFloat()
+                styleControl(amount, discrete = false)
+                setThumbWidth(dp(14))
+                setLabelFormatter { "${it.roundToInt()}%" }
+                fun display(percent: Int) {
+                    amount.text = "$percent%"
+                    ViewCompat.setStateDescription(this, amount.text)
                 }
-                update(progress)
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    private var dragging = false
-                    private fun persist(bar: SeekBar) {
-                        val percent = 85 + bar.progress
-                        if (size.getValue() != percent) size.setValue(percent)
-                    }
-                    override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                        if (!fromUser) return
-                        update(progress)
-                        previewPercent = 85 + progress
+                display(value.toInt())
+                var dragging = false
+                fun persist(percent: Int) {
+                    if (size.getValue() != percent) size.setValue(percent)
+                }
+                addOnChangeListener { _, current, fromUser ->
+                    if (fromUser) {
+                        previewPercent = current
+                        display(current.roundToInt())
                         fontList?.let { list ->
                             for (i in 0 until list.childCount) {
                                 val holder = list.getChildViewHolder(list.getChildAt(i)) as? Holder ?: continue
                                 holder.title.textSize = scaledSize(holder.bindingAdapterPosition == 0)
                             }
                         }
-                        if (!dragging) persist(bar)
+                        if (!dragging) persist(current.roundToInt())
                     }
-                    override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
-                    override fun onStopTrackingTouch(bar: SeekBar) {
+                }
+                addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                    override fun onStartTrackingTouch(slider: Slider) { dragging = true }
+                    override fun onStopTrackingTouch(slider: Slider) {
                         dragging = false
-                        persist(bar)
+                        persist(slider.value.roundToInt())
                     }
                 })
-            }, LinearLayout.LayoutParams(-1, -2))
+            }, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(dp(16), 0, dp(16), dp(4))
+            })
         }
 
     override fun onDestroyView() {
@@ -152,10 +207,10 @@ class FontLibraryFragment : Fragment() {
                 imports.forEach { add(Row(KeyboardFontFamily.Imported, it)) }
                 add(Row())
             }
-            previewPercent = ThemeManager.prefs.keyboardFontPercent.getValue().coerceIn(85, 115)
+            previewPercent = ThemeManager.prefs.keyboardFontPercent.getValue().coerceIn(85, 115).toFloat()
             val fonts = Fonts(rows)
             rowsAdapter = fonts
-            list.adapter = androidx.recyclerview.widget.ConcatAdapter(fonts, SizeRow())
+            list.adapter = androidx.recyclerview.widget.ConcatAdapter(fonts, SizeRow(), ColorRow())
         }
     }
 
@@ -248,6 +303,7 @@ class FontLibraryFragment : Fragment() {
                 textSize = scaledSize(preview)
                 setTextColor(MaterialColors.getColor(this, if (active || position == items.lastIndex)
                     androidx.appcompat.R.attr.colorPrimary else com.google.android.material.R.attr.colorOnSurface))
+                if (preview) setTextColor(ThemeManager.prefs.fontInk(currentTextColor))
                 text = when {
                     preview -> getString(R.string.library_preview) + "\nSeesea  1234567890"
                     family == null -> "＋  " + getString(R.string.keyboard_font_import)

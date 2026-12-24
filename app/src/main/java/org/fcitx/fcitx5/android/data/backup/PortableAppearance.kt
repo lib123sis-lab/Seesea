@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.backup
 
+import java.io.File
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.fcitx.fcitx5.android.data.theme.KeyboardFontFamily
@@ -16,8 +17,10 @@ internal data class PortableAppearance(
     val fonts: Map<String, String>,
     val selected: String? = null,
     val toolbarBlur: Int = 60,
+    val fontColor: Int = 0,
 ) {
     fun checked(): PortableAppearance {
+        require(fontColor in -16777216..0)
         require(toolbarBlur in 0..100)
         require(scale in 85..115 && (selected == null || selected in fonts))
         require(family != KeyboardFontFamily.Imported || selected != null)
@@ -72,5 +75,29 @@ internal data class PortableAppearance(
         fun decode(bytes: ByteArray, assets: Set<String>) =
             Json.decodeFromString<PortableAppearance>(bytes.decodeToString(throwOnInvalidSequence = true))
                 .checked().also { require(it.files() == assets) }
+    }
+}
+
+/** Only the OS-provided app root may be an alias. Never follow links below it. */
+internal class BackupAppearanceFiles(filesDir: File) {
+    private val root = filesDir.canonicalFile
+
+    fun background(): File? {
+        val image = File(root, PortableAppearance.BACKGROUND)
+        require(image.canonicalFile == image && (!image.exists() || image.isFile)) {
+            "候选栏背景路径异常，请重新选择背景图片或恢复默认"
+        }
+        return image.takeIf { it.isFile }
+    }
+
+    fun font(id: String): File {
+        val file = if (id == "appearance-font") File(root, id) else {
+            require(id.matches(Regex("[0-9a-f]{64}"))) { "导入字体标识异常" }
+            val parent = File(root, "appearance-fonts")
+            require(parent.canonicalFile == parent) { "导入字体目录异常" }
+            File(parent, id)
+        }
+        require(file.canonicalFile == file && file.isFile) { "导入字体路径异常，请重新导入字体" }
+        return file
     }
 }

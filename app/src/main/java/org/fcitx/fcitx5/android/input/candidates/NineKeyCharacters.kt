@@ -19,6 +19,33 @@ internal class NineKeyCharacters private constructor(
     /** Characters whose full-syllable digit code equals [code], most frequent first. */
     fun entries(code: String): List<String> = byCode[code] ?: emptyList()
 
+    // The table pair is immutable. Publish all eight rows together so the
+    // keyboard never observes a partly filled cache or waits for the worker.
+    private class Rows(val source: NineKeySyllables, val entries: Map<Char, List<String>>)
+    @Volatile private var rows: Rows? = null
+
+    fun warmRows(syllables: NineKeySyllables) {
+        if (rows?.source === syllables) return
+        val groups = syllables.codes().groupBy { it.firstOrNull() }
+        val entries = HashMap<Char, List<String>>(48)
+        for (digit in '2'..'9') {
+            val codes = groups[digit].orEmpty()
+            fun row(letter: Char?) = NineKeySingleDigit.candidates(digit, letter, syllables, this, codes = codes)
+            entries[digit] = row(null)
+            for (letter in NineKeySingleDigit.lettersFor(digit)) entries[letter] = row(letter)
+        }
+        rows = Rows(syllables, entries)
+    }
+
+    fun initialRow(digit: Char, selected: Char?, syllables: NineKeySyllables): List<String> {
+        val cached = rows
+        if (cached?.source === syllables && digit in '2'..'9') {
+            val key = selected?.takeIf { it in NineKeySingleDigit.lettersFor(digit) } ?: digit
+            return cached.entries.getValue(key)
+        }
+        return NineKeySingleDigit.candidates(digit, selected, syllables, this)
+    }
+
     companion object {
         const val VERSION = 1
 

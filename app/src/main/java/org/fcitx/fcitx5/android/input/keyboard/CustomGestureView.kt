@@ -66,7 +66,8 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     private var touchMovedOutside = false
 
     @Volatile
-    private var longPressTriggered = false
+    var longPressTriggered = false
+        private set
     var longPressEnabled = false
     private var longPressJob: Job? = null
 
@@ -207,7 +208,31 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         return ime.currentInputConnection === expected && ime.inputSessionId == pressSession
     }
 
+    private var pendingSpaceVoice: Runnable? = null
+
+    internal fun cancelSpaceVoice() {
+        pendingSpaceVoice?.let { removeCallbacks(it) }
+        pendingSpaceVoice = null
+    }
+
+    internal fun armSpaceVoice(open: () -> Unit) {
+        if (pendingSpaceVoice != null || gestureConsumed || longPressTriggered) return
+        longPressJob?.cancel()
+        val request = Runnable {
+            pendingSpaceVoice = null
+            if (gestureActive && !gestureConsumed && !longPressTriggered && isEnabled &&
+                isAttachedToWindow && isShown && pressStillCurrent()) {
+                gestureConsumed = true
+                isPressed = false
+                open()
+            }
+        }
+        pendingSpaceVoice = request
+        postDelayed(request, CursorDragPolicy.VOICE_HOLD_MS)
+    }
+
     private fun resetState() {
+        cancelSpaceVoice()
         touchMovedOutside = false
         slideHold.reset()
         clearFired = false
@@ -358,6 +383,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 if (!isEnabled) return false
                 // M-22: a mid-press editor/host switch ends the old gesture immediately.
                 if (!pressStillCurrent()) {
+                    cancelSpaceVoice()
                     longPressJob?.cancel()
                     longPressJob = null
                     repeatJob?.cancel()

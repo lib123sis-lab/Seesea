@@ -81,6 +81,40 @@ class NineKeySingleDigitTest {
         assertEquals(listOf("额", "饿"), result.take(2))
     }
 
+    @Test fun coldStripPreservesShippedLeadersAndDigitMembership() {
+        val syllables = loadSyllables()
+        val chars = loadCharacters()
+        for (key in '2'..'9') {
+            val cold = NineKeySingleDigit.firstFrame(key, null)
+            assertEquals(NineKeySingleDigit.candidates(key, null, syllables, chars).take(2), cold.take(2))
+            assertEquals(cold.distinct(), cold)
+            assertTrue(cold.size >= 6)
+            val valid = syllables.codes().filter { it.startsWith(key) }.flatMap { chars.entries(it) }.toSet()
+            assertTrue("unexpected words for $key: ${cold - valid}", valid.containsAll(cold))
+        }
+        for (key in "01x") assertTrue(NineKeySingleDigit.firstFrame(key, null).isEmpty())
+    }
+
+    @Test fun warmRowsMatchLiveResultsAndNeverOverrideALetterOrReplacementTable() {
+        val source = loadSyllables()
+        val chars = loadCharacters()
+        chars.warmRows(source)
+        for (digit in '2'..'9') {
+            assertEquals(NineKeySingleDigit.candidates(digit, null, source, chars),
+                chars.initialRow(digit, null, source))
+            for (letter in NineKeySingleDigit.lettersFor(digit)) {
+                assertEquals(NineKeySingleDigit.candidates(digit, letter, source, chars),
+                    chars.initialRow(digit, letter, source))
+            }
+        }
+        assertTrue(chars.initialRow('9', 'w', source) === chars.initialRow('9', 'w', source))
+        assertEquals(chars.initialRow('9', null, source), chars.initialRow('9', 'b', source))
+        val other = syllables()
+        assertTrue(chars.initialRow('9', null, other).isEmpty())
+        chars.warmRows(other)
+        assertTrue(chars.initialRow('9', null, other).isEmpty())
+    }
+
     private fun asset(path: String): java.io.File {
         val candidates = listOf(
             java.io.File("src/main/assets/$path"),

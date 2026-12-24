@@ -5,6 +5,8 @@
 
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+
 import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
 
 import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
@@ -212,16 +214,29 @@ class HorizontalCandidateComponent :
 
     // Do not leave a selectable old page under a newer keyboard preview.
     // A short grace period avoids a loading flash on ordinary single taps.
+    private var previewCheckPosted = false
     private var previewDelayed = false
     private val checkPendingPage = Runnable {
-        previewDelayed = true
-        if (preeditComponent.awaitingSuffix(panelPreedit)) requestRender()
+        previewCheckPosted = false
+        previewDelayed = preeditComponent.awaitingSuffix(panelPreedit)
+        if (previewDelayed) requestRender()
     }
 
     private fun checkPreviewPage() {
+        if (!preeditComponent.awaitingTypedKeys) {
+            clearPreviewCheck()
+        } else if (previewDelayed) {
+            requestRender()
+        } else if (!previewCheckPosted) {
+            // Keep a single deadline across a burst, even when key intervals are below 100 ms.
+            previewCheckPosted = view.postDelayed(checkPendingPage, 100L)
+        }
+    }
+
+    private fun clearPreviewCheck() {
+        if (previewCheckPosted) view.removeCallbacks(checkPendingPage)
+        previewCheckPosted = false
         previewDelayed = false
-        view.removeCallbacks(checkPendingPage)
-        if (preeditComponent.awaitingTypedKeys) view.postDelayed(checkPendingPage, 100L)
     }
 
     internal fun onTypingKey(typed: String?, backspace: Boolean = false) {
@@ -243,6 +258,7 @@ class HorizontalCandidateComponent :
     }
 
     internal fun onHostCommit() {
+        clearPreviewCheck()
         preeditComponent.clearPendingKeys()
         org.fcitx.fcitx5.android.input.candidates.KeyTouchEvidence.clear()
     }
@@ -340,7 +356,8 @@ class HorizontalCandidateComponent :
         // The first spelling is already drawn. Do not wait an extra vsync before
         // preparing its first page. Coalesce later edits as usual.
         if (adapter.itemCount == 0 && (preeditComponent.pendingSpelling.length == 1 ||
-                panelPreedit.length == 1) && view.isAttachedToWindow) view.post(renderFrame)
+                panelPreedit.length == 1 || NineKeyLocalCandidates.code()?.length == 1) &&
+            view.isAttachedToWindow) view.post(renderFrame)
         else view.postOnAnimation(renderFrame)
     }
 
@@ -533,8 +550,7 @@ class HorizontalCandidateComponent :
     // event. Drop the old native page and the exposed snapshot on both paths, before redraw.
     private fun resetComposition() {
         org.fcitx.fcitx5.android.input.candidates.KeyTouchEvidence.clear()
-        view.removeCallbacks(checkPendingPage)
-        previewDelayed = false
+        clearPreviewCheck()
         candidateRevision++
         stableStrip.reset()
         dismissCandidateActions()
@@ -928,7 +944,7 @@ class HorizontalCandidateComponent :
                     theme.barInk
                 }
                 holder.ui.text.paint.isFakeBoldText = false
-                holder.ui.text.setTextColor(textColor)
+                holder.ui.text.setTextColor(ThemeManager.prefs.fontInk(textColor))
                 StripPresentation.applyChipDensity(holder.itemView, expected, chipDensity)
                 if (type != CandidateChipType.NORMAL) {
                     val label = StripPresentation.chipTypeLabelRes(type)?.let { context.getString(it) }
@@ -1206,6 +1222,7 @@ class HorizontalCandidateComponent :
             }
             return
         }
+        if (!preeditComponent.awaitingTypedKeys) clearPreviewCheck()
         // Partial echoes leave the batch pending until the final event or preview timeout.
         if (!doublePinyin && !englishMode && panelPreedit.isNotEmpty()) {
             queryFrame.flush(panelPreedit, queries.contacts::scheduleContacts, queries::scheduleWordQueries)
@@ -1532,7 +1549,8 @@ class HorizontalCandidateComponent :
                 if (matches.words.isNotEmpty()) {
                     val first = finalTexts.firstOrNull()
                     val protect = first != null && ((baseReadings !== compactReadings &&
-                        first.length >= 4 && first !in matches.exact) || first == userFirst || first == explicitPin ||
+                        first.length >= 4 && first !in matches.exact &&
+                        matches.exact.singleOrNull()?.endsWith("吗") != true) || first == userFirst || first == explicitPin ||
                         (first == promotedPhrase && (first.length >= code.length || matches.priorityInitials.isEmpty())) ||
                         isFavorite(first) ||
                         ((completeSyllable || !matches.prefixOnly(first)) &&
@@ -2306,6 +2324,59 @@ class HorizontalCandidateComponent :
                 finalIndices = placed.second
             }
         }
+        // Apply after native restoration and context moves, just before the strip snapshot.
+        if (rankFirstPage && !doublePinyin && panelPreedit.length >= 6 && finalTexts.isNotEmpty() &&
+            (finalTexts.first().length == 1 || panelPreedit.endsWith("ma") || FullSpellingOrder.hasDeterminer(panelPreedit))) {
+            // A learned ticket can represent an earlier accidental tap. Only explicit
+            // preferences and contacts outrank a proven full reading here.
+            val literalCode = panelPreedit.replace("'", "").replace(" ", "")
+            fun protectedChoice(word: String, id: Int) = isFavorite(word) ||
+                ranking.auxChipTypes[id] == CandidateChipType.CONTACT
+            val result = FullSpellingOrder.finalReading(literalCode, finalTexts, finalIndices, verified,
+                RemainderCandidateFilter::pinyinOf) { protectedChoice(finalTexts[it], finalIndices[it]) }
+            fun preserve(i: Int) = protectedChoice(result.first[i], result.second[i]) ||
+                (i != 0 && result.first[i] in verified)
+            val filtered = if (FullSpellingOrder.hasDeterminer(literalCode))
+                FullSpellingOrder.nounPhrase(literalCode, result.first, result.second,
+                    org.fcitx.fcitx5.android.input.candidates.CommonReadings.current::exactWords,
+                    org.fcitx.fcitx5.android.input.candidates.CandidateQuality::supported, ::preserve)
+            else FullSpellingOrder.questionBackups(literalCode, result.first, result.second, ::preserve)
+            if (filtered.first.size < result.first.size) {
+                val deferred = result.first.toMutableSet().apply { removeAll(filtered.first.toSet()) }
+                val prior = gridDefer
+                gridDefer = { it in deferred || prior?.invoke(it) == true }
+                qualityCode = panelPreedit
+            }
+            finalTexts = filtered.first
+            finalIndices = filtered.second
+        }
+        // Run after semantic pruning. Reuse a live ticket from this same revision only.
+        val availableTexts = finalTexts
+        val slots = if (rankFirstPage && !doublePinyin && arithmeticOffer == null &&
+            PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo))
+            UserCandidateRanker.get(context).selectionSlots(lastCode) {
+                it in availableTexts || it in texts
+            } else null
+        if (slots != null) {
+            for (slot in 0..1) {
+                val word = (if (slot == 0) slots.first else slots.visible) ?: continue
+                if (HiddenCandidates.isHidden(word)) continue
+                val at = finalTexts.indexOf(word)
+                if (at in 0..slot) continue
+                if (at < 0) {
+                    val original = texts.indexOf(word)
+                    if (original !in nativeIndices.indices) continue
+                    finalTexts += word
+                    finalIndices += nativeIndices[original]
+                }
+                val from = if (at < 0) finalTexts.lastIndex else at
+                if (from > slot) {
+                    val moved = StripPromotion.move(finalTexts, finalIndices, from, slot)
+                    finalTexts = moved.first
+                    finalIndices = moved.second
+                }
+            }
+        }
         stableStrip.displayed(panelPreedit, finalTexts)
         if (trackSegment && !preeditHadCommittedPart)
             continuation.update(panelPreedit, "", finalTexts.firstOrNull())
@@ -2408,7 +2479,7 @@ class HorizontalCandidateComponent :
             stripPageIndices = paging.deepIndices.copyOfRange(range.first, range.last + 1)
         } else {
             val presentation = queries.nativeSentenceAlternatives
-            val focus = if (!questionActive && singleInitial == null && personal.isEmpty() && paging.stripPage == 0 && !englishMode && !preeditHadCommittedPart &&
+            val focus = if (slots == null && !questionActive && singleInitial == null && personal.isEmpty() && paging.stripPage == 0 && !englishMode && !preeditHadCommittedPart &&
                 local.isEmpty() && NineKeyLocalCandidates.preedit() == null &&
                 stripRange.any { finalTexts[it] == presentation.anchor }
             ) {
@@ -2454,7 +2525,8 @@ class HorizontalCandidateComponent :
                     id in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE ||
                         id <= PERSONAL_INDEX_BASE || id in (QUESTION_INDEX_BASE - 1)..QUESTION_INDEX_BASE ||
                         ranking.auxChipTypes[id] == CandidateChipType.CONTACT || stripPageTexts[i] == userFirst ||
-                        stripPageTexts[i] == explicitPin || isFavorite(stripPageTexts[i])
+                        stripPageTexts[i] == explicitPin || stripPageTexts[i] == slots?.first ||
+                        stripPageTexts[i] == slots?.visible || isFavorite(stripPageTexts[i])
                 },
                 { w -> full?.pinyinOf(w) ?: RemainderCandidateFilter.pinyinOf(w) },
                 { w -> full?.pinyinOf(w) != null || org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(w) ||

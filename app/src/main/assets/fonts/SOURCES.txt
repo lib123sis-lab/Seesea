@@ -10,3 +10,10 @@ Source package: Ubuntu fonts-noto-cjk 20230817+repack1-3
 Package SHA-256: 7d64b985f6fe128c99eae5610d5c047338e572bdcfb2bb09736be01b824a7f6c
 Extracted the Noto Serif CJK SC Regular face from NotoSerifCJK-Regular.ttc.
 License and copyright: ../licenses/OFL-Noto-Serif-CJK.txt
+MiSans/ttf/MiSans-Regular.ttf (unmodified)
+https://hyperos.mi.com/font-download/MiSans.zip
+SHA256 9c120f0a849bc0aa5048daae2a3c0f6eecd828b5b33fce682a9622833f5feea6
+
+HarmonyOS Sans/HarmonyOS_SansSC/HarmonyOS_SansSC_Regular.ttf (unmodified)
+https://developer.huawei.com/images/download/next/HarmonyOS-Sans.zip
+SHA256 984cf609545acee8ef060780fb70fc3099b058c0553416331b6e863fdf7c26fa

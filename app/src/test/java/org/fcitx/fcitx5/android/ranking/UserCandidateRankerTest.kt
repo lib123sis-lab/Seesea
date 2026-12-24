@@ -139,6 +139,61 @@ class UserCandidateRankerTest {
         assertEquals(1 to 0, ranker.sharedMove(words, "zgkxy"))
     }
 
+    @Test fun latestEligibleChoiceWinsAndPrunedCandidatesKeepTheirSlots() {
+        var now = 1000L
+        val ranker = UserCandidateRanker(MemoryStorage(), clock = { now++ })
+        val code = "shijie"
+        val words = listOf("世界", "时节", "视界", "师姐")
+        for (word in words.takeLast(2)) repeat(2) { ranker.record(word, code, Kind.SELECT) }
+        ranker.record("时节", code, Kind.SELECT)
+        val slots = requireNotNull(ranker.selectionSlots(code))
+        assertEquals(listOf("师姐", "时节", "世界"), slots.order(listOf("世界"), words))
+        assertEquals("视界", ranker.selectionSlots(code) { it != "师姐" }?.first)
+        assertEquals(listOf("世界"), slots.order(listOf("世界")))
+    }
+
+    @Test fun directSelectionsReserveVisibleThenFirstEvenAfterRankingAndDecay() {
+        for (code in listOf("gaishurufa", "4247487832")) {
+            var now = 1000L
+            val ranker = UserCandidateRanker(MemoryStorage(), clock = { now })
+            val words = listOf("该输入法", "概述", "该", "改输入法")
+            val chosen = words.last()
+            fun order() = ranker.selectionSlots(code)?.order(words) ?: words
+            ranker.record(chosen, code, Kind.AUTO_COMMIT)
+            assertEquals(words, order())
+            ranker.record(chosen, code, Kind.SELECT, "alias")
+            assertEquals(chosen, order()[1])
+            assertEquals(null, ranker.selectionSlots("alias"))
+            assertEquals(null, ranker.selectionSlots(code.dropLast(1)))
+            now += 60000L
+            ranker.record(chosen, code, Kind.SELECT)
+            repeat(3) { ranker.noteIgnored(chosen, code) }
+            assertEquals(chosen, order().first())
+            ranker.record(chosen, code, Kind.UNDO)
+            assertEquals(chosen, order()[1])
+            ranker.record(chosen, code, Kind.FORGET)
+            assertEquals(words, order())
+        }
+    }
+
+    @Test fun alphabeticPreferenceNeedsTwoDirectChoicesAndReactsToCorrection() {
+        var now = 1000L
+        val ranker = UserCandidateRanker(MemoryStorage(), clock = { now })
+        val words = listOf("本书如法", "本输入法")
+        val code = "benshurufa"
+        fun winner() = ranker.confirmedSpelling(code, words)
+        ranker.record(words.first(), code, Kind.SELECT)
+        repeat(5) { ranker.record(words.first(), code, Kind.AUTO_COMMIT) }
+        assertEquals(null, winner())
+        ranker.record(words.first(), code, Kind.SELECT)
+        assertEquals(words.first(), winner())
+        ranker.record(words.first(), code, Kind.UNDO)
+        assertEquals(null, winner())
+        repeat(2) { now += 60000L; ranker.record(words.last(), code, Kind.SELECT) }
+        assertEquals(words.last(), winner())
+        assertEquals(null, ranker.confirmedSpelling("benshuru", words))
+    }
+
     @Test fun repeatedWinnerComparesTheWholeCodeBucket() {
         val ranker = UserCandidateRanker(MemoryStorage(), clock = { 1000L })
         val ready = CountDownLatch(1)

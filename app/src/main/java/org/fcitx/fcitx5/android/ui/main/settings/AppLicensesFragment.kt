@@ -34,6 +34,10 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
     )
 
     private val entries = listOf(
+        Entry(R.string.keyboard_font_mi, R.string.font_vendor_license, "licenses/MiSans.txt",
+            R.string.font_credit, "https://hyperos.mi.com/font/download"),
+        Entry(R.string.keyboard_font_harmony, R.string.font_vendor_license, "licenses/HarmonyOS-Sans.txt",
+            R.string.font_credit, "https://developer.huawei.com/consumer/cn/doc/doccenter-ux-design/font-0000001828772001"),
         Entry(R.string.photo_credits, R.string.theme, "theme/credits.txt",
             R.string.photo_credits, null),
         Entry(

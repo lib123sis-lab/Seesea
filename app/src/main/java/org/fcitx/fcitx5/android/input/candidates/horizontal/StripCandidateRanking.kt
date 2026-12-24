@@ -6,6 +6,7 @@
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 import org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions
 import org.fcitx.fcitx5.android.data.theme.*
+import org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker
 import android.content.Context
 import org.fcitx.fcitx5.android.data.lm.CharBigramScorer
 import org.fcitx.fcitx5.android.data.lm.LmCache
@@ -335,22 +336,12 @@ internal class StripCandidateRanking(private val host: Host, private val queries
                 }
             }
         }
-        // 学习记忆提位：用户学过的整词必须进可见候选，而不是停在整句附加词的末尾（第 8 位以后
-        // 候选条看不到）。优先保留引擎原始索引，仅引擎未提供的学习词使用 aux。
-        // 注意：下面的 CandidateLayers.rank 会按 layer 重排，学习词是 REMAINDER 层，会被引擎的
-        // SENTENCE 层挤到后面，所以这里先记下学习词，等 rank 之后再统一提回最前。
+        // Keep every learned word selectable, but only repeated direct selections
+        // can displace a complete native phrase. Aliases and auto-commits are weaker.
         var learnedHead: List<Pair<String, Int>> = emptyList()
         if (!host.englishMode && host.panelPreedit.isNotEmpty()) {
             val learnedWords = queries.learnedWordsForPreedit(host.panelPreedit)
             if (learnedWords.isNotEmpty()) {
-                val learnedSet = learnedWords.toHashSet()
-                val restTexts = ArrayList<String>(texts.size)
-                val restIndices = ArrayList<Int>(indices.size)
-                for (i in texts.indices) {
-                    if (texts[i] in learnedSet) continue
-                    restTexts.add(texts[i])
-                    restIndices.add(indices[i])
-                }
                 val headTexts = ArrayList<String>(learnedWords.size)
                 val headIndices = ArrayList<Int>(learnedWords.size)
                 for (word in learnedWords) {
@@ -358,9 +349,32 @@ internal class StripCandidateRanking(private val host: Host, private val queries
                     headIndices.add(CandidateTicket.learnedSelectionIndex(word, rawTexts, rawIndices,
                         LEARNED_INDEX_BASE - headTexts.size + 1))
                 }
-                texts = (headTexts + restTexts).toTypedArray()
-                indices = (headIndices + restIndices).toIntArray()
-                learnedHead = headTexts.zip(headIndices)
+                val learned = headTexts.zip(headIndices)
+                val code = RemainderCandidateFilter.normalize(host.panelPreedit)
+                val longPhrase = code.length >= 6 && code.all { it in 'a'..'z' } &&
+                    !host.preeditHadCommittedPart && headTexts.first().length >= 3
+                if (longPhrase) {
+                    val winner = UserCandidateRanker.get(host.context).confirmedSpelling(code, headTexts)
+                    learnedHead = learned.filter { it.first == winner }
+                    // Preserve native order and tickets for words already in the engine.
+                    val missing = learned.filter { it.first !in texts }
+                    if (missing.isNotEmpty()) {
+                        texts = texts + missing.map { it.first }.toTypedArray()
+                        indices = indices + missing.map { it.second }.toIntArray()
+                    }
+                } else {
+                    val learnedSet = learnedWords.toHashSet()
+                    val restTexts = ArrayList<String>(texts.size)
+                    val restIndices = ArrayList<Int>(indices.size)
+                    for (i in texts.indices) {
+                        if (texts[i] in learnedSet) continue
+                        restTexts.add(texts[i])
+                        restIndices.add(indices[i])
+                    }
+                    texts = (headTexts + restTexts).toTypedArray()
+                    indices = (headIndices + restIndices).toIntArray()
+                    learnedHead = learned
+                }
             }
         }
         if (texts.isEmpty()) return texts to indices

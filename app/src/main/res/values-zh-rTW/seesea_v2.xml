@@ -18,7 +18,7 @@
     <string name="v2_numbers">數字列</string>
     <string name="v2_typo">拼音糾錯</string>
     <string name="library_emoji">表情與符號</string>
-    <string name="library_font">字型與大小</string>
+    <string name="library_font">字型、大小與顏色</string>
     <string name="library_preview">海上生明月，天涯共此時。</string>
     <string name="library_confirm">刪除「%1$s」？</string>
     <string name="library_failed">無法刪除字型</string>
@@ -27,5 +27,4 @@
     <string name="keys_standard">標準</string>
     <string name="keys_slow">長</string>
     <string name="font_scale_title">字型大小</string>
-    <string name="font_scale_label">字型大小 · %1$d%%</string>
 </resources>

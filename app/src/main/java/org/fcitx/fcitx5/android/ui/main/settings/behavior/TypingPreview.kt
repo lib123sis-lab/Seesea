@@ -18,18 +18,16 @@ import android.widget.ImageView
 import org.fcitx.fcitx5.android.input.bar.ui.CandidateUi
 import org.fcitx.fcitx5.android.input.candidates.CandidateTypography
 import org.fcitx.fcitx5.android.input.candidates.horizontal.CandidateChipBudget
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardTypeface
 import org.fcitx.fcitx5.android.data.theme.barInk
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
+import org.fcitx.fcitx5.android.input.candidates.CandidateLabel
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
 import org.fcitx.fcitx5.android.design.DesignTokens
-import org.fcitx.fcitx5.android.design.IcePalette
 import splitties.dimensions.dp
 
 /** Non-interactive preview. No connection, key listeners or mutable editor state. */
@@ -39,6 +37,8 @@ internal class TypingPreview(ctx: Context) : Preference(ctx) {
     private var imageLoad: Job? = null
     private var imageLayer: CandidateBarBackgroundView? = null
     private val chips = ctx.getSharedPreferences(CandidateChipDensity.PREF_FILE, Context.MODE_PRIVATE)
+    // Rebind even when width and visible candidate count stay unchanged.
+    private val appearanceChanged = ThemeManager.OnThemeChangeListener { notifyChanged() }
     private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, name ->
         if (name == "revision") loadImage()
         if (name == CandidateChipDensity.PREF_KEY) sampleRow?.requestLayout()
@@ -53,11 +53,13 @@ internal class TypingPreview(ctx: Context) : Preference(ctx) {
 
     override fun onAttached() {
         super.onAttached()
+        ThemeManager.addOnChangedListener(appearanceChanged)
         for (store in listOf(chips, surface))
             store.registerOnSharedPreferenceChangeListener(changed)
     }
 
     override fun onDetached() {
+        ThemeManager.removeOnChangedListener(appearanceChanged)
         for (store in listOf(chips, surface))
             store.unregisterOnSharedPreferenceChangeListener(changed)
         imageLoad?.cancel()
@@ -102,7 +104,6 @@ internal class TypingPreview(ctx: Context) : Preference(ctx) {
         box.addView(bar, -1, context.dp(DesignTokens.Size.touchTarget))
         imageLayer = CandidateBarBackgroundView(context, clippedByParent = true).also { bar.addView(it, -1, -1) }
         loadImage()
-        val palette = IcePalette.forKeyboard(theme)
         val examples = context.getString(R.string.v2_candidate_examples).split(" ")
         val stripHeight = context.dp(DesignTokens.Size.touchTarget)
         val startSlot = context.dp(CandidateUi.TOOLBAR_DP)
@@ -127,21 +128,14 @@ internal class TypingPreview(ctx: Context) : Preference(ctx) {
                         if (index > 0) addView(View(context).apply {
                             setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(theme.barInk, 31))
                         }, LayoutParams(context.dp(1), (stripHeight * .44f).toInt()).apply { gravity = Gravity.CENTER_VERTICAL })
-                        addView(TextView(context).apply {
+                        addView(CandidateLabel(context).apply {
+                            setTag(R.id.library_sample, true)
                             text = examples[index]
                             isSingleLine = true
+                            setHorizontallyScrolling(false)
                             gravity = Gravity.CENTER
-                            CandidateTypography.apply(this)
-                            KeyboardTypeface.apply(this)
-                            setTextColor(theme.barInk)
-                            if (index == 0 && palette != null) {
-                                paint.isFakeBoldText = true
-                                setTextColor(palette.accent)
-                                background = GradientDrawable().apply {
-                                    cornerRadius = context.dp(DesignTokens.Radius.settingsCard).toFloat()
-                                    setColor(palette.first)
-                                }
-                            }
+                            CandidateTypography.applyLabel(this)
+                            setTextColor(ThemeManager.prefs.fontInk(theme.barInk))
                         }, LayoutParams(0, stripHeight, 1f))
                     }
                     addView(icon(R.drawable.ic_baseline_expand_more_24), endSlot, stripHeight)

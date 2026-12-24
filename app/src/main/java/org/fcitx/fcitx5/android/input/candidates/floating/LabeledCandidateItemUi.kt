@@ -48,7 +48,8 @@ class LabeledCandidateItemUi(
         // The active palette is mutable. Recompute contrast on palette changes, not each keystroke.
         theme.bind(this) { ui, palette ->
             ui.labelFg = FloatingContrast.readableOn(palette, palette.candidateLabelColor)
-            ui.fg = FloatingContrast.readableOn(palette, palette.candidateTextColor)
+            ui.fg = org.fcitx.fcitx5.android.data.theme.ThemeManager.prefs.fontInk(
+                FloatingContrast.readableOn(palette, palette.candidateTextColor))
             ui.altFg = FloatingContrast.readableOn(palette, palette.candidateCommentColor)
             ui.lastCandidate?.let { ui.update(it.first, it.second) }
         }

@@ -10,6 +10,23 @@ class OverlaySegmentationTest {
     private fun line(x: Float, y: Float, x2: Float, y2: Float, time: Long) =
         OverlaySegmentation.Stroke(listOf(floatArrayOf(x, y), floatArrayOf(x2, y2)), time, time + 100)
 
+    @Test fun briefPauseBetweenStackedBoxesNeedsAnAlignedRoof() {
+        for (scale in listOf(.5f, 1f, 3f, 6f)) {
+            fun mark(x: Int, y: Int, u: Int, v: Int, at: Long) =
+                line(x * scale, y * scale, u * scale, v * scale, at)
+            val top = listOf(mark(10, 0, 10, 50, 0), mark(10, 0, 90, 50, 150),
+                mark(10, 25, 90, 25, 300), mark(10, 50, 90, 50, 450))
+            val side = mark(4, 62, 4, 119, 1020)
+            val roof = mark(4, 62, 96, 63, 1190)
+            fun groups(vararg more: OverlaySegmentation.Stroke) =
+                OverlaySegmentation.segment(top + more, 45f * scale).size
+            assertEquals(1, groups(side, roof))
+            assertEquals(2, groups(side))
+            assertTrue(groups(side, mark(5, 64, 32, 64, 1190)) >= 2)
+            assertTrue(groups(side.copy(startMs = 1400, endMs = 1500), mark(4, 62, 96, 63, 1550)) >= 2)
+        }
+    }
+
     @Test fun stackedBarsAndSeparateSquareCharacters() {
         val bars = listOf(line(10f, 0f, 70f, 0f, 0), line(0f, 28f, 90f, 26f, 180))
         assertEquals(1, OverlaySegmentation.segment(bars, 30f).size)
@@ -22,6 +39,23 @@ class OverlaySegmentationTest {
         val right = line(44f, 2f, 43f, 82f, 705)
         assertEquals(1, OverlaySegmentation.segment(left + right, 40f).size)
         assertEquals(2, OverlaySegmentation.segment(left + right.copy(startMs = 1110, endMs = 1220), 40f).size)
+    }
+
+    @Test fun shortRadicalBarNeedsAnAlignedStemAfterAHesitation() {
+        for (scale in listOf(.5f, 1f, 3f, 6f)) {
+            fun mark(x: Int, y: Int, u: Int, v: Int, time: Long) =
+                line(x * scale, y * scale, u * scale, v * scale, time)
+            val left = listOf(mark(30, 0, 0, 45, 0), mark(15, 25, 15, 100, 145))
+            val bar = mark(40, 32, 94, 30, 720)
+            val stem = mark(67, 3, 67, 99, 895)
+            fun split(vararg other: OverlaySegmentation.Stroke) =
+                OverlaySegmentation.segment(left + other, 40f * scale)
+            assertEquals(1, split(bar, stem).size)
+            assertEquals(2, split(bar).size)
+            assertTrue(split(bar, stem.copy(startMs = 1160, endMs = 1260)).size >= 2)
+            assertTrue(split(bar, mark(115, 0, 115, 90, 900)).size >= 2)
+            assertTrue(split(mark(80, 32, 136, 30, 720), mark(106, 0, 106, 98, 895)).size >= 2)
+        }
     }
 
     @Test fun fastNeighborsWithShortPenLiftAndAnAlignedGap() {

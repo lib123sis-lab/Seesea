@@ -285,7 +285,9 @@ internal fun LinearLayout.galleryImageRow(open: () -> Unit, bind: (TextView) -> 
 }
 
 private fun LinearLayout.galleryRow(rowId: Int, title: Int, open: () -> Unit): TextView {
+    val rowText = context.getColor(R.color.settings_text)
     val detail = TextView(context).apply {
+        setTextColor(rowText)
         gravity = Gravity.END
         textSize = 14f
         setPadding(dp(8), 0, 0, 0)
@@ -319,10 +321,10 @@ private fun LinearLayout.galleryRow(rowId: Int, title: Int, open: () -> Unit): T
         addView(TextView(context).apply {
             setText(title)
             textSize = 16f
-            setTextColor(color(com.google.android.material.R.attr.colorOnSurface))
+            setTextColor(rowText)
         })
         addView(detail, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(TextView(context).apply { text = "  ›"; textSize = 20f })
+        addView(TextView(context).apply { text = "  ›"; textSize = 20f; setTextColor(rowText) })
     }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     return detail
 }

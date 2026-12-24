@@ -125,6 +125,18 @@ public final class KeyboardViewportSizingTest {
             KeyboardViewportSizing.toolColumns(1800, 2f, 2f) != 4)
             throw new AssertionError("responsive tool grid");
         checked += 5;
+        // The tablet root shrinks or grows with preedit. Neither should move the key rows.
+        for (int root : new int[]{0, 940, 905, 890, 863, 840, 905}) {
+            int viewport = KeyboardViewportSizing.viewportHeightPx(true, root, 2272, 2400);
+            check("wrapped tablet " + root, KeyboardViewportSizing.resolve(
+                    1080, 1080, 1080, 2400, 2399, 30, 0, 0, viewport, 1.75f),
+                    720, 0, 0, false);
+        }
+        if (KeyboardViewportSizing.viewportHeightPx(true, 840, 520, 2400) != 520 ||
+            KeyboardViewportSizing.viewportHeightPx(true, 840, 0, 2400) != 2400 ||
+            KeyboardViewportSizing.viewportHeightPx(false, 520, 0, 2400) != 520)
+            throw new AssertionError("constrained and full-height input windows");
+        checked += 3;
         System.out.println("PASS KeyboardViewportSizing: " + checked + " cases");
     }
 }

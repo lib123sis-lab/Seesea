@@ -150,6 +150,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
                 minimumHeight = inset * 3
                 setPadding(inset, 0, inset, 0)
                 setText(R.string.glass_enabled)
+                setTextColor(context.getColor(R.color.settings_text))
                 textSize = 16f
                 isChecked = glass.getValue()
                 setOnCheckedChangeListener { _, checked ->

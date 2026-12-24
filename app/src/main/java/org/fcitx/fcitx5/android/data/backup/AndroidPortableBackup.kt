@@ -18,19 +18,18 @@ internal object AndroidPortableBackup {
     fun appearance(context: Context): Pair<ByteArray, List<BackupSource>> {
         val assets = linkedMapOf<String, File>()
         val fonts = linkedMapOf<String, String>()
+        val sources = BackupAppearanceFiles(context.filesDir)
         val activeId = AppearanceFonts.selected(context)
         var selected: String? = null
         for ((id, label) in AppearanceFonts.entries(context)) {
-            val file = File(context.filesDir, if (id == "appearance-font") id else "appearance-fonts/$id")
-            require(file.canonicalFile == file.absoluteFile) { "导入字体路径异常" }
+            val file = sources.font(id)
             val sha = if (id == "appearance-font") BackupArchive.hash(file, 32L * 1024 * 1024).second else id
             assets["$sha.font"] = file
             fonts[sha] = label.filterNot(Char::isISOControl).take(160).ifBlank { sha.take(10) }
             if (id == activeId) selected = sha
         }
-        val image = File(context.filesDir, PortableAppearance.BACKGROUND)
-        if (image.isFile) {
-            require(image.canonicalFile == image.absoluteFile) { "候选栏背景路径异常" }
+        sources.background()?.let { image ->
+            checkBackground(image)
             assets[image.name] = image
         }
         val prefs = ThemeManager.prefs
@@ -39,8 +38,8 @@ internal object AndroidPortableBackup {
             if (family == KeyboardFontFamily.Imported && selected == null) KeyboardFontFamily.Default else family,
             prefs.keyboardFontPercent.getValue().coerceIn(85, 115),
             PortableAppearance.exportStyles(context.getSharedPreferences("keycap-style", Context.MODE_PRIVATE).all),
-            prefs.glassEnabled.getValue(), image.name in assets, fonts, selected,
-            CandidateBarBackgroundStore.toolbarBlur(context)
+            prefs.glassEnabled.getValue(), PortableAppearance.BACKGROUND in assets, fonts, selected,
+            CandidateBarBackgroundStore.toolbarBlur(context), prefs.keyboardFontColor.getValue()
         ).checked()
         return Json.encodeToString(state).toByteArray() to assets.map { (path, file) ->
             BackupSource(BackupRoot.APPEARANCE, path, file)
@@ -81,15 +80,19 @@ internal object AndroidPortableBackup {
         it.forEach(DictionaryPacks::validateBackup)
     }
 
+    private fun checkBackground(image: File) {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(image.path, options)
+        require(options.outMimeType == "image/png" && options.outWidth > 0 && options.outHeight > 0) {
+            "候选栏背景图片无效，请重新选择图片或恢复默认后再备份"
+        }
+    }
+
     fun readAppearance(backup: InspectedBackup): PortableAppearance {
         val files = backup.filesFor(BackupRoot.APPEARANCE)
         val state = PortableAppearance.decode(files.getValue("appearance.json").readBytes(),
             files.keys - "appearance.json")
-        if (state.background) {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(files.getValue(PortableAppearance.BACKGROUND).path, options)
-            require(options.outMimeType == "image/png" && options.outWidth > 0 && options.outHeight > 0)
-        }
+        if (state.background) checkBackground(files.getValue(PortableAppearance.BACKGROUND))
         for (id in state.fonts.keys) {
             val signature = files.getValue("$id.font").inputStream().use { java.io.DataInputStream(it).readInt() }
             require(signature == 0x00010000 || signature == 0x4f54544f)
@@ -124,6 +127,7 @@ internal object AndroidPortableBackup {
     fun applyFont(state: PortableAppearance) {
         ThemeManager.prefs.keyboardFontFamily.setValue(state.family)
         ThemeManager.prefs.keyboardFontPercent.setValue(state.scale)
+        ThemeManager.prefs.keyboardFontColor.setValue(state.fontColor)
         ThemeManager.refreshAppearanceFont()
     }
 }

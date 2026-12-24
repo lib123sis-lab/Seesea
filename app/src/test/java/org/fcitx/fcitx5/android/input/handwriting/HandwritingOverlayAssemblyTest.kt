@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.handwriting
 
+import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingDecision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,5 +71,39 @@ class HandwritingOverlayAssemblyTest {
         )
         assertEquals(1, out.size)
         assertEquals(0.8, out.first().confidence, 1e-9)
+    }
+
+    @Test fun weakGlyphDoesNotLetContextReplaceAClearNeighbour() {
+        val strong = listOf(item("我", .96), item("余", .60))
+        val weak = listOf(item("来", .45))
+        for (groups in listOf(listOf(strong, weak), listOf(weak, strong),
+            listOf(strong, weak, listOf(item("了", .8))))) {
+            val result = HandwritingOverlayAssembly.assemble(groups, pairSupport = { a, b ->
+                if ("余" in a + b) 1.0 else 0.0
+            })
+            assertTrue("我" in result.first().text)
+            assertTrue("余" in result.last().text)
+        }
+    }
+
+    @Test fun repeatedPairsAreScoredOnceAndOnlyForCloseGlyphs() {
+        val group = listOf(item("人", .9), item("入", .89), item("八", .1))
+        val seen = mutableSetOf<String>()
+        val result = HandwritingOverlayAssembly.assemble(List(4) { group }, pairSupport = { a, b ->
+            assertTrue(seen.add(a + b))
+            if (a + b == "人人") 1.0 else Double.NaN
+        })
+        assertEquals(4, seen.size)
+        assertEquals(item("人人人人", .9), result.first())
+    }
+
+    @Test fun onlyRecoverUncertainSinglesForUsableStrokes() {
+        fun glyph(text: String, p: Double) = HandwritingDecision.sequence(text, 0.0, p)
+        val spare = listOf(glyph("𠮷", .4))
+        val invalid = listOf(glyph("你好", .7), glyph("我", Double.NaN))
+        assertEquals(listOf(item("𠮷", .4)), HandwritingOverlayAssembly.singles(invalid, spare, false))
+        assertTrue(HandwritingOverlayAssembly.singles(invalid, spare, true).isEmpty())
+        assertEquals(listOf(item("好", .9)),
+            HandwritingOverlayAssembly.singles(listOf(glyph("好", .9)), spare, false))
     }
 }

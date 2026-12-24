@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.data.theme
 
 import android.content.Context
+import splitties.dimensions.dp
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
@@ -42,6 +43,18 @@ internal class KeyboardBackdropView(context: Context, preview: Boolean = false) 
             image.sessionActive = value
             video?.active = value
         }
+
+    fun applyGlassOverlay(palette: Theme) {
+        foreground = if (!ThemeManager.glassActive) null else
+            android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                if (palette.isDark) intArrayOf(0x54536985, 0x88252b39.toInt(), 0x65484e68, 0x88456372.toInt())
+                else intArrayOf(0x98ffffff.toInt(), 0x77b5d6f6, 0x87e3d9f2.toInt(), 0x70fff0ce, 0x8db6dfec.toInt())
+            ).apply {
+                cornerRadius = dp(22f)
+                setStroke(dp(1), 0x70ffffff)
+            }
+    }
 
     fun noteTap() {
         video?.noteTap()

@@ -10,8 +10,23 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.fcitx.fcitx5.android.input.bar.ui.idle.NumberRow
 
 class NumberRowSymbolsTest {
+    @Test fun numberRowInheritsLetterKeySurfacesAndKeepsDigitActions() {
+        val row = NumberRow.Layout.single()
+        assertEquals(10, row.size)
+        row.forEachIndexed { i, key ->
+            val digit = "1234567890"[i]
+            val appearance = key.appearance as KeyDef.Appearance.Text
+            assertEquals(digit.toString(), appearance.displayText)
+            assertTrue(appearance.margin)
+            assertEquals(KeyDef.Appearance.Border.Default, appearance.border)
+            val press = key.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+            assertEquals(KeyAction.SymAction(org.fcitx.fcitx5.android.core.KeySym(digit.code)), press.action)
+            assertEquals(2, key.popup?.size)
+        }
+    }
 
     /** Independent copy of the contract: 1→! … 0→). */
     private val expected = listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")")

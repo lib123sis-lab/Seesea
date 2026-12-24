@@ -4,7 +4,7 @@ package org.fcitx.fcitx5.android.ui.main.settings.behavior
 import android.net.Uri
 import androidx.appcompat.app.AlertDialog
 import android.os.Bundle
-import androidx.activity.result.contract.ActivityResultContracts
+import org.fcitx.fcitx5.android.ui.main.settings.BackupDocument
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
@@ -29,7 +29,7 @@ internal class ModularBackupExport(private val fragment: Fragment, private val s
     private var pendingToken: String? = null
     private var loading: AlertDialog? = null
     private var busy = false
-    private val launcher = fragment.registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+    private val launcher = fragment.registerForActivityResult(BackupDocument) { uri ->
         val token = pendingToken
         pendingToken = null
         if (token == null) {
@@ -90,7 +90,7 @@ internal class ModularBackupExport(private val fragment: Fragment, private val s
         }
     }
 
-    private fun chooseSaveLocation(prepared: BackupExportPreparation.Prepared) {
+    private suspend fun chooseSaveLocation(prepared: BackupExportPreparation.Prepared) {
         val token = prepared.archive.parentFile!!.name
         pendingToken = token
         try {
@@ -98,7 +98,8 @@ internal class ModularBackupExport(private val fragment: Fragment, private val s
             // backups can tell them apart in the system file picker.
             val device = (android.os.Build.MODEL ?: "android").replace(Regex("[^A-Za-z0-9._-]"), "-").take(24)
             val version = prepared.manifest.metadata.versionName.replace(Regex("[^A-Za-z0-9._-]"), "-").take(16)
-            launcher.launch("fcitx5-user-data_${device}_v${version}_${iso8601UTCDateTime(prepared.manifest.metadata.exportedAt)}.zip")
+            launcher.launch(BackupDocument.request(applicationContext,
+                "fcitx5-user-data_${device}_v${version}_${iso8601UTCDateTime(prepared.manifest.metadata.exportedAt)}.zip"))
         } catch (error: Exception) {
             pendingToken = null
             throw error // prepare's finally closes the staged archive.

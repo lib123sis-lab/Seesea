@@ -15,7 +15,7 @@ internal fun Slider.styleControl(amount: TextView, discrete: Boolean) {
     fun px(dp: Int) = (dp * resources.displayMetrics.density).roundToInt()
     val accent = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.settings_accent))
     val inactive = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.settings_accent_soft))
-    val secondary = ContextCompat.getColor(context, R.color.settings_secondary)
+    val valueColor = ContextCompat.getColor(context, R.color.settings_text)
     minimumHeight = px(48)
     labelBehavior = LabelFormatter.LABEL_GONE
     if (!discrete) setTickVisibilityMode(TickVisibilityMode.TICK_VISIBILITY_HIDDEN)
@@ -36,9 +36,9 @@ internal fun Slider.styleControl(amount: TextView, discrete: Boolean) {
         setTickInactiveTintList(accent)
     }
     amount.fontFeatureSettings = "tnum"
-    amount.setTextColor(secondary)
+    amount.setTextColor(valueColor)
     addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
         override fun onStartTrackingTouch(slider: Slider) { amount.setTextColor(accent) }
-        override fun onStopTrackingTouch(slider: Slider) { amount.setTextColor(secondary) }
+        override fun onStopTrackingTouch(slider: Slider) { amount.setTextColor(valueColor) }
     })
 }

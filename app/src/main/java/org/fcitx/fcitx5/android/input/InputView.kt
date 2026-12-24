@@ -145,6 +145,16 @@ class InputView(
         startupFrameProbe?.let { if (it.attachMs < 0) it.attachMs = android.os.SystemClock.elapsedRealtime() - it.startMs }
     }
 
+    // A docked tablet IME wraps its content. Its measured height includes the
+    // current preedit and must never become the next pass's available height.
+    // The framework can measure twice, passing the first result as AT_MOST
+    // on the second pass. Use configuration bounds for both passes.
+    private val sizingHeight: Int
+        get() = KeyboardViewportSizing.viewportHeightPx(
+            layoutParams?.height == ViewGroup.LayoutParams.WRAP_CONTENT && !tabletSmallKeyboard,
+            height, dp(resources.configuration.screenHeightDp), resources.displayMetrics.heightPixels
+        )
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val probe = startupFrameProbe
         if (probe == null) {
@@ -368,7 +378,7 @@ class InputView(
         val auto = KeyboardViewportSizing.resolve(
             metrics.widthPixels, requestedWidth, configWidth,
             metrics.heightPixels, configHeight, effectivePercent, sidePadding, bottomPadding,
-            height, metrics.density
+            sizingHeight, metrics.density
         )
         return if (tabletSmallKeyboard) KeyboardViewportSizing.manualCompact(auto, requestedWidth) else auto
     }
@@ -390,7 +400,7 @@ class InputView(
         if (ratio == KeyboardHeightDragPolicy.DEFAULT_RATIO) return base
         // Keep at least part of the window for the host application. The compact/split-screen caps
         // inside the sizer are taken with the saved height, so they cannot bound a dragged one.
-        val viewportPx = if (height > 0) height else resources.displayMetrics.heightPixels
+        val viewportPx = sizingHeight.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
         val maxKeysPx = (viewportPx * MAX_DRAG_VIEWPORT_SHARE).toInt().coerceAtLeast(base.keyboardHeightPx)
         val minKeysPx = min(dp(MIN_DRAG_KEYS_DP), maxKeysPx)
         return base.withKeyboardHeight(
@@ -1076,15 +1086,7 @@ class InputView(
 
         theme.bind(customBackground) { view, palette ->
             view.imageDrawable = palette.keyboardBackdrop(context, keyBorder, allowMotion = true)
-            view.foreground = if (!ThemeManager.glassActive) null else
-                android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    if (palette.isDark) intArrayOf(0x54536985, 0x88252b39.toInt(), 0x65484e68, 0x88456372.toInt())
-                    else intArrayOf(0x98ffffff.toInt(), 0x77b5d6f6, 0x87e3d9f2.toInt(), 0x70fff0ce, 0x8db6dfec.toInt())
-                ).apply {
-                    cornerRadius = dp(22f)
-                    setStroke(dp(1), 0x70ffffff)
-                }
+            view.applyGlassOverlay(palette)
         }
 
         keyboardView = constraintLayout {
@@ -1363,7 +1365,7 @@ class InputView(
             toolbarHeight, handleHeight, windowManager.additionalHeightPx,
             if (floatingKeysHeightDp > 0) dp(120) else 1, requestedHeight
         ) else KeyboardViewportSizing.dockedKeysHeightPx(
-            height, liftInset, toolbarHeight,
+            sizingHeight, liftInset, toolbarHeight,
             if (hideTop) 0 else dp(KeyboardHeightDragHandle.STRIP_HEIGHT_DP),
             windowManager.additionalHeightPx, requestedHeight
         )
@@ -1379,7 +1381,7 @@ class InputView(
         val lift = dp(bottomPaddingSpace.requestedDp())
         val screen = resources.configuration.screenHeightDp
         val configured = if (screen > 0) dp(screen) else resources.displayMetrics.heightPixels
-        val viewport = if (height > 0) minOf(height, configured) else configured
+        val viewport = sizingHeight.takeIf { it > 0 }?.coerceAtMost(configured) ?: configured
         // Reserve room for composition even while the idle strip is collapsed.
         val available = (viewport - liftInset - baseHeight - barHeight -
             dp(KeyboardHeightDragHandle.STRIP_HEIGHT_DP) - dp(48)).coerceAtLeast(0)

@@ -134,7 +134,7 @@ class NineKeyBackspaceKey(
 internal const val RETURN_COLUMN_WIDTH = 0.15f
 
 internal fun standardBottomRow(nineKey: Boolean = false) = listOfNotNull(
-    if (nineKey) null else LayoutSwitchKey("?123", ""),
+    if (nineKey) null else LayoutSwitchKey("?123", NumberKeyboard.Name),
     if (nineKey) SymbolKey(",", 0.1f, Variant.Alternative, arrayOf(KeyDef.Popup.Preview(",")))
     else CommaKey(0.1f, Variant.Alternative),
     LanguageKey(),

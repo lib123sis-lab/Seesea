@@ -60,7 +60,7 @@
           "label": "?123",
           "width": 0.15,
           "variant": "Alternative",
-          "press": "LayoutSwitchAction:"
+          "press": "LayoutSwitchAction:Number"
         },
         {
           "label": ",",

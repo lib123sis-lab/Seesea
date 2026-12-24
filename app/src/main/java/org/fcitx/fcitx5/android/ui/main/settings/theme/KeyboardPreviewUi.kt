@@ -244,8 +244,10 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
         backdropDraft = null
         currentTheme = theme
         currentBackground = background
+        val glass = ThemeManager.glassActive
+        bkg.applyGlassOverlay(theme)
         bkg.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            topMargin = if (theme.separateDeck) barHeight else 0
+            topMargin = if (!glass && theme.separateDeck) barHeight else 0
         }
         val photo = if (background == null && theme is Theme.Custom) theme.backgroundImage?.toDrawable() else null
         previewPhoto = photo?.constantState
@@ -253,7 +255,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
         if (this::fakeKeyboardWindow.isInitialized) {
             fakeInputView.removeView(fakeKeyboardWindow)
         }
-        fakeKawaiiBar.backgroundColor = androidx.core.graphics.ColorUtils.compositeColors(
+        fakeKawaiiBar.backgroundColor = if (glass) theme.barWash(0f) else androidx.core.graphics.ColorUtils.compositeColors(
             theme.barWash(1f), theme.barColor
         )
         fakeKawaiiBar.setTextColor(theme.barInk)

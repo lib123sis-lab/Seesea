@@ -12,6 +12,22 @@ class NineKeyWholeWordTest {
         assertFalse(NineKeyWholeWord.prefixOnly("我", listOf("卧铺")))
     }
 
+    @Test fun exactPeersRequireContextAndMatchingCommitSpans() {
+        val row = listOf("我去", "卧铺", "我取", "夜曲")
+        val readings = listOf("wo'qu", "wo'pu", "wo'qu", "ye'qu")
+        fun peer(previous: String?, visible: List<String> = row, partial: String = "", digits: String = "9678") =
+            NineKeyWholeWord.contextualPeer(digits, previous, visible, row, readings) { it == partial }
+        assertEquals("卧铺" to "wo pu", peer("火车"))
+        assertEquals("卧铺" to "wo pu", peer("硬座换"))
+        assertNull(peer("肖邦")) // ye qu is 9378, not 9678
+        assertNull(peer(null))
+        assertNull(peer("今天"))
+        assertNull(peer("火车", row - "卧铺"))
+        assertNull(peer("火车", partial = "卧铺"))
+        assertNull(peer("火车", partial = "我去"))
+        assertNull(peer("火车", digits = "967"))
+    }
+
     @Test fun exactPeersKeepTheirTicketAndNeverReviveAFilteredWord() {
         val row = listOf("我去", "我", "心曲", "卧铺", "我取", "窝铺")
         val bucket = listOf("我去", "卧铺", "我取", "窝铺", "已隐")

@@ -25,6 +25,7 @@ const ACTION_PREFIXES = new Set([
   'SymAction',
   'CapsAction',
   'LayoutSwitchAction',
+  'PickerSwitchAction',
   'LangSwitchAction',
   'LangSwitchLongAction',
   'ShowInputMethodPickerAction',

@@ -5,6 +5,8 @@
 
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
 import android.text.Layout
@@ -12,7 +14,6 @@ import android.text.TextUtils
 import android.widget.TextView
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardTypeface
 import org.fcitx.fcitx5.android.ui.common.candidateSurfaceDrawable
 import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
@@ -34,8 +35,7 @@ class CandidateItemUi(
     private val source = Source()
 
     val text: TextView = view(::CandidateLabel) {
-        CandidateTypography.apply(this)
-        KeyboardTypeface.apply(this)
+        CandidateTypography.applyLabel(this)
         isSingleLine = true
         // Constrain alignment to the chip. Android otherwise centers some fonts in
         // the full horizontal scrolling extent before it corrects scrollX.
@@ -46,7 +46,7 @@ class CandidateItemUi(
         }
         ellipsize = TextUtils.TruncateAt.END
         gravity = gravityCenter
-        themeText(theme) { it.barInk }
+        themeText(theme) { ThemeManager.prefs.fontInk(it.barInk) }
     }
 
     override val root = view(::CustomGestureView) {

@@ -11,6 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.fcitx.fcitx5.android.ui.main.settings.documentStartFolder
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceViewHolder
@@ -149,11 +152,9 @@ class BackupRestoreFragment : PaddingPreferenceFragment() {
             isSingleLineTitle = false
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
-                val initial = AutoExportPrefs.customDirectory(ctx) ?: if (android.os.Build.VERSION.SDK_INT >= 26)
-                    android.provider.DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents", "primary:${AutoExportDownloads.PATH}"
-                    ) else null
-                pickAutoExportDirectory.launch(initial)
+                viewLifecycleOwner.lifecycleScope.launch {
+                    pickAutoExportDirectory.launch(documentStartFolder(AutoExportPrefs.customDirectory(ctx)))
+                }
                 true
             }
             autoExportLocation = this

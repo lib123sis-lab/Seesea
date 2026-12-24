@@ -11,6 +11,89 @@ class FullSpellingOrderTest {
                       hidden: String = "") = FullSpellingOrder.apply(code, arrayOf(*words),
         IntArray(words.size) { it + 10 }, exact, { entries[it].orEmpty() }, { it == hidden })
 
+    @Test fun oneLearnedMisSplitCannotDisplaceAnInputMethodPhrase() {
+        for ((code, prefix) in mapOf("benshurufa" to "本", "gaishurufa" to "该", "zhekuanshurufa" to "这款")) {
+            val words = arrayOf(prefix + "书如法", prefix + "输入法", prefix + "属如法", prefix, prefix + "输入")
+            val tickets = intArrayOf(-52, 17, 9, 5, 98)
+            val row = FullSpellingOrder.nounPhrase(code, words, tickets, { emptyList() }, { false }) { false }
+            assertEquals(listOf(words[1], words[3], words[4]), row.first.toList())
+            assertArrayEquals(intArrayOf(17, 5, 98), row.second)
+            assertSame(words, FullSpellingOrder.nounPhrase(code, words, tickets, { emptyList() }, { false }) { it == 0 }.first)
+            assertSame(words, FullSpellingOrder.nounPhrase(code.dropLast(1), words, tickets, { emptyList() }, { false }) { false }.first)
+            words[1] = prefix + "书"
+            assertSame(words, FullSpellingOrder.nounPhrase(code, words, tickets, { emptyList() }, { false }) { false }.first)
+        }
+    }
+
+    @Test fun nounPhrasesRetainAttestedAlternativesAndOriginalTickets() {
+        val row = FullSpellingOrder.nounPhrase("gaishurufa",
+            arrayOf("概述如法", "该输入法", "改输入法", "改属如法", "该书如法", "该"),
+            intArrayOf(4, 1, 5, 2, 3, 9), { emptyList() }, { it == "改属如法" }) { it == 4 }
+        assertArrayEquals(intArrayOf(1, 5, 2, 3, 9), row.second)
+        val words = arrayOf("本流览器", "本浏览器", "本")
+        val ids = intArrayOf(1, 2, 3)
+        fun ordered(nouns: List<String>) = FullSpellingOrder.nounPhrase("benliulanqi", words, ids,
+            { if (it == "liulanqi") nouns else emptyList() }, { false }) { false }
+        assertSame(words, ordered(emptyList()).first)
+        assertArrayEquals(intArrayOf(2, 3), ordered(listOf("浏览器")).second)
+    }
+
+    @Test fun literalNounWinsOverLongerContextAndUnrelatedGuesses() {
+        val nouns = mapOf("wenjianjia" to listOf("文件夹"), "jisuanqi" to listOf("计算器"))
+        fun row(code: String, vararg words: String) = FullSpellingOrder.nounPhrase(code, arrayOf(*words),
+            IntArray(words.size) { it + 7 }, { nouns[it].orEmpty() }, { false }) { false }
+        val folder = row("gaiwenjianjia", "打开文件夹", "该文件夹", "该文减价", "该", "该文件")
+        assertArrayEquals(intArrayOf(8, 10, 11), folder.second)
+        val calculator = row("benjisuanqi", "本计算器", "人际关系", "本季算起", "本机", "本")
+        assertEquals(listOf("本计算器", "本机", "本"), calculator.first.toList())
+    }
+
+    @Test fun verifiedQuestionsRetainPrefixesAndProtectedChoicesWithOriginalTickets() {
+        val words = arrayOf("你在杭州吗", "你在", "你", "你戴", "拟在", "利在", "你在杭州", "妮", "🙂")
+        val ids = IntArray(words.size) { 20 + it }
+        val (row, tickets) = FullSpellingOrder.questionBackups("nizaihangzhouma", words, ids) { it == 7 }
+        assertEquals(listOf("你在杭州吗", "你在", "你", "你在杭州", "妮", "🙂"), row.toList())
+        assertEquals(listOf(20, 21, 22, 26, 27, 28), tickets.toList())
+        for (code in listOf("nizaihangzhoum", "wozaihangzhouma", "nizai")) {
+            assertSame(words, FullSpellingOrder.questionBackups(code, words, ids) { false }.first)
+        }
+    }
+
+    @Test fun questionFrameKeepsTheObjectAndRestoresACompleteReading() {
+        val words = arrayOf("尼著在武汉马", "你住在武汉吗", "你住在武汉马", "你住在", "你", "你住在武汉")
+        val ids = intArrayOf(13, 42, 27, 21, 99, 28)
+        val code = "nizhuzaiwuhanma"
+        val (row, tickets) = FullSpellingOrder.questionBackups(code, words, ids) { false }
+        assertEquals(listOf("你住在武汉吗", "你住在", "你", "你住在武汉"), row.toList())
+        assertEquals(listOf(42, 21, 99, 28), tickets.toList())
+        assertSame(words, FullSpellingOrder.questionBackups(code, words, ids) { it == 0 }.first)
+        val other = arrayOf("你住在上海吗", "你住在武汉吗")
+        assertSame(other, FullSpellingOrder.questionBackups(code, other, intArrayOf(1,2)) { false }.first)
+    }
+
+    @Test fun singleHomophonesCannotDisplaceCompleteNativeSentences() {
+        val code = "nizaihangzhouma"
+        val target = "你在杭州吗"
+        fun run(known: Boolean, pin: Boolean, spelling: String) = FullSpellingOrder.finalReading(
+            code, arrayOf("里", "你在", target), intArrayOf(8, 11, 18),
+            if (known) listOf(target) else emptyList(), { spelling }, { it == 0 && pin })
+        for (known in listOf(false, true)) {
+            val (words, ids) = run(known, false, code)
+            assertEquals(listOf(target, "里", "你在"), words.toList())
+            assertEquals(listOf(18, 8, 11), ids.toList())
+            assertEquals("里", run(known, true, code).first.first())
+        }
+        assertEquals("里", run(false, false, "nizaihangzhou").first.first())
+    }
+
+    @Test fun anAutomaticSubjectSubstitutionCannotOverrideTheTypedPronoun() {
+        val words = arrayOf("我在上班吗", "你在上班吗", "你在")
+        val fixed = FullSpellingOrder.finalReading("nizaishangbanma", words, intArrayOf(3, 7, 9),
+            listOf(words[1]), { null }, { false })
+        assertEquals(listOf("你在上班吗", "你在"), fixed.first.toList())
+        assertEquals(listOf(7, 9), fixed.second.toList())
+    }
+
     @Test fun completeReadingsKeepNativeTicketsAfterPrefixRestoration() {
         for ((code, word) in listOf("woqu" to "我去", "nibiye" to "你毕业", "yuegudu" to "越孤独",
                 "baicubao" to "白醋包", "nikaixinma" to "你开心吗")) {

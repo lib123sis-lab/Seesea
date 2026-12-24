@@ -24,6 +24,7 @@ import org.fcitx.fcitx5.android.input.keyboard.NumberRowSymbols
 @SuppressLint("ViewConstructor")
 class NumberRow(ctx: Context, theme: Theme) : BaseKeyboard(ctx, theme, Layout) {
     companion object {
+        // Inherit the same surface, margins and press mask as the letter rows.
         val Layout = listOf(
             "1234567890".map { digit ->
                 val symbol = NumberRowSymbols.symbolFor(digit)
@@ -36,9 +37,7 @@ class NumberRow(ctx: Context, theme: Theme) : BaseKeyboard(ctx, theme, Layout) {
                 KeyDef(
                     KeyDef.Appearance.Text(
                         displayText = digit.toString(),
-                        textSize = 21f,
-                        border = KeyDef.Appearance.Border.Off,
-                        margin = false
+                        textSize = 21f
                     ),
                     setOf(
                         KeyDef.Behavior.Press(KeyAction.SymAction(KeySym(digit.code)))

@@ -27,10 +27,16 @@ internal object OverlaySegmentation {
 
     // Only completed gaps count. A long break cannot lengthen its own threshold.
     fun pauseMs(strokes: List<Stroke>): Long {
-        val gaps = strokes.takeLast(7).zipWithNext { a, b -> b.startMs - a.endMs }
-            .filter { it in 25L..650L }.sorted()
-        if (gaps.size < 2) return PAUSE_MS
-        val median = gaps[(gaps.size - 1) / 2]
+        if (strokes.size < 3) return PAUSE_MS
+        val gaps = LongArray(6)
+        var count = 0
+        for (i in maxOf(1, strokes.size - 6) until strokes.size) {
+            val gap = strokes[i].startMs - strokes[i - 1].endMs
+            if (gap in 25L..650L) gaps[count++] = gap
+        }
+        if (count < 2) return PAUSE_MS
+        gaps.sort(0, count)
+        val median = gaps[(count - 1) / 2]
         // Allow a little more time after a slow, deliberate stroke.
         val last = strokes.last()
         val dwell = ((last.endMs - last.startMs - 350L) / 4).coerceIn(0L, 120L)
@@ -69,7 +75,8 @@ internal object OverlaySegmentation {
             // threshold even when the new stroke is outside the complete glyph.
             val boundary = (isBoundary(previous, stroke, charWidth, timeout) ||
                 (current.size >= 2 && bounds.startsNextColumn(stroke, charWidth))) &&
-                !continuesGlyph(current, stroke, charWidth, stroke.startMs - previous.endMs, timeout)
+                !bounds.continuesGlyph(current.size, stroke, strokes.getOrNull(index + 1),
+                    charWidth, stroke.startMs - previous.endMs, timeout)
             if (boundary) {
                 groups += Group(current)
                 current = mutableListOf()
@@ -84,10 +91,10 @@ internal object OverlaySegmentation {
     }
 
     private class Bounds {
-        private var left = Float.MAX_VALUE
-        private var right = -left
-        private var top = left
-        private var bottom = right
+        var left = Float.MAX_VALUE
+        var right = -left
+        var top = left
+        var bottom = right
 
         fun include(stroke: Stroke) {
             for (p in stroke.points) {
@@ -109,19 +116,10 @@ internal object OverlaySegmentation {
 
     // Compare the ink already on the pad, not just the last pen-up and next pen-down.
     // A long intentional pause still supports writing successive characters in place.
-    private fun continuesGlyph(current: List<Stroke>, next: Stroke, width: Float, gap: Long, timeout: Long): Boolean {
+    private fun Bounds.continuesGlyph(
+        count: Int, next: Stroke, following: Stroke?, width: Float, gap: Long, timeout: Long
+    ): Boolean {
         if (width <= 0f || next.points.isEmpty() || gap > timeout + 280L) return false
-        var left = Float.MAX_VALUE
-        var top = left
-        var right = -left
-        var bottom = right
-        for (line in current) for (p in line.points) {
-            if (p.size < 2) return false
-            left = minOf(left, p[0])
-            right = maxOf(right, p[0])
-            top = minOf(top, p[1])
-            bottom = maxOf(bottom, p[1])
-        }
         if (right < left) return false
         val span = maxOf(right - left, bottom - top)
         if (span < width * .25f) return false
@@ -139,12 +137,39 @@ internal object OverlaySegmentation {
         val dx = maxOf(x0 - right, left - x1, 0f)
         val dy = maxOf(y0 - bottom, top - y1, 0f)
         val scale = maxOf(width, span)
+        // A stacked box (昌) may start below a completed top half after a pause.
+        // Require a left downstroke followed promptly by an aligned roof, not
+        // merely a short vertical gap between independent characters.
+        if (gap > timeout && count >= 3 && following != null &&
+            right - left >= .9f * span && bottom - top in .30f * span.. .76f * span &&
+            y0 >= bottom && dy <= .24f * span && y1 - y0 in .35f * span.. .86f * span &&
+            x1 - x0 <= .13f * span && x0 - left in -.24f * span.. .12f * span &&
+            following.startMs - next.endMs in 0L..240L && following.points.size >= 2) {
+            val roof = Bounds().apply { include(following) }
+            if (roof.left - x0 in -.12f * span.. .16f * span &&
+                roof.right - right in -.18f * span.. .26f * span &&
+                roof.top - y0 in -.14f * span.. .14f * span && roof.bottom <= y1 + .16f * span)
+                return true
+        }
         // A brief hesitation between narrow left and right radicals (明, 好).
         // Require aligned, nearly full-height ink and a compact combined box.
         if (gap > timeout && right - left < .61f * span && x0 >= right &&
             dx <= .24f * span && x1 - left <= 1.27f * span &&
             minOf(bottom, y1) - maxOf(top, y0) >= .46f * span &&
             maxOf(bottom, y1) - minOf(top, y0) <= 1.3f * span) return true
+        // A right radical can start with a short horizontal (e.g. 休).
+        // Require its next stroke to cross the bar and continue down the
+        // right-hand side, never bridging a second pause or a distant glyph.
+        if (gap > timeout && count >= 2 && following != null &&
+            right - left <= .52f * span && x0 >= right && dx <= .20f * span &&
+            x1 - x0 in (.25f * span)..(.77f * span) && x1 - left <= 1.22f * span &&
+            y1 - y0 <= .14f * span && y0 - top in (-.08f * span)..(.46f * span) &&
+            following.startMs - next.endMs in 0L..240L && following.points.size >= 2) {
+            val stem = Bounds().apply { include(following) }
+            if (stem.left >= x0 && stem.right <= x1 && stem.right - stem.left <= .23f * span &&
+                stem.top <= y1 && stem.top >= top - .18f * span &&
+                stem.bottom >= top + .65f * span && stem.bottom <= bottom + .22f * span) return true
+        }
         if (gap > timeout) return dx == 0f && dy == 0f &&
             (right - left < width * .6f || bottom - top < width * .6f ||
                 (x0 >= left && x1 <= right && y0 >= top && y1 <= bottom))
@@ -152,11 +177,11 @@ internal object OverlaySegmentation {
         val combinedHeight = maxOf(bottom, y1) - minOf(top, y0)
         // Parallel bars of 天, 二 or 三 can be separated by more than a third
         // of the first bar's width. Require overlap and a quick return below it.
-        if (current.size == 1 && bottom - top < span * .15f && y1 - y0 < span * .2f &&
+        if (count == 1 && bottom - top < span * .15f && y1 - y0 < span * .2f &&
             y0 > bottom && dy <= span * .6f && minOf(x1, right) - maxOf(x0, left) >= span * .68f &&
             combinedWidth <= span * 1.9f) return true
         // A clear gap after a square character still starts the next glyph.
-        if (current.size >= 2 && right - left >= scale * .72f && bottom - top >= scale * .72f &&
+        if (count >= 2 && right - left >= scale * .72f && bottom - top >= scale * .72f &&
             x0 > right + scale * .22f) return false
         return (dx == 0f && dy == 0f) ||
             (dx <= scale * .36f && dy <= scale * .36f &&
@@ -174,13 +199,11 @@ internal object OverlaySegmentation {
         if (distance <= charWidth * DISTANCE_FACTOR) return false
         // A long pen lift inside one glyph (e.g. horizontal then vertical)
         // may span multiple estimated widths. Check both stroke bounds.
-        for (axis in 0..1) {
-            val a = previous.points.mapNotNull { it.getOrNull(axis) }
-            val b = next.points.mapNotNull { it.getOrNull(axis) }
-            if (a.isEmpty() || b.isEmpty()) return true
-            if (maxOf(a.min(), b.min()) - minOf(a.max(), b.max()) > charWidth * .18f) return true
-        }
-        return false
+        val a = Bounds().apply { include(previous) }
+        val b = Bounds().apply { include(next) }
+        val gap = charWidth * .18f
+        return maxOf(a.left, b.left) - minOf(a.right, b.right) > gap ||
+            maxOf(a.top, b.top) - minOf(a.bottom, b.bottom) > gap
     }
 
     /** Convenience wrapper used by the keyboard to estimate a character width from the pad. */

@@ -18,11 +18,11 @@ class KeyboardTypefaceInstrumentedTest {
             view.typeface = original
             KeyboardTypeface.apply(view, KeyboardFontFamily.Default)
             assertSame(original, view.typeface)
-            for (family in listOf(KeyboardFontFamily.Sans, KeyboardFontFamily.Serif, KeyboardFontFamily.Monospace)) {
+            for (family in listOf(KeyboardFontFamily.MiSans, KeyboardFontFamily.HarmonyOS)) {
                 view.typeface = original
                 KeyboardTypeface.apply(view, family)
                 assertEquals(Typeface.BOLD_ITALIC, view.typeface.style)
-                assertEquals(Typeface.create(family.systemFamily, Typeface.BOLD_ITALIC), view.typeface)
+                org.junit.Assert.assertNotSame(original, view.typeface)
             }
         }
     }

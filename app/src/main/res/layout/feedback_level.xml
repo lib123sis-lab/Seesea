@@ -8,17 +8,17 @@
     android:paddingTop="16dp" android:paddingBottom="16dp" android:orientation="vertical">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
         <TextView android:id="@+id/feedback_title" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:textSize="16sp" android:textColor="?attr/colorOnSurface" />
+            android:layout_weight="1" android:textSize="16sp" android:textColor="@color/settings_text" />
         <TextView android:id="@+id/feedback_value" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:textColor="?attr/colorPrimary" />
+            android:layout_height="wrap_content" android:textColor="@color/settings_text" />
     </LinearLayout>
     <com.google.android.material.slider.Slider android:id="@+id/feedback_slider"
         android:layout_width="match_parent" android:layout_height="wrap_content" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_off" />
-        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_system" />
-        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_light" />
-        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_medium" />
-        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:text="@string/v2_strong" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/settings_text" android:gravity="center" android:textSize="12sp" android:text="@string/v2_off" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/settings_text" android:gravity="center" android:textSize="12sp" android:text="@string/v2_system" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/settings_text" android:gravity="center" android:textSize="12sp" android:text="@string/v2_light" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/settings_text" android:gravity="center" android:textSize="12sp" android:text="@string/v2_medium" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/settings_text" android:gravity="center" android:textSize="12sp" android:text="@string/v2_strong" />
     </LinearLayout>
 </LinearLayout>

@@ -20,6 +20,21 @@ internal object NineKeyWholeWord {
     fun prefixOnly(word: String?, exact: List<String>): Boolean = word?.length == 1 &&
         word !in exact && exact.any { it.length > 1 && it.startsWith(word) }
 
+    /** Resolve an exact digit collision only when both readings are already
+     * eligible for whole-run commit. Keep the matching spelling for the preview. */
+    fun contextualPeer(
+        digits: String, previous: String?, row: List<String>, exact: List<String>,
+        readings: List<String>, partial: (String) -> Boolean
+    ): Pair<String, String>? {
+        if (previous.isNullOrBlank() || row.size < 2 || row.first() !in exact || partial(row.first())) return null
+        val choices = row.take(25).filter { it.length == 2 && it in exact && !partial(it) }
+        val winner = ReadingContext.preferred(choices, previous) ?: return null
+        if (winner == row.first()) return null
+        val spelling = readings.getOrNull(exact.indexOf(winner))?.replace("'", " ") ?: return null
+        val split = NineKeyPreviewText.exactSegmentation(digits, spelling) ?: return null
+        return if (split.syllables.size == winner.length) winner to spelling else null
+    }
+
     /** Give at most two other complete readings visible slots before partial splits.
      * Never introduce a hidden candidate or change the span consumed by a segment. */
     fun keepPeers(words: List<String>, exact: List<String>, partial: (String) -> Boolean): List<String> {

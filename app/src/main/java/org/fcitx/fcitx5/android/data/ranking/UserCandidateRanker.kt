@@ -376,9 +376,11 @@ class UserCandidateRanker(
             val count = (ignoredPasses[key] ?: 0) + 1
             if (count >= passesBeforeCooldown.coerceAtLeast(1)) {
                 ignoredPasses.remove(key)
-                val known = key in rows
-                if (known) applyRecordLocked(key, Kind.FORGET, clock())
-                known
+                // Passive skips cool frequency only. They are not a user request
+                // to forget the direct taps that own the first two positions.
+                val row = rows[key]
+                if (row != null) row.count = maxOf(0.05, row.count / 2.0)
+                row != null
             } else {
                 ignoredPasses[key] = count
                 if (ignoredPasses.size > MAX_ROWS) ignoredPasses.remove(ignoredPasses.keys.first())
@@ -699,9 +701,57 @@ class UserCandidateRanker(
         return scored.keys.sortedWith(compareByDescending<String> { scored[it] }.thenBy { it }).take(8)
     }
 
+    /** Direct taps on this exact code own the first two slots, independently of frequency scores. */
+    internal data class SelectionSlots(val first: String?, val visible: String?) {
+        fun order(current: List<String>, recalled: List<String> = current): List<String> {
+            var words = current
+            if (first != null && first !in words && first in recalled) words = words + first
+            if (visible != null && visible !in words && visible in recalled) words = words + visible
+            val leader = first?.takeIf { it in words }
+            val second = visible?.takeIf { it in words }
+            if ((leader == null || words.firstOrNull() == leader) &&
+                (second == null || words.indexOf(second) <= 1)) return words
+            return words.toMutableList().apply {
+                if (leader != null) { remove(leader); add(0, leader) }
+                if (second != null && indexOf(second) > 1) { remove(second); add(1, second) }
+            }
+        }
+    }
+
+    internal fun selectionSlots(code: String, eligible: (String) -> Boolean = { true }): SelectionSlots? {
+        if (!ready || code.isBlank()) return null
+        return synchronized(lock) {
+            val keys = index.keysFor(codeOf(code)) ?: return@synchronized null
+            val now = clock()
+            var first: String? = null
+            var visible: String? = null
+            var firstTime = Long.MIN_VALUE
+            var visibleTime = Long.MIN_VALUE
+            for (key in keys) {
+                val row = rows[key] ?: continue
+                val taps = row.recentTaps(now)
+                if (taps <= 0 || !eligible(key.word)) continue
+                if (taps >= 2 && row.lastTapMs >= firstTime) {
+                    firstTime = row.lastTapMs
+                    first = key.word
+                } else if (taps == 1 && row.lastTapMs >= visibleTime) {
+                    visibleTime = row.lastTapMs
+                    visible = key.word
+                }
+            }
+            if (first == null && visible == null) null else SelectionSlots(first, visible)
+        }
+    }
+
     /** A single exploratory tap must not permanently outrank a common complete spelling. */
     fun repeatedSelection(code: String, candidates: List<String>): String? {
-        if (!isReadyForNineKey() || candidates.isEmpty()) return null
+        if (!isReadyForNineKey()) return null
+        return confirmedSpelling(code, candidates)
+    }
+
+    // The alphabetic strip needs only the usage table, not the nine-key memory preload.
+    internal fun confirmedSpelling(code: String, candidates: List<String>): String? {
+        if (!ready || candidates.isEmpty()) return null
         val normalized = codeOf(code)
         return synchronized(lock) {
             val keys = index.keysFor(normalized) ?: return@synchronized null
@@ -713,7 +763,7 @@ class UserCandidateRanker(
                 val row = rows[key] ?: continue
                 // Aggregate usage also contains imports, joined fragments and aliases.
                 // Only real repeated choices may lock out full readings.
-                if (row.recentTaps(now) < 2 || row.count < 2.0 || key.word !in candidates) continue
+                if (row.recentTaps(now) < 2 || key.word !in candidates) continue
                 val score = effectiveCount(row, now) / (1.0 + activeSkips(skips[key], now) * 0.25)
                 if (score < 1.5 || score < count) continue
                 if (score > count || row.lastUsedMs > latest) {

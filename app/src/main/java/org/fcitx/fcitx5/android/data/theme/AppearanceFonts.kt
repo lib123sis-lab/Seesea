@@ -27,8 +27,6 @@ object AppearanceFonts {
         family.assetName != null -> faces[family] ?: runCatching {
             Typeface.createFromAsset(context.assets, family.assetName)
         }.getOrNull()?.also { faces[family] = it }
-        family.systemFamily != null ->
-            faces.getOrPut(family) { Typeface.create(family.systemFamily, Typeface.NORMAL) }
         else -> null
     }
 

@@ -34,10 +34,14 @@ object CandidateTypography {
         view.typeface = Typeface.DEFAULT
     }
 
-    private fun expandedLabel(context: Context): TextView = TextView(context).also {
-        apply(it)
-        KeyboardTypeface.apply(it)
+    /** The live strip, its settings preview and expanded rows share the same face and scale. */
+    internal fun applyLabel(view: TextView) {
+        apply(view)
+        KeyboardTypeface.apply(view)
+        view.paint.isFakeBoldText = false
     }
+
+    private fun expandedLabel(context: Context): TextView = TextView(context).also(::applyLabel)
 
     fun expandedContentHeight(context: Context): Int {
         val sample = expandedLabel(context)

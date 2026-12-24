@@ -53,9 +53,8 @@ internal class NineKeyLocalRecall(
      * Candidates for the current digit run, fused from the exact table hits, the shorthand
      * (initials) lookup and the fuzzy initial variants of each DP segmentation.
      *
-     * The tables are prewarmed on attach ([NineKeyLexicon]), so this never parses on the UI
-     * thread; while the one-shot background load is still running the strip stays empty for that
-     * key and the next key picks the tables up.
+     * Single keys can be answered before the word index arrives. A later
+     * ready notification republishes only the current digit run.
      */
     fun localCandidates(
         selectedLetter: Char?,
@@ -65,6 +64,12 @@ internal class NineKeyLocalRecall(
         ordered: List<NineKeySegmenter.Segmentation>,
         probe: NineKeyLocalProbe?,
     ): List<String> {
+        if (buffer.length == 1) {
+            val result = singleDigitCandidates(buffer[0], selectedLetter)
+            probe?.mark("singleDigit")
+            return result
+        }
+
         val lexicon = NineKeyLexicon.current() ?: run {
             // P0: the load is usually in flight; the ready listener republishes the strip when it
             // completes, so returning empty here costs at most the first keys of the session.
@@ -74,12 +79,6 @@ internal class NineKeyLocalRecall(
             probe?.mark("prewarmNoLexicon")
             return emptyList()
         }
-        if (buffer.length == 1) {
-            val result = singleDigitCandidates(buffer[0], selectedLetter)
-            probe?.mark("singleDigit")
-            return result
-        }
-
         if (lexicon.index.size == 0) {
             // The phrase table (custom phrases + emoji) is published before the word index is
             // ready. Offering it now means the strip shows only emoji and no Chinese candidate.
@@ -541,9 +540,10 @@ internal class NineKeyLocalRecall(
     }
 
     private fun singleDigitCandidates(digit: Char, selectedLetter: Char?): List<String> {
-        val syllables = NineKeySyllables.current() ?: return emptyList()
-        val chars = NineKeyCharacters.current() ?: return emptyList()
-        val initial = NineKeySingleDigit.candidates(digit, selectedLetter, syllables, chars)
+        val syllables = NineKeySyllables.current()
+        val chars = NineKeyCharacters.current()
+        if (syllables == null || chars == null) return NineKeySingleDigit.firstFrame(digit, selectedLetter)
+        val initial = chars.initialRow(digit, selectedLetter, syllables)
         val direct = selectedLetter?.let { SingleSyllableChars.exactCharactersIfReady(it.toString()) }
         val letters = selectedLetter?.toString() ?: NineKeySingleDigit.lettersFor(digit)
         val frequent = SingleSyllableChars.frequentLetters(letters)

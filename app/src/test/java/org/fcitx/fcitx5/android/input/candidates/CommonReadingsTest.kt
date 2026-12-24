@@ -86,6 +86,24 @@ class CommonReadingsTest {
         assertEquals("三文鱼", base.abbreviated.first())
     }
 
+    @Test fun locationQuestionsRequireVerifiedCityAndFullInput() {
+        val table = NineKeyFull.fromPacked(java.io.File("src/main/assets/lexicon/full.slx")
+            .inputStream().use { PackedReadings.read(it) }, emptyMap())
+        val empty = CommonReadings.NONE
+        for ((code, expected) in listOf("nizaihangzhouma" to "你在杭州吗",
+            "nizaiwuhanma" to "你在武汉吗", "niquguohangzhouma" to "你去过杭州吗",
+            "nizhuzaiwuhanma" to "你住在武汉吗", "nixianzaizaishanghaima" to "你现在在上海吗",
+            "niquguoshangbanma" to null, "nizhaibeijingma" to null,
+            "nimenzaishanghaima" to "你们在上海吗", "nihaizaichangshama" to "你还在长沙吗",
+            "ninzaishenzhenma" to "您在深圳吗", "nizaixianma" to "你在西安吗",
+            "nizaishangbanma" to "你在上班吗", "nizaikaihuima" to "你在开会吗",
+            "nizaichifanma" to "你在吃饭吗", "nizaishangbanm" to null, "nizaihangzhou" to null, "nizaihangma" to null)) {
+            assertEquals(code, expected, empty.withPackedWord(code, table).wholePhrase(code))
+        }
+        val shortcut = empty.copy(abbreviated = listOf("自定义"))
+        assertSame(shortcut, shortcut.withPackedWord("nizaihangzhouma", table))
+    }
+
     @Test fun packedFullWordRequiresUniqueLettersAndDoesNotOverrideShortcuts() {
         val code = "jinjinyouwei"
         val digits = NineKeyCandidateRules.encodeDigits(code)

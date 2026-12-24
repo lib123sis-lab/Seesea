@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.handwriting
 
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+
 
 import org.fcitx.fcitx5.android.data.theme.ToolPhase
 
@@ -175,7 +177,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         theme.bind(this) { view, palette ->
             view.background = candidateSurfaceDrawable(palette, false)
             // The strip now sits on the writing surface, not the separate candidate photo.
-            view.setTextColor(palette.keyTextColor)
+            view.setTextColor(ThemeManager.prefs.fontInk(palette.keyTextColor))
             view.rippleColor = ColorStateList.valueOf(palette.keyPressHighlightColor)
         }
         isHapticFeedbackEnabled = false
@@ -481,28 +483,17 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         fun step(index: Int) {
             if (!isCurrent() || fellBack) return
             if (index == groups.size) {
-                finishGroups(collected, previous, started, isCurrent)
+                finishGroups(collected, started, isCurrent)
                 return
             }
             val group = preprocessSnapshot(groups[index])
             OfflineRecognition.submitFused(group, chinese, {}, { result ->
                 if (!isCurrent() || fellBack) return@submitFused
-                val image = result.image
-                val candidates = when {
-                    image == null -> emptyList()
-                    image.candidates.isNotEmpty() -> image.candidates
-                    else -> image.uncertainCandidates
-                }
-                val glyphs = candidates.filter { it.text.codePointCount(0, it.text.length) == 1 }
+                val glyphs = HandwritingOverlayAssembly.group(result)
                 if (glyphs.isEmpty()) {
                     fallBack("group ${index + 1} had no candidate")
                 } else {
-                    collected += HandwritingOverlayAssembly.withCommon(result.common, glyphs.map {
-                        HandwritingOverlayAssembly.Item(
-                            it.text,
-                            it.ctcProbability?.coerceIn(0.0, 1.0) ?: sigmoid(it.score),
-                        )
-                    })
+                    collected += glyphs
                     step(index + 1)
                 }
             }, { error ->
@@ -515,10 +506,9 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         step(0)
     }
 
-    /** Renders the assembled 叠写 phrase candidates through the usual H2 rerank and layout. */
+    /** Assembly already applied pair support. Sorting by the weakest glyph again would undo it. */
     private fun finishGroups(
         groups: List<List<HandwritingOverlayAssembly.Item>>,
-        previous: String,
         started: Long,
         isCurrent: () -> Boolean,
     ) {
@@ -531,16 +521,13 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
             message(strings.getString(R.string.i18n_input_hw_not_confirmed_continue))
             return
         }
-        val fused = rerankFused(
-            assembled.map { HandwritingFusion.Fused(it.text, 0f, 0f, it.confidence.toFloat(), it.confidence.toFloat()) },
-            previous,
-        )
+        val fused = assembled.map {
+            HandwritingFusion.Fused(it.text, 0f, 0f, it.confidence.toFloat(), it.confidence.toFloat())
+        }
         renderFinal(fused, false)
         Timber.d("Handwriting overlay timing groups=%d candidates=%d top1=%.3f total=%d",
             groups.size, fused.size, fused.firstOrNull()?.share ?: 0f, SystemClock.elapsedRealtime() - started)
     }
-
-    private fun sigmoid(score: Double): Double = 1.0 / (1.0 + kotlin.math.exp(-score))
 
     /**
      * Splits the raw pad snapshot along [OverlaySegmentation] boundaries. Returns an empty list

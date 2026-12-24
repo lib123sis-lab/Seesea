@@ -1,0 +1,5 @@
+Seesea 使用了小米科技有限责任公司的 MiSans 字体（Regular）。
+MiSans 字体知识产权许可协议
+https://hyperos.mi.com/font/download
+
+本应用随软件嵌入未经修改的字体。字体适用小米的独立许可，不随应用源码重新授权。请勿改编、二次开发或单独分发字体文件。

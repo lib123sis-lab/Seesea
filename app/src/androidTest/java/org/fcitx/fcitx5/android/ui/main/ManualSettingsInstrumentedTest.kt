@@ -144,8 +144,8 @@ class ManualSettingsInstrumentedTest {
             await("gallery font shortcut") { current()?.view?.findViewById<View>(R.id.library_open)?.performClick() == true }
             page(org.fcitx.fcitx5.android.ui.main.settings.theme.FontLibraryFragment::class.java)
             main {
-                val slider = current()!!.requireView().findViewById<android.widget.SeekBar>(android.R.id.progress)
-                assertEquals(originalScale - 85, slider.progress)
+                val slider = current()!!.requireView().findViewById<com.google.android.material.slider.Slider>(android.R.id.progress)
+                assertEquals(originalScale, slider.value.toInt())
                 slider.onKeyDown(android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
                     android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT))
                 assertEquals((originalScale + 1).coerceAtMost(115), scale.getValue())

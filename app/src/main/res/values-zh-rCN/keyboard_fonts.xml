@@ -1,13 +1,27 @@
 <resources>
     <string name="keyboard_font_family">外观字体</string>
     <string name="keyboard_font_default">系统默认</string>
-    <string name="keyboard_font_sans">无衬线</string>
-    <string name="keyboard_font_serif">衬线</string>
-    <string name="keyboard_font_monospace">等宽</string>
     <string name="keyboard_font_wenkai">霞鹜文楷</string>
     <string name="keyboard_font_noto_serif">思源宋体（Noto Serif CJK SC）</string>
     <string name="keyboard_font_imported">已导入字体</string>
     <string name="keyboard_font_import">导入字体</string>
     <string name="keyboard_font_import_failed">无法导入字体。请选择有效且不超过 32 MB 的 TTF 或 OTF 文件。</string>
     <string name="keyboard_font_ofl">SIL Open Font License 1.1</string>
+    <string name="font_color">字体颜色</string>
+    <string name="font_auto">跟随主题</string>
+    <string name="font_vendor_license">字体许可协议</string>
+    <string name="font_credit">Seesea 使用了 MiSans 和 HarmonyOS Sans 字体。</string>
+    <string name="font_reset">恢复默认颜色</string>
+    <string name="font_hue">色相</string>
+    <string name="font_sv">饱和度与明度</string>
+    <string name="font_custom">自定义</string>
+    <string-array name="font_color_names">
+        <item>黑色</item>
+        <item>白色</item>
+        <item>红色</item>
+        <item>橙色</item>
+        <item>绿色</item>
+        <item>蓝色</item>
+        <item>紫色</item>
+    </string-array>
 </resources>

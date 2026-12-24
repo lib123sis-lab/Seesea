@@ -11,7 +11,7 @@ import java.io.File
 
 /** Restore referenced images first; publish each theme JSON last via a same-directory rename. */
 internal object AndroidThemeBackup {
-    private fun directory() = File(requireNotNull(appContext.getExternalFilesDir(null)), "theme")
+    private fun directory() = File(requireNotNull(appContext.getExternalFilesDir(null)).canonicalFile, "theme")
 
     fun plan(backup: InspectedBackup): List<BackupThemeMigration.PlannedTheme> {
         val protected = ThemeManager.getAllThemes().filterNot { it is Theme.Custom }.map { it.name }.toSet()

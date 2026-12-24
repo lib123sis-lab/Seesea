@@ -70,6 +70,13 @@ public final class KeyboardViewportSizing {
         return Math.max(1, Math.min(4, (int) (width / unit)));
     }
 
+    /** A wrapping panel reports its content size, not the host window bounds. */
+    public static int viewportHeightPx(boolean wrap, int measured, int configuredHeight, int display) {
+        if (!wrap) return measured;
+        if (configuredHeight <= 0) return Math.max(0, display);
+        return display > 0 ? Math.min(configuredHeight, display) : configuredHeight;
+    }
+
     /** Docked panels reserve their own chrome and the larger of the search/navigation insets. */
     public static int dockedKeysHeightPx(int viewport, int inset, int toolbar, int strip,
             int additional, int requested) {

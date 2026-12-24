@@ -4,7 +4,7 @@ package org.fcitx.fcitx5.android.ui.main.settings.behavior
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import androidx.activity.result.contract.ActivityResultContracts
+import org.fcitx.fcitx5.android.ui.main.settings.BackupDocument
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -84,13 +84,13 @@ internal class ModularBackupImport(private val fragment: Fragment) {
         promptDeadline = android.os.SystemClock.uptimeMillis() + PROMPT_BUDGET_MS
         promptSlotMs = PROMPT_BUDGET_MS / prompts.coerceAtLeast(1)
     }
-    private val launcher = fragment.registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    private val launcher = fragment.registerForActivityResult(BackupDocument) { uri ->
         parents.clear()
         if (uri != null) inspect(uri)
     }
     private val parents = mutableMapOf<String, Uri>()
     private var requestedParent: Pair<Uri, BackupParent>? = null
-    private val parentPicker = fragment.registerForActivityResult(ActivityResultContracts.GetContent()) { selected ->
+    private val parentPicker = fragment.registerForActivityResult(BackupDocument) { selected ->
         val pending = requestedParent
         requestedParent = null
         if (pending != null && selected != null) {
@@ -107,8 +107,11 @@ internal class ModularBackupImport(private val fragment: Fragment) {
 
     fun showPicker() {
         if (operation?.isCompleted == false || dialog != null) return
-        try { launcher.launch("application/zip") }
-        catch (_: Exception) { fragment.context?.toast(context.getString(R.string.i18n_models_backup_picker_failed)) }
+        fragment.viewLifecycleOwner.lifecycleScope.launch {
+            try { launcher.launch(BackupDocument.request(context)) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { fragment.context?.toast(context.getString(R.string.i18n_models_backup_picker_failed)) }
+        }
     }
 
     /**
@@ -411,7 +414,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
             } catch (missing: BackupChain.Missing) {
                 requestedParent = uri to missing.parent
                 fragment.context?.toast(context.getString(R.string.backup_select_parent, missing.parent.name))
-                runCatching { parentPicker.launch("application/zip") }.onFailure {
+                runCatching { parentPicker.launch(BackupDocument.request(context)) }.onFailure {
                     fragment.context?.toast(context.getString(R.string.i18n_models_backup_picker_failed))
                 }
             } catch (failure: Exception) {

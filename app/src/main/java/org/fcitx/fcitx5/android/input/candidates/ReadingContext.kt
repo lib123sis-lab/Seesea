@@ -44,6 +44,8 @@ internal object ReadingContext {
 
     // Break ties only among attested choices for this input. Never generate a new word.
     private val collocations = mapOf(
+        "卧铺" to listOf("火车", "列车", "夜班车", "长途汽车", "硬座换", "改签成"),
+        "夜曲" to listOf("肖邦", "钢琴", "周杰伦的"),
         "三文鱼" to listOf("爱吃", "想吃", "来份", "一份", "刺身", "进口", "新鲜的", "点一份", "买点", "生吃"),
         "上万元" to listOf("花了", "价值", "损失", "售价", "高达", "总价", "节省了", "每月", "预算", "报价", "花费", "合计"),
         "津津有味" to listOf("吃得", "看得", "听得", "读得", "讲得"),

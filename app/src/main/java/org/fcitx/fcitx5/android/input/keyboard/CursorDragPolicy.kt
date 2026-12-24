@@ -5,6 +5,14 @@ import kotlin.math.abs
 
 internal object CursorDragPolicy {
     const val SPACE_SWIPE_THRESHOLD_DP = 10f
+    const val VOICE_SWIPE_DP = 24f
+
+    const val VOICE_HOLD_MS = 120L
+
+    // Applied during MOVE and on UP, including fast flicks with no MOVE sample.
+    fun voiceEligible(dx: Float, dy: Float, threshold: Float, consumed: Boolean, held: Boolean) =
+        !held && !consumed && -dy >= threshold && -dy > abs(dx) * 1.25f
+
     enum class Route { ENGINE, HOST, DROP }
 
     /**

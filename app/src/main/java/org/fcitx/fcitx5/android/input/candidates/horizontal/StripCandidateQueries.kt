@@ -819,6 +819,9 @@ internal class StripCandidateQueries(private val host: Host) {
         val ordered = runCatching { ranker.reorder(texts.toList(), code) }.getOrNull()
             ?: return null
         if (ordered.size != texts.size || ordered == texts.toList()) return null
+        if (ordered.first() != texts.first() && code.length >= 6 && code.all { it in 'a'..'z' } &&
+            texts.first().length >= 3 && ordered.first().length >= 3 &&
+            ranker.confirmedSpelling(code, listOf(ordered.first())) == null) return null
         val tickets = HashMap<String, Int>(texts.size * 2)
         texts.forEachIndexed { index, word -> tickets[word] = nativeIndices[index] }
         val indices = IntArray(ordered.size)

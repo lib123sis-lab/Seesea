@@ -661,9 +661,32 @@ internal class CommonReadings private constructor(private val scores: Map<String
         fun withPackedWord(code: String, table: NineKeyFull?): Matches {
             if (table == null || code.length !in 7..24 || exact.isNotEmpty() ||
                 abbreviated.isNotEmpty() || code.any { it !in 'a'..'z' }) return this
-            val word = table.spelledWords(code, 2).singleOrNull() ?: return this
-            if (word.length != 4 || word.any { it !in '㐀'..'鿿' }) return this
+            val complete = table.spelledWords(code, 2)
+            val word = if (complete.isEmpty()) {
+                dailyQuestion(code, table) ?: return this
+            } else {
+                complete.singleOrNull()?.takeIf { it.length == 4 && it.all { c -> c in '㐀'..'鿿' } }
+                    ?: return this
+            }
             return Matches(listOf(word), emptyList(), alternatives - word, gridOnly = gridOnly)
+        }
+
+        // Require the same city in two independent full readings. Never turn
+        // arbitrary homophones or partial place names into a sentence.
+        private fun dailyQuestion(code: String, table: NineKeyFull): String? {
+            if (!code.endsWith("ma")) return null
+            val start = questionStart(code) ?: return null
+            if (code.length < start.first.length + 5) return null
+            val middle = code.substring(start.first.length, code.length - 2)
+            val matches = table.spelledWords(middle, 16)
+            val activity = if (start.second.endsWith("在")) matches.singleOrNull { it in questionActivities } else null
+            if (activity != null) return start.second + activity + "吗"
+            val cities = table.spelledWords(middle + "shi", 16).filter { it.endsWith("市") }
+            if (cities.isEmpty()) return null
+            val city = matches.singleOrNull { name ->
+                name.length in 2..6 && name.all { it in '㐀'..'鿿' } && name + "市" in cities
+            } ?: return null
+            return start.second + city + "吗"
         }
 
         // Keep the selectable prefix, but let its verified whole reading consume the run first.
@@ -947,6 +970,20 @@ internal class CommonReadings private constructor(private val scores: Map<String
         // At 25+ digits allow a single wrong key anywhere, only when unique.
         private val LONG_DIGIT_NEIGHBORS = DIGIT_NEIGHBORS.mapValues { "23456789" }
         private val LETTER_NEIGHBORS = neighbors("qwertyuiop", "asdfghjkl", "zxcvbnm")
+
+        private val questionStarts = listOf(
+            "nimenzai" to "你们在", "nizai" to "你在", "ninhaizai" to "您还在",
+            "nihaizai" to "你还在", "ninzai" to "您在", "nixianzaizai" to "你现在在",
+            "niquguo" to "你去过", "ninquguo" to "您去过", "nimenquguo" to "你们去过",
+            "nizhuzai" to "你住在", "ninzhuzai" to "您住在"
+        )
+
+        fun questionStart(code: String): Pair<String, String>? =
+            if (!code.endsWith("ma")) null else questionStarts.firstOrNull { code.startsWith(it.first) }
+
+        // Only verbs with an attested full reading may fill the ongoing-action slot.
+        private val questionActivities = setOf("上班", "加班", "开会", "上课", "听课", "吃饭", "睡觉",
+            "开车", "做饭", "看书", "学习", "工作", "跑步", "打字", "打球", "排队", "等车", "出差")
 
         val NONE = Matches(emptyList(), emptyList(), emptyList())
         // A tiny, synchronous seed avoids publishing a one-character prefix while
