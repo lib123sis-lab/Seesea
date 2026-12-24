@@ -37,7 +37,6 @@ import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
-import org.fcitx.fcitx5.android.data.theme.separateDeck
 import org.fcitx.fcitx5.android.data.theme.glassKeySurface
 import org.fcitx.fcitx5.android.input.translation.DraftViewport
 import org.fcitx.fcitx5.android.data.theme.keyboardBackdrop
@@ -1265,13 +1264,9 @@ class InputView(
         // Docked tools use the lift for content. Keep the saved lift for the next keyboard.
         val fillLift = !tabletSmallKeyboard && !windowManager.isMainKeyboard
         bottomPaddingSpace.visibility = if (fillLift) View.GONE else View.VISIBLE
-        val photoDeck = theme.separateDeck
         val backgroundTopToTop = if (glass) LayoutParams.PARENT_ID else LayoutParams.UNSET
-        val backgroundTopToBottom = when {
-            glass -> LayoutParams.UNSET
-            photoDeck -> keyboardHeightDragHandle.id
-            else -> kawaiiBar.view.id
-        }
+        // The grab strip is transparent on every non-glass theme, including solid colors.
+        val backgroundTopToBottom = if (glass) LayoutParams.UNSET else keyboardHeightDragHandle.id
         val panel = translationSlot.takeIf { it.visibility == View.VISIBLE }?.getChildAt(0)
         val detached = glass && panel != null
         // The three language actions share the pill. Keep the candidate strip on the deck.
@@ -1300,7 +1295,7 @@ class InputView(
             backgroundParams.bottomToTop = backgroundBottomToTop
             customBackground.layoutParams = backgroundParams
         }
-        roundSurface(customBackground, when { detached -> dp(22f); glass -> 0f; tabletSmallKeyboard -> dp(20f); photoDeck -> dp(16f); else -> 0f })
+        roundSurface(customBackground, when { detached -> dp(22f); glass -> 0f; tabletSmallKeyboard -> dp(20f); else -> dp(16f) })
         roundSurface(windowManager.view, if (tabletSmallKeyboard) dp(20).toFloat() else 0f)
         val barHeight = dp(KawaiiBarComponent.HEIGHT) + if (detached) backgroundTopMargin else panelHeight
         roundSurface(kawaiiBar.view, when {

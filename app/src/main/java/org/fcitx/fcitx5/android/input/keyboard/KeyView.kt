@@ -728,14 +728,11 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
         if (comma) {
             mainText.includeFontPadding = false
             mainText.gravity = Gravity.CENTER
-            if (ThemeManager.glassActive) {
-                mainText.centerGlyphInk = true
-                // Only inset the lower cell. The emoji stays at 40% of the full key height.
-                val side = hMargin + dp(2)
-                mainText.setPadding(side, dp(1), side, vMargin + dp(3))
-            } else {
-                mainText.setPadding(0, 0, 0, 0)
-            }
+            // Center the visible comma, including its descender, inside the keycap.
+            // The lower cell shares the same key margins in flat and glass themes.
+            mainText.centerGlyphInk = true
+            val side = hMargin + dp(2)
+            mainText.setPadding(side, dp(1), side, vMargin + dp(3))
             mainText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
             img.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             // Keep the face centered at 24% + 32% / 2 = 40% at every key height.

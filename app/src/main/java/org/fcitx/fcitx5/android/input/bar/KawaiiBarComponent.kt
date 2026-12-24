@@ -652,9 +652,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private var systemBlurPresent = false
     private fun updateGlassAlpha(palette: Theme = theme) {
         val unified = ThemeManager.glassActive
-        backgroundImage.alpha = if (unified && translating) 0f else if (unified) .18f else 1f
-        glassSurface.visibility = if (unified) View.GONE else View.VISIBLE
-        contrastLayer.visibility = glassSurface.visibility
+        // Let the continuous keyboard backdrop paint the entire strip in glass mode.
+        // Keep the user's independent background for switching back to flat mode.
+        val layerVisibility = if (unified) View.GONE else View.VISIBLE
+        backgroundImage.visibility = layerVisibility
+        glassSurface.visibility = layerVisibility
+        contrastLayer.visibility = layerVisibility
+        if (unified) return
         val alpha = if (systemBlurPresent) .55f else if (customBackgroundPresent) .7f else 1f
         glassSurface.alpha = alpha
         contrastLayer.setBackgroundColor(palette.barWash(alpha))
@@ -825,7 +829,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         cancelEmojiExpiry()
         // A new session must not inherit a running dictation from the previous field: stop the
         // recorder and give the bar page back.
-        refreshCustomBackground()
+        updateGlassAlpha()
+        if (!ThemeManager.glassActive) refreshCustomBackground()
         systemBackdrop?.start()
         if (candidateToolbar) {
             candidateToolbar = false

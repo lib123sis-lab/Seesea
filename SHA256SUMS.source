@@ -5,7 +5,7 @@ cd4bded92e887e5e01dd65e3bb4d5e98e509f06090a1ec17a80ba7ef9b086d25  .gitignore
 b59391d80b32cdd95b9cec5bfc15aa840fe8aa38f33bc05641febc8f53c32b4e  CONTRIBUTING.md
 5332dd325f499522f4c7956dc5a1757db26bcfb219230d15f9cd4f16acb35d80  DATA-RIGHTS.md
 1ccf09bf2f598308df4bed9cd8e9657dc5cd0973d2800318f2e241486e2edf3f  LICENSE
-eaa20bb2e0217a6fef18d1f1aaa1776ba300b46b2949043564ca4dce15b99913  README.md
+7a15f081bef01675bb9652a30ea0617e6dd11a25e0a36a6f3d4120428c102b6e  README.md
 8f0bf769b50f19b3ff53479c9f3b292b42efc5c5940c5914a06ff4da046366b2  RESOURCE_LICENSES.md
 09fb6d245533b7aecf4b52d3021a71017edad7d5261589d10f0f828f72f7d99f  app/build.gradle.kts
 3d332c0d86a2ff40fc2760df5d3f99eaf06929d2553fd234d350296a3aff3ba3  app/bundled-voice.gradle.kts
@@ -161,7 +161,7 @@ d137c53fa4c15ef4bffa778ffc072dcd3a874d3016e753baddc70907173eb350  app/src/debug/
 1c32c3e46c4e774654adff440a0e396bdb0d11e9a3c3d2317d5c2989837b9bb1  app/src/main/assets/corrector/README.md
 766edba45893af7cacf24eeb84e38f2ff63cd1342c628231aa269cc5cbf9f23c  app/src/main/assets/corrector/same_pinyin.tsv
 b5e0a8335f2bf83a07d65e64cb0e2e537c7ee47ef0fc06d751e87fca152c92fd  app/src/main/assets/corrector/same_stroke.tsv
-ad9ad41718b8e4a540ac62f77feb2491fdf7a33c9cb4458b70044bc823cb05f5  app/src/main/assets/descriptor.json
+be2712ea7fcaf4421ce855361e3a3e3971f7a989a3bf125e2283bf1da8c4fcbc  app/src/main/assets/descriptor.json
 5b024952be8720fb2748df2ad73154d71ab9b162a99bc776cda36aec668d3f9d  app/src/main/assets/dictionaries/BUILD-INFO.json
 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  app/src/main/assets/dictionaries/LICENSE-GPL-3.0.txt
 3562bbbc6157a335baafd4b6ec0081de9d2a5ec387e13263340a5719a5f50540  app/src/main/assets/dictionaries/SOURCES.md
@@ -537,7 +537,7 @@ a7954c568a5b3df3a3115f8a20b287db18b1e6dcfbcffcac68c24427e54854ba  app/src/main/a
 3d936ce2a6422a949b472fac730bab78df60190dc72c061cc6a044c37d0031e2  app/src/main/assets/ranking/word-lm-vocab.txt
 6c568291be07e7eb562693d2d23443c2c661039f90b525944eadc95bf40b6195  app/src/main/assets/ranking/word-trigram.bin
 4cace79f8ace8b6b61e37cb188170c9313e3aa7be17b095c649ca28e1db7ebfe  app/src/main/assets/ranking/word-trigram.meta.json
-93b572d377f4789c7fe905f67968ccb926ff3c5fac9ecdf18ffeab8068c64c2d  app/src/main/assets/release-notes.txt
+68de57e6a469de1f0ade8273e22d49ad15cabab93c815443a355922c57d8f416  app/src/main/assets/release-notes.txt
 917f4c6ebc5ed8082a6e83908391607dcf18279ca7230f6bc9005d1d65ae1a88  app/src/main/assets/theme/adelie/portrait.png
 f686310d5ac25822ffb65de68a32a90e4b6384c4281b59d43a52b936fb6cace7  app/src/main/assets/theme/adelie/sway.png
 36097ec93467aff6059b856caa3de20e56ae4b3d169751d4b9d7227a16f209e1  app/src/main/assets/theme/credits.txt
@@ -1236,7 +1236,7 @@ bbe71b2e48250fa4bddb90bf5b130560e9464559f5911942d0e189523fb249f2  app/src/main/j
 92b0f18a71957c988e511e3c561d9bbde65722b30e53ba325e46215a4acbc727  app/src/main/java/org/fcitx/fcitx5/android/input/InputCachePolicy.kt
 c55805475f302864263460fbc39723dc7b61a8a3be74faff3eb9bed851a07208  app/src/main/java/org/fcitx/fcitx5/android/input/InputDeviceManager.kt
 cb028047104dc987453662705598a5282d97c89d941a0560ebf7e2d212ea1c6d  app/src/main/java/org/fcitx/fcitx5/android/input/InputToolPreferences.kt
-33196a9fcdcaaa64963c9c77fa1dd30ef72222a48a6c9b8bafe726d9200275ae  app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
+eec506c25c69fe1ddbfc6581cb1f12b5f1c4bf88794b2911ad83cf3bbc102a9e  app/src/main/java/org/fcitx/fcitx5/android/input/InputView.kt
 3bebcdce340c4d3c8ec05267a48871505414b9d9daced1bea45a3bd48588171b  app/src/main/java/org/fcitx/fcitx5/android/input/KeyboardLayoutLifecycle.kt
 2db3b0043bc08a3e490d56fa1ff688aa96d523e36a6e0aeaf4105184f66b247c  app/src/main/java/org/fcitx/fcitx5/android/input/KeyboardRegions.kt
 f06580aecaeeec551c5ab3bcea180cfe6df410340e8241873d5658569cba921f  app/src/main/java/org/fcitx/fcitx5/android/input/LayoutCompositionTransfer.kt
@@ -1273,7 +1273,7 @@ ee0a16c8ad64315d2c360106018db10c1fed06dce6e1277e9ceaa84fcea580f2  app/src/main/j
 75e0c398ca4074e640a7bc2e478b9ced425b2bc718fa73cd149707ddb16be1c8  app/src/main/java/org/fcitx/fcitx5/android/input/bar/EmojiIdlePolicy.kt
 0f0ee6ab9bf8a7bef601b49b07335228531ce85756bb35ed5358bd1297ac5cd1  app/src/main/java/org/fcitx/fcitx5/android/input/bar/ExpandButtonStateMachine.kt
 df826befe9b39a9f557b304222b60bf42886c1da5811b18532754bcd4ca3c9e1  app/src/main/java/org/fcitx/fcitx5/android/input/bar/InlineSuggestionRenderer.kt
-98e25b056e9f6c9698ac148a2a372714832aac2ba5fc21a48d1856361157973c  app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
+2a03409c4328ccce7ae0bbd6219a584bcf94adcac30459a2bb87c1bab84651cc  app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarComponent.kt
 7d6d8a9d5f699ed75b01c64540049f8fa3f5b61bb37043257b68673fefb70ec2  app/src/main/java/org/fcitx/fcitx5/android/input/bar/KawaiiBarStateMachine.kt
 d063a991760b709b8319c30763314f357d470aefaba1e61eeea137b311e558d9  app/src/main/java/org/fcitx/fcitx5/android/input/bar/SystemCandidateBlurController.kt
 4c2c2391c61757acf27a46a18a743e05d4c773328ac5b93f643f633803c89e38  app/src/main/java/org/fcitx/fcitx5/android/input/bar/SystemCandidateBlurPolicy.java
@@ -1571,7 +1571,7 @@ c849eed0e8f010b39a4e7f7e5ad347b102cbb20a855852de2ba8442b26ce2751  app/src/main/j
 2151fc4a33a2bac1d1cab5f16e1f749f6227af15bd9f476826c42bb8a1bb7ca8  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt
 1c637b336c9240df2633484b2b2efa4cd70dd436f7f58271ce3d5a5ab5967dbc  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDrawable.kt
 33a65a0e45242d560feecb856fb07f84177462191862be620f1586447f4cc52a  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyRowEdges.kt
-9d51b658e524b43c8b1a691169ffbfbacdb9bc7ae15449faedbda1687f60bc99  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
+ba3ff408971c216e1f0cddb6e6fe78a663ed2ec8c0e66921223496f2d33c59f3  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyView.kt
 64ebd9da3154b96e889c7f32efe8da61a3526fe00040ed441dbc7c7e5e22538c  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyboardDensityPolicy.kt
 a13fd66a50b7b34dcfdfd0932744bc9de1b4a9c9568024e20259d64b3cdf86b7  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyboardHeightDragHandle.kt
 69c0a32c3160f083a5b7bed68288ca19cdda71763b3109ed747c8b9ef5a67de7  app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyboardHeightDragPolicy.kt
@@ -1907,7 +1907,7 @@ ca899f44a93c1923bb959dae269f660dd7972d7a60d58c33a42154cdb79c9236  app/src/main/j
 aafd65cf101e60c79e34958d32fb9c212631b577cf2f0b7eccfaab24a3de0bde  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/theme/CustomThemePalette.kt
 f64f0ee30b8d1c85ed0c2ab4662e1fa917f0db224731be4845cc629d2a63696b  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/theme/FontColorPicker.kt
 2fd49914b126d74c2b557b3915c2465fe4cf14f302c0b5d4fa4b9a22e653aefd  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/theme/FontLibraryFragment.kt
-2a8a3505ee2356bff716dc74623b695627b51182553457556d27f1dc36590451  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/theme/KeyboardPreviewUi.kt
+e0b5c1b3ae18a8de8bd7716134d799c4af32be8cb337f7430836f1e4d97df1b3  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/theme/KeyboardPreviewUi.kt
 b4ae22be832a3ee80e02635f9f61a1926cfc1c17c4929d90ea785c5775a2ca9d  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/theme/NewThemeEntryUi.kt
 3d11ce18a2cf8e20fcf362bd3febabaec0f3bdf1a67e9611cd9a8373f6288a99  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/theme/ResponsiveThemeListView.kt
 e2b44743a6c077984cf1c202595e84aa169581ce13a2a4e43d24255100963120  app/src/main/java/org/fcitx/fcitx5/android/ui/main/settings/theme/SimpleThemeListAdapter.kt
@@ -3018,7 +3018,7 @@ f4f70d7f8028a98ff1a112981f659bc0c971bac4fe839eb5a0dbb94bca191cb3  build-logic/co
 79da23b002486f102e78b22bf6101595d8bbce94ee719891f6cdbe4fe01c24aa  build-logic/convention/src/main/kotlin/NativeLibConventionPlugin.kt
 734408378f172ef5985d6f1a93ce5662a58bfec35670a2af8a5b03aeeb1ee2d6  build-logic/convention/src/main/kotlin/ProjectExtensions.kt
 3ef10bd984fd0f3d5ba6e7cde63458ec7b4b14fa5547142f1225a67cf4b24371  build-logic/convention/src/main/kotlin/Utils.kt
-3833052d0072d2a180038a064a3ca5656f84615de8d08c730aaa3b8f0bab849d  build-logic/convention/src/main/kotlin/Versions.kt
+90c7fc62d1d3fbd235cbb5cf5433760e36df0356aeaf0ea25b5bd7ecba514753  build-logic/convention/src/main/kotlin/Versions.kt
 128850cfeb97f9b41f9680ffdafb077355d60ca904798e5975c7754f43d9bd31  build-logic/gradle.properties
 cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8  build-logic/gradle/wrapper/gradle-wrapper.jar
 e6c890852840c54cfc57f968f65c6fcabe310ba719e1ff6b2d11126ecb43ac31  build-logic/gradle/wrapper/gradle-wrapper.properties
@@ -3081,7 +3081,7 @@ ed75a7fa78dbf9d9d1f8360602af91edcae5857d24e9e7b5198449950766b75e  docs/QWEN-ASR-
 b64ae9076900fe8c3cde742ab677d88acc70368357301b7e7605063a58c453c7  docs/RELEASE72.md
 6ffe1b95afb064a2578ede93b3258ad6b5ff7d0dec112fabf0ce63f45f6e3ff7  docs/UPDATES.md
 0ae7ed90fa30e7adf70ba7aedf53cb4c2a0044e70dd61914041dffef749c4e2d  docs/assets70/README.md
-8ebfa0558245ca8328018e6aec5044418c1a0b0faf440c0cbc0d71805c7ef27b  docs/assets70/assets.json
+d01bf16821cff3230cfe306cb6938ab96f2df6a59546294fb1e8165e32752a9c  docs/assets70/assets.json
 2df74fb18706b53822fc71f9d9b530558ccb51145649fcaff4dacdc646c29e99  docs/celestial-motion.md
 03e7ad73a6bbb4a7c1bb11914e09e66ae4054584e3b1973274bb919681856002  docs/development-v058/apk-budget-20261124.md
 9899633ea2b653d76a5bd4954eb42d9bc42e4a5282bec6f1700e7c3eddc8254e  docs/development-v058/iteration18/nine-key-20261022/android-build-manifest.json

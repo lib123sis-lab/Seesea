@@ -26,8 +26,8 @@
 <article><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24a14 14 0 0 1 28 0Z" fill="currentColor"/><path d="m9 13-4-7m18 7 4-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="18" r="1.6" fill="white"/><circle cx="22" cy="18" r="1.6" fill="white"/></svg><h3>Android 输入法</h3><small>@@version@@</small></div>
 <p>Android 6.0 及以上 · ARM64 · seesea.ime</p>
 <a class="download" data-apk href="@@apk@@">下载正式版 <span>@@apksize@@　↓</span></a><p class="note" id="speed">下载慢时可切换下方线路。安装前请核对文件校验值。</p>@@apklinks@@
-<details open><summary>0.78（1682）更新内容</summary><ul><li>新增 MiSans 和 HarmonyOS Sans，支持连续调节字号、自定义文字颜色和一键恢复默认。候选与联想页同步预览字体、字号和颜色。</li><li>修复普通与液态玻璃模式下数字行缺少键面的问题。九键和二十六键点按 ?123 直接打开小数字键盘。</li><li>空格上滑可直接唤起语音。改善全拼、简拼和九键候选排序，主动选词一次进入候选栏，两次升至首位。</li><li>修复部分候选栏背景导致备份失败的问题。备份导入、导出和附近设备接收目录优先打开已选文件夹，默认使用 Download/Seesea。</li><li>统一振动、声音、剪贴板和主题设置中的文字颜色，提高提示与当前值的可读性。</li></ul></details>
-<p class="note">已安装 0.72、0.74、0.76 或 0.78（1672） 的用户可在「关于 → 检查更新」升级至 0.78（1682）。匹配原安装包时优先增量下载，校验失败时回退到完整 APK。建议使用 Wi-Fi。</p>
+<details open><summary>0.78（1692）更新内容</summary><ul><li>修复二十六键关闭液态玻璃时逗号偏下、可能超出键帽的问题，保留长按表情图标的位置。</li><li>修复浅色纯色主题下短横周围被键盘背景覆盖的问题。关闭液态玻璃后，候选栏与键盘之间留出透明间隔，开启时隐藏候选栏独立底图，与键盘共用连续背景。</li><li>同步调整主题预览中的间距，让预览更接近实际键盘。</li></ul></details>
+<p class="note">已安装 0.72、0.74、0.76 或 0.78（1672、1682）的用户可在「关于 → 检查更新」升级至 0.78（1692）。匹配原安装包时优先增量下载，校验失败时回退到完整 APK。建议使用 Wi-Fi。</p>
 <details id="migration"><summary>已装 0.70？下载 0.71 过渡版与迁移说明</summary><p>已装同号旧构建可手动覆盖安装，系统不会提示同号更新。已安装 0.70 正式版？请手动<a data-apk href="@@bridge@@">下载 0.71 过渡版</a>覆盖安装。导出 ZIP 到下载目录，再检查更新安装 0.72，再从 0.72 更新至 0.78。调试版请直接导出 ZIP 后安装 0.78。</p>
 <p>在系统设置中启用新版，打开「备份与恢复」导入 ZIP。确认个人资料恢复后再移除旧版。</p>@@bridgelinks@@</details></article>
 <article id="windows"><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M2 4h13v12H2zm15 0h13v12H17zM2 18h13v12H2zm15 0h13v12H17z"/></svg><h3>Windows 互联</h3><small>@@winver@@</small></div>
@@ -48,5 +48,5 @@
 <details><summary>如何与 Windows 互传剪贴板内容和文件？</summary><p>让 Android 设备和电脑连接同一局域网，打开 Windows 客户端，在两端开启多端互联。在附近设备中选择接收方，发送剪贴板内容或文件，并在接收端确认。</p></details>
 <details><summary>如何校验下载的文件？</summary><p>在 Windows 下载目录中打开 PowerShell，运行下面的命令，按实际文件名替换引号中的内容。将结果与本页对应的 SHA-256 逐位比较。若不一致，请勿安装，改用 GitHub 原站重新下载。</p><code>Get-FileHash "文件名" -Algorithm SHA256</code></details>
 </section></main>
-<footer>Seesea<a href="support.html">支持开发者</a><a href="https://github.com/lib123sis-lab/Seesea/blob/v0.78-1682/DATA-RIGHTS.md">数据使用声明 ↗</a><a href="https://github.com/lib123sis-lab/Seesea/issues">问题反馈 ↗</a></footer>
+<footer>Seesea<a href="support.html">支持开发者</a><a href="https://github.com/lib123sis-lab/Seesea/blob/v0.78-1692/DATA-RIGHTS.md">数据使用声明 ↗</a><a href="https://github.com/lib123sis-lab/Seesea/issues">问题反馈 ↗</a></footer>
 </body></html>
