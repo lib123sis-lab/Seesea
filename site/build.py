@@ -4,7 +4,7 @@ import hashlib, json, os, re, urllib.request, shutil, sys
 root = Path(__file__).resolve().parent
 out = Path(os.getenv('SITE_OUT', '_site'))
 out.mkdir(exist_ok=True)
-for file in ['Seesea-0.80.mp4','support.html','wechat.png','alipay.jpg','film-poster.jpg','style.css','verify.js','download-sw.js']:
+for file in ['Seesea-0.80.mp4','Seesea-0.80.zh.vtt','support.html','wechat.png','alipay.jpg','film-poster.jpg','style.css','verify.js','download-sw.js']:
     shutil.copyfile(root/file,out/file)
 shutil.copyfile(root.parent/'app/src/main/res/mipmap-xxxhdpi/ic_seesea.png',out/'icon.png')
 
