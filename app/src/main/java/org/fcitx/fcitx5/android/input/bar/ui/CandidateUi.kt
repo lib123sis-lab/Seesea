@@ -6,6 +6,7 @@ package org.fcitx.fcitx5.android.input.bar.ui
 
 import android.content.Context
 import android.view.View
+import android.widget.LinearLayout
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.design.DesignTokens
@@ -28,7 +29,7 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
 
 
     /**
-     * 左三点：输入态下候选栏最左侧的固定入口，点一下在原行、同高度切回初始工具栏。
+     * 左三点在同一行切换工具和候选，保持组合串和候选宽度。
      * 固定宽度、不参与候选词的收缩，窄屏也点得到。
      */
     val toolbarButton = ToolButton(ctx, R.drawable.ic_seesea_more_vert, theme).apply {
@@ -47,6 +48,20 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
         isFocusable = false
     }
 
+    internal val tools = LinearLayout(ctx).apply {
+        isBaselineAligned = false
+        visibility = View.INVISIBLE
+    }
+
+    internal fun showTools(show: Boolean) {
+        // INVISIBLE keeps both the candidate measurements and the page offset intact.
+        horizontalView.visibility = if (show) View.INVISIBLE else View.VISIBLE
+        tools.visibility = if (show) View.VISIBLE else View.INVISIBLE
+        toolbarButton.isSelected = show
+        toolbarButton.contentDescription = ctx.getString(
+            if (show) R.string.i18n_m2_bar_return_candidates else R.string.i18n_m2_bar_show_toolbar)
+    }
+
     override val root = ctx.constraintLayout {
         add(toolbarButton, lParams(dp(TOOLBAR_DP), dp(DesignTokens.Size.touchTarget)) {
             centerVertically()
@@ -63,6 +78,11 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
             centerVertically()
         })
         add(horizontalView, lParams {
+            centerVertically()
+            after(toolbarButton)
+            before(speaker)
+        })
+        add(tools, lParams(0, dp(DesignTokens.Size.touchTarget)) {
             centerVertically()
             after(toolbarButton)
             before(speaker)

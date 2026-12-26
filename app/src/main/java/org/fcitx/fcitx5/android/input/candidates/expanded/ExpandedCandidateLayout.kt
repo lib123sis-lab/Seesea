@@ -12,9 +12,7 @@ import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
 import org.fcitx.fcitx5.android.data.theme.*
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -365,11 +363,6 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
             resources.displayMetrics.density,
         ).coerceAtLeast(CandidateTypography.expandedContentHeight(context))
 
-    /** A1（m01600）：九键分段表头，key 是 adapter position。 */
-    private var sectionDecoration: SectionLabelDecoration? = null
-
-    private val labelColor = theme.candidateTextColor
-
     private val densityAttachListener = object : RecyclerView.OnChildAttachStateChangeListener {
         override fun onChildViewAttachedToWindow(view: View) {
             if (densityRowHeightPx > 0) {
@@ -480,31 +473,6 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
         setSingleCharFilterActive(false)
     }
 
-    /**
-     * A1（m01600）：九键分段头。位置对应 paged adapter 的本地词段首，视觉沿用
-     * [CandidateGroupLabelDecoration] 的字体/颜色/偏移，保证与 26 键分组标签一致。
-     */
-    fun showSectionLabels(labels: List<Pair<Int, String>>) {
-        if (labels.isEmpty()) {
-            hideSectionLabels()
-            return
-        }
-        val decoration = sectionDecoration ?: SectionLabelDecoration(
-            context,
-            labelColor,
-        ).also {
-            recyclerView.addItemDecoration(it)
-            sectionDecoration = it
-        }
-        decoration.labels = labels.toMap()
-        recyclerView.invalidateItemDecorations()
-    }
-
-    fun hideSectionLabels() {
-        sectionDecoration?.labels = emptyMap()
-        recyclerView.invalidateItemDecorations()
-    }
-
     fun resetPosition() {
         recyclerView.scrollToPosition(0)
     }
@@ -512,50 +480,5 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         applyDensity(NineKeyPrefs.expandedDensity(context))
-    }
-}
-
-/**
- * A1（m01600）：九键分段头。按 adapter position 画一行小标签，字体/颜色/缩进与
- * [CandidateGroupLabelDecoration] 保持一致，避免九键和 26 键的展开窗出现两套视觉。
- */
-private class SectionLabelDecoration(
-    private val context: Context,
-    labelColor: Int,
-) : RecyclerView.ItemDecoration() {
-
-    var labels: Map<Int, String> = emptyMap()
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = context.dp(10).toFloat()
-        color = labelColor
-        alpha = 180
-    }
-
-    private val labelHeight = context.dp(14)
-
-    override fun getItemOffsets(
-        outRect: android.graphics.Rect,
-        view: View,
-        parent: RecyclerView,
-        state: RecyclerView.State,
-    ) {
-        val position = parent.getChildAdapterPosition(view)
-        outRect.top = if (position >= 0 && labels.containsKey(position)) labelHeight else 0
-    }
-
-    override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-        for (index in 0 until parent.childCount) {
-            val child = parent.getChildAt(index)
-            val position = parent.getChildAdapterPosition(child)
-            if (position == RecyclerView.NO_POSITION) continue
-            val label = labels[position] ?: continue
-            c.drawText(
-                label,
-                child.left + context.dp(4).toFloat(),
-                child.top - context.dp(3).toFloat(),
-                paint
-            )
-        }
     }
 }

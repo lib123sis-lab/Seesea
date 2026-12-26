@@ -10,7 +10,9 @@ import android.content.Context
 import org.fcitx.fcitx5.android.data.theme.KeycapStyle
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -28,6 +30,7 @@ import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.annotation.FloatRange
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.graphics.withSave
 import androidx.core.view.updateLayoutParams
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.R
@@ -56,6 +59,8 @@ import splitties.views.imageResource
 import splitties.views.padding
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private const val ALT_TEXT_SIZE_SP = 10.666667f
 
 abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearance) :
     CustomGestureView(ctx) {
@@ -147,6 +152,13 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
     protected val appearanceView: ConstraintLayout = KeyAppearanceLayout(ctx).apply {
         // sync any state from parent
         isDuplicateParentStateEnabled = true
+    }
+
+    internal fun applyShortcutHint(hint: KeyHint?) {
+        val layout = appearanceView as KeyAppearanceLayout
+        if (layout.shortcut?.hint == hint) return
+        layout.shortcut = hint?.let { ShortcutDrawing(this, it) }
+        layout.invalidate()
     }
 
     init {
@@ -357,14 +369,97 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
     }
 }
 
+/** Paint only in an existing bottom label's slot or in free space below the original content. */
+private class ShortcutDrawing(private val key: KeyView, val hint: KeyHint) {
+    private val alt = (key as? AltTextKeyView)?.altText
+    private val gap = key.dp(2)
+    private val defaultSize = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_SP, ALT_TEXT_SIZE_SP * ThemeManager.prefs.textScale, key.resources.displayMetrics
+    )
+    private val icon = if (hint.icon == 0) null else key.context.getDrawable(hint.icon)?.mutate()
+    private val bounds = Rect()
+    private val paint = if (icon != null) null else Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val face = AppearanceFonts.baseTypeface(key.context, ThemeManager.prefs.keyboardFontFamily.getValue())
+        typeface = GlyphFallbackTypeface.resolve(hint.text, Typeface.create(face, Typeface.BOLD))
+    }
+
+    private fun contentBottom(layout: KeyAppearanceLayout): Int {
+        val main = layout.getChildAt(0)
+        // The image/text column fills the whole key. Its visible children can change while typing.
+        if (key is ImageTextKeyView) return main.top + maxOf(
+            if (key.img.visibility == View.VISIBLE) key.img.bottom else 0,
+            if (key.mainText.visibility == View.VISIBLE) key.mainText.bottom else 0
+        )
+        return maxOf(main.bottom, alt?.bottom ?: 0)
+    }
+
+    fun draw(canvas: Canvas, layout: KeyAppearanceLayout, slot: View?): Boolean {
+        val size = alt?.textSize ?: defaultSize
+        val width = layout.width - 2 * (key.hMargin + gap)
+        val bottom = if (slot != null) slot.bottom else {
+            // With borders off the space and return keys have smaller, inset surfaces.
+            val surface = layout.background
+            val inset = if (surface is InsetDrawable && surface.getPadding(bounds))
+                maxOf(key.vMargin, bounds.bottom) else key.vMargin
+            layout.height - inset - gap
+        }
+        val top = slot?.top ?: contentBottom(layout)
+        val side = minOf(size.roundToInt(), width, bottom - top)
+        if (side <= 0 || side < size * .75f) return false
+        val color = alt?.currentTextColor ?: when (key) {
+            is TextKeyView -> key.mainText.currentTextColor
+            is ImageKeyView -> key.img.imageTintList?.defaultColor ?: key.theme.altKeyTextColor
+            else -> key.theme.altKeyTextColor
+        }
+        val cx = layout.width * .5f
+        val cy = if (slot != null) (top + bottom) * .5f else bottom - side * .5f
+        if (icon != null) {
+            val left = (cx - side * .5f).roundToInt()
+            val y = (cy - side * .5f).roundToInt()
+            icon.setBounds(left, y, left + side, y + side)
+            icon.setTint(color)
+            icon.draw(canvas)
+        } else {
+            val textPaint = paint ?: return false
+            textPaint.color = color
+            textPaint.textSize = side.toFloat()
+            textPaint.getTextBounds(hint.text, 0, hint.text.length, bounds)
+            if (bounds.isEmpty) return false
+            val fit = minOf(1f, width.toFloat() / bounds.width(), side.toFloat() / bounds.height())
+            if (fit < .75f) return false
+            canvas.withSave {
+                translate(cx, cy)
+                scale(fit, fit)
+                drawText(hint.text, -bounds.exactCenterX(), -bounds.exactCenterY(), textPaint)
+            }
+        }
+        return true
+    }
+}
+
 /** The decorative child of a key has no visible contents at an exact zero width. */
 private class KeyAppearanceLayout(context: Context) : ConstraintLayout(context) {
+    var shortcut: ShortcutDrawing? = null
     private var deferred = false
     var bottomPunctuation = false
     var topRightPunctuation = false
     private var placedBottomPunctuation = false
     private var placedTopRightPunctuation = false
     private var hadDirectMeasurement = false
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        val mark = shortcut
+        if (mark != null) {
+            // Keep both labels VISIBLE and measured, even when drawing over the lower punctuation.
+            // The original text still follows punctuation updates, ready for the binding to clear.
+            if (bottomPunctuation && child === getChildAt(1) && !mark.hint.keepNumber &&
+                mark.draw(canvas, this, child)) return false
+            if ((topRightPunctuation || childCount == 1) && child === getChildAt(0)) {
+                mark.draw(canvas, this, null)
+            }
+        }
+        return super.drawChild(canvas, child, drawingTime)
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val probe = org.fcitx.fcitx5.android.input.G61MeasureProbe
@@ -518,9 +613,8 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
     val altText = view(::AutoScaleTextView) {
         isClickable = false
         isFocusable = false
-        // TODO hardcoded alt text size
         scaleMode = AutoScaleTextView.Mode.Proportional
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.666667f * ThemeManager.prefs.textScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, ALT_TEXT_SIZE_SP * ThemeManager.prefs.textScale)
         setTypeface(typeface, Typeface.BOLD)
         KeyboardTypeface.apply(this)
         // M-41b：窄键帽单行自适应，永不换行/省略；字形由 AutoScaleTextView 等比缩到键内。
@@ -696,7 +790,7 @@ class ImageKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Image) :
             R.drawable.ic_baseline_keyboard_tab_reverse_24 -> R.string.key_a11y_previous
             else -> R.string.key_a11y_return
         }
-        contentDescription = context.getString(label)
+        updateNativeDescription(context.getString(label))
     }
 }
 

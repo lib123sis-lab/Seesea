@@ -10,7 +10,8 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 /** One detached bilingual recognizer, never the microphone, stream or transcript. */
 internal object WarmVoiceModel {
-    private val idle = IdleSlot<OfflineRecognizer>()
+    class Cached(val model: OfflineRecognizer, val source: VoiceStartupTiming.Source)
+    private val idle = IdleSlot<Cached>()
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     @Volatile private var lastUse = -300_001L
@@ -18,7 +19,7 @@ internal object WarmVoiceModel {
     val preparationLock = Any()
     @Volatile private var anticipateUntil = 0L
 
-    fun claim(): Pair<Long, OfflineRecognizer?> {
+    fun claim(): Pair<Long, Cached?> {
         anticipateUntil = 0L
         return idle.claim()
     }
@@ -42,7 +43,8 @@ internal object WarmVoiceModel {
                 val model = runCatching {
                     SherpaVoiceModels.createRecognizer(app, SherpaVoiceModels.BILINGUAL)
                 }.getOrNull() ?: return@synchronized
-                if (!ModelResidency.allows(kind) || !idle.offer(epoch, model)) {
+                val prepared = Cached(model, VoiceStartupTiming.Source.PREWARMED)
+                if (!ModelResidency.allows(kind) || !idle.offer(epoch, prepared)) {
                     model.release()
                 } else {
                     // Covers a panel that failed to attach or was cancelled in flight.
@@ -58,11 +60,12 @@ internal object WarmVoiceModel {
             anticipateUntil = 0L
             if (retention(context, remember = false) < 120_000L) return
             val (id, existing) = idle.claim()
-            val model = existing ?: runCatching {
-                SherpaVoiceModels.createRecognizer(context, SherpaVoiceModels.BILINGUAL)
+            val prepared = existing ?: runCatching {
+                Cached(SherpaVoiceModels.createRecognizer(context, SherpaVoiceModels.BILINGUAL),
+                    VoiceStartupTiming.Source.PREWARMED)
             }.getOrNull() ?: return
-            if (!ModelResidency.allows(ModelResidency.Kind.VOICE) || !idle.offer(id, model)) {
-                model.release()
+            if (!ModelResidency.allows(ModelResidency.Kind.VOICE) || !idle.offer(id, prepared)) {
+                prepared.model.release()
             } else main.postDelayed({ releaseAsync(idle.expire(id)) }, 30_000L)
         }
     }
@@ -85,7 +88,7 @@ internal object WarmVoiceModel {
     fun recycle(id: Long, model: OfflineRecognizer, context: android.content.Context) {
         val frequent = android.os.SystemClock.elapsedRealtime() - lastUse in 0L..300_000L
         val budget = retention(context)
-        if (!idle.offer(id, model)) model.release()
+        if (!idle.offer(id, Cached(model, VoiceStartupTiming.Source.REUSED))) model.release()
         else main.post {
             val kind = ModelResidency.Kind.VOICE
             val wait = if (ModelResidency.allows(kind)) budget else 0L
@@ -102,9 +105,9 @@ internal object WarmVoiceModel {
 
     fun trim() = releaseAsync(claim().second)
 
-    private fun releaseAsync(model: OfflineRecognizer?) {
-        if (model != null) Dispatchers.IO.dispatch(EmptyCoroutineContext, Runnable {
-            runCatching { model.release() }
+    private fun releaseAsync(cached: Cached?) {
+        if (cached != null) Dispatchers.IO.dispatch(EmptyCoroutineContext, Runnable {
+            runCatching { cached.model.release() }
         })
     }
 }

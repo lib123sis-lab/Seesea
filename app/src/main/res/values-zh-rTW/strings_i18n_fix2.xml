@@ -20,12 +20,6 @@
 
     <!-- English input diagnostics -->
 
-    <string name="i18n_fix2_spacing_empty">請在下方逐字輸入 codex、work 或 hello world。</string>
-    <string name="i18n_fix2_spacing_fullwidth">偵測到全形 ASCII 或全形空格。應檢查全形轉換及實際英文提交路徑；這不是單純的字體字距。</string>
-    <string name="i18n_fix2_spacing_extra_spaces">字母之間實際存在 U+0020 空格。需修正提交或自動空格邏輯，調整字體間距無效。</string>
-    <string name="i18n_fix2_spacing_test_ok">該測試文字的字元內容正確。如果看起來被拉開，應繼續檢查輸入框或系統字體的視覺字距。</string>
-    <string name="i18n_fix2_spacing_ascii_ok">輸入的是半形 ASCII 字元。請對照編碼與預期文字；詞與詞之間的 U+0020 可能是正常空格。</string>
-    <string name="i18n_fix2_spacing_other">存在非 ASCII 字元。請查看具體編碼點，區分中文、其他 Unicode 和實際插入的空格。</string>
 
     <!-- Custom phrases -->
 

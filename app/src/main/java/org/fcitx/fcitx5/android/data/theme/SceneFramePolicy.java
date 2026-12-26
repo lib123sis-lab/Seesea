@@ -41,6 +41,13 @@ final class SceneFramePolicy {
             last = now;
         }
 
+        long interval(long normal, long now, boolean glass) {
+            // Foreground glass keys already animate. Yield decorative frames earlier.
+            if (glass && normal > 0 && streak >= 2 && now >= last && now - last < 500L)
+                return Math.max(normal, 125L);
+            return interval(normal, now);
+        }
+
         long interval(long normal, long now) {
             if (normal <= 0 || streak < 4 || now < last || now - last >= 500L) return normal;
             return Math.max(normal, CONSTRAINED_INTERVAL_MS);

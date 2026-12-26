@@ -52,6 +52,36 @@ def write_patch(base, target, output):
                     out.write(data)
                     length -= len(data)
 
+def verify_patch(base, patch, target_size, target_sha):
+    """Stream the same SSD1 reconstruction as the phone, without a second full APK on disk."""
+    digest = hashlib.sha256()
+    remaining = target_size
+    base_size = base.stat().st_size
+
+    def consume(stream, length):
+        while length:
+            block = stream.read(min(length, BLOCK))
+            if not block:
+                raise ValueError("Truncated update")
+            digest.update(block)
+            length -= len(block)
+
+    with base.open('rb') as old, gzip.open(patch, 'rb') as source:
+        magic, count = struct.unpack('>4si', source.read(8))
+        if magic != b'SSD1' or not 1 <= count <= 100000:
+            raise ValueError("Invalid update header")
+        for _ in range(count):
+            literal, start, size = struct.unpack('>iqi', source.read(16))
+            remaining -= literal + size
+            if min(start, size, literal, remaining) < 0 or start + size > base_size:
+                raise ValueError("Invalid update range")
+            consume(source, literal)
+            old.seek(start)
+            consume(old, size)
+        if remaining or source.read(1) or digest.hexdigest() != target_sha:
+            raise ValueError("Update does not reconstruct the signed target")
+
+
 def build(target, bases, folder, routes):
     folder.mkdir(exist_ok=True, parents=True)
     info = index(target)
@@ -66,6 +96,7 @@ def build(target, bases, folder, routes):
         if data['size'] >= info['size'] * 0.8:
             patch.unlink()
             continue
+        verify_patch(base, patch, info['size'], digest)
         data.update(base=old['sha'],baseSize=old['size'])
         patch.replace(folder/('Seesea-'+data['base']+'-'+data['sha']+'.delta'))
         info['deltas'].append(data)

@@ -18,7 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.data.backup.*
-import org.fcitx.fcitx5.android.input.InputToolPreferences
+import org.fcitx.fcitx5.android.input.candidates.EmojiRecommendation
+import org.fcitx.fcitx5.android.ui.common.glassDialogBuilder
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
 import org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
@@ -57,6 +58,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
 
     /** Which archive the user picked; the learning ZIP merged into user data must stay importable. */
     private enum class ArchiveShape { MODULAR, LEGACY_LEARNING, UNKNOWN }
+    private val labels = fragment.requireContext().resources
     private val context = fragment.requireContext().applicationContext
     private var operation: Job? = null
     private var dialog: AlertDialog? = null
@@ -110,7 +112,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
         fragment.viewLifecycleOwner.lifecycleScope.launch {
             try { launcher.launch(BackupDocument.request(context)) }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { fragment.context?.toast(context.getString(R.string.i18n_models_backup_picker_failed)) }
+            catch (_: Exception) { fragment.context?.toast(labels.getString(R.string.i18n_models_backup_picker_failed)) }
         }
     }
 
@@ -154,15 +156,15 @@ internal class ModularBackupImport(private val fragment: Fragment) {
     /** Returns true to merge, false to overwrite, null when the user cancelled. */
     private suspend fun askLegacyLearningMerge(): Boolean? = suspendCancellableCoroutine<Boolean?> { continuation ->
         val builder = org.fcitx.fcitx5.android.ui.common.materialDialogBuilder(fragment.requireContext())
-            .setTitle(context.getString(R.string.i18n_settings_learning_import_confirm_title))
-            .setMessage(context.getString(R.string.i18n_settings_learning_import_confirm_message))
-            .setPositiveButton(context.getString(R.string.i18n_settings_learning_import_merge)) { _, _ ->
+            .setTitle(labels.getString(R.string.i18n_settings_learning_import_confirm_title))
+            .setMessage(labels.getString(R.string.i18n_settings_learning_import_confirm_message))
+            .setPositiveButton(labels.getString(R.string.i18n_settings_learning_import_merge)) { _, _ ->
                 if (continuation.isActive) continuation.resume(true)
             }
-            .setNeutralButton(context.getString(R.string.i18n_settings_learning_import_overwrite)) { _, _ ->
+            .setNeutralButton(labels.getString(R.string.i18n_settings_learning_import_overwrite)) { _, _ ->
                 if (continuation.isActive) continuation.resume(false)
             }
-            .setNegativeButton(context.getString(R.string.i18n_models_cancel), null)
+            .setNegativeButton(labels.getString(R.string.i18n_models_cancel), null)
         val choice = builder.create()
         choice.setOnDismissListener { if (continuation.isActive) continuation.resume(null) }
         continuation.invokeOnCancellation { Handler(Looper.getMainLooper()).post { choice.dismiss() } }
@@ -176,15 +178,15 @@ internal class ModularBackupImport(private val fragment: Fragment) {
         // the progress dialog its own fresh slot instead of inheriting an almost expired one.
         beginPromptBudget(1)
         progress = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
-            .setMessage(context.getString(R.string.i18n_models_backup_learning_records_progress))
+            .setMessage(labels.getString(R.string.i18n_models_backup_learning_records_progress))
             .setCancelable(true).show()
         val outcome = LearningRecords.restoreFrom(uri, merge)
         progress?.dismiss(); progress = null
         outcome
-            .onSuccess { count -> context.toast(context.getString(R.string.i18n_settings_learning_import_done, count)) }
+            .onSuccess { count -> context.toast(labels.getString(R.string.i18n_settings_learning_import_done, count)) }
             .onFailure {
                 Timber.w(it, "legacy learning-records import failed")
-                context.toast(context.getString(R.string.i18n_settings_learning_import_failed))
+                context.toast(labels.getString(R.string.i18n_settings_learning_import_failed))
             }
     }
 
@@ -192,6 +194,8 @@ internal class ModularBackupImport(private val fragment: Fragment) {
         if (operation?.isCompleted == false) return
         operation = fragment.lifecycleScope.launch {
             var prepared: BackupImportPreparation.Prepared? = null
+            var completed = false
+            val failures = mutableListOf<String>()
             try {
                 beginPromptBudget(PROMPT_SLOT_COUNT)
                 // Learning records now travel inside the user-data archive. A ZIP written by the
@@ -201,7 +205,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                     importLegacyLearningRecords(uri)
                     return@launch
                 }
-                loading(context.getString(R.string.i18n_models_backup_isolating))
+                loading(labels.getString(R.string.i18n_models_backup_isolating))
                 val coroutine = currentCoroutineContext()
                 withContext(Dispatchers.IO) {
                     val cache = File(context.cacheDir, "modular-imports")
@@ -234,73 +238,61 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                     runCatching { AndroidPersonalFileRestore.eligibility(inspection,
                         NativeBackupFingerprint.compute(File(context.applicationInfo.nativeLibraryDir))) }.getOrDefault(false)
                 }
-                val customKeys = if (rows.any { it.root == BackupRoot.PREFERENCES }) withContext(Dispatchers.IO) {
-                    runCatching { AndroidToolbarSettingsRestore.plan(inspection, customOnly = true) }.getOrNull()
+                val themes = withContext(Dispatchers.IO) { AndroidThemeBackup.plan(inspection) }
+                val admitted = if (rows.any { it.root == BackupRoot.PREFERENCES }) withContext(Dispatchers.IO) {
+                    val payload = AndroidToolbarSettingsRestore.readPayload(inspection)
+                    AndroidBackupRestoreRules.decode(payload, themes.map { it.name }.toSet())
                 } else null
-                val canRestoreToolbar = rows.any { it.root == BackupRoot.PREFERENCES } && withContext(Dispatchers.IO) {
-                    runCatching { AndroidToolbarSettingsRestore.plan(inspection); true }
-                        .onFailure { android.util.Log.w("BackupRestore", "toolbar plan failed: " + it, it) }
-                        .getOrDefault(false)
+                // Retain the validated plans for this selection. A group that has no settings in
+                // the archive stays out of the picker and cannot be applied accidentally.
+                val (customKeys, toolbarPlan, inputPlan) = withContext(Dispatchers.IO) {
+                    Triple(
+                        admitted?.let { runCatching { AndroidToolbarSettingsRestore.plan(it, customOnly = true) }.getOrNull() },
+                        admitted?.let { runCatching { AndroidToolbarSettingsRestore.plan(it) }.getOrNull() },
+                        admitted?.let { runCatching { AndroidKeyboardSettingsRestore.plan(it, AndroidKeyboardSettingsRestore.Group.INPUT) }.getOrNull() }
+                    )
                 }
-                val controls = withContext(Dispatchers.IO) { BackupTypingControls.read(inspection) }
-                val inputPlan = withContext(Dispatchers.IO) {
-                    runCatching { AndroidKeyboardSettingsRestore.plan(inspection) }.getOrNull()
+                val learningPlan = withContext(Dispatchers.IO) {
+                    runCatching { AndroidLearningDataRestore.plan(inspection, admitted) }.getOrNull()
                 }
-                val canRestoreKeyboard = inputPlan != null || BackupTypingControls.hasInput(controls)
-                val canRestoreLearningRecords = withContext(Dispatchers.IO) {
-                    runCatching { AndroidLearningDataRestore.canRestore(inspection) }.getOrDefault(false)
-                }
-                val canRestoreTelemetry = withContext(Dispatchers.IO) {
-                    runCatching { AndroidInputTelemetryRestore.canRestore(inspection) }.getOrDefault(false)
+                val telemetryPlan = withContext(Dispatchers.IO) {
+                    runCatching { AndroidInputTelemetryRestore.plan(inspection) }.getOrNull()
                 }
                 val appearance = AndroidKeyboardSettingsRestore.Group.APPEARANCE
                 val clipboard = AndroidKeyboardSettingsRestore.Group.CLIPBOARD
-                val themes = withContext(Dispatchers.IO) { AndroidThemeBackup.plan(inspection) }
                 val hasAppearance = rows.any { it.root == BackupRoot.APPEARANCE }
                 val (stylePlan, clipboardPlan) = withContext(Dispatchers.IO) {
                     if (hasAppearance) AndroidPortableBackup.readAppearance(inspection)
                     if (rows.any { it.root == BackupRoot.MY_DICTIONARY }) AndroidPortableBackup.readDictionary(inspection)
                     if (rows.any { it.root == BackupRoot.DICT_PACKS }) AndroidPortableBackup.readPacks(inspection)
-                    val names = themes.map { it.name }.toSet()
-                    runCatching { AndroidKeyboardSettingsRestore.plan(inspection, appearance, names) }.getOrNull() to
-                        runCatching { AndroidKeyboardSettingsRestore.plan(inspection, clipboard) }.getOrNull()
+                    admitted?.let { runCatching { AndroidKeyboardSettingsRestore.plan(it, appearance) }.getOrNull() } to
+                        admitted?.let { runCatching { AndroidKeyboardSettingsRestore.plan(it, clipboard) }.getOrNull() }
                 }
                 val actions = selectRestoreActions(rows, hasAppearance || themes.isNotEmpty() || stylePlan != null,
-                    clipboardPlan != null || BackupTypingControls.hasClipboard(controls), canRestoreFiles, canRestoreToolbar, customKeys != null, canRestoreKeyboard,
-                    canRestoreLearningRecords, canRestoreTelemetry)
+                    clipboardPlan != null, canRestoreFiles, toolbarPlan != null, customKeys != null, inputPlan != null,
+                    learningPlan != null, telemetryPlan != null)
                 // Known now: split the remainder of the budget evenly over the prompts still to come.
                 val nowMs = android.os.SystemClock.uptimeMillis()
                 val leftMs = (promptDeadline - nowMs).coerceAtLeast(0L)
                 promptSlotMs = (leftMs / (actions.size + 1).coerceAtLeast(1)).coerceAtLeast(1L)
                 if (RestoreAction.PINS in actions) {
                     coroutine.ensureActive()
-                    progress?.dismiss()
-                    progress = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
-                        .setMessage(context.getString(R.string.i18n_models_backup_pins_progress)).setCancelable(true).show()
-                    val restored = withContext(Dispatchers.IO) {
+                    showProgress(R.string.i18n_models_backup_pins_progress, true)
+                    withContext(Dispatchers.IO) {
                         val bytes = BackupPinnedClipboard.readPayload(inspection)
                         ClipboardManager.restorePinned(bytes)
                     }
-                    context.toast(context.getString(R.string.i18n_models_backup_pins_done,
-                        restored.inserted, restored.repinned, restored.alreadyPinned))
                 }
                 if (RestoreAction.IMAGES in actions) {
                     coroutine.ensureActive()
-                    progress?.dismiss()
-                    progress = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
-                        .setMessage(context.getString(R.string.i18n_models_backup_images_progress)).setCancelable(true).show()
-                    val restored = withContext(Dispatchers.IO) {
+                    showProgress(R.string.i18n_models_backup_images_progress, true)
+                    withContext(Dispatchers.IO) {
                         org.fcitx.fcitx5.android.data.clipboard.PinnedImages.restore(context, inspection)
                     }
-                    context.toast(context.getString(R.string.i18n_models_backup_images_done,
-                        restored.inserted, restored.existing))
                 }
                 if (RestoreAction.LEARNING in actions) {
                     coroutine.ensureActive()
-                    progress?.dismiss()
-                    progress = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
-                        .setMessage(context.getString(R.string.i18n_models_backup_learning_progress))
-                        .setCancelable(true).show()
+                    showProgress(R.string.i18n_models_backup_learning_progress, true)
                     // Keep staging alive until the worker finishes. A blocking Future.get on the
                     // main thread used to freeze the dialog for up to 15 seconds.
                     val count = withContext(Dispatchers.IO) {
@@ -309,20 +301,14 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                             .restore(payload.bytes)
                         if (restored) payload.records else -1
                     }
-                    context.toast(if (count < 0) context.getString(R.string.i18n_models_backup_learning_busy)
-                        else context.getString(R.string.i18n_models_backup_learning_done, count))
+                    if (count < 0) failures.add(labels.getString(R.string.i18n_models_backup_learning_busy))
                 }
                 if (RestoreAction.TOOLBAR in actions) {
                     coroutine.ensureActive()
-                    progress?.dismiss()
-                    progress = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
-                        .setMessage(context.getString(R.string.i18n_models_backup_toolbar_progress)).setCancelable(false).show()
-                    val plan = withContext(Dispatchers.IO) { AndroidToolbarSettingsRestore.plan(inspection) }
-                    coroutine.ensureActive()
-                    val restored = withContext(NonCancellable + Dispatchers.Main.immediate) {
-                        AndroidToolbarSettingsRestore.apply(context, plan)
+                    showProgress(R.string.i18n_models_backup_toolbar_progress, false)
+                    withContext(NonCancellable + Dispatchers.Main.immediate) {
+                        AndroidToolbarSettingsRestore.apply(context, requireNotNull(toolbarPlan))
                     }
-                    context.toast(context.getString(R.string.i18n_models_backup_toolbar_done, restored))
                 }
                 if (RestoreAction.CUSTOM_KEYS in actions) {
                     coroutine.ensureActive()
@@ -332,40 +318,27 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                 }
                 if (RestoreAction.KEYBOARD in actions) {
                     coroutine.ensureActive()
-                    val restored = inputPlan?.let { AndroidKeyboardSettingsRestore.apply(context, it) } ?: 0
-                    BackupTypingControls.applyInput(
-                        context, controls,
-                        applyEmoji = { InputToolPreferences.setEmojiRecommendEnabled(context, it) },
-                        applyFilter = HiddenCandidates::setFilterEnabled,
-                    )
-                    context.toast(context.getString(R.string.i18n_models_backup_keyboard_done,
-                        restored + controls.size - if (BackupTypingControls.hasClipboard(controls)) 1 else 0))
+                    val input = requireNotNull(inputPlan)
+                    AndroidKeyboardSettingsRestore.apply(context, input)
+                    BackupTypingControls.notifyInput(input.controls,
+                        applyEmoji = {
+                            HiddenCandidates.suggestEmoji = it
+                            if (!it) EmojiRecommendation.endSession()
+                        },
+                        applyFilter = HiddenCandidates::setFilterEnabled)
                 }
                 if (RestoreAction.LEARNING_RECORDS in actions) {
                     coroutine.ensureActive()
-                    progress?.dismiss()
-                    progress = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
-                        .setMessage(context.getString(R.string.i18n_models_backup_learning_records_progress))
-                        .setCancelable(true).show()
-                    val plan = withContext(Dispatchers.IO) { AndroidLearningDataRestore.plan(inspection) }
-                    coroutine.ensureActive()
-                    val restored = withContext(Dispatchers.IO) { AndroidLearningDataRestore.apply(context, plan) }
-                    context.toast(context.getString(R.string.i18n_models_backup_learning_records_done, restored))
+                    showProgress(R.string.i18n_models_backup_learning_records_progress, true)
+                    withContext(Dispatchers.IO) { AndroidLearningDataRestore.apply(context, requireNotNull(learningPlan)) }
                 }
                 if (RestoreAction.TELEMETRY in actions) {
                     coroutine.ensureActive()
-                    progress?.dismiss()
-                    progress = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
-                        .setMessage(context.getString(R.string.i18n_models_backup_telemetry_progress))
-                        .setCancelable(true).show()
-                    val plan = withContext(Dispatchers.IO) { AndroidInputTelemetryRestore.plan(inspection) }
-                    coroutine.ensureActive()
-                    val restored = withContext(Dispatchers.IO) { AndroidInputTelemetryRestore.apply(context, plan) }
-                    context.toast(context.getString(R.string.i18n_models_backup_telemetry_done, restored))
+                    showProgress(R.string.i18n_models_backup_telemetry_progress, true)
+                    withContext(Dispatchers.IO) { AndroidInputTelemetryRestore.apply(context, requireNotNull(telemetryPlan)) }
                 }
                 if (RestoreAction.CLIPBOARD in actions) {
-                    clipboardPlan?.let { AndroidKeyboardSettingsRestore.apply(context, it, clipboard) }
-                    BackupTypingControls.applyClipboard(controls)
+                    AndroidKeyboardSettingsRestore.apply(context, requireNotNull(clipboardPlan), clipboard)
                 }
                 if (RestoreAction.APPEARANCE in actions) {
                     val style = withContext(Dispatchers.IO) {
@@ -382,40 +355,33 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                     AndroidPortableBackup.restoreWords(context, session.reinspect(), dictionary, packs)
                     UserShortcutIndex.reload()
                 }
-                if (actions.any { it in setOf(RestoreAction.DICTIONARY, RestoreAction.PACKS,
-                        RestoreAction.APPEARANCE, RestoreAction.CLIPBOARD) }) {
-                    context.toast(context.getString(R.string.backup_selected_done))
-                }
                 if (RestoreAction.FILES in actions) {
                     coroutine.ensureActive()
-                    progress?.dismiss()
-                    progress = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
-                        .setMessage(context.getString(R.string.i18n_models_backup_files_progress)).setCancelable(false).show()
+                    showProgress(R.string.i18n_models_backup_files_progress, false)
                     val restored = AndroidPersonalFileRestore.restore(context, session)
-                    context.toast(context.getString(R.string.i18n_models_backup_files_done, restored.files,
-                        context.getString(if (restored.cacheCleanupPending) R.string.i18n_models_backup_files_cleanup_pending
-                            else R.string.i18n_models_backup_files_rollback_kept)))
+                    if (restored.cacheCleanupPending) failures.add(labels.getString(R.string.i18n_models_backup_files_cleanup_pending))
                 }
+                completed = actions.isNotEmpty()
             } catch (e: CancellationException) {
                 throw e
             } catch (failure: KeyboardSettingsRestore.Failure) {
-                context.toast(requireNotNull(failure.message))
+                failures.add(requireNotNull(failure.message))
             } catch (failure: ToolbarSettingsRestore.Failure) {
-                context.toast(requireNotNull(failure.message))
+                failures.add(requireNotNull(failure.message))
             } catch (_: AndroidPersonalFileRestore.PausedFailure) {
-                context.toast(context.getString(R.string.i18n_models_backup_paused))
+                failures.add(labels.getString(R.string.i18n_models_backup_paused))
             } catch (_: AndroidPersonalFileRestore.PauseFailure) {
-                context.toast(context.getString(R.string.i18n_models_backup_pause_failed))
+                failures.add(labels.getString(R.string.i18n_models_backup_pause_failed))
             } catch (failure: AndroidPersonalFileRestore.RestartFailure) {
-                context.toast(context.getString(if (failure.committed) R.string.i18n_models_backup_restart_committed
+                failures.add(labels.getString(if (failure.committed) R.string.i18n_models_backup_restart_committed
                     else R.string.i18n_models_backup_restart_not_committed))
             } catch (_: PersonalFileRestore.Failure) {
-                context.toast(context.getString(R.string.i18n_models_backup_personal_failed))
+                failures.add(labels.getString(R.string.i18n_models_backup_personal_failed))
             } catch (missing: BackupChain.Missing) {
                 requestedParent = uri to missing.parent
-                fragment.context?.toast(context.getString(R.string.backup_select_parent, missing.parent.name))
+                fragment.context?.toast(labels.getString(R.string.backup_select_parent, missing.parent.name))
                 runCatching { parentPicker.launch(BackupDocument.request(context)) }.onFailure {
-                    fragment.context?.toast(context.getString(R.string.i18n_models_backup_picker_failed))
+                    fragment.context?.toast(labels.getString(R.string.i18n_models_backup_picker_failed))
                 }
             } catch (failure: Exception) {
                 // 96: classify instead of a bare "restore failed" so the user knows whether the
@@ -423,20 +389,31 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                 // The classifier only looks at exception types and known format markers; it never
                 // surfaces the raw message because parser errors can embed payload fragments.
                 val kind = org.fcitx.fcitx5.android.data.backup.BackupRestoreFailure.classify(failure)
-                fragment.context?.toast(context.getString(org.fcitx.fcitx5.android.data.backup.BackupRestoreFailure.message(kind)))
+                failures.add(labels.getString(BackupRestoreFailure.message(kind)))
             } finally {
                 dialog?.dismiss(); dialog = null; progress?.dismiss(); progress = null
                 val cleanupFailed = withContext(NonCancellable + Dispatchers.IO) {
                     runCatching { prepared?.close() }.isFailure
                 }
-                if (cleanupFailed) fragment.context?.toast(context.getString(R.string.i18n_models_backup_cleanup_failed))
+                if (cleanupFailed) failures.add(labels.getString(R.string.i18n_models_backup_cleanup_failed))
+                if (fragment.isResumed && coroutineContext[Job]?.isActive == true) {
+                    // Never show a list of imported or retired keys after a successful restore.
+                    if (failures.isNotEmpty()) context.toast(failures.joinToString("\n"))
+                    else if (completed) context.toast(labels.getString(R.string.backup_restore_complete))
+                }
             }
         }
     }
 
+    private fun showProgress(message: Int, cancelable: Boolean) {
+        progress?.dismiss()
+        progress = glassDialogBuilder(fragment.requireContext())
+            .setMessage(message).setCancelable(cancelable).show()
+    }
+
     private fun loading(message: String) {
         progress = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext()).setMessage(message)
-            .setNegativeButton(context.getString(R.string.i18n_models_cancel)) { _, _ -> operation?.cancel() }.create().also {
+            .setNegativeButton(labels.getString(R.string.i18n_models_cancel)) { _, _ -> operation?.cancel() }.create().also {
                 it.setOnCancelListener { operation?.cancel() }
                 it.show()
             }
@@ -449,31 +426,31 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                                            canRestoreTelemetry: Boolean): Set<RestoreAction> = suspendCancellableCoroutine { continuation ->
         val choices = buildList {
             if (rows.any { it.root == BackupRoot.MY_DICTIONARY })
-                add(context.getString(R.string.backup_personal_dictionary) to RestoreAction.DICTIONARY)
+                add(labels.getString(R.string.backup_personal_dictionary) to RestoreAction.DICTIONARY)
             if (rows.any { it.root == BackupRoot.DICT_PACKS })
-                add(context.getString(R.string.backup_dictionary_packs) to RestoreAction.PACKS)
-            if (hasAppearance) add(context.getString(R.string.backup_appearance) to RestoreAction.APPEARANCE)
-            if (hasClipboard) add(context.getString(R.string.backup_clipboard_settings) to RestoreAction.CLIPBOARD)
-            if (canRestoreFiles) add(context.getString(R.string.i18n_models_backup_choice_files) to RestoreAction.FILES)
-            if (rows.any { it.root == BackupRoot.PINNED_CLIPBOARD }) add(context.getString(R.string.i18n_models_backup_choice_pins) to RestoreAction.PINS)
-            if (rows.any { it.root == BackupRoot.PINNED_IMAGES }) add(context.getString(R.string.i18n_models_backup_choice_images) to RestoreAction.IMAGES)
-            if (rows.any { it.root == BackupRoot.LEARNING_STATE }) add(context.getString(R.string.i18n_models_backup_choice_learning) to RestoreAction.LEARNING)
-            if (canRestoreLearningRecords) add(context.getString(R.string.i18n_models_backup_choice_learning_records) to RestoreAction.LEARNING_RECORDS)
-            if (canRestoreTelemetry) add(context.getString(R.string.i18n_models_backup_choice_telemetry) to RestoreAction.TELEMETRY)
-            if (canRestoreKeyboard) add(context.getString(R.string.i18n_models_backup_choice_keyboard) to RestoreAction.KEYBOARD)
-            if (canRestoreCustom) add(context.getString(R.string.key_custom_title) to RestoreAction.CUSTOM_KEYS)
-            if (canRestoreToolbar) add(context.getString(R.string.i18n_models_backup_choice_toolbar) to RestoreAction.TOOLBAR)
+                add(labels.getString(R.string.backup_dictionary_packs) to RestoreAction.PACKS)
+            if (hasAppearance) add(labels.getString(R.string.backup_appearance) to RestoreAction.APPEARANCE)
+            if (hasClipboard) add(labels.getString(R.string.backup_clipboard_settings) to RestoreAction.CLIPBOARD)
+            if (canRestoreFiles) add(labels.getString(R.string.i18n_models_backup_choice_files) to RestoreAction.FILES)
+            if (rows.any { it.root == BackupRoot.PINNED_CLIPBOARD }) add(labels.getString(R.string.i18n_models_backup_choice_pins) to RestoreAction.PINS)
+            if (rows.any { it.root == BackupRoot.PINNED_IMAGES }) add(labels.getString(R.string.i18n_models_backup_choice_images) to RestoreAction.IMAGES)
+            if (rows.any { it.root == BackupRoot.LEARNING_STATE }) add(labels.getString(R.string.i18n_models_backup_choice_learning) to RestoreAction.LEARNING)
+            if (canRestoreLearningRecords) add(labels.getString(R.string.i18n_models_backup_choice_learning_records) to RestoreAction.LEARNING_RECORDS)
+            if (canRestoreTelemetry) add(labels.getString(R.string.i18n_models_backup_choice_telemetry) to RestoreAction.TELEMETRY)
+            if (canRestoreKeyboard) add(labels.getString(R.string.i18n_models_backup_choice_keyboard) to RestoreAction.KEYBOARD)
+            if (canRestoreCustom) add(labels.getString(R.string.key_custom_title) to RestoreAction.CUSTOM_KEYS)
+            if (canRestoreToolbar) add(labels.getString(R.string.i18n_models_backup_choice_toolbar) to RestoreAction.TOOLBAR)
         }
         val checked = BooleanArray(choices.size) { true }
         lateinit var choice: AlertDialog
         val builder = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
-            .setTitle(context.getString(R.string.i18n_models_backup_choice_title))
-            .setNegativeButton(context.getString(R.string.i18n_models_cancel), null)
-        if (choices.isEmpty()) builder.setMessage(context.getString(R.string.i18n_models_backup_choice_empty))
+            .setTitle(labels.getString(R.string.i18n_models_backup_choice_title))
+            .setNegativeButton(labels.getString(R.string.i18n_models_cancel), null)
+        if (choices.isEmpty()) builder.setMessage(labels.getString(R.string.i18n_models_backup_choice_empty))
         else builder.setMultiChoiceItems(choices.map { it.first }.toTypedArray(), checked) { _, index, selected ->
                 checked[index] = selected
             }
-            .setPositiveButton(context.getString(R.string.backup_restore_selected)) { _, _ ->
+            .setPositiveButton(labels.getString(R.string.backup_restore_selected)) { _, _ ->
                 if (continuation.isActive) continuation.resume(choices.indices.filter { checked[it] }
                     .map { choices[it].second }.toSet())
             }

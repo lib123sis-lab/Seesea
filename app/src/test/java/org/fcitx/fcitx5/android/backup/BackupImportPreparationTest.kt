@@ -195,11 +195,11 @@ class BackupImportPreparationTest {
     }
     @Test fun legacyFailureClosesProviderAndCleansConversionWithoutRemovingUnrelatedCache() {
         val cache = temp.newFolder(); File(cache, "keep").writeText("keep")
-        val input = object : ByteArrayInputStream(legacyArchive("""<map><boolean name="haptic" value="bad"/></map>""")) {
+        val input = object : ByteArrayInputStream(legacyArchive("""<map><boolean name="haptic" value="false"/>""")) {
             var closed = false
             override fun close() { closed = true; super.close() }
         }
-        try { BackupImportPreparation.prepare(input, cache, metadata.applicationId, legacy = legacyOptions()); fail("bad legacy value") }
+        try { BackupImportPreparation.prepare(input, cache, metadata.applicationId, legacy = legacyOptions()); fail("malformed XML") }
         catch (_: IllegalArgumentException) { }
         assertTrue(input.closed); assertEquals(listOf("keep"), cache.list()!!.toList())
     }

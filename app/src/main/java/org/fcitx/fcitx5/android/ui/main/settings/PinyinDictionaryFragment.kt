@@ -7,7 +7,6 @@ package org.fcitx.fcitx5.android.ui.main.settings
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.net.Uri
-import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -16,10 +15,8 @@ import android.view.ViewGroup
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationCompat
-import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -28,24 +25,20 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.backup.PersonalRestoreWriteGate
 import org.fcitx.fcitx5.android.core.reloadPinyinDict
 import org.fcitx.fcitx5.android.data.pinyin.PinyinDictManager
-import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.pinyin.dict.BuiltinDictionary
 import org.fcitx.fcitx5.android.data.pinyin.dict.LibIMEDictionary
 import org.fcitx.fcitx5.android.data.pinyin.dict.PinyinDictionary
 import org.fcitx.fcitx5.android.ui.common.BaseDynamicListUi
 import org.fcitx.fcitx5.android.ui.common.OnItemChangedListener
-import org.fcitx.fcitx5.android.ui.common.SettingsGlassDecoration
 import org.fcitx.fcitx5.android.ui.main.MainViewModel
-import org.fcitx.fcitx5.android.ui.main.SettingsBlurRoot
 import org.fcitx.fcitx5.android.utils.NaiveDustman
 import org.fcitx.fcitx5.android.utils.importErrorDialog
 import org.fcitx.fcitx5.android.utils.lazyRoute
 import org.fcitx.fcitx5.android.utils.notificationManager
 import org.fcitx.fcitx5.android.utils.queryFileName
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.WeakHashMap
 
-class PinyinDictionaryFragment : Fragment(), OnItemChangedListener<PinyinDictionary> {
+class PinyinDictionaryFragment : GlassDynamicListFragment(), OnItemChangedListener<PinyinDictionary> {
 
     private val args by lazyRoute<SettingsRoute.PinyinDict>()
 
@@ -113,42 +106,6 @@ class PinyinDictionaryFragment : Fragment(), OnItemChangedListener<PinyinDiction
 
     private var uiInitialized = false
     private var itemListenerRegistered = false
-    private var blurRoot: SettingsBlurRoot? = null
-    private var glassDecoration: SettingsGlassDecoration? = null
-    private var originalContentBackground: Drawable? = null
-    private val originalRowBackgrounds = WeakHashMap<View, Drawable?>()
-    private val rowAttachment = object : RecyclerView.OnChildAttachStateChangeListener {
-        override fun onChildViewAttachedToWindow(view: View) { updateRowBackground(view) }
-        override fun onChildViewDetachedFromWindow(view: View) = Unit
-    }
-
-    private fun updateRowBackground(row: View) {
-        if (ThemeManager.glassActive) {
-            if (!originalRowBackgrounds.containsKey(row)) originalRowBackgrounds[row] = row.background
-            row.background = null
-        } else if (originalRowBackgrounds.containsKey(row)) {
-            row.background = originalRowBackgrounds.remove(row)
-        }
-    }
-
-    /** Rebuild the decoration when glass, theme or power state changes. */
-    fun refreshGlassSurface() {
-        if (blurRoot == null || !uiInitialized) return
-        val list = ui.listView
-        glassDecoration?.let { it.detach(); list.removeItemDecoration(it) }
-        glassDecoration = null
-        // The sampled backdrop is behind this container. It must be transparent
-        // only while glass is enabled; restore its original opaque background otherwise.
-        ui.root.background = if (ThemeManager.glassActive) null else originalContentBackground
-        for (i in 0 until list.childCount) updateRowBackground(list.getChildAt(i))
-        if (ThemeManager.glassActive) {
-            glassDecoration = SettingsGlassDecoration(requireContext()).also {
-                list.addItemDecoration(it)
-                if (isResumed) it.attach(list)
-            }
-        }
-        list.invalidateItemDecorations()
-    }
 
     private val ui: BaseDynamicListUi<PinyinDictionary> by lazy {
         object : BaseDynamicListUi<PinyinDictionary>(
@@ -217,42 +174,7 @@ class PinyinDictionaryFragment : Fragment(), OnItemChangedListener<PinyinDiction
             itemListenerRegistered = true
         }
         resetDustman()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return ui.root
-        originalContentBackground = ui.root.background
-        ui.listView.addOnChildAttachStateChangeListener(rowAttachment)
-        return SettingsBlurRoot(requireContext(), ui.root, ui.listView, compact = false).also {
-            blurRoot = it
-            refreshGlassSurface()
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        blurRoot?.setHostActive(true)
-        refreshGlassSurface()
-    }
-
-    override fun onPause() {
-        blurRoot?.setHostActive(false)
-        glassDecoration?.detach()
-        super.onPause()
-    }
-
-    override fun onDestroyView() {
-        blurRoot?.let { root ->
-            root.setHostActive(false)
-            val list = ui.listView
-            glassDecoration?.let { it.detach(); list.removeItemDecoration(it) }
-            glassDecoration = null
-            list.removeOnChildAttachStateChangeListener(rowAttachment)
-            originalRowBackgrounds.forEach { (row, background) -> row.background = background }
-            originalRowBackgrounds.clear()
-            ui.root.background = originalContentBackground
-            originalContentBackground = null
-            root.removeView(ui.root)
-        }
-        blurRoot = null
-        super.onDestroyView()
+        return wrapDynamicList(ui.root, ui.listView)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

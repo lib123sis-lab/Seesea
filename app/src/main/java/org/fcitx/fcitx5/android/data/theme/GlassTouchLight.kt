@@ -20,7 +20,9 @@ internal class GlassTouchLight(private val view: View) {
     private var y = 0f
     private var pressed = false
     private var releasedAt = 0L
+    private val gradientTransform = android.graphics.Matrix()
     private var dirty = false
+    private val fadeMs = 72L
 
     fun press(x: Float, y: Float) {
         if (!GlassPolicy.motionActive(ThemeManager.glassActive,
@@ -43,17 +45,23 @@ internal class GlassTouchLight(private val view: View) {
     fun draw(canvas: Canvas) {
         if (!pressed && releasedAt == 0L) return
         val elapsed = android.os.SystemClock.uptimeMillis() - releasedAt
-        if (!ThemeManager.glassActive || (!pressed && elapsed >= 120L)) {
+        if (!ThemeManager.glassActive || (!pressed && elapsed >= fadeMs)) {
             stop()
             return
         }
         if (dirty || bounds.width() != view.width.toFloat() || bounds.height() != view.height.toFloat()) {
-            bounds.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
-            paint.shader = RadialGradient(x, y, maxOf(bounds.width(), bounds.height(), 1f),
-                0x60ffffff, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            // Reposition the existing highlight. A new shader per tap also forces
+            // a new native allocation when several thumbs overlap.
+            if (paint.shader == null || bounds.width() != view.width.toFloat() || bounds.height() != view.height.toFloat()) {
+                bounds.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+                paint.shader = RadialGradient(0f, 0f, maxOf(bounds.width(), bounds.height(), 1f),
+                    0x60ffffff, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            }
+            gradientTransform.setTranslate(x, y)
+            paint.shader?.setLocalMatrix(gradientTransform)
             dirty = false
         }
-        paint.alpha = if (pressed) 96 else (96 * (120L - elapsed) / 120L).toInt()
+        paint.alpha = if (pressed) 96 else (96 * (fadeMs - elapsed) / fadeMs).toInt()
         canvas.drawRoundRect(bounds, corner, corner, paint)
         if (!pressed) view.postInvalidateOnAnimation()
     }
@@ -61,6 +69,6 @@ internal class GlassTouchLight(private val view: View) {
     fun stop() {
         pressed = false
         releasedAt = 0L
-        paint.shader = null
+        // Keep the small shader with the key for its next press.
     }
 }

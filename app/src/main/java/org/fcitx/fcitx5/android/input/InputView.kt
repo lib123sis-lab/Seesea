@@ -11,8 +11,6 @@ import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.View.OnClickListener
@@ -56,9 +54,11 @@ import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateC
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.CursorTouchpad
 import org.fcitx.fcitx5.android.input.keyboard.CandidateBarPlacement
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragHandle
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragPolicy
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPolicy
+import org.fcitx.fcitx5.android.input.keyboard.KeyboardSizing
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.keyboard.NineKeySentenceKeyboard
 import org.fcitx.fcitx5.android.input.keyboard.StripPlacementResult
@@ -77,8 +77,6 @@ import org.fcitx.fcitx5.android.utils.withAppLocale
 import org.mechdancer.dependency.DynamicScope
 import org.mechdancer.dependency.manager.wrapToUniqueComponent
 import org.mechdancer.dependency.plusAssign
-import kotlin.math.min
-import kotlin.math.roundToInt
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.above
 import splitties.views.dsl.constraintlayout.below
@@ -104,12 +102,6 @@ import splitties.views.imageDrawable
 /** REL-3 resync reads one bounded candidate window; the engine total is reported separately. */
 private const val PANEL_RESYNC_CANDIDATES = 24
 
-/** G26: tallest dragged keyboard, as a share of the IME viewport, so the host app stays visible. */
-private const val MAX_DRAG_VIEWPORT_SHARE = 0.62f
-
-/** G26: shortest dragged keys area; below this the key rows stop fitting. */
-private const val MIN_DRAG_KEYS_DP = 120
-
 @SuppressLint("ViewConstructor")
 class InputView(
     service: FcitxInputMethodService,
@@ -118,8 +110,6 @@ class InputView(
 ) : BaseInputView(service, fcitx, initialTheme) {
 
     private val keyBorder by ThemeManager.prefs.keyBorder
-    /** 候选栏（View）只能在主线程更新，纠正回调来自后台协程。 */
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val startupMonitor = StartupFrameMonitor(this) { service.inputSessionId }
     private val startupFrameProbe get() = startupMonitor.startupFrameProbe
@@ -140,6 +130,7 @@ class InputView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         inkModes.addListener(inkModeListener)
+        refreshHeightHandle()
         inkKeyboardAdded = inkModes.snapshot().handwritingAdded
         startupFrameProbe?.let { if (it.attachMs < 0) it.attachMs = android.os.SystemClock.elapsedRealtime() - it.startMs }
     }
@@ -192,8 +183,12 @@ class InputView(
     private val rightPaddingSpace = view(::View) {
         setOnClickListener(placeholderOnClickListener)
     }
+    private val popup = PopupComponent()
+    private val commonKeyActionListener = CommonKeyActionListener()
+    private val controlGestures = org.fcitx.fcitx5.android.input.bar.ControlGestures(
+        service, popup, commonKeyActionListener::dispatchBinding, ::flushKeyboardTaps)
     private val bottomPaddingSpace = org.fcitx.fcitx5.android.input.toolbar.LiftBar(
-        service, theme, ::updateKeyboardSize, ::runLiftTool
+        service, theme, ::updateKeyboardSize, ::runLiftTool, controlGestures
     ).apply {
         id = View.generateViewId()
         // height as keyboardBottomPadding
@@ -208,23 +203,39 @@ class InputView(
     // language instead of the system one.
     private val themedContext = context.withAppLocale().withTheme(R.style.Theme_InputViewTheme)
     private val broadcaster = InputBroadcaster()
-    private val popup = PopupComponent()
     private val punctuation = PunctuationComponent()
     private val returnKeyDrawable = ReturnKeyDrawableComponent()
     private val preeditEmptyState = PreeditEmptyStateComponent()
     private val preedit = PreeditComponent()
     // Visibility callbacks can run synchronously during view construction.
     private val stripOverlay = org.fcitx.fcitx5.android.input.preedit.StripTapPopup(this) { x, y ->
+        beforeExternalKey()
         preedit.ui.handleTap(x, y)
     }
 
-    private val commonKeyActionListener = CommonKeyActionListener()
     private val modes = InputModeController()
     private val windowManager = InputWindowManager()
-    private val kawaiiBar = KawaiiBarComponent()
+    private val kawaiiBar = KawaiiBarComponent(controlGestures)
+    internal fun dismissCandidateTools(): Boolean = kawaiiBar.hideCandidateToolbar()
+    internal fun beforeExternalKey() {
+        controlGestures.beforeExternalKey()
+        dismissCandidateTools()
+    }
     private fun runLiftTool(id: String) = kawaiiBar.runLiftTool(id)
+    private fun flushKeyboardTaps() { keyboardWindow.activeKeyboard?.flushPendingTaps() }
     private val horizontalCandidate = HorizontalCandidateComponent()
     private val keyboardWindow = KeyboardWindow()
+    private var boundKeys = KeyBindings.load(context)
+
+    internal fun refreshLetterBindings(): Boolean {
+        if (isDisposed) return false
+        val next = KeyBindings.load(context)
+        val changed = LetterBindingRefresh.changedKeys(boundKeys, next) ?: return false
+        if (!keyboardWindow.refreshLetterBindings(changed)) return false
+        boundKeys = next
+        return true
+    }
+
     private val transfer = LayoutCompositionTransfer(service, modes, keyboardWindow, fcitx)
     private var keyboardHandwriting: org.fcitx.fcitx5.android.input.handwriting.KeyboardHandwritingOverlay? = null
     private val symbolPicker = symbolPicker()
@@ -288,13 +299,6 @@ class InputView(
 
     private val focusChangeResetKeyboard by keyboardPrefs.focusChangeResetKeyboard
 
-    private val keyboardHeightPercent = keyboardPrefs.keyboardHeightPercent
-    private val keyboardHeightPercentLandscape = keyboardPrefs.keyboardHeightPercentLandscape
-    private val keyboardSidePadding = keyboardPrefs.keyboardSidePadding
-    private val keyboardSidePaddingLandscape = keyboardPrefs.keyboardSidePaddingLandscape
-    private val keyboardBottomPadding = keyboardPrefs.keyboardBottomPadding
-    private val keyboardBottomPaddingLandscape = keyboardPrefs.keyboardBottomPaddingLandscape
-
     // The height tier lives in the input-tools prefs file so the settings screen can write it
     // without adding a keyboard preference row that would also show up in keyboard backups.
     private val keyboardHeightScalePrefs = InputToolPreferences.preferences(service)
@@ -314,6 +318,7 @@ class InputView(
     private var lastAdaptiveKeysHeightPx = 0
 
     // G26: a separate band below the candidate bar, so it cannot intercept candidate taps.
+    private val heightHandleKey = KeyRef("bar", "heightHandle")
     private val keyboardHeightDragHandle = KeyboardHeightDragHandle(
         themedContext,
         colorProvider = { theme.candidateTextColor },
@@ -322,89 +327,27 @@ class InputView(
         onRatioChanged = { ratio -> onKeyboardHeightDrag(ratio) },
         onRatioCommitted = { ratio -> onKeyboardHeightDragFinished(ratio) },
         onRatioCancelled = { onKeyboardHeightDragCancelled() }
-    ).apply { id = View.generateViewId() }
-
-    private val keyboardSizePrefs = listOf(
-        keyboardHeightPercent,
-        keyboardHeightPercentLandscape,
-        keyboardSidePadding,
-        keyboardSidePaddingLandscape,
-        keyboardBottomPadding,
-        keyboardBottomPaddingLandscape,
-    )
-
-    private fun resolveKeyboardSize(): KeyboardViewportSizing.Size {
-        val config = resources.configuration
-        val metrics = resources.displayMetrics
-        val landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val percent = (if (landscape) keyboardHeightPercentLandscape else keyboardHeightPercent).getValue()
-        // Item 103: give the candidate row and keys more vertical room when the user
-        // increases the system font size. The saved preference stays untouched and the
-        // boost is capped so the keyboard cannot swallow the host app.
-        val fontScaleBoost = min(config.fontScale.coerceAtLeast(1f), 1.25f)
-        val userPercent = percent * fontScaleBoost
-        // G118: the keys are sized from the screen width (42%..52%) with a three-tier user
-        // scale. The saved portrait/landscape percent stays as an upper bound: it is what the
-        // user explicitly chose, and in landscape it is what keeps the keyboard from exceeding
-        // the short screen (width-proportional sizing alone would fill the whole window).
-        val widthDp = if (config.screenWidthDp > 0) config.screenWidthDp
-            else (metrics.widthPixels / metrics.density).roundToInt()
-        val heightScale = InputToolPreferences.keyboardHeightScale(service)
-        val policyHeightPx = dp(KeyboardHeightPolicy.heightDp(widthDp, heightScale))
-        val policyPercent = if (metrics.heightPixels > 0)
-            policyHeightPx * 100f / metrics.heightPixels else userPercent
-        // 只有用户显式选了「紧凑/宽松」才让宽度基准生效；标准档保留历史行为（屏高百分比），
-        // 否则升级后所有用户键盘都会无故变矮一截。
-        val effectivePercent = if (heightScale == KeyboardHeightPolicy.SCALE_DEFAULT) {
-            userPercent.roundToInt().coerceIn(10, 90)
-        } else {
-            min(userPercent, policyPercent).roundToInt().coerceIn(10, 90)
-        }
-        val sidePadding = dp((if (landscape) keyboardSidePaddingLandscape else keyboardSidePadding).getValue())
-        val bottomPadding = dp((if (landscape) keyboardBottomPaddingLandscape else keyboardBottomPadding).getValue())
-        // The IME viewport can resize without recreating the service (split/floating
-        // mode). Neither width signal claims knowledge of the host app's window.
-        val configWidth = if (config.screenWidthDp > 0)
-            (config.screenWidthDp * metrics.density).toInt() else 0
-        val configHeight = if (config.screenHeightDp > 0)
-            (config.screenHeightDp * metrics.density).toInt() else 0
-        // On a tablet, the system may report full-display width for a floating
-        // app. The explicit small keyboard mode supplies a reliable narrower
-        // viewport when the target app's window bounds are unavailable to an IME.
-        val requestedWidth = if (tabletSmallKeyboard)
-            floatingWidthPx()
-        else keyboardView.width
-        val auto = KeyboardViewportSizing.resolve(
-            metrics.widthPixels, requestedWidth, configWidth,
-            metrics.heightPixels, configHeight, effectivePercent, sidePadding, bottomPadding,
-            sizingHeight, metrics.density
-        )
-        return if (tabletSmallKeyboard) KeyboardViewportSizing.manualCompact(auto, requestedWidth) else auto
+    ).apply {
+        id = View.generateViewId()
+        controlGestures.bindHandle(this, heightHandleKey, dp(KeyboardHeightDragHandle.DEADZONE_DP))
     }
 
-    /**
-     * G26: scale the keys height by the multiplier the user dragged out.
-     *
-     * Only the keys area is scaled; the candidate bar, the bottom padding band and the window
-     * decorations keep their sizes, so dragging does not change what the keyboard is made of.
-     * The drag cap is applied here rather than in [KeyboardViewportSizing] because that class is
-     * shared with the tablet panel and knows nothing about this gesture.
-     */
-    private fun applyKeyboardHeightDrag(base: KeyboardViewportSizing.Size): KeyboardViewportSizing.Size {
-        lastAdaptiveKeysHeightPx = base.keyboardHeightPx
-        // The floating tablet panel has its own height model (clamped to the host window, with its
-        // own drag handle), so the to-edge gesture only applies to the docked keyboard.
-        if (tabletSmallKeyboard) return base
-        val ratio = liveHeightDragRatio ?: InputToolPreferences.keyboardHeightDragRatio(service)
-        if (ratio == KeyboardHeightDragPolicy.DEFAULT_RATIO) return base
-        // Keep at least part of the window for the host application. The compact/split-screen caps
-        // inside the sizer are taken with the saved height, so they cannot bound a dragged one.
-        val viewportPx = sizingHeight.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
-        val maxKeysPx = (viewportPx * MAX_DRAG_VIEWPORT_SHARE).toInt().coerceAtLeast(base.keyboardHeightPx)
-        val minKeysPx = min(dp(MIN_DRAG_KEYS_DP), maxKeysPx)
-        return base.withKeyboardHeight(
-            KeyboardHeightDragPolicy.heightPx(base.keyboardHeightPx, ratio, minKeysPx, maxKeysPx)
-        )
+    private fun refreshHeightHandle() {
+        // Keep the strip's constraints and height in hidden and disabled modes.
+        keyboardHeightDragHandle.showPill =
+            controlGestures.refreshHandle(keyboardHeightDragHandle, heightHandleKey) == HandleMode.ENABLED
+    }
+
+    private val keyboardSizePrefs = with(keyboardPrefs) {
+        listOf(keyboardHeightPercent, keyboardHeightPercentLandscape, keyboardSidePadding,
+            keyboardSidePaddingLandscape, keyboardBottomPadding, keyboardBottomPaddingLandscape)
+    }
+
+    private fun resolveKeyboardSize(): KeyboardViewportSizing.Size {
+        val width = if (tabletSmallKeyboard) floatingWidthPx() else keyboardView.width
+        val result = KeyboardSizing.resolve(service, width, sizingHeight, tabletSmallKeyboard, liveHeightDragRatio)
+        lastAdaptiveKeysHeightPx = result.baselinePx
+        return result.size
     }
 
     /** G26: live height while the strip is dragged. The handle throttles these to one per frame. */
@@ -561,7 +504,12 @@ class InputView(
         inkStart = null
     }
 
+    private var consumedToolPress = false
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN)
+            consumedToolPress = kawaiiBar.beforeControlDown(event)
+        if (consumedToolPress) return true
         if (event.actionMasked != MotionEvent.ACTION_MOVE) forgetInkStart()
         val start = inkStart
         if (start != null && event.actionMasked == MotionEvent.ACTION_MOVE) {
@@ -1024,9 +972,10 @@ class InputView(
 
     private val cursorTouchpad by lazy {
         CursorTouchpad(
-            keyboardView, service, dp(18).toFloat(), dp(12).toFloat(),
+            keyboardView, service, dp(12).toFloat(),
             kawaiiBar.view.height + dp(2).toFloat(),
             excludedView = keyboardHeightDragHandle,
+            excludedLift = bottomPaddingSpace.grip,
             nativeComposition = { preedit.nativeCompositionForCursor }
         )
     }
@@ -1327,7 +1276,7 @@ class InputView(
         }
         if (preedit.ui.root.layoutParams != null && preedit.ui.root.layoutParams.width != targetWidth)
             preedit.ui.root.updateLayoutParams<LayoutParams> { width = targetWidth }
-        val adaptiveSize = applyKeyboardHeightDrag(resolveKeyboardSize())
+        val adaptiveSize = resolveKeyboardSize()
         // GONE removes pixels, touch targets and occupied height; height=0 means MATCH_CONSTRAINT here.
         // The gone anchor retains its top constraint so existing below(...) constraints stay stable.
         val hideTop = hideTopBar()
@@ -1491,6 +1440,8 @@ class InputView(
 
     fun startInput(info: EditorInfo, capFlags: CapabilityFlags, restarting: Boolean = false, virtualKeyboard: Boolean = true) {
         startupMonitor.arm(info, virtualKeyboard)
+        refreshHeightHandle()
+        bottomPaddingSpace.refreshHandle()
         loupe.dismiss()
         org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.close(characterInputOwner)
         characterInputOwner = org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.openInput()
@@ -1660,6 +1611,10 @@ class InputView(
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
+        if (visibility == View.VISIBLE && keyboardViewReady) {
+            refreshHeightHandle()
+            bottomPaddingSpace.refreshHandle()
+        }
         if (visibility != View.VISIBLE) hideCandidateSurfaces("window-visibility-gone")
         // IME 窗口隐藏时浮层必须一起收起，不能留在屏幕上拦截触摸。
         if (visibility != View.VISIBLE) stripOverlay.dismiss()

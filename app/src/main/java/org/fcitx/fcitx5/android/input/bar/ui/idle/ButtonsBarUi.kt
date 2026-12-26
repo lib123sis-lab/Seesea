@@ -12,6 +12,8 @@ import android.view.View
 import android.widget.TextView
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
+import org.fcitx.fcitx5.android.input.toolbar.LiftTools
 import androidx.annotation.DrawableRes
 import com.google.android.flexbox.AlignItems
 import com.google.android.flexbox.FlexboxLayout
@@ -31,9 +33,6 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     override val root: FlexboxLayout = object : FlexboxLayout(ctx) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            // Decide before Flexbox measures its children, including on the first frame
-            // after a window resize or candidate-bar layout change.
-            updateSettingsVisibility(View.MeasureSpec.getSize(widthMeasureSpec))
             // A scroll container first measures its child with an unspecified width.
             // Preserve the existing fit on the ordinary toolbar, allow overflow in the pill.
             val spec = if (View.MeasureSpec.getMode(widthMeasureSpec) == View.MeasureSpec.UNSPECIFIED) {
@@ -80,6 +79,17 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     val calculatorButton = toolButton(R.drawable.ic_calculator).apply {
         contentDescription = ctx.getString(R.string.i18n_m2_toolbar_calculator)
+    }
+
+    val systemSettingsButton = toolButton(LiftTools.icon(ToolbarLayout.SYSTEM_SETTINGS_ID)).apply {
+        contentDescription = ctx.getString(R.string.toolbar_system_settings)
+    }
+
+    val nightButton = toolButton(LiftTools.icon(ToolbarLayout.NIGHT_ID))
+
+    internal fun refreshAppearance() {
+        nightButton.setIcon(LiftTools.icon(ToolbarLayout.NIGHT_ID))
+        nightButton.contentDescription = ToolbarActions.appearanceDescription(ctx)
     }
 
     val voiceButton = toolButton(R.drawable.ic_baseline_keyboard_voice_24).apply {
@@ -143,28 +153,10 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         contentDescription = ctx.getString(R.string.ink_mode_keyboard) + " / " + ctx.getString(R.string.ink_mode_pad)
     }
 
-    val moreButton = toolButton(R.drawable.ic_baseline_more_horiz_24).apply {
+    val moreButton = toolButton(LiftTools.icon(ToolbarLayout.MORE_ID)).apply {
         contentDescription = ctx.getString(R.string.status_area)
     }
 
-    val settingsButton = toolButton(R.drawable.ic_baseline_settings_24).apply {
-        contentDescription = ctx.getString(R.string.open_input_method_settings)
-        visibility = View.GONE
-    }
-
-    private fun updateSettingsVisibility(width: Int = root.width) {
-        val size = ctx.dp(DesignTokens.Size.touchTarget)
-        val available = width - root.paddingLeft - root.paddingRight
-        val show = leading?.visibility == View.VISIBLE && available >= root.childCount * size
-        val target = if (show) View.VISIBLE else View.GONE
-        if (settingsButton.visibility != target) settingsButton.visibility = target
-    }
-
-    /**
-     * 可选的前置按钮（例如「返回候选」箭头）：由 [org.fcitx.fcitx5.android.input.bar.ui.IdleUi]
-     * 注入，始终排在最左，不进入工具栏排序配置。为 null 或不可见时不占位。
-     */
-    var leading: View? = null
 
     private val keyboardModes = org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(ctx)
     private val preferences = ToolbarPreferences.preferences(ctx)
@@ -179,9 +171,11 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         }
 
     fun rebuild() {
+        refreshAppearance()
         val views = mapOf("penguin" to themeButton, "layout" to layoutButton, "clipboard" to clipboardButton, "link" to linkButton,
             "translation" to translationButton, "calculator" to calculatorButton,
-            "ink-mode" to inkModeButton, "voice" to voiceButton, "more" to moreButton, "settings" to settingsButton)
+            ToolbarLayout.NIGHT_ID to nightButton, ToolbarLayout.SYSTEM_SETTINGS_ID to systemSettingsButton,
+            "ink-mode" to inkModeButton, "voice" to voiceButton, "more" to moreButton)
         val visible = ToolbarPreferences.visibleMain(ctx).toMutableList().apply {
             if (!ThemeManager.isCharacter(theme)) remove("penguin")
             if (translating) {
@@ -191,29 +185,13 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
                 remove("ink-mode")
                 remove("translation")
             }
-            add("settings")
         }
-        val leadingView = leading?.takeIf { it.visibility == View.VISIBLE }
-        root.justifyContent = if (leadingView == null) JustifyContent.SPACE_AROUND else JustifyContent.SPACE_BETWEEN
-        if (leadingView == null && root.childCount == visible.size && visible.withIndex().all { (index, id) -> root.getChildAt(index) === views.getValue(id) }) {
-            updateSettingsVisibility()
-            return
-        }
+        if (root.childCount == visible.size &&
+            visible.withIndex().all { (index, id) -> root.getChildAt(index) === views.getValue(id) }) return
         root.removeAllViews()
-        (leadingView as? View)?.let { view ->
-            (view.parent as? android.view.ViewGroup)?.removeView(view)
-            // §13：「‹」与原左三点同槽同高（44dp 宽 × 候选条高 48dp），回退箭头落在原三点位置。
-            root.addView(
-                view,
-                FlexboxLayout.LayoutParams(ctx.dp(44), ctx.dp(DesignTokens.Size.touchTarget)).apply {
-                    flexShrink = 0f
-                }
-            )
-        }
         visible.forEach { id ->
             root.addView(views.getValue(id), FlexboxLayout.LayoutParams(ctx.dp(DesignTokens.Size.touchTarget), ctx.dp(DesignTokens.Size.touchTarget)))
         }
-        updateSettingsVisibility()
     }
     init {
         theme.bind(root) { _, _ -> rebuild() }

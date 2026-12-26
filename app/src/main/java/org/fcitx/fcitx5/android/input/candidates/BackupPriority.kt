@@ -20,31 +20,45 @@ internal object BackupPriority {
     }
 
     // Run after the optional native stem has been added. Keep the dropdown
-    // intact and require at least one useful backup before trimming the strip.
+    // intact. Only apply these rules after the leading phrase has been verified.
     fun compoundSlots(code: String, words: Array<String>, verified: Collection<String>,
                       protected: (Int) -> Boolean, reading: (String) -> String?,
-                      attested: (String) -> Boolean): List<Int>? {
-        if (words.size < 3 || code.length !in 5..24 || words[0].length !in 3..5 ||
-            words[0] !in verified || code.any { it !in 'a'..'z' }) return null
+                      attested: (String) -> Boolean, repairedInitial: Boolean = false): List<Int>? {
+        if (words.size < 3 || code.length !in 5..24 || code.any { it !in 'a'..'z' }) return null
+        // An impossible leading vowel was transposed into a verified full reading.
+        // Keep unrelated guesses available in the grid, without fabricated prefixes on the bar.
+        if (repairedInitial) {
+            val fixed = code[1].toString() + code[0] + code.substring(2)
+            return words.indices.filter { i ->
+                val word = words[i]
+                i == 0 || protected(i) || word.any { it !in '㐀'..'鿿' } || words[0].startsWith(word) ||
+                    reading(word)?.replace("'", "")?.replace(" ", "")?.let { it.isNotEmpty() && fixed.startsWith(it) } == true
+            }.takeIf { it.size < words.size }
+        }
+        if (words[0].length !in 2..5 || words[0] !in verified) return null
         val head = words[0]
         val end = minOf(words.size, 6)
-        if ((1 until end).none {
-                val w = words[it]
-                w.length in 1 until head.length && (head.startsWith(w) ||
-                    (w.length >= 2 && reading(w)?.replace("'", "")?.let { p ->
-                        p.isNotEmpty() && code.startsWith(p)
-                    } == true))
-            }) return null
+        // A confirmed multi-syllable word needs only one single-character
+        // fallback on the bar. Leave every other ticket in the expanded snapshot.
+        val initial = (1 until end).firstOrNull { words[it].length == 1 && head.startsWith(words[it]) }
+            ?: (1 until end).firstOrNull { words[it].length == 1 && words[it][0] in '㐀'..'鿿' }
         val keep = words.indices.filter { i ->
             val w = words[i]
             when {
-                i == 0 || i >= end || w.length !in 2..head.length || w in verified ||
+                i != initial && w.length == 1 && w[0] in '㐀'..'鿿' -> protected(i) || w in verified
+                i == 0 || i >= end || w.length < 2 || w in verified ||
                     head.startsWith(w) || w.any { it !in '㐀'..'鿿' } || protected(i) -> true
-                w.length == head.length -> attested(w)
-                else -> reading(w)?.replace("'", "")?.let { code.startsWith(it) } ?: true
+                w.length > head.length -> reading(w)?.replace("'", "")?.replace(" ", "")?.let {
+                    code.startsWith(it) || it.startsWith(code)
+                } ?: true
+                w.length == head.length -> (head.length == 2 || attested(w)) &&
+                    reading(w)?.replace("'", "")?.replace(" ", "")?.let { it == code } != false
+                else -> reading(w)?.replace("'", "")?.replace(" ", "")?.let { code.startsWith(it) } ?: true
             }
         }
-        return keep.takeIf { it.size < words.size }
+        // Do not put rejected joins back just to fill the bar. The caller can reuse a
+        // live prefix ticket, and the complete candidate page remains available.
+        return keep.takeIf { it.size < words.size && (head.length >= 3 || it.size >= 2) }
     }
 
     // If the rest of this page is weak, end it on a useful choice. Change the

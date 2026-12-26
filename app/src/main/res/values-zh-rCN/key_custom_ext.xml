@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<resources>
+    <string name="key_ext_height_handle">键盘高度条</string>
+    <string name="key_ext_lift_handle">底部抬升条</string>
+    <string name="key_ext_handle_enabled">启用</string>
+    <string name="key_ext_handle_hidden">隐身</string>
+    <string name="key_ext_handle_off">关闭</string>
+    <string name="key_ext_handle_height_hint">拖动短横调节键盘高度。</string>
+    <string name="key_ext_handle_lift_hint">拖动短横调节键盘底部的抬升高度。</string>
+    <string name="key_ext_handle_hidden_hint">短横已隐藏，仍可在原位点按或拖动。</string>
+    <string name="key_ext_handle_off_hint">短横不显示也不响应，保留当前高度。</string>
+    <string name="key_ext_undo">撤销</string>
+    <string name="key_ext_taps">连按 %1$d 次</string>
+    <string name="key_ext_gesture_hint">在按键或图标上点按、长按或滑动，自定义对应功能。</string>
+    <string name="key_ext_empty">未设置</string>
+    <string name="key_ext_custom">已更改</string>
+    <string name="key_ext_symbols">符号</string>
+    <string name="key_ext_symbol_title">长按拖动排序，点按编辑。首格为默认符号。</string>
+    <string name="key_ext_symbol_hint">填入符号、成对引号或表情</string>
+    <string name="key_ext_symbol_add">添加符号</string>
+    <string name="key_ext_symbol_remove">移除</string>
+    <string name="key_ext_symbol_need">请至少添加一个符号</string>
+    <string name="key_ext_symbol_duplicate">已有相同符号</string>
+    <string name="key_ext_phrase">文字</string>
+    <string name="key_ext_phrase_hint">输入常用文字，可换行</string>
+    <string name="key_ext_paused">暂不可用</string>
+    <string name="key_ext_saved">已应用</string>
+    <string name="key_ext_failed">未能保存，请检查内容与数量。</string>
+    <string name="key_ext_undo_done">已撤销上一步</string>
+    <string name="key_ext_not_empty">内容不能为空</string>
+    <string name="key_ext_hand_pad">手写区</string>
+    <string name="key_ext_default_diff">默认 · %1$s</string>
+    <string name="key_ext_current_diff">当前 · %1$s</string>
+</resources>

@@ -49,6 +49,19 @@ internal object SingleSyllableChars {
         return sb.toString()
     }
 
+    /** Keep syllable boundaries when checking initials in a table with no reading column. */
+    fun primarySyllables(word: String): String? {
+        val table = readings ?: return null
+        return buildString {
+            for (ch in word) {
+                val part = syllable(table[ch] ?: return null)
+                if (part.isEmpty()) return null
+                if (isNotEmpty()) append('\'')
+                append(part)
+            }
+        }
+    }
+
     @Volatile private var frequentInitials: Map<Char, List<String>> = emptyMap()
 
     fun warm() {
@@ -75,6 +88,9 @@ internal object SingleSyllableChars {
         if (query.isEmpty() || limit <= 0) return emptyList()
         return index().chars(syllable(query), limit, weight())
     }
+
+    /** Shared immutable rows, in dictionary order. Cold callers must use a worker. */
+    fun spellingTable(): Map<String, List<String>> = index().table
 
     /** All characters indexed under this exact reading, including polyphones. */
     fun exactCharacters(query: String): List<String> = index().all(syllable(query))

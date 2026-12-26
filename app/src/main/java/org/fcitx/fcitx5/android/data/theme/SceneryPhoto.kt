@@ -263,7 +263,7 @@ internal class SceneryPhoto(
             delayMs = SceneFramePolicy.intervalMs(true, constrained).toLong()
             checkAt = now + 2000
         }
-        val interval = (host as? KeyboardBackdropImage)?.typingBudget?.interval(delayMs, now) ?: delayMs
+        val interval = (host as? KeyboardBackdropImage)?.typingBudget?.interval(delayMs, now, ThemeManager.glassActive) ?: delayMs
         if (interval <= 0) return
         if (SceneFramePolicy.due(last, now, interval)) {
             if (last > 0) elapsed += (now - last).coerceIn(0L, 250L)

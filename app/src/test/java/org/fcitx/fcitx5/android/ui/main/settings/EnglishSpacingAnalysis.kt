@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.ui.main.settings
 
-import android.content.Context
-import org.fcitx.fcitx5.android.R
 
 /** Pure code-point inspection of text actually returned by Android's editor. */
 internal object EnglishSpacingAnalysis {
@@ -29,16 +27,5 @@ internal object EnglishSpacingAnalysis {
             else -> Problem.OTHER
         }
         return Result(problem, points.size, hex)
-    }
-
-    fun explain(context: Context, problem: Problem, value: String): String = when (problem) {
-        Problem.EMPTY -> context.getString(R.string.i18n_fix2_spacing_empty)
-        Problem.FULLWIDTH_ASCII -> context.getString(R.string.i18n_fix2_spacing_fullwidth)
-        Problem.REAL_EXTRA_SPACES -> context.getString(R.string.i18n_fix2_spacing_extra_spaces)
-        Problem.NORMAL_ASCII -> when (value) {
-            "codex", "work", "hello world" -> context.getString(R.string.i18n_fix2_spacing_test_ok)
-            else -> context.getString(R.string.i18n_fix2_spacing_ascii_ok)
-        }
-        Problem.OTHER -> context.getString(R.string.i18n_fix2_spacing_other)
     }
 }

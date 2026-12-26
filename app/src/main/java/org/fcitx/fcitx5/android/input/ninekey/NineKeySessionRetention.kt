@@ -14,6 +14,10 @@ package org.fcitx.fcitx5.android.input.ninekey
  */
 internal object NineKeySessionRetention {
 
+    // A decoder cache hit alone says nothing about the strip after a window reset.
+    fun canReuseStrip(digits: String, published: String?, hasWords: Boolean, prediction: Boolean) =
+        digits.isNotEmpty() && digits == published && hasWords && !prediction
+
     enum class Event {
         NewSession,
         Commit,

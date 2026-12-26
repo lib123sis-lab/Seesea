@@ -14,7 +14,7 @@ import java.util.zip.ZipOutputStream
  * 备份「导出 → 导入」端到端（内存 zip，纯 JVM）。
  *
  * 不经过 Android：用户内容用 `inputTelemetry`（events.tsv）与 `preferences`（values.json）
- * 作为最小样本，断言导入后字节一致、清单一致，以及导入端拒绝清单外文件/未知根。
+ * 作为最小样本，断言导入后字节一致、清单一致，以及导入端拒绝清单外文件以及未按清单存放的文件。
  */
 class BackupRoundTripTest {
 
@@ -96,7 +96,7 @@ class BackupRoundTripTest {
     }
 
     @Test
-    fun importRejectsAnUnknownRootInTheManifest() = withTempDirs { external, cache ->
+    fun importRejectsRenamedRootWhenPayloadDoesNotMatchManifest() = withTempDirs { external, cache ->
         val prepared = export(external, cache)
         val archive = prepared.archive.readBytes()
         try {
@@ -141,7 +141,72 @@ class BackupRoundTripTest {
         }
     }
 
+    @Test
+    fun retiredContentIsVerifiedButNotExposedToRestore() = withTempDirs { external, cache ->
+        val archive = export(external, cache).use { it.archive.readBytes() }
+        for ((root, name) in listOf("retired-settings" to "old.bin", "preferences" to "obsolete.json")) {
+            val key = "entries/$root/$name"
+            val mixed = rewriteZip(archive) { files ->
+                files[key] = files.remove("entries/input-telemetry/events.tsv")!!
+                val manifest = files.getValue("manifest.json").toString(Charsets.UTF_8)
+                    .replace("\"input-telemetry\"", "\"$root\"").replace("\"events.tsv\"", "\"$name\"")
+                    .replaceFirst("{", """{"obsoleteField":true,""")
+                files["manifest.json"] = manifest.toByteArray()
+            }
+            BackupImportPreparation.prepare(mixed.inputStream(), cache, metadata.applicationId).use {
+                val verified = it.reinspect()
+                assertEquals(setOf("entries/preferences/values.json"), verified.files.keys)
+                assertEquals(BackupRoot.PREFERENCES, verified.manifest.entries.single().root)
+                assertEquals(preferenceBytes.toList(), verified.files.values.single().readBytes().toList())
+            }
+            val damaged = rewriteZip(mixed) { it[key] = byteArrayOf(0) }
+            assertThrows(IllegalArgumentException::class.java) {
+                BackupImportPreparation.prepare(damaged.inputStream(), cache, metadata.applicationId).close()
+            }
+        }
+    }
+
+    @Test
+    fun obsoleteLegacyValuesDoNotBlockSupportedKeys() {
+        val xml = """<map><string name="theme">night</string>
+            <long name="handwriting-pause-ms" value="1800"/>
+            <obsolete name="retired" option="test">v1</obsolete>
+            <int name="size" value="bad"/></map>"""
+        assertEquals(mapOf("theme" to "night"), LegacyBackupPreferences.decode(xml.toByteArray(), setOf("theme", "size")))
+    }
+
+    @Test
+    fun incrementalZipChecksRetiredFilesBeforeDiscardingThem() = withTempDirs { external, cache ->
+        val settings = File(external, "settings").apply { writeBytes(preferenceBytes) }
+        val retired = File(external, "retired").apply { writeText("old") }
+        val files = listOf(BackupSource(BackupRoot.PREFERENCES, "values.json", settings),
+            BackupSource(BackupRoot.CONFIG, "obsolete.conf", retired))
+        val base = java.io.ByteArrayOutputStream()
+        val modules = setOf(BackupModule.SETTINGS)
+        val original = BackupArchive.write(base, metadata, modules, files)
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(base.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val parent = BackupParent("fcitx5-auto-20261225-150000.zip", hash, base.size().toLong())
+        val delta = java.io.ByteArrayOutputStream()
+        BackupArchive.write(delta, metadata, modules, files, previous = BackupPrevious(parent, original))
+        BackupImportPreparation.prepare(delta.toByteArray().inputStream(), cache, metadata.applicationId,
+            lookup = { base.toByteArray().inputStream() }).use {
+            assertEquals(setOf("entries/preferences/values.json"), it.reinspect().files.keys)
+        }
+    }
+
     // ---- helpers --------------------------------------------------------
+
+    @Test
+    fun nativeWriteChecksPreserveTheCurrentBinaryHistoryFormatOnly() {
+        val before = "f1f0263bd80779595adb611092918b6810d87dc69356f638b8d2eb6067daef26"
+        val after = "05c559bdbd5cbc2285834d179e5a728a76aa0f7db2a48077dfbc6e85cb4f639c"
+        NativeBackupFingerprint.requireCompatible(before, after)
+        NativeBackupFingerprint.requireCompatible(after, after)
+        assertThrows(java.io.IOException::class.java) {
+            NativeBackupFingerprint.requireCompatible("0".repeat(64), after)
+        }
+    }
 
     private fun export(external: File, cache: File): BackupExportPreparation.Prepared {
         File(external, "data/pinyin").mkdirs()

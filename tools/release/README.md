@@ -4,9 +4,23 @@
 
 安全基调：**默认全部 dry-run/只读**。唯一会写 GitHub 的是 `publish_public_apk.py --apply`，且它只对**已存在的** Release 执行 `gh release upload`（可 `--clobber` 替换同名资产），从不创建/编辑/删除 Release，也不动 tag。其余脚本只调用 `gh api`（GET）、`git` 与本地文件。
 
+## 本地成品检查
+
+在仓库根目录运行下列命令。基包与目标包使用同一渠道实际签名原件。检查脚本在临时目录流式重建增量，核对目标包摘要、资源描述、模型字节和打包顺序，退出后移除临时补丁。
+
+```powershell
+python -B tools/release/test_update_replay.py
+python -B tools/native70/audit.py --apk $target
+python -B tools/release/audit_efficiency.py $target --base $previous
+$env:SEESEA_APK = $target
+python -B -m unittest discover -s tests/settings -p test_settings_contracts.py
+```
+
+增量文件达到完整包的 80% 时不提供该差分，仍校验完整包分块。实际发版还要按清单验证更新计划签名、镜像下载与应用内安装。模型更新可改变字节和顺序，须单独核实识别、翻译、加载和内存表现。重复条目的理论占用包含多处必须保留的授权文本和不同配置资源，不能直接当作可节省空间。
+
 ## 前置
 
-- `git`、`gh` 在 `PATH`；`gh auth status` 已登录且对 `lib123sis-lab/fcitx5-android-private` 有读权限。
+- `git`、`gh` 在 `PATH`；`gh auth status` 已登录且对 `lib123sis-lab/Seesea` 有读权限。
 - Python 3.10+（只使用标准库）。Windows 上如果 `python` 是应用商店存根，用 DSH bundled Python：
   `python3`。
 
@@ -31,7 +45,7 @@ python tools/release/gen_releases.py --json                     # 机器可读�
 离线/排障时先把 API 结果存成 JSON，再用 `--from-json`：
 
 ```bash
-gh api --paginate --slurp repos/lib123sis-lab/fcitx5-android-private/releases?per_page=100 > /tmp/releases.json
+gh api --paginate --slurp repos/lib123sis-lab/Seesea/releases?per_page=100 > /tmp/releases.json
 python tools/release/gen_releases.py --from-json /tmp/releases.json --json
 ```
 
@@ -151,8 +165,8 @@ python tools/release/check_pat3_wiring.py --allow-unwired
 
 脚本或网络不可用时，按下面顺序手工核对，并在 PR/提交说明里写明「手工兜底」：
 
-1. `gh release list -R lib123sis-lab/fcitx5-android-private --limit 30` 确认 Latest tag 与日期。
-2. `gh release view <tag> -R lib123sis-lab/fcitx5-android-private --json assets` 读取 APK 名称、`size`、`digest`；digest 应与 `.sha256` 附件、下载后的 `sha256sum` 三者一致。
+1. `gh release list -R lib123sis-lab/Seesea --limit 30` 确认 Latest tag 与日期。
+2. `gh release view <tag> -R lib123sis-lab/Seesea --json assets` 读取 APK 名称、`size`、`digest`；digest 应与 `.sha256` 附件、下载后的 `sha256sum` 三者一致。
 3. 只改 `docs/RELEASES.md` 的「当前 Latest」和对应版本行；`PROJECT_STATUS.md`/`HANDOVER.md` 只加链接或改日期，不复制大小/哈希。
 4. 如果自动索引块缺失：先手工补上两行标记，再运行 `--write`；不要把整张表手写进标记块。
 5. 提交前跑 `check_doc_links.py`；没有 `gh` 时 `check_versions.py --skip-network` 至少验证本地版本源与台账。

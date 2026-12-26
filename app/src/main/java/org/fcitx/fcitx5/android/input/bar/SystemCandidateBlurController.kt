@@ -26,6 +26,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.separateDeck
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import java.util.function.Consumer
 
@@ -184,7 +185,9 @@ internal class SystemCandidateBlurController(
 
     override fun refresh() {
         if (!running) return
-        if (service.isVivoGlobalSearch || !ThemeManager.glassActive) {
+        // A full deck photo already covers the host. Avoid an invisible blur window
+        // and its repeated geometry, power and keyguard queries during typing.
+        if (service.isVivoGlobalSearch || !ThemeManager.glassActive || ThemeManager.activeTheme.separateDeck) {
             handler.removeCallbacks(retry)
             endMonitoring(); close(); return
         }

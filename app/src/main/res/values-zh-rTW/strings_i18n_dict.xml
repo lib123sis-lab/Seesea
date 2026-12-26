@@ -13,21 +13,7 @@
     <string name="i18n_dict_list_separator">、</string>
 
     <!-- Download failures -->
-    <string name="i18n_dict_err_security">連線或儲存被系統拒絕。請確認輸入法已安裝包含網路權限的新版，並檢查儲存空間；無需手動授予 INTERNET 執行階段權限。</string>
-    <string name="i18n_dict_err_host">找不到詞庫伺服器。請檢查目前網路或 DNS，並在連網後重試。</string>
-    <string name="i18n_dict_err_timeout">下載連線逾時。網路恢復後可重新下載，未通過校驗的檔案不會被安裝。</string>
-    <string name="i18n_dict_err_connect">無法連線詞庫伺服器。請檢查 Wi-Fi、行動網路或代理，再重試。</string>
-    <string name="i18n_dict_err_ssl">安全連線校驗失敗。請檢查裝置時間或網路環境；應用程式不會略過 HTTPS 憑證校驗。</string>
-    <string name="i18n_dict_err_permission">網路連線被拒絕。請檢查安裝包是否宣告 INTERNET 權限，並在更新後重試。</string>
-    <string name="i18n_dict_err_file_missing">詞庫檔案暫時無法存取。請稍後重試，原有詞庫不會被覆寫。</string>
-    <string name="i18n_dict_err_http_403">詞庫伺服器拒絕下載（HTTP 403）。可稍後重試或檢查資源來源。</string>
-    <string name="i18n_dict_err_http_404">詞庫資源已無法使用（HTTP 404）。需要更新可信下載清單。</string>
-    <string name="i18n_dict_err_http_429">下載請求過於頻繁（HTTP 429）。請稍後再試。</string>
-    <string name="i18n_dict_err_http_5xx">詞庫伺服器暫時無法使用（HTTP %1$d）。請稍後重試。</string>
-    <string name="i18n_dict_err_http">詞庫伺服器傳回 HTTP %1$d。請檢查網路或稍後重試。</string>
-    <string name="i18n_dict_err_checksum">詞庫檔案校驗失敗，已阻止安裝不完整或不符合可信清單的檔案。請重新下載。</string>
     <string name="i18n_dict_err_storage">裝置儲存空間不足或下載快取無法寫入。請騰出空間後重試。</string>
-    <string name="i18n_dict_err_generic">詞庫下載或安裝未成功，請檢查網路、儲存空間與伺服器狀態後重試。原有詞庫保持不變。</string>
 
     <!-- Bulk dialog -->
 

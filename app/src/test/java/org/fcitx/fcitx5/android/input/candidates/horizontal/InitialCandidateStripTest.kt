@@ -15,6 +15,21 @@ class InitialCandidateStripTest {
         assertTrue(texts.size >= 6)
     }
 
+    @Test fun onlyTheExplicitAffirmativeShortcutSurvivesInitialFiltering() {
+        assertEquals("👌", EmojiSuggestions.forInput("hao", null))
+        assertEquals("👌", EmojiSuggestions.forInput("h", null))
+        assertNull(EmojiSuggestions.forInput("h", "4"))
+        assertNull(EmojiSuggestions.forInput("h!", null))
+        val native = arrayOf("好", "👌", "🙅‍♀️", "还")
+        val tickets = intArrayOf(0, -99999, 1, 2)
+        val (words, ids) = InitialCandidateStrip.fill('h', native, tickets, -500) { false }
+        assertEquals("好", words.first())
+        assertEquals(-99999, ids[words.indexOf("👌")])
+        assertFalse("🙅‍♀️" in words)
+        assertFalse("👌" in InitialCandidateStrip.fill('h', native, tickets, -500) { it == "👌" }.first)
+        assertFalse("👌" in InitialCandidateStrip.fill('m', native, tickets, -500) { false }.first)
+    }
+
     @Test fun everyPinyinInitialHasColdStartChoices() {
         for (letter in 'a'..'z') {
             val (texts, ids) = InitialCandidateStrip.fill(letter, emptyArray(), intArrayOf(), -500) { false }

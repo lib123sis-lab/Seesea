@@ -18,4 +18,8 @@
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="2dp" android:textColor="@color/settings_secondary" android:textSize="14sp" />
     </LinearLayout>
+    <ImageView android:id="@+id/home_update_badge"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:src="@drawable/update_badge"
+        android:importantForAccessibility="no" android:visibility="gone" />
 </LinearLayout>

@@ -151,13 +151,4 @@ class AboutFragment : PaddingPreferenceFragment() {
         addPreference(frequency)
     }
 
-    private fun PreferenceGroup.addInfo(label: Int, value: String) {
-        addPreference(Preference(context).apply {
-            setTitle(label)
-            summary = value
-            isSelectable = false
-            isPersistent = false
-            isIconSpaceReserved = false
-        })
-    }
 }

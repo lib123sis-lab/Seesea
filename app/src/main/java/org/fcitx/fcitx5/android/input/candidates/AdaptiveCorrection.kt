@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates
 
-import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
-
 import android.content.Context
-import org.fcitx.fcitx5.android.data.correction.NeighborCorrection
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
 
 internal object AdaptiveCorrection {
     data class Hit(val word: String, val target: String, val score: Int, val edits: Int,
@@ -34,16 +39,47 @@ internal object AdaptiveCorrection {
                 policy: CorrectionPolicy = CorrectionPolicy(), checkActive: () -> Unit = {}): List<Hit> =
         index?.find(code, weights, previous, policy, checkActive).orEmpty()
 
-    // Store only capped key-pair counters, never coordinates, queries, words or editor IDs.
-    fun weights(context: Context, code: String, personal: Boolean): (Int, Char) -> Int {
-        if (!personal) return { _, _ -> 0 }
-        val touch = KeyTouchEvidence.weights(code)
-        val pairs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
-        val today = System.currentTimeMillis() / 86400000L
+    internal fun delayMillis(length: Int, nine: Boolean): Long = when {
+        nine -> if (length >= 12) 32L else 60L
+        length < 6 -> 80L
+        length < 12 -> 45L
+        else -> 24L
+    }
+
+    /** Capture touch evidence while it belongs to this edit. Only a surviving query reads preferences. */
+    fun schedule(
+        scope: CoroutineScope, context: Context, code: String, previous: String?,
+        personal: Boolean, policy: CorrectionPolicy, nine: Boolean,
+        publish: (List<Hit>) -> Unit,
+    ): Job {
+        val touch = if (personal) KeyTouchEvidence.weights(code) else null
+        return scope.launch {
+            delay(delayMillis(code.length, nine))
+            val hits = withContext(Dispatchers.Default) {
+                val prefs by lazy(LazyThreadSafetyMode.NONE) {
+                    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                }
+                val today = System.currentTimeMillis() / 86400000L
+                val weights = queryWeights(code, touch) { key ->
+                    effective(prefs.getInt(key, 0), prefs.getLong("day_$key", today), today)
+                }
+                suggest(code, weights, previous, policy) { ensureActive() }
+            }
+            ensureActive()
+            publish(hits)
+        }
+    }
+
+    /** Never cache touch positions or learned counters beyond one search. */
+    internal fun queryWeights(
+        code: String, touch: ((Int, Char) -> Int)?, count: (String) -> Int,
+    ): (Int, Char) -> Int {
+        if (touch == null) return { _, _ -> 0 }
+        val pairs = HashMap<Int, Int>()
         return { i, target ->
-            val key = "${code[i]}$target"
-            val count = effective(pairs[key] as? Int ?: 0,pairs["day_$key"] as? Long,today)
-            touch(i, target) + preference(count)
+            val source = code[i]
+            val pair = (source.code shl 16) or target.code
+            touch(i, target) + pairs.getOrPut(pair) { preference(count("$source$target")) }
         }
     }
 

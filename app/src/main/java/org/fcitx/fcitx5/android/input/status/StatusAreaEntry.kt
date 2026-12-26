@@ -7,6 +7,7 @@ package org.fcitx.fcitx5.android.input.status
 import androidx.annotation.DrawableRes
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.Action
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 
 sealed class StatusAreaEntry(
     val label: String,
@@ -28,6 +29,8 @@ sealed class StatusAreaEntry(
             Android.Type.Calculator -> "calculator"
             Android.Type.Voice -> "voice"
             Android.Type.Handwriting -> "ink-mode"
+            Android.Type.DayNight -> ToolbarLayout.NIGHT_ID
+            Android.Type.SystemSettings -> ToolbarLayout.SYSTEM_SETTINGS_ID
         }
         is Fcitx -> org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout.actionId(action.icon, action.name)
     }
@@ -45,6 +48,8 @@ sealed class StatusAreaEntry(
             Translation,
             Layout,
             Calculator,
+            DayNight,
+            SystemSettings,
             Voice
         }
     }

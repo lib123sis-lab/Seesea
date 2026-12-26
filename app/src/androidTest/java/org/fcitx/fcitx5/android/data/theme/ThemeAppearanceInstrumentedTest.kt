@@ -6,8 +6,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PenguinAppearance
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
 
 class ThemeAppearanceInstrumentedTest {
+    @Test fun systemSettingsStartsAtAndroidHomeFromIme() {
+        val intent = ToolbarActions.systemSettingsIntent()
+        assertEquals(android.provider.Settings.ACTION_SETTINGS, intent.action)
+        assertTrue(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertEquals(null, intent.component)
+    }
+
     @Test
     fun cyclePreservesArtworkAndIgnoresUnrelatedSlots() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
@@ -25,6 +33,13 @@ class ThemeAppearanceInstrumentedTest {
                 prefs.darkModeTheme.setValue(ThemePreset.MaterialDark)
                 val photo = ThemeManager.getTheme("Everest") as Theme.Builtin
                 ThemeManager.setNormalModeTheme(photo)
+                ThemeManager.setAppearance(PenguinAppearance.Auto)
+                val wasDark = ThemeManager.activeTheme.isDark
+                ToolbarActions.toggleAppearance()
+                assertEquals(!wasDark, ThemeManager.activeTheme.isDark)
+                assertEquals(photo.name, ThemeManager.activeTheme.name)
+                ToolbarActions.toggleAppearance()
+                assertEquals(wasDark, ThemeManager.activeTheme.isDark)
                 ThemeManager.setAppearance(PenguinAppearance.Light)
                 ThemeManager.cycleAppearance()
                 val night = ThemeManager.activeTheme as Theme.Builtin

@@ -5,6 +5,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CandidateQualityTest {
+    @Test fun noStemDoesNotBringBackUnsupportedJoins() {
+        val words = arrayOf("夜生活", "腋生或", "也生活")
+        fun shown(saved: Int) = BackupPriority.compoundSlots("yeshenghuo", words,
+            listOf(words.first()), { it == saved }, { null }, { false })
+        assertEquals(listOf(0), shown(-1))
+        assertEquals(listOf(0, 2), shown(2))
+        assertEquals(listOf("夜生活", "腋生或", "也生活"), words.toList())
+    }
+
+    @Test fun repairedOnsetAndFullReadingsDoNotAdmitUnrelatedJoins() {
+        assertEquals(listOf(0, 3, 4), BackupPriority.compoundSlots("izdong",
+            arrayOf("自动", "哦自动", "欧洲", "哦主动", "自"), emptyList(),
+            { it == 3 }, { null }, { true }, repairedInitial = true))
+        assertEquals(listOf(0, 1, 2), BackupPriority.compoundSlots("suojian",
+            arrayOf("所见", "缩减", "所建", "国际版"), listOf("所见"),
+            { false }, { if (it == "国际版") "guo'ji'ban" else "suo jian" }, { true }))
+        assertEquals(listOf(0, 1), BackupPriority.compoundSlots("zhetiao",
+            arrayOf("这条", "这", "着", "枝条"), listOf("这条"),
+            { false }, { if (it == "枝条") "zhi'tiao" else null }, { true }))
+    }
+
     @Test fun stemUsesLongestLiveNonHiddenTicket() {
         val items = arrayOf("陈醋包", "陈", "陈醋", "陈醋", "盛出")
         val ids = intArrayOf(0, 5, -10, 8, 12)

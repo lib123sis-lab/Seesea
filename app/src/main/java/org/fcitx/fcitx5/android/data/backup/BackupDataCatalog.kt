@@ -9,6 +9,12 @@ import java.io.File
 class BackupDataCatalog(externalFiles: File, private val includeUserDictionaries: Boolean = true) {
     private val external = externalFiles.canonicalFile
 
+    internal companion object {
+        val configNames = listOf("config", "profile", "conf/pinyin.conf")
+        val pinyinConfigNames = listOf("sp.dat", "symbols")
+        fun isThemeFile(name: String) = '/' !in name && (name.endsWith(".json") || name.endsWith("-src") || name.endsWith("-src.png") || name.endsWith("-cropped.png"))
+    }
+
     private fun checked(relative: String): File? {
         val file = File(external, relative)
         // Check every ancestor even when a leaf is absent: never traverse a linked directory.
@@ -54,13 +60,13 @@ class BackupDataCatalog(externalFiles: File, private val includeUserDictionaries
         }
         if (BackupModule.SETTINGS in modules) {
             // Deliberately explicit: unknown plugin configuration may contain credentials.
-            for (name in listOf("config", "profile", "conf/pinyin.conf"))
+            for (name in configNames)
                 addFile(BackupRoot.CONFIG, "config", name)
-            for (name in listOf("sp.dat", "symbols"))
+            for (name in pinyinConfigNames)
                 addFile(BackupRoot.PINYIN_CONFIG, "data/pinyin", name)
             // Matches ThemeFilesManager's immediate-file storage; no recursive arbitrary payloads.
             for (name in if (includeLegacyThemes) children("theme") else emptyList()) {
-                if (name.endsWith(".json") || name.endsWith("-src") || name.endsWith("-src.png") || name.endsWith("-cropped.png"))
+                if (isThemeFile(name))
                     addFile(BackupRoot.THEMES, "theme", name)
             }
         }

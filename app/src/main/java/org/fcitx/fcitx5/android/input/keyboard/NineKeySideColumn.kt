@@ -2,6 +2,10 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import android.annotation.SuppressLint
+import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
+import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
+import org.fcitx.fcitx5.android.input.bar.ControlGestures
 import org.fcitx.fcitx5.android.data.theme.glassKeySurface
 import android.content.Context
 import android.graphics.Typeface
@@ -75,9 +79,6 @@ class NineKeySideColumn(
 
     companion object {
         private const val PREFS = "nine-key-side-column"
-        private const val KEY_USAGE_PREFIX = "usage:"
-        private const val KEY_RECENT_SYMBOL = "recent-symbol"
-        private const val KEY_LAST_USED_PREFIX = "last-used:"
         private const val KEY_WIDTH_DP = "width_dp"
         private const val SWIPE_THRESHOLD_DP = 18f
         private const val SEGMENT_SWIPE_DP = 24f
@@ -251,6 +252,32 @@ class NineKeySideColumn(
     /** 符号窄带的条目容器；滚动位置在连续 idle 渲染之间由 [savedIdleScrollY] 续上。 */
     private var idleSlotColumn: LinearLayout? = null
     private var savedIdleScrollY = 0
+    private var idleControls: ControlGestures? = null
+    private val idleRef = KeyRef(requireNotNull(KeyLayout.NINE.modeId), "side")
+
+    internal fun bindIdleControls(controls: ControlGestures) {
+        if (idleControls === controls) return
+        idleControls = controls
+        if (mode != Mode.IDLE) return
+        val slots = idleSlotColumn ?: return
+        for (i in 0 until slots.childCount) bindIdleItem(slots.getChildAt(i), idleTapGeneration)
+    }
+
+    /** Custom touches apply only to the idle punctuation rail. The composition-time
+     * syllable picker, segment locks and the resize edge retain their own gestures. */
+    private fun bindIdleItem(item: View, generation: Int) {
+        idleControls?.bind(item, idleRef, original = { gesture ->
+            when (gesture) {
+                KeyGesture.TAP -> item.performClick()
+                KeyGesture.HOLD -> item.performLongClick()
+                KeyGesture.UP, KeyGesture.DOWN -> {
+                    val delta = if (gesture == KeyGesture.UP) item.height else -item.height
+                    (item.parent?.parent as? ScrollView)?.smoothScrollBy(0, delta)
+                }
+                else -> Unit
+            }
+        }, current = { mode == Mode.IDLE && idleTapGeneration == generation })
+    }
 
     /**
      * Idle state: a vertically scrollable symbol band (M-26 修正).
@@ -652,7 +679,6 @@ class NineKeySideColumn(
             // M-26: one tap = one insertion. A stale view from the previous idle render (the
             // column re-renders on every buffer change) must not fire a second time.
             if (generation != idleTapGeneration) return@setOnClickListener
-            recordUsage(punctuation)
             onPunctuation(punctuation)
         }
         view.setOnLongClickListener {
@@ -660,6 +686,7 @@ class NineKeySideColumn(
             true
         }
         view.contentDescription = punctuation
+        bindIdleItem(view, generation)
         return view
     }
 
@@ -775,26 +802,6 @@ class NineKeySideColumn(
         gestures.touch(ev) || super.onTouchEvent(ev)
 
     private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-    private fun usage(punctuation: String): Int =
-        prefs().getInt(KEY_USAGE_PREFIX + punctuation, 0)
-
-    /**
-     * 上次使用时间。M-26 后 idle 列不再按使用频率重排，所以生产侧只有 [recordUsage] 还在写它；
-     * 保留读取函数给 [NineKeySideColumnLogic.idleItems]（单测与将来的可配置顺序）用。
-     */
-    @Suppress("unused")
-    private fun lastUsed(punctuation: String): Long =
-        prefs().getLong(KEY_LAST_USED_PREFIX + punctuation, 0L)
-
-    private fun recordUsage(punctuation: String) {
-        val prefs = prefs()
-        prefs.edit {
-            putInt(KEY_USAGE_PREFIX + punctuation, usage(punctuation) + 1)
-            putLong(KEY_LAST_USED_PREFIX + punctuation, System.currentTimeMillis())
-            putString(KEY_RECENT_SYMBOL, punctuation)
-        }
-    }
 
     private fun dp(value: Float): Int =
         (value * resources.displayMetrics.density + 0.5f).toInt()

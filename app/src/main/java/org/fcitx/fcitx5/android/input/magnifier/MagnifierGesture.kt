@@ -85,7 +85,7 @@ class MagnifierGesture(
     companion object {
         /**
          * Shorter than the platform's 500ms long-press: the loupe must appear while the user is
-         * still dragging, and `CursorTouchpad` already makes slow drags move by words.
+         * still dragging, including slow and precise adjustments.
          */
         const val DEFAULT_LONG_PRESS_MS = 350L
     }

@@ -46,6 +46,7 @@ import org.mechdancer.dependency.manager.must
 import timber.log.Timber
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 
 /** The candidates, writing area and controls share one surface in every theme. */
 class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), InputBroadcastReceiver {
@@ -97,11 +98,13 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
 
     private fun centerKey(): MaterialButton {
         val key = control("", "") {}
+        val ref = KeyRef("handwriting", "center")
         fun refresh() {
             val labels = LiftTools.labels(context)
             val id = LiftTools.inkShortcut(context, labels.keys)
-            key.contentDescription = labels[id]
-            key.icon = androidx.core.content.ContextCompat.getDrawable(materialContext, LiftTools.icon(id))
+            val shortcut = LiftTools.shortcut(materialContext, ref, id, labels)
+            key.contentDescription = shortcut.description
+            key.icon = shortcut.icon
             key.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
             key.iconPadding = 0
             key.setOnClickListener {
@@ -120,6 +123,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
             LiftTools.configure(context, null, ::refresh) { service.showDialog(it) }
             true
         }
+        bar.controls.bind(key, ref)
         return key
     }
 
@@ -257,7 +261,13 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
             gravity = android.view.Gravity.CENTER_VERTICAL
             contentDescription = strings.getString(R.string.i18n_input_hw_bottom_actions_desc)
             addView(control("", strings.getString(R.string.i18n_input_hw_language_switch_desc)) { modes.nextShort() }
-                .apply { icon = androidx.core.content.ContextCompat.getDrawable(materialContext, R.drawable.ic_baseline_language_24); iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START; iconPadding = 0; setOnLongClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this, longPress = true); modes.picker(); true } }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                .apply {
+                    icon = androidx.core.content.ContextCompat.getDrawable(materialContext, R.drawable.ic_baseline_language_24)
+                    iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                    iconPadding = 0
+                    setOnLongClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this); modes.picker(); true }
+                    bar.controls.bind(this, KeyRef("handwriting", "world"))
+                }, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(centerKey(), LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(control("", strings.getString(R.string.i18n_input_hw_x_desc)) {
                 if (pad.hasInk()) pad.undo() else service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
@@ -269,7 +279,8 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                     remove = { if (pad.hasInk()) pad.undo() else { draft.undo(); draftMessage() } },
                     clear = { draft.clear(); pad.clear(); draftMessage() },
                     done = {}, editorDelete = { service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) })
-                setOnTouchListener { _, event -> gesture.touch(event) }
+                bar.controls.bind(this, KeyRef("handwriting", "back"), original = gesture::original,
+                    native = gesture::touch, capture = gesture::captureSource, finish = gesture::cancel)
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         return LinearLayout(context).apply {

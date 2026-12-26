@@ -76,7 +76,11 @@ def main():
         manifest["dictionaries"][name] = {"entries": len(records(text.read_text())), "source_sha256": digest(source), "sha256": digest(binary), "score": 0}
     daily = args.assets / "dictionaries/daily-vocabulary.tsv"
     rows = [tuple(line.split("\t")[:2]) for line in daily.read_text().splitlines()[1:]]
-    (args.output / "abbreviation-conflicts.json").write_text(json.dumps(collisions(rows), ensure_ascii=False, indent=2) + "\n")
+    reports = Path(__file__).resolve().parents[2] / "app/build/reports/lexicon"
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "abbreviation-conflicts.json").write_text(
+        json.dumps(collisions(rows), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     legacy = args.output / "legacy-v042-defaults.txt"
     legacy.write_bytes((args.assets / "dictionaries/daily-customphrase").read_bytes())
     (args.output / "defaults-v043.txt").write_text("kbky,1=可不可以\n", encoding="utf-8")

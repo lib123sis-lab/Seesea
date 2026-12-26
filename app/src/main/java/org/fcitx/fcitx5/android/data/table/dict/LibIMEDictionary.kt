@@ -23,19 +23,21 @@ class LibIMEDictionary(file: File) : Dictionary() {
     }
 
     override fun toTextDictionary(dest: File): TextDictionary {
-        ensureTxt(dest)
-        TableManager.tableDictConv(
-            file.absolutePath,
-            dest.absolutePath,
-            TableManager.MODE_BIN_TO_TXT
-        )
+        writeText(dest) { stage ->
+            TableManager.tableDictConv(
+                file.absolutePath,
+                stage.absolutePath,
+                TableManager.MODE_BIN_TO_TXT
+            )
+        }
         return TextDictionary(dest)
     }
 
     override fun toLibIMEDictionary(dest: File): LibIMEDictionary {
-        ensureBin(dest)
-        TableManager.checkTableDictFormat(file.absolutePath)
-        file.copyTo(dest)
+        writeBinary(dest) { stage ->
+            TableManager.checkTableDictFormat(file.absolutePath)
+            file.copyTo(stage, overwrite = true)
+        }
         return LibIMEDictionary(dest)
     }
 }

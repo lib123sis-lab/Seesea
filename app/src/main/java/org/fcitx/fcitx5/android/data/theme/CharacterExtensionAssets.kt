@@ -225,12 +225,16 @@ object CharacterExtensionAssets {
      * equal frames laid out 4x2. Kept as the fallback for action names that have no v1 sheet.
      */
     private fun decodeToolSheetBlocking(app: Context, character: String, tool: String) {
-        val path = "$ROOT_V2/$character/${tool}_8f.webp"
-        val key = "$path@$SAMPLE"
+        // Same pixels as thinking, but retain the tool's own frame timing and loop policy.
+        val shared = character == "nankanhai" && tool == "handwriting"
+        val path = if (shared) "$ROOT/$character/animations/thinking_8f.webp"
+            else "$ROOT_V2/$character/${tool}_8f.webp"
+        val key = toolKey(character, tool)
         if (sheets.get(key) != null || !loading.add(key)) return
         try {
-            if (!assetExists(app, path)) return
-            val bitmap = app.assets.open(path).use { stream ->
+            val cached = if (shared) sheets.get(sheetKey(character, "thinking")) else null
+            if (cached == null && !assetExists(app, path)) return
+            val bitmap = cached?.bitmap ?: app.assets.open(path).use { stream ->
                 BitmapFactory.decodeStream(stream, null, BitmapFactory.Options().apply { inSampleSize = SAMPLE })
             } ?: return
             val columns = if (bitmap.width == bitmap.height * 2) 4 else TOOL_FRAMES

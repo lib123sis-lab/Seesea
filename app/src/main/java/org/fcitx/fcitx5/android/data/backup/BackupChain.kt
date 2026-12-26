@@ -57,9 +57,8 @@ internal object BackupChain {
         parent.validate()
         val manifestFile = File(directory, "manifest.json")
         require(manifestFile.isFile && manifestFile.length() in 1..2097152)
-        val target = Json.decodeFromString<BackupManifest>(manifestFile.readText())
-        BackupSchema.validate(target, pkg, version)
-        BackupArchive.checkedArchiveBytes(target.entries.sumOf { it.bytes }, manifestFile.length().toInt())
+        val target = BackupSchema.admit(manifestFile.readText(), pkg, version).contents
+        BackupArchive.checkedArchiveBytes(target.values.sumOf { it.bytes }, manifestFile.length().toInt())
         val tmp = File.createTempFile("parent-", ".tmp", cache)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -81,18 +80,16 @@ internal object BackupChain {
             }
             BackupImportPreparation.prepare(tmp.inputStream(), cache, pkg, checkCancelled = cancel,
                 currentVersionCode = version, lookup = lookup, depth = depth + 1).use { session ->
-                val prior = session.inspected
-                val inherited = prior.manifest.entries.toHashSet()
+                val inherited = session.verifiedContents()
                 // The target manifest is authoritative. Deleted entries are never copied forward.
-                for (entry in target.entries) {
+                for ((name, entry) in target) {
                     cancel()
-                    val name = BackupSchema.name(entry.root, entry.path)
                     val file = File(directory, name)
                     require(file.canonicalFile == file.absoluteFile &&
                         file.path.startsWith(directory.path + File.separator))
                     if (file.exists()) continue
-                    require(entry in inherited) { "增量备份缺失变更文件" }
-                    val source = prior.files.getValue(name)
+                    require(inherited[name] == entry) { "增量备份缺失变更文件" }
+                    val source = session.verifiedFile(name)
                     val folder = requireNotNull(file.parentFile)
                     check(folder.isDirectory || folder.mkdirs())
                     check(source.renameTo(file))

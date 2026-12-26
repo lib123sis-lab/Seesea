@@ -10,27 +10,30 @@ import org.fcitx.fcitx5.android.data.theme.ThemeManager
 
 /** Existing registered UI preferences only; runtime/internal, online consent and trust identity are excluded. */
 object AndroidBackupPreferences {
-    internal val extraKeys = mapOf(
-        BackupTypingControls.STORE to BackupTypingControls.rules.keys,
-        "input-tools" to setOf("mode", "nine-key", "handwriting-pause-ms", "nine_key_pinned_candidates"),
-        "nine-key-segmentation" to setOf("locks"),
-        "input-toolbar" to (ToolbarSettingsRestore.liftRules.keys + setOf("hidden", "order", "grid-hidden", "grid-order", "autoAfterCommit")),
-        LegacyToolbarVisibilitySchema.STORE to LegacyToolbarVisibilitySchema.KEYS,
-        "key_customizations" to (setOf("entries") + org.fcitx.fcitx5.android.data.keycustom.BarBindings.keys),
-        "handwriting-menu" to setOf("order", "hidden")
-    )
+    internal val extraKeys = AndroidBackupRestoreRules.extras.mapValues { it.value.keys }
 
-    internal fun uiProviders(): List<ManagedPreferenceProvider> {
+    internal fun uiProviders(group: AndroidKeyboardSettingsRestore.Group): List<ManagedPreferenceProvider> {
         val prefs = AppPrefs.getInstance()
-        return listOf(prefs.keyboard, prefs.candidates, prefs.clipboard, prefs.symbols, prefs.advanced, prefs.personal, ThemeManager.prefs)
+        return when (group) {
+            AndroidKeyboardSettingsRestore.Group.INPUT ->
+                listOf(prefs.keyboard, prefs.candidates, prefs.symbols, prefs.personal, prefs.advanced)
+            AndroidKeyboardSettingsRestore.Group.APPEARANCE -> listOf(ThemeManager.prefs)
+            AndroidKeyboardSettingsRestore.Group.CLIPBOARD -> listOf(prefs.clipboard)
+        }
     }
 
+    internal fun uiProviders() = AndroidKeyboardSettingsRestore.Group.entries.flatMap { uiProviders(it) }
+
+    // The destination detects its own device workaround. A portable backup cannot override it.
+    internal fun portablePreferences(providers: List<ManagedPreferenceProvider>) =
+        providers.flatMap { it.managedPreferences.values }.filterNot { it.key == "vivo_keypress_workaround" }
+
     fun allowedKeys(): Map<String, Set<String>> = extraKeys +
-        ("default" to uiProviders().flatMap { it.managedPreferences.values }.map { it.key }.toSet())
+        ("default" to portablePreferences(uiProviders()).map { it.key }.toSet())
 
     fun capture(context: Context): ByteArray {
         // Explicit providers: do not automatically migrate keys registered by a future credential provider.
-        val registered = uiProviders().flatMap { it.managedPreferences.values }
+        val registered = portablePreferences(uiProviders())
         return capture(registered, BackupTypingControls.capture(context)) {
             context.getSharedPreferences(it, Context.MODE_PRIVATE)
         }

@@ -13,7 +13,7 @@ package org.fcitx.fcitx5.android.input.candidates
  * 本类不碰 Android API：表解析、归一化、排名与缓存都能在 JVM 单测里直接构造。
  */
 internal class SyllableCharIndex(
-    private val table: Map<String, List<String>>,
+    val table: Map<String, List<String>>,
     private val cacheSize: Int = CACHE_SIZE,
 ) {
 

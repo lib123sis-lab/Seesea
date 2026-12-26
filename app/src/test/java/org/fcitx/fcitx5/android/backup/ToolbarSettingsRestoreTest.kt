@@ -11,6 +11,10 @@ class ToolbarSettingsRestoreTest {
     private fun plan(values: Map<String, Any>) = ToolbarSettingsRestore.decode(
         BackupPreferenceValues.encode(mapOf("input-toolbar" to values, "other" to mapOf("untouched" to "SYNTHETIC")), allowed), allowed)
     @Test fun liftShortcutsUseOnlyToolbarActionsAndBoundedHeights() {
+        val settings = mapOf("lift-left" to "settings", "lift-right" to "system-settings",
+            "ink-center" to "night", "order" to """["layout","night"]""",
+            "grid-order" to """["system-settings","manager"]""", "grid-hidden" to setOf("system-settings"))
+        assertEquals(settings, plan(settings).values)
         val values = mapOf("lift-left" to "translation", "lift-right" to "layout",
             "lift-portrait" to 48, "lift-landscape" to 32)
         assertEquals(values, plan(values).values)

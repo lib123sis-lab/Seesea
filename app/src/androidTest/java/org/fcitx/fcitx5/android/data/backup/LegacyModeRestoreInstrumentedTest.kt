@@ -16,6 +16,25 @@ import java.security.MessageDigest
 @RunWith(AndroidJUnit4::class)
 class LegacyModeRestoreInstrumentedTest {
     @Test
+    fun retiredPauseDoesNotChangeCurrentSettingsOrHideUsableMode() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = IsolatedCandidateTestContext(instrumentation.targetContext)
+        try {
+            val tools = context.getSharedPreferences("input-tools", Context.MODE_PRIVATE)
+            check(tools.edit().putString("nine_key_pinned_candidates", "23\t测试").commit())
+            val values = mapOf("input-tools" to mapOf("mode" to "ENGLISH", "handwriting-pause-ms" to 1800L))
+            val bytes = BackupPreferenceValues.encode(values, values.mapValues { it.value.keys })
+            val plan = AndroidKeyboardSettingsRestore.plan(bytes, AndroidKeyboardSettingsRestore.Group.INPUT)
+            instrumentation.runOnMainSync {
+                assertEquals(1, AndroidKeyboardSettingsRestore.apply(context, plan))
+            }
+            assertEquals("ENGLISH", tools.getString("mode", null))
+            assertEquals("23\t测试", tools.getString("nine_key_pinned_candidates", null))
+            assertEquals(false, tools.contains("handwriting-pause-ms"))
+        } finally { context.close() }
+    }
+
+    @Test
     fun restoredLegacyModeTakesEffectInRealStore() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = IsolatedCandidateTestContext(instrumentation.targetContext)

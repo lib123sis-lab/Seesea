@@ -309,18 +309,6 @@
     <string name="english_habits_title">英文句首与句后空格</string>
     <string name="english_habits_summary">句首自动大写，句末标点后自动补空格</string>
     <string name="key_custom_title">按键自定义</string>
-    <string name="key_custom_add">添加按键自定义</string>
-    <string name="key_custom_empty_summary">挑一个键，把它的长按符号换成你常用的一组</string>
-    <string name="key_custom_row_title">键「%1$s」</string>
-    <string name="key_custom_key_label">哪个键</string>
-    <string name="key_custom_key_hint">键面上的字符，比如 q</string>
-    <string name="key_custom_popup_label">长按弹出（英文逗号分隔，可留空）</string>
-    <string name="key_custom_popup_hint">比如 ★, ☆, ~</string>
-    <string name="key_custom_double_label">连按两下</string>
-    <string name="key_custom_double_none">什么都不做</string>
-    <string name="key_custom_double_text">输入一句话</string>
-    <string name="key_custom_double_action">打开一个功能</string>
-    <string name="key_custom_text_hint">比如 abc@qq.com</string>
     <string name="key_custom_desc_popup">长按：%1$s</string>
     <string name="key_custom_desc_double_text">连按两下输入：%1$s</string>
     <string name="key_custom_desc_double_action">连按两下打开：%1$s</string>
@@ -330,14 +318,6 @@
     <string name="key_custom_action_voice">语音输入</string>
     <string name="key_custom_action_status">状态区</string>
     <string name="key_custom_action_symbols">符号面板</string>
-    <string name="key_custom_edit">编辑按键自定义</string>
-    <string name="key_custom_delete">删除</string>
-    <string name="key_custom_delete_confirm">删除「%1$s」的自定义？</string>
-    <string name="key_custom_err_empty_key">请先填要改哪个键</string>
-    <string name="key_custom_err_key_too_long">键名太长了</string>
-    <string name="key_custom_err_too_many">最多自定义 %1$d 个键</string>
-    <string name="key_custom_err_popup_long">符号太长了，一个符号别超过 4 个字符</string>
-    <string name="key_custom_err_text_long">一句话最多 %1$d 个字符</string>
     <string name="settings_emoji_title">表情和符号</string>
     <!-- 主题图库分组与全屏预览 -->
     <string name="theme_group_my_themes">我的主题</string>

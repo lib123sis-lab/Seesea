@@ -55,6 +55,8 @@ class NativeSentencePresentationTest {
         )
         assertNull(presentation.focusedFirstPage(snapshot + "你", sequenceOf(original, "你", "理想")))
         assertNull(presentation.focusedFirstPage(snapshot - original, sequenceOf("理想")))
+        val reordered = listOf("您现在有空吗") + snapshot
+        assertNull(presentation.focusedFirstPage(reordered, sequenceOf(original, weak)))
         assertEquals(listOf(weak, supported), presentation.words)
 
         val noPositiveEvidence = NativeSentencePresentation.fromExactReadings(listOf(original), listOf(weak)) { _, _ -> false }

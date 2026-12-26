@@ -36,6 +36,9 @@ import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.Reload
 import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.ThemeList
 import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.ToolbarManager
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
+import org.fcitx.fcitx5.android.input.toolbar.LiftTools
 import org.fcitx.fcitx5.android.input.modes.InputModeController
 import org.fcitx.fcitx5.android.input.wm.InputWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
@@ -81,6 +84,10 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
             StatusAreaEntry.Android(context.getString(R.string.custom_ink_surface), R.drawable.ic_baseline_edit_24, StatusAreaEntry.Android.Type.Handwriting),
             StatusAreaEntry.Android(context.getString(R.string.hy_translate), R.drawable.ic_hy_translation, StatusAreaEntry.Android.Type.Translation),
             StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_calculator), R.drawable.ic_calculator, StatusAreaEntry.Android.Type.Calculator),
+            StatusAreaEntry.Android(context.getString(R.string.toolbar_day_night),
+                LiftTools.icon(ToolbarLayout.NIGHT_ID), StatusAreaEntry.Android.Type.DayNight),
+            StatusAreaEntry.Android(context.getString(R.string.toolbar_system_settings),
+                LiftTools.icon(ToolbarLayout.SYSTEM_SETTINGS_ID), StatusAreaEntry.Android.Type.SystemSettings),
             StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_voice), R.drawable.ic_baseline_keyboard_voice_24, StatusAreaEntry.Android.Type.Voice)
         )
     }
@@ -96,7 +103,11 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     private val adapter: StatusAreaAdapter by lazy {
         object : StatusAreaAdapter() {
-            override fun onToolHold(id: String) = common.holdButton(id) { AppUtil.launchMainToThemeList(context) }
+            override fun onToolHold(id: String): Boolean {
+                if (id != ToolbarLayout.NIGHT_ID) return common.holdButton(id) { AppUtil.launchMainToThemeList(context) }
+                ToolbarActions.chooseAppearance(context, service) { if (visible) refreshEntries() }
+                return true
+            }
             override fun onItemClick(view: View, entry: StatusAreaEntry) {
                 when (entry) {
                     is StatusAreaEntry.Fcitx -> {
@@ -175,6 +186,8 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                             modes.toggleLayout()
                         }
                         StatusAreaEntry.Android.Type.Calculator -> modes.calculator()
+                        StatusAreaEntry.Android.Type.DayNight -> ToolbarActions.toggleAppearance()
+                        StatusAreaEntry.Android.Type.SystemSettings -> ToolbarActions.openSystemSettings(service)
                         StatusAreaEntry.Android.Type.Voice -> modes.voice()
                     }
                 }
@@ -234,7 +247,14 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     val view by lazy {
         context.recyclerView {
-            theme.bind(this) { _, palette -> if (this@StatusAreaWindow.visible) post { if (this@StatusAreaWindow.visible) updateBackdrop(palette) } }
+            theme.bind(this) { _, palette ->
+                if (this@StatusAreaWindow.visible) post {
+                    if (this@StatusAreaWindow.visible) {
+                        updateBackdrop(palette)
+                        refreshEntries()
+                    }
+                }
+            }
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, oldRight, ob ->
                 if (this@StatusAreaWindow.visible && (r - l != oldRight - ol || b - t != ob - ot))
                     updateBackdrop(this@StatusAreaWindow.theme)
@@ -261,6 +281,8 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
         adapter.entries = ToolbarPreferences.visibleGrid(context, entries.keys.toList())
             .mapNotNull(entries::get).map { entry ->
                 when (entry.stableId) {
+                    ToolbarLayout.NIGHT_ID -> StatusAreaEntry.Android(
+                        entry.label, LiftTools.icon(ToolbarLayout.NIGHT_ID), StatusAreaEntry.Android.Type.DayNight)
                     "layout" -> StatusAreaEntry.Android(
                         context.getString(modes.currentChineseLayout().labelRes),
                         R.drawable.ic_baseline_keyboard_24, StatusAreaEntry.Android.Type.Layout)
@@ -294,45 +316,9 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                 // Item 4: remember that this exit was intentional so the IME can come back
                 // when the settings activity finishes instead of staying hidden.
                 service.requestResumeAfterExternalActivity()
-                AppUtil.launchMain(context)
+                AppUtil.launchSettingsHome(context)
             }
 
-        }
-    }
-
-    private val nightButton by lazy {
-        val options = context.resources.getStringArray(R.array.i18n_misc_appearance_options)
-        fun refresh(button: ToolButton) {
-            val appearance = ThemeManager.appearanceMode
-            val icon = when (appearance) {
-                ThemePrefs.PenguinAppearance.Auto -> R.drawable.ic_theme_follow_system_24
-                ThemePrefs.PenguinAppearance.Light -> R.drawable.ic_baseline_light_mode_24
-                ThemePrefs.PenguinAppearance.Dark -> R.drawable.ic_baseline_dark_mode_24
-            }
-            button.setIcon(icon)
-            button.contentDescription = context.getString(
-                R.string.i18n_misc_night_cycle, options[appearance.ordinal], options[appearance.next().ordinal],
-            )
-        }
-        ToolButton(context, R.drawable.ic_theme_follow_system_24, theme).apply {
-            theme.bind(this) { button, _ -> refresh(button) }
-            refresh(this)
-            setOnClickListener {
-                ThemeManager.cycleAppearance()
-                refresh(this)
-            }
-            setOnLongClickListener {
-                val session = service.inputSessionId
-                service.showDialog(org.fcitx.fcitx5.android.ui.common.materialDialogBuilder(context).setTitle(context.getString(R.string.i18n_misc_theme_appearance))
-                    .setSingleChoiceItems(options, ThemeManager.appearanceMode.ordinal) { dialog, index ->
-                        if (service.inputSessionId == session) {
-                            ThemeManager.setAppearance(ThemePrefs.PenguinAppearance.entries[index])
-                            refresh(this)
-                        }
-                        dialog.dismiss()
-                    }.setNegativeButton(android.R.string.cancel, null).create())
-                true
-            }
         }
     }
 
@@ -340,7 +326,6 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
         context.horizontalLayout {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             addView(blurControl, android.widget.LinearLayout.LayoutParams(0, dp(48), 1f))
-            add(nightButton, lParams(dp(48), dp(48)))
             add(settingsButton, lParams(dp(48), dp(48)))
         }
     }

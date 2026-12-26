@@ -60,18 +60,20 @@ class LibIMEDictionary(file: File) : PinyinDictionary() {
     }
 
     override fun toTextDictionary(dest: File): TextDictionary {
-        ensureTxt(dest)
-        PinyinDictManager.pinyinDictConv(
-            file.absolutePath,
-            dest.absolutePath,
-            PinyinDictManager.MODE_BIN_TO_TXT
-        )
+        writeText(dest) { stage ->
+            PinyinDictManager.pinyinDictConv(
+                file.absolutePath,
+                stage.absolutePath,
+                PinyinDictManager.MODE_BIN_TO_TXT
+            )
+        }
         return TextDictionary(dest)
     }
 
     override fun toLibIMEDictionary(dest: File): LibIMEDictionary {
-        ensureBin(dest)
-        file.copyTo(dest)
+        writeBinary(dest) { stage ->
+            file.copyTo(stage, overwrite = true)
+        }
         return LibIMEDictionary(dest)
     }
 

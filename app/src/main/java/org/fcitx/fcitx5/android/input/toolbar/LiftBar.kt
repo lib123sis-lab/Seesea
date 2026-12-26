@@ -13,6 +13,9 @@ import kotlin.math.roundToInt
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
+import org.fcitx.fcitx5.android.input.bar.ControlGestures
 import org.fcitx.fcitx5.android.data.theme.*
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import splitties.dimensions.dp
@@ -29,7 +32,8 @@ internal class LiftBar(
     private val service: FcitxInputMethodService,
     theme: Theme,
     private val resize: () -> Unit,
-    private val runTool: (String) -> Unit
+    private val runTool: (String) -> Unit,
+    private val controls: ControlGestures
 ) : FrameLayout(service) {
     private val store = ToolbarPreferences.preferences(context)
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -38,6 +42,11 @@ internal class LiftBar(
             resize()
         }
     }
+    private val gripKey = KeyRef("bar", "liftHandle")
+    internal val grip: FrameLayout
+    private val indicator = View(context).apply { isDuplicateParentStateEnabled = true }
+    private val leftKey = KeyRef("bar", "liftL")
+    private val rightKey = KeyRef("bar", "liftR")
     private val left = shortcut(Gravity.LEFT, theme)
     private val right = shortcut(Gravity.RIGHT, theme)
     private var preview: Int? = null
@@ -51,8 +60,8 @@ internal class LiftBar(
     }
 
     init {
-        val grip = object : FrameLayout(context) {
-            private val slop = (ViewConfiguration.get(context).scaledTouchSlop / 2).coerceAtLeast(1)
+        val slop = (ViewConfiguration.get(context).scaledTouchSlop / 2).coerceAtLeast(1)
+        grip = object : FrameLayout(context) {
             private var origin = 0f
             private var initial = 0
             private var horizontal = false
@@ -68,6 +77,7 @@ internal class LiftBar(
             }
 
             override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (!isEnabled && event.actionMasked != MotionEvent.ACTION_CANCEL) return false
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         preview = null
@@ -99,12 +109,14 @@ internal class LiftBar(
 
             override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(info)
+                if (!isEnabled) return
                 info.isScrollable = true
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
             }
 
             override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
+                if (!isEnabled) return false
                 val next = when (action) {
                     AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> maxOf(16, requestedDp()) + 4
                     AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> requestedDp() - 4
@@ -115,8 +127,8 @@ internal class LiftBar(
             }
         }
         grip.contentDescription = context.getString(R.string.lift_title)
-        grip.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        val indicator = View(context).apply { isDuplicateParentStateEnabled = true }
+        controls.bindHandle(grip, gripKey, slop)
+        refreshHandle()
         theme.bind(indicator) { view, palette ->
             view.background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(2).toFloat()
@@ -140,18 +152,26 @@ internal class LiftBar(
         scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         setPadding(dp(8), dp(3), dp(8), dp(3))
         theme.bind(this) { view, palette ->
-            view.imageTintList = ColorStateList.valueOf(palette.barInk)
+            view.imageTintList = ColorStateList.valueOf(LiftTools.shortcutInk(palette))
+            // The full-height view is a hit target only. Never stretch a key face with the lift.
             view.background = android.graphics.drawable.RippleDrawable(
-                ColorStateList.valueOf(palette.keyPressHighlightColor), null, null)
+                ColorStateList.valueOf(palette.keyPressHighlightColor), null, null
+            ).apply { radius = view.dp(22) }
         }
         setOnLongClickListener {
             LiftTools.configure(context, edge == Gravity.LEFT) { service.showDialog(it) }
             true
         }
+        controls.bind(this, if (edge == Gravity.LEFT) leftKey else rightKey)
         this@LiftBar.addView(this, LayoutParams(dp(54), LayoutParams.MATCH_PARENT, edge or Gravity.CENTER_VERTICAL).apply {
             leftMargin = dp(12)
             rightMargin = dp(12)
         })
+    }
+
+    fun refreshHandle() {
+        val mode = controls.refreshHandle(grip, gripKey)
+        indicator.visibility = if (mode == HandleMode.ENABLED) VISIBLE else INVISIBLE
     }
 
     fun requestedDp() = preview ?: LiftTools.height(context, landscape)
@@ -159,6 +179,7 @@ internal class LiftBar(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         store.registerOnSharedPreferenceChangeListener(listener)
+        refreshHandle()
         refresh()
     }
 
@@ -187,8 +208,10 @@ internal class LiftBar(
         val options = LiftTools.labels(context)
         for (button in listOf(left, right)) {
             val id = LiftTools.selected(context, button === left, options.keys)
-            button.contentDescription = options[id]
-            button.setImageResource(LiftTools.icon(id))
+            val ref = if (button === left) leftKey else rightKey
+            val shortcut = LiftTools.shortcut(context, ref, id, options)
+            button.contentDescription = shortcut.description
+            button.setImageDrawable(shortcut.icon)
             button.setOnClickListener {
                 if (id == "script") service.postFcitxJob {
                     statusArea().firstOrNull { it.icon.startsWith("fcitx-chttrans") }?.let { activateAction(it.id) }

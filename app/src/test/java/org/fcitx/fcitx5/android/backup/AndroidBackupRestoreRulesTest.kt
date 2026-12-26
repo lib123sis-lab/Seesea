@@ -40,13 +40,13 @@ class AndroidBackupRestoreRulesTest {
         decoded(mapOf("default" to mapOf("appearance" to "Dark")), rules)
         rejects { decoded(mapOf("default" to mapOf("appearance" to "Unrecognized")), rules) }
     }
-    @Test fun extrasValidateRealModePauseAndOrderFormatsAndExcludeConsentOrKeys() {
+    @Test fun extrasValidateRealModeAndOrderFormatsAndExcludeRetiredSettings() {
         val rules = AndroidBackupRestoreRules.rules(emptyList(), emptyList())
         assertEquals(AndroidBackupPreferences.extraKeys, rules.filterKeys { it != "default" }.mapValues { it.value.keys })
-        decoded(mapOf("input-tools" to mapOf("mode" to "HANDWRITING", "handwriting-pause-ms" to 1100L),
+        decoded(mapOf("input-tools" to mapOf("mode" to "HANDWRITING"),
             "input-toolbar" to mapOf("order" to "[\"translation\",\"clipboard\"]", "hidden" to setOf("voice"))), rules)
         rejects { decoded(mapOf("input-tools" to mapOf("mode" to "UNKNOWN")), rules) }
-        rejects { decoded(mapOf("input-tools" to mapOf("handwriting-pause-ms" to 3001L)), rules) }
+        assertFalse("handwriting-pause-ms" in rules.getValue("input-tools"))
         rejects { decoded(mapOf("input-toolbar" to mapOf("order" to "[1]")), rules) }
         rejects { decoded(mapOf("input-toolbar" to mapOf("order" to "[\"voice\",\"voice\"]")), rules) }
         assertFalse(rules.containsKey("deepl-settings"))
@@ -56,12 +56,68 @@ class AndroidBackupRestoreRulesTest {
         rejects { AndroidBackupRestoreRules.rules(listOf(ManagedPreference.PInt(store, "unbounded", 16)), emptyList()) }
         rejects { AndroidBackupRestoreRules.rules(listOf(ManagedPreference.PFloat(store, "unbounded-float", 1f)), emptyList()) }
     }
-    @Test fun legacyToolbarVisibilityKeepsHistoricalBooleanKeysAndAllowsMissingFields() {
+    @Test fun hiddenLayoutLimitsAgreeWithTheToolbarImporter() {
         val rules = AndroidBackupRestoreRules.rules(emptyList(), emptyList())
-        val legacy = "toolbar-visibility-v1"
-        assertEquals(setOf("Penguin", "Clipboard", "Calculator", "Voice"), rules.getValue(legacy).keys)
-        val values = mapOf("Penguin" to false, "Clipboard" to true, "Voice" to false)
-        assertEquals(values, decoded(mapOf(legacy to values), rules).getValue(legacy))
-        rejects { decoded(mapOf(legacy to mapOf("Voice" to "false")), rules) }
+        val ids = (1..128).map { "tool$it" }.toSet()
+        decoded(mapOf("input-toolbar" to mapOf("hidden" to ids)), rules)
+        rejects { decoded(mapOf("input-toolbar" to mapOf("hidden" to (ids + "overflow"))), rules) }
+    }
+    @Test fun disabledProvidersAndInvalidSiblingEntriesDoNotBlockCurrentSettings() {
+        val rules = AndroidBackupRestoreRules.rules(listOf(ManagedPreference.PBool(store, "enabled", false)), emptyList())
+        assertFalse("toolbar-visibility-v1" in rules)
+        assertFalse("handwriting-menu" in rules)
+        val raw = """{"schemaVersion":1,"entries":[
+          {"store":"default","key":"enabled","type":"boolean","value":"true"},
+          {"store":"default","key":"api-token","type":"string","value":"ignored"},
+          {"store":"input-tools","key":"handwriting-pause-ms","type":"long","value":"1800"},
+          {"store":"input-tools","key":"mode","type":"string","value":"RETIRED"},
+          {"store":"input-toolbar","key":"lift-portrait","type":"integer","value":"9999"},
+          {"store":"input-toolbar","key":"grid-order","type":"string","value":"broken"},
+          {"store":"input-toolbar","key":"autoAfterCommit","type":"boolean","value":"false"},
+          {"store":"input-toolbar","key":"lift-landscape","type":"integer","value":"invalid"},
+          {"store":"input-toolbar","key":"order","type":"string","value":"[]"},
+          {"store":"input-toolbar","key":"order","type":"string","value":"[]"},
+          {"store":"input-toolbar","key":"hidden","type":"invalid","value":{}},
+          {"store":"typing-controls","key":"density","type":"future","value":"new"}
+        ]}""".toByteArray()
+        val admitted = BackupPreferenceRules.decode(raw, rules, skipUnknown = true)
+        assertEquals(mapOf("default" to mapOf("enabled" to true), "input-toolbar" to mapOf("autoAfterCommit" to false)), admitted)
+        rejects { BackupPreferenceRules.decode(raw, rules) }
+    }
+
+    @Test fun oldActionsAreRemovedIndividuallyWithoutClearingCurrentBindings() {
+        val ok = """["bar","dots","TAP","tool","voice"]"""
+        val retired = """["bar","dots","HOLD","tool","pair"]"""
+        val unknown = """["bar","dots","UP","tool","not-registered"]"""
+        fun custom(raw: String): String {
+            val source = mapOf("key_customizations" to mapOf("entries" to raw))
+            val bytes = BackupPreferenceValues.encode(source, source.mapValues { it.value.keys })
+            return AndroidToolbarSettingsRestore.plan(bytes, customOnly = true)
+                .values.getValue("key_customizations").getValue("entries") as String
+        }
+        assertEquals("v2\n[$ok]", custom("v2\n[$retired,$unknown,$ok]"))
+        rejects { custom("v2\n[$retired,$unknown]") }
+        rejects { custom("v2\n[]") }
+        val old = custom("a\t\ta:voice\nb\t\ta:retired")
+        assertTrue(old.contains("voice"))
+        assertFalse(old.contains("retired"))
+    }
+
+    @Test fun unknownToolbarItemsNeverReplaceValidLayoutWithAnEmptyOrder() {
+        val source = mapOf("input-toolbar" to mapOf("order" to "[\"obsolete\"]",
+            "grid-order" to "[\"voice\",\"removed\",\"manager\"]", "hidden" to setOf("voice", "removed")))
+        val bytes = BackupPreferenceValues.encode(source, source.mapValues { it.value.keys })
+        val restored = AndroidToolbarSettingsRestore.plan(bytes).values.getValue("input-toolbar")
+        assertFalse("order" in restored)
+        assertEquals("[\"voice\",\"manager\"]", restored["grid-order"])
+        assertEquals(setOf("voice"), restored["hidden"])
+    }
+
+    @Test fun legacyHoldFlagsDoNotReplaceCurrentGesturesButLayoutPairStillImports() {
+        val source = mapOf("key_customizations" to mapOf("hold_more" to "voice", "layout_pair" to "pinyin_9,wubi"))
+        val bytes = BackupPreferenceValues.encode(source, source.mapValues { it.value.keys })
+        val restored = AndroidToolbarSettingsRestore.plan(bytes, customOnly = true).values
+        assertEquals(mapOf("layout_pair" to "pinyin_9,wubi"), restored["key_customizations"])
+        assertFalse("hold_more" in AndroidBackupPreferences.extraKeys.getValue("key_customizations"))
     }
 }

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.text.format.Formatter
 import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -18,17 +17,13 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.update.AndroidRelease
 import org.fcitx.fcitx5.android.data.update.UpdateService
-import org.fcitx.fcitx5.android.data.update.UpdatePlan
 import org.fcitx.fcitx5.android.data.update.UpdateChecks
-import org.fcitx.fcitx5.android.ui.common.glassDialogBuilder
 
 internal class UpdatePreference(private val host: Fragment) : Preference(host.requireContext()) {
     private var task: Job? = null
-    private var dialog: androidx.appcompat.app.AlertDialog? = null
     private var ready: File? = null
 
     init {
@@ -55,8 +50,6 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
     }
 
     override fun onDetached() {
-        dialog?.dismiss()
-        dialog = null
         task?.cancel()
         observer?.cancel()
         super.onDetached()
@@ -102,41 +95,8 @@ internal class UpdatePreference(private val host: Fragment) : Preference(host.re
         setTitle(R.string.update_checking)
         setSummary(R.string.update_cancel)
         val update = withContext(Dispatchers.IO) { AndroidRelease.latest() }
-        val newer = update.newerThan(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
-        UpdateChecks.record(context, newer)
-        if (!newer) {
-            reset(context.getString(R.string.update_current))
-        } else if ("arm64-v8a" !in Build.SUPPORTED_ABIS) {
-            reset(context.getString(R.string.update_abi, update.label))
-        } else {
-            val delta = withContext(Dispatchers.IO) {
-                val source = File(context.applicationInfo.sourceDir)
-                val options = UpdatePlan.lookup(update.asset)?.deltas.orEmpty().filter { it.baseSize == source.length() }
-                if (options.isEmpty()) null else {
-                    val hash = UpdatePlan.fileHash(source)
-                    options.firstOrNull { it.base == hash }
-                }
-            }
-            reset(null)
-            val message = (if (delta != null) context.getString(R.string.update_delta,
-                Formatter.formatFileSize(context, update.asset.size)) + "\n" else "") +
-                context.getString(R.string.update_notes) + "\n" +
-                UpdateChecks.brief(update.notes)
-                    .ifBlank { context.getString(R.string.update_no_notes) } +
-                "\n\n" + context.getString(R.string.update_mirror)
-            dialog = glassDialogBuilder(context)
-                .setTitle(context.getString(R.string.update_download, update.label,
-                    Formatter.formatFileSize(context, delta?.size ?: update.asset.size)))
-                .setMessage(message)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.confirm_update) { _, _ ->
-                    try {
-                        UpdateService.start(context, update)
-                    } catch (_: RuntimeException) {
-                        reset(context.getString(R.string.update_failed))
-                    }
-                }.show()
-        }
+        val newer = UpdateChecks.record(context, update, manual = true)
+        reset(if (newer) null else context.getString(R.string.update_current))
     }
 
     private fun install(file: File) {

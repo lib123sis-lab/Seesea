@@ -16,6 +16,30 @@ import org.junit.Test
  * 两个问题同时存在了整版。这里用纯函数把两段顺序的解析与搬移钉死。
  */
 class ToolbarLayoutTest {
+    @Test fun extraToolsUpgradeWithoutChangingMainAndCanMoveBothWays() {
+        val savedMain = listOf("voice", "layout", "translation", "calculator")
+        val oldGrid = listOf("link", "clipboard", "penguin", "manager")
+        val main = ToolbarLayout.mainOrder(savedMain, oldGrid)
+        val grid = ToolbarLayout.gridOrder(oldGrid, main)
+        assertEquals(savedMain, main)
+        assertEquals(oldGrid.dropLast(1) + listOf("night", "system-settings", "manager"), grid)
+        assertEquals(ToolbarLayout.LIFT_TOOLS.distinct(), ToolbarLayout.LIFT_TOOLS)
+        assertTrue("settings" in ToolbarLayout.LIFT_TOOLS)
+        assertFalse("settings" in ToolbarLayout.TOOLS)
+        for (id in listOf("night", "system-settings")) {
+            assertTrue(id in ToolbarLayout.GRID_DEFAULT)
+            assertFalse(id in ToolbarLayout.MAIN_DEFAULT)
+            val (pinned, rest) = ToolbarLayout.moveAcross(main, grid, id, "order", 1)
+            val loaded = ToolbarLayout.mainOrder(pinned.toList(), rest.toList())
+            assertEquals(id, loaded[1])
+            assertEquals(main, ToolbarLayout.visible(setOf(id), loaded).dropLast(1))
+            val visibleGrid = ToolbarLayout.gridOrder(rest.toList(), loaded)
+            assertFalse(id in visibleGrid)
+            val (unpinned, returned) = ToolbarLayout.moveAcross(loaded, visibleGrid, id, "grid-order", 0)
+            assertEquals(main, unpinned.toList())
+            assertEquals(id, ToolbarLayout.gridOrder(returned.toList(), main).first())
+        }
+    }
     @Test fun filteredEditorKeepsCharacterAndHandwritingSlots() {
         val before = listOf("penguin", "clipboard", "ink-mode", "layout")
         val saved = ToolbarLayout.keepUnavailable(before, listOf("layout", "clipboard")) {
@@ -33,7 +57,7 @@ class ToolbarLayoutTest {
         assertEquals(main, ToolbarLayout.withInk(main, emptyList(), true))
         val (after, grid) = ToolbarLayout.moveAcross(main, listOf("manager"), "ink-mode", "grid-order", 0)
         assertEquals(old, ToolbarLayout.withInk(after.toList(), grid.toList(), true))
-        assertEquals(listOf("ink-mode", "manager"), ToolbarLayout.gridOrder(grid.toList(), old))
+        assertEquals(listOf("ink-mode", "night", "system-settings", "manager"), ToolbarLayout.gridOrder(grid.toList(), old))
     }
 
     @Test fun layoutSurvivesDragReloadAndMoveBack() {
@@ -72,7 +96,7 @@ class ToolbarLayoutTest {
             listOf("calculator", "clipboard", "link", "manager"),
             main
         )
-        assertEquals(listOf("calculator", "link", "manager"), grid)
+        assertEquals(listOf("calculator", "link", "night", "system-settings", "manager"), grid)
         assertTrue(main.none { it in grid })
     }
 
@@ -80,7 +104,7 @@ class ToolbarLayoutTest {
     fun gridOrderAlwaysEndsWithTheManagerEvenAfterMovingToolsAround() {
         val grid = ToolbarLayout.gridOrder(listOf("manager", "calculator"), emptyList())
         assertEquals("manager", grid.last())
-        assertEquals(listOf("calculator", "manager"), grid)
+        assertEquals(listOf("calculator", "night", "system-settings", "manager"), grid)
     }
 
     @Test

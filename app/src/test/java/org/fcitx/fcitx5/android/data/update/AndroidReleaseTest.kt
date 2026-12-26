@@ -3,6 +3,8 @@ package org.fcitx.fcitx5.android.data.update
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class AndroidReleaseTest {
     private val url = "https://github.com/lib123sis-lab/Seesea/releases/download/v0.70/Seesea-0.70-arm64-v8a.apk"
@@ -23,6 +25,28 @@ class AndroidReleaseTest {
         val body = "## Seesea\n\n### 0.70 更新（1422）\n\n- A\n- B\n\n### 安装\nolder"
         assertEquals("- A\n- B", AndroidRelease.summary(body, "0.70", 1422))
         assertEquals("new", AndroidRelease.summary("versionCode: 1422\nnew", "0.70", 1422))
+    }
+
+    @Test fun pendingSummarySurvivesProcessDeathAndFiltersStaleOrInvalidAssets() {
+        val update = AndroidRelease.parse(body).copy(code = 1422, notes = "改进手势\n优化输入")
+        val payload = Json.encodeToString(update)
+        assertEquals(update, UpdateChecks.pending(payload, "0.70", 1412))
+        assertNull(UpdateChecks.pending(payload, "0.70", 1422))
+        assertNull(UpdateChecks.pending(payload, "0.71", 1432))
+        assertNull(UpdateChecks.pending(payload.replace("github.com", "invalid.example"), "0.69", 1402))
+        assertNull(UpdateChecks.pending(payload.replace(digest, "short"), "0.69", 1402))
+        assertNull(UpdateChecks.pending(null, "0.69", 1402))
+        assertNull(UpdateChecks.pending("invalid", "0.69", 1402))
+    }
+
+    @Test fun summaryUsesOnlyDetectedBuildAndRemovesDownloadMarkup() {
+        val notes = "版本说明\n### 0.70 更新 (1422)\n- **手势**\n- [按键](https://example.org)\n---\n### 0.70 更新（1412）\n旧内容"
+        assertEquals("- 手势\n- 按键", AndroidRelease.summary(notes, "0.70", 1422))
+        val blank = "## 0.70 更新（1422）\n\n### 0.70 更新（1412）\n旧内容"
+        assertEquals("", AndroidRelease.summary(blank, "0.70", 1422))
+        val metadata = body.dropLast(1) + ""","body":"## 0.70 更新（1422）\n新内容"}"""
+        assertEquals(1422, AndroidRelease.parse(metadata).code)
+        assertEquals("新内容", AndroidRelease.parse(metadata).notes)
     }
 
     @Test fun compareNumericVersions() {

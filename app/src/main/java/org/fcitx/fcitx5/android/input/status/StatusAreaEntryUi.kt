@@ -4,6 +4,9 @@
  */
 package org.fcitx.fcitx5.android.input.status
 
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
 import android.graphics.Typeface
@@ -99,7 +102,8 @@ class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : U
     init { theme.bind(this) { ui, _ -> ui.lastEntry?.let(ui::setEntry) } }
     fun setEntry(entry: StatusAreaEntry) {
         lastEntry = entry
-        root.contentDescription = entry.label
+        root.contentDescription = if (entry.stableId == ToolbarLayout.NIGHT_ID)
+            ToolbarActions.appearanceDescription(ctx) else entry.label
         val contentColor =
             if (entry.active) theme.genericActiveForegroundColor else theme.keyTextColor
         if (entry.icon != 0) {

@@ -53,6 +53,17 @@ public class SceneFramePolicyTest {
         assertEquals(42L, typing.interval(42, 1201));
     }
 
+    @Test public void glassKeepsInputResponsiveWithoutChangingIdlePlayback() {
+        SceneFramePolicy.TypingBudget budget = new SceneFramePolicy.TypingBudget();
+        budget.tap(0);
+        assertEquals(42L, budget.interval(42, 10, true));
+        budget.tap(80);
+        assertEquals(125L, budget.interval(42, 90, true));
+        assertEquals(42L, budget.interval(42, 90, false));
+        assertEquals(0L, budget.interval(0, 90, true));
+        assertEquals(42L, budget.interval(42, 580, true));
+    }
+
     @Test public void reducedMotionWinsEvenUnderLoad() {
         assertEquals(0L, SceneFramePolicy.intervalMs(false, false));
         assertEquals(0L, SceneFramePolicy.intervalMs(false, true));

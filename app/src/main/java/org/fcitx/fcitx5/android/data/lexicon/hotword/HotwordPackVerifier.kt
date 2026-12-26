@@ -20,7 +20,7 @@
 package org.fcitx.fcitx5.android.data.lexicon.hotword
 
 import java.io.File
-import java.security.MessageDigest
+import org.fcitx.fcitx5.android.data.lexicon.packFileSha256
 
 /** Why an unpacked pack directory is not usable. */
 internal enum class HotwordPackProblem {
@@ -43,21 +43,7 @@ internal enum class HotwordPackProblem {
 internal object HotwordPackVerifier {
 
     /** SHA-256 of [file] as lowercase hex. */
-    fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        val bytes = digest.digest()
-        val out = StringBuilder(bytes.size * 2)
-        for (byte in bytes) out.append("%02x".format(byte))
-        return out.toString()
-    }
+    fun sha256(file: File): String = packFileSha256(file)
 
     /**
      * Read and parse `words.tsv`; null when the file is missing, oversized or malformed.

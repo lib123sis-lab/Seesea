@@ -12,7 +12,7 @@ object ToolbarSettingsRestore {
     private val shortcut = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
         choices = org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout.LIFT_TOOLS.toSet())
     internal val liftRules = mapOf(
-        "lift-left" to shortcut, "lift-right" to shortcut,
+        "lift-left" to shortcut, "lift-right" to shortcut, "ink-center" to shortcut,
         "lift-portrait" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, 0L..ToolbarLayout.LIFT_PORTRAIT_DP.toLong()),
         "lift-landscape" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, 0L..ToolbarLayout.LIFT_LANDSCAPE_DP.toLong())
     )

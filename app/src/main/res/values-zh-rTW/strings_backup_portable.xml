@@ -6,5 +6,4 @@
     <string name="backup_appearance">主題、鍵帽、字型與背景</string>
     <string name="backup_clipboard_settings">剪貼簿設定</string>
     <string name="backup_restore_selected">還原所選</string>
-    <string name="backup_selected_done">已還原所選資料</string>
 </resources>

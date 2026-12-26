@@ -30,7 +30,7 @@ class TextKeyboard(
     theme: Theme,
     layoutScope: KeyLayout = KeyLayout.PINYIN,
     private val language: KeyboardMode? = null
-) : BaseKeyboard(context, theme, withNumberRow(KeyCustomizer.apply(context, language?.let { directRows(it) } ?: Layout, layoutScope))) {
+) : BaseKeyboard(context, theme, withNumberRow(language?.let { directRows(it) } ?: Layout), layoutScope.modeId) {
 
     enum class CapsState { None, Once, Lock }
 
@@ -42,7 +42,7 @@ class TextKeyboard(
 
         const val Name = "Text"
 
-        private fun directRows(language: KeyboardMode): List<List<KeyDef>> {
+        internal fun directRows(language: KeyboardMode): List<List<KeyDef>> {
             if (language == KeyboardMode.Stroke) {
                 fun stroke(label: String, code: String) = KeyDef(
                     KeyDef.Appearance.Text(label, textSize = 21f, percentWidth = .5f),
@@ -220,6 +220,10 @@ class TextKeyboard(
         updatePunctuationKeys()
     }
 
+    internal fun showPendingPinyin() {
+        space.mainText.text = context.getString(R.string.personal_phonetic)
+    }
+
     override fun onInputMethodUpdate(ime: InputMethodEntry) {
         doublePinyin = ime.uniqueName == "shuangpin"
         if (!doublePinyin) onPreeditUpdate("")
@@ -230,7 +234,7 @@ class TextKeyboard(
         space.mainText.text = if (ime.uniqueName.isBlank()) context.getString(R.string.keyboard_space_label)
             else language?.let { DirectAlphabet.name(it, context) } ?: ime.localizedDisplayName(context)
         if (org.fcitx.fcitx5.android.BuildConfig.APPLICATION_ID.endsWith(".benchmark")) {
-            space.contentDescription = space.mainText.text
+            space.updateNativeDescription(space.mainText.text)
         }
         if (capsState != CapsState.None) {
             switchCapsState()
@@ -277,11 +281,11 @@ class TextKeyboard(
 
     private fun updateCapsButtonIcon() {
         if (language == KeyboardMode.Stroke) return
-        caps.contentDescription = context.getString(when (capsState) {
+        caps.updateNativeDescription(context.getString(when (capsState) {
             CapsState.None -> R.string.key_a11y_shift_off
             CapsState.Once -> R.string.key_a11y_shift_once
             CapsState.Lock -> R.string.key_a11y_shift_locked
-        })
+        }))
         caps.img.apply {
             imageResource = when (capsState) {
                 CapsState.None -> R.drawable.ic_capslock_none

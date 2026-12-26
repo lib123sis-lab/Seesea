@@ -12,12 +12,7 @@ import org.fcitx.fcitx5.android.input.candidates.NineKeyLiteralLetters
 import org.fcitx.fcitx5.android.data.correction.NeighborCorrection
 import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -106,7 +101,7 @@ import timber.log.Timber
 
 @SuppressLint("ViewConstructor")
 class NineKeySentenceKeyboard(context: Context, theme: Theme) :
-    BaseKeyboard(context, theme, KeyCustomizer.apply(context, Layout, KeyLayout.NINE)), BaseExpandedCandidateWindow.LocalCandidateController {
+    BaseKeyboard(context, theme, Layout, KeyLayout.NINE.modeId), BaseExpandedCandidateWindow.LocalCandidateController {
     companion object {
         const val Name = "NineKeySentence"
 
@@ -267,7 +262,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     }
 
     /** Two-state left column: punctuation by usage, or the current digit run's segmentations. */
-    private val sideColumn = NineKeySideColumn(
+    internal val sideColumn = NineKeySideColumn(
         context,
         theme,
         onPunctuation = { text ->
@@ -559,7 +554,22 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     /** Nine-key digits typed since the composition was last cleared (never longer than 96). */
     private val digitBuffer: String get() = session.digits
 
+    internal val pendingEditText: String?
+        get() = if (session.isEmpty) null else outputPreeditText()
+
+    internal fun resetAfterEditorCommand() {
+        committedSections.clear()
+        lastCommittedWord = null
+        clearLocalState("editor-command")
+    }
+
     override fun onAction(action: KeyAction, source: KeyActionListener.Source) {
+        // A binding may also come from the toolbar. Let the same handler decide whether
+        // to keep the reading (undo, empty clipboard), finish it or discard it.
+        if (action is KeyAction.ToolAction && action.id.startsWith("edit:")) {
+            super.onAction(action, source)
+            return
+        }
         // A commit can arrive before Choreographer has shown the last digit.
         if (digitPublishScheduled && (action is KeyAction.ToggleExpandAction ||
                 action is KeyAction.CommitAction || (action is KeyAction.SymAction &&
@@ -1369,19 +1379,15 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         val editor = service.inputSessionId
         val edit = service.directEditGeneration
         val personal = currentLearningSession() != null
-        val weights = AdaptiveCorrection.weights(context, code, personal)
-        val previous = lastCommittedWord.takeIf { personal }
-        adaptiveJob = service.lifecycleScope.launch {
-            delay(if (code.length >= 12) 32L else 60L)
-            val hits = withContext(Dispatchers.Default) {
-                AdaptiveCorrection.suggest(code, weights, previous, policy) { ensureActive() }
-            }
-            if (epoch != adaptiveEpoch) return@launch
+        adaptiveJob = AdaptiveCorrection.schedule(
+            service.lifecycleScope, context, code, lastCommittedWord.takeIf { personal }, personal, policy, nine = true
+        ) { hits ->
+            if (epoch != adaptiveEpoch) return@schedule
             if (!isAttachedToWindow || digitBuffer != code || service.inputSessionId != editor ||
                 service.currentInputConnection !== connection || edit != service.directEditGeneration ||
                 policy != CorrectionPolicy.read(context,true) || personal != (currentLearningSession() != null)) {
                 resetAdaptive()
-                return@launch
+                return@schedule
             }
             adaptiveHits = hits
             if (hits.isNotEmpty()) {
@@ -1465,7 +1471,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         if (buffer.isNotEmpty()) {
             val signature = publishSignature(buffer)
             if (!forceSideColumn && signature == lastPublishSignature &&
-                candidatePool.stampMatches(signature)
+                candidatePool.stampMatches(signature) &&
+                NineKeySessionRetention.canReuseStrip(buffer, NineKeyLocalCandidates.code(),
+                    NineKeyLocalCandidates.texts().isNotEmpty(), NineKeyLocalCandidates.isPredictionPage())
             ) return
             if (!candidatePool.stampMatches(signature)) {
                 // B：输入指纹变了（buffer / 点选切分 / 隐藏词 / 词库换代 / DP 结果）→ 旧池作废，
@@ -2042,7 +2050,16 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             UserCandidateRanker.get(context).selectionSlots(buffer) {
                 it in contextual || it in assembledWords
             } else null
-        val orderedPublished = slots?.order(contextual, assembledWords) ?: contextual
+        val orderedPublished = (slots?.order(contextual, assembledWords) ?: contextual).ifEmpty {
+            // Final filtering may remove all words after the initial fallback decision.
+            if (buffer.isEmpty()) emptyList() else {
+                val raw = literalText ?: literalCandidate(buffer)
+                val label = LITERAL_CANDIDATE_PREFIX + raw
+                NineKeyLocalCandidates.setLiteralFallback(raw, label)
+                NineKeyLocalCandidates.setPlaceholder(null)
+                listOf(label)
+            }
+        }
         val peerReading = peer?.takeIf { it.first == orderedPublished.firstOrNull() }?.second
         // Correct the hint after final ranking without changing native commit spans.
         val compact = if ((selectedKey == null || selectedMixed.isNotEmpty()) && overrideText == null && pickedSegmentation == null &&
@@ -2781,7 +2798,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 view.img.imageResource = R.drawable.ic_baseline_tag_faces_24
                 view.mainText.text = ""
             }
-            view.contentDescription = if (composing) "清除当前输入" else "表情"
+            view.updateNativeDescription(if (composing) "清除当前输入" else "表情")
         }
         // 右下角输出键：空闲=宿主编辑器动作图标、输入态 ←（蓝）。点按语义不变
         // （Return = commit preedit + performEditorAction），只切图标。

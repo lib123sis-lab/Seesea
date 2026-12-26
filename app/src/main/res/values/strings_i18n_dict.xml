@@ -13,21 +13,7 @@
     <string name="i18n_dict_list_separator">、</string>
 
     <!-- Download failures -->
-    <string name="i18n_dict_err_security">The system denied the connection or save. Make sure the input method build includes network permission and check storage space; no runtime INTERNET permission is needed.</string>
-    <string name="i18n_dict_err_host">Dictionary server not found. Check the network or DNS and retry when online.</string>
-    <string name="i18n_dict_err_timeout">The download connection timed out. Retry after the network recovers; files that fail verification are not installed.</string>
-    <string name="i18n_dict_err_connect">Unable to connect to the dictionary server. Check Wi-Fi, mobile data or the proxy and retry.</string>
-    <string name="i18n_dict_err_ssl">Secure connection verification failed. Check the device time or network; the app never skips HTTPS certificate checks.</string>
-    <string name="i18n_dict_err_permission">The network connection was refused. Check that the installed package declares INTERNET permission and retry after updating.</string>
-    <string name="i18n_dict_err_file_missing">The dictionary file is temporarily unavailable. Retry later; existing dictionaries are not overwritten.</string>
-    <string name="i18n_dict_err_http_403">The dictionary server refused the download (HTTP 403). Retry later or check the resource source.</string>
-    <string name="i18n_dict_err_http_404">The dictionary resource is no longer available (HTTP 404). The trusted download manifest needs an update.</string>
-    <string name="i18n_dict_err_http_429">Too many download requests (HTTP 429). Please try again later.</string>
-    <string name="i18n_dict_err_http_5xx">The dictionary server is temporarily unavailable (HTTP %1$d). Please try again later.</string>
-    <string name="i18n_dict_err_http">The dictionary server returned HTTP %1$d. Check the network or retry later.</string>
-    <string name="i18n_dict_err_checksum">Dictionary verification failed. Incomplete files or files that do not match the trusted manifest were blocked. Download again.</string>
     <string name="i18n_dict_err_storage">Not enough device storage, or the download cache is not writable. Free some space and retry.</string>
-    <string name="i18n_dict_err_generic">The dictionary download or install did not finish. Check the network, storage and server state, then retry. Existing dictionaries are unchanged.</string>
 
     <!-- Bulk dialog -->
 

@@ -50,14 +50,33 @@ internal object AndroidRelease {
 
     internal fun summary(body: String, version: String, code: Int?): String {
         val lines = body.lines()
-        val heading = if (code == null) -1 else lines.indexOfFirst { it.trim() == "### $version 更新（$code）" }
+        val heading = if (code == null) -1 else lines.indexOfFirst {
+            it.trim().matches(Regex("""#{1,6}\s+${Regex.escape(version)}\s+更新\s*[（(]$code[）)]\s*"""))
+        }
         return lines.drop(heading + 1).asSequence().map(String::trim)
-            .dropWhile { it.isBlank() || it.startsWith('#') || it.startsWith("versionCode") }
-            .takeWhile { !it.startsWith('#') && !it.startsWith("APP SHA") && !it.startsWith("APK SHA") }
-            .filter { it.isNotBlank() }.joinToString("\n").take(600)
+            .dropWhile { it.isBlank() || (heading < 0 && it.startsWith('#')) || it.startsWith("versionCode") }
+            .takeWhile { !it.startsWith('#') && !it.startsWith("APP SHA") && !it.startsWith("APK SHA") && it != "---" }
+            .filterNot { it.isBlank() || it.startsWith("versionCode") || it.startsWith("https://") }
+            .map { it.replace(Regex("""\[([^]]+)]\(https?://[^)]+\)"""), "$1").replace("**", "") }
+            .joinToString("\n").take(600).dropLastWhile { it.isHighSurrogate() }
     }
 
     fun parse(body: String): Update = parse(ReleaseTransport.metadata(body))
+
+    /** Recheck persisted download metadata against the same rules as fresh releases. */
+    internal fun validAsset(update: Update): Boolean {
+        val asset = update.asset
+        val version = update.version
+        val code = update.code
+        val stable = "v$version"
+        val tags = buildList {
+            if (!update.preview) add(stable)
+            if (code != null && code > 0) add("$stable-$code")
+        }
+        return versionPattern.matches(version) && asset.name == "Seesea-$version-arm64-v8a.apk" &&
+            asset.size in 1L..2147483648L && asset.sha256.matches(Regex("[0-9a-f]{64}")) &&
+            tags.any { asset.original == "https://github.com/$REPO/releases/download/$it/${asset.name}" }
+    }
 
     private fun parse(data: ReleaseTransport.Metadata): Update {
         require(!data.draft)
@@ -73,18 +92,18 @@ internal object AndroidRelease {
         // Existing stable tags have a changelog heading. Future ones use versionCode.
         val body = data.body.orEmpty()
         val marker = Regex("""(?m)^versionCode\s*[:=]\s*(\d+)\s*$""").find(body)
-        val heading = Regex("""(?m)^###\s+""" + Regex.escape(version) + """\s+更新\s*[（(](\d+)[）)]""").find(body)
+        val heading = Regex("""(?m)^#{1,6}\s+""" + Regex.escape(version) + """\s+更新\s*[（(](\d+)[）)]""").find(body)
         val declared = (marker ?: heading)?.let { it.groupValues[1].toInt().also { code -> require(code > 0) } }
         require(tagged == null || marker == null || tagged == declared)
         val code = tagged ?: declared
         val name = "Seesea-$version-arm64-v8a.apk"
         val url = "https://github.com/$REPO/releases/download/$tag/$name"
         val asset = requireNotNull(data.assets.singleOrNull { it.name == name })
-        require(asset.state == "uploaded" && asset.browser_download_url == url && asset.size in 1L..2147483648L)
+        require(asset.state == "uploaded" && asset.browser_download_url == url)
         val hash = requireNotNull(asset.digest)
-        require(hash.matches(Regex("sha256:[0-9a-f]{64}")))
+        require(hash.startsWith("sha256:"))
         return Update(version, ReleaseTransport.Release(name, asset.size, hash.substringAfter(':'), url), code, data.prerelease,
-            summary(body, version, code))
+            summary(body, version, code)).also { require(validAsset(it)) }
     }
 
     internal fun select(body: String): Update {

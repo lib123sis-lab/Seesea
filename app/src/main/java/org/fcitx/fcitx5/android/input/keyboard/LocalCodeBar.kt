@@ -50,6 +50,8 @@ internal class LocalCodeBar(
     private var acceptedWord = ""
     @Volatile private var phraseRevision = 0
     val pending get() = raw.isNotEmpty()
+    // Completion prefixes are already in the editor. Only local codes are still pending.
+    val pendingEditText: String? get() = if (pending && !completion) code else null
     private var table: CodeTable? = null
     private var failed = false
     private var choices = emptyList<String>()
@@ -194,8 +196,21 @@ internal class LocalCodeBar(
         clear()
     }
 
-    fun handle(action: KeyAction): Boolean {
+    fun handle(action: KeyAction, literal: Boolean = false): Boolean {
         if (disposed || !valid()) return false
+        // A user-defined literal such as "h" is not a horizontal stroke or a Japanese
+        // syllable. Finish the pending sequence once, then let the editor insert the literal.
+        if (literal && action is KeyAction.CommitAction) {
+            if (completion) clear() else if (pending) finish(choices.firstOrNull() ?: code)
+            return false
+        }
+        // Opening a tool is allowed even while a local reading is visible.
+        when (action) {
+            is KeyAction.ToolAction, KeyAction.ClipboardAction, KeyAction.CalculatorAction,
+            KeyAction.StatusAreaAction, KeyAction.VoiceAction, KeyAction.LinkAction,
+            KeyAction.LangSwitchLongAction, is KeyAction.PickerSwitchAction -> return false
+            else -> Unit
+        }
         val symbol = (action as? KeyAction.SymAction)?.sym?.sym
         val typed = when (action) {
             is KeyAction.CommitAction -> action.text

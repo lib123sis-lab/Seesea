@@ -7,7 +7,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.inputmethod.InputConnection
 import org.fcitx.fcitx5.android.data.correction.CorrectionConfidence
-import org.fcitx.fcitx5.android.data.pinyin.HandwritingPinyin
+import org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars
 import org.fcitx.fcitx5.android.data.lm.BigramScorer
 import org.fcitx.fcitx5.android.data.lm.ConfusionSets
 
@@ -25,7 +25,7 @@ internal object SpellSuggest {
     const val PREF_ENABLED = "spell_suggest_enabled"
     const val PREF_AUTOCORRECT = "spell_autocorrect"
     const val DEFAULT_ENABLED = true
-    /** Automatic mode is the shipped default, so confident single-character fixes apply too. */
+    /** Suggestions require an explicit tap by default. */
     const val DEFAULT_AUTOCORRECT = false
 
     data class Suggestion(
@@ -48,11 +48,8 @@ internal object SpellSuggest {
     fun setAutocorrect(context: Context, value: Boolean) =
         prefs(context).edit().putBoolean(PREF_AUTOCORRECT, value).apply()
 
-    /** Default placeholder lexicon: at most 500 syllable→character entries from the shipped table. */
-    fun defaultLexicon(): Map<String, List<String>> = HandwritingPinyin.readingMap().entries
-        .take(500)
-        .map { (ch, reading) -> reading to ch.toString() }
-        .groupBy({ it.first }, { it.second })
+    /** The same toneless syllables (including v for ü) and polyphones as the candidate strip. */
+    fun defaultLexicon(): Map<String, List<String>> = SingleSyllableChars.spellingTable()
 
     /**
      * Last-[WINDOW]-character spelling check. Latin runs use duplicated-vowel/syllable slips;
@@ -139,14 +136,11 @@ internal object SpellSuggest {
         fuzzy(lower.replace("eng", "en"))
         for ((variant, match) in variants) {
             if (variant == lower) continue
-            val suffix = lexicon.keys
-                .filter { variant.endsWith(it) }
-                .maxByOrNull { it.length }
-                ?: continue
-            val chars = lexicon[suffix]
-                ?.distinct()
-                ?.take(MAX_SUGGESTIONS)
-                .orEmpty()
+            // Probe bounded suffixes longest first, not every reading in the dictionary.
+            val suffix = (0 until variant.length).firstNotNullOfOrNull { at ->
+                variant.substring(at).takeIf(lexicon::containsKey)
+            } ?: continue
+            val chars = lexicon.getValue(suffix).asSequence().distinct().take(MAX_SUGGESTIONS).toList()
             if (chars.isEmpty()) continue
             val start = text.length - latin.length
             // The suggestion only replaces the last syllable, so the slip must sit inside that

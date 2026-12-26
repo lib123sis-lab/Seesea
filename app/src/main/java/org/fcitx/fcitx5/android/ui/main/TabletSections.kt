@@ -162,7 +162,8 @@ internal class TabletSections(
             dest.hasRoute<SettingsRoute.Dictionary>() -> SettingsRoute.PersonalDictionary
             dest.hasRoute<SettingsRoute.Calculator>() -> SettingsRoute.KeyboardOptions
             dest.hasRoute<SettingsRoute.ComponentLink>() -> SettingsRoute.ClipboardSync
-            dest.hasRoute<SettingsRoute.KeyboardLayout>() -> SettingsRoute.KeyboardOptions
+            dest.hasRoute<SettingsRoute.KeyboardLayout>() || dest.hasRoute<SettingsRoute.KeyCustomization>() ->
+                SettingsRoute.KeyboardOptions
             dest.hasRoute<SettingsRoute.PinyinDict>() || dest.hasRoute<SettingsRoute.PinyinCustomPhrase>() ->
                 SettingsRoute.PersonalDictionary
             else -> SettingsRoute.LanguageAndInput

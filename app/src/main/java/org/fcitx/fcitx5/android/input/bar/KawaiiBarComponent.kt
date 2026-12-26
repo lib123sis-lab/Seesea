@@ -4,7 +4,11 @@
  */
 package org.fcitx.fcitx5.android.input.bar
 
-import org.fcitx.fcitx5.android.input.ports.ToolbarPort
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
+import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 import org.fcitx.fcitx5.android.data.theme.*
 import android.os.Build
 import android.view.Gravity
@@ -79,7 +83,9 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.horizontalPadding
 import timber.log.Timber
 
-class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(),
+class KawaiiBarComponent internal constructor(
+    internal val controls: ControlGestures
+) : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(),
     InputBroadcastReceiver {
 
     private val context by manager.context()
@@ -231,6 +237,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     }
 
     internal fun onEditorHidden() {
+        hideCandidateToolbar()
+        controls.clear()
         cancelEmojiExpiry()
         org.fcitx.fcitx5.android.input.candidates.EmojiRecommendation.endSession()
         if (idleUi.currentState == IdleUi.State.Emoji) evalIdleUiState()
@@ -355,17 +363,17 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 swipeThresholdY = dp(HEIGHT.toFloat())
                 onGestureListener = swipeDownHideKeyboardCallback
             }
-            val openSettings = View.OnClickListener {
-                service.requestResumeAfterExternalActivity()
-                org.fcitx.fcitx5.android.utils.AppUtil.launchMain(context)
-            }
             buttonsUi.apply {
                 themeButton.contentDescription = context.getString(R.string.i18n_m2_bar_character_desc)
+                val characterKey = KeyRef("bar", "t-penguin")
                 var lastCharacterTap = 0L
                 themeButton.setOnClickListener {
                     val now = android.os.SystemClock.uptimeMillis()
-                    val doubleTap = lastCharacterTap > 0 && now - lastCharacterTap < android.view.ViewConfiguration.getDoubleTapTimeout()
-                    lastCharacterTap = if (doubleTap) 0L else now
+                    val bindings = KeyBindings.forKey(context, characterKey)
+                    val nativeDouble = KeyGesture.DOUBLE !in bindings && !BarGesturePolicy.multiTapEnabled(bindings)
+                    val doubleTap = nativeDouble && lastCharacterTap > 0 &&
+                        now - lastCharacterTap < android.view.ViewConfiguration.getDoubleTapTimeout()
+                    lastCharacterTap = if (doubleTap || !nativeDouble) 0L else now
                     org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.inputFeedback(if (doubleTap)
                         org.fcitx.fcitx5.android.data.theme.CharacterCoordinator.Feedback.HEADPHONES
                     else org.fcitx.fcitx5.android.data.theme.CharacterCoordinator.Feedback.WAVE)
@@ -402,14 +410,28 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 translationButton.setOnClickListener { service.toggleTranslation() }
                 inkModeButton.setOnClickListener { modes.toggleHandwritingSurface() }
                 calculatorButton.setOnClickListener { modes.calculator() }
+                nightButton.setOnClickListener { runLiftTool(ToolbarLayout.NIGHT_ID) }
+                systemSettingsButton.setOnClickListener { runLiftTool(ToolbarLayout.SYSTEM_SETTINGS_ID) }
                 voiceButton.setOnClickListener { showVoicePanel() }
-                settingsButton.setOnClickListener(openSettings)
                 moreButton.setOnClickListener { windowManager.attachWindow(StatusAreaWindow()) }
                 for ((id, button) in mapOf(
                     "more" to moreButton, "layout" to layoutButton, "translation" to translationButton,
                     "clipboard" to clipboardButton, "calculator" to calculatorButton, "voice" to voiceButton,
-                    "link" to linkButton, "settings" to settingsButton, "ink-mode" to inkModeButton
-                )) button.setOnLongClickListener { commonKeyActionListener.holdButton(id) }
+                    ToolbarLayout.NIGHT_ID to nightButton, ToolbarLayout.SYSTEM_SETTINGS_ID to systemSettingsButton,
+                    "link" to linkButton, "ink-mode" to inkModeButton
+                )) {
+                    button.setOnLongClickListener { commonKeyActionListener.holdButton(id) }
+                    controls.bind(button, KeyRef("bar", "t-$id"))
+                }
+                controls.bind(themeButton, characterKey, original = { gesture ->
+                    when (gesture) {
+                        KeyGesture.TAP -> themeButton.performClick()
+                        KeyGesture.HOLD -> themeButton.performLongClick()
+                        KeyGesture.DOUBLE -> org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.inputFeedback(
+                            org.fcitx.fcitx5.android.data.theme.CharacterCoordinator.Feedback.HEADPHONES)
+                        else -> Unit
+                    }
+                })
             }
             clipboardUi.fillCodeButton.setOnClickListener {
                 // Revalidate the current offer and derive the code again at the moment of the tap.
@@ -448,9 +470,40 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     private val candidateUi by lazy {
         CandidateUi(context, theme, horizontalCandidate.view).apply {
-            toolbarButton.setOnClickListener { toolbarVisibility.setVisible(true) }
-            toolbarButton.setOnLongClickListener { commonKeyActionListener.holdButton("more") }
+            val tools = CandidateToolRow(
+                this, { translating }, controls,
+                layoutName = { idleUi.buttonsUi.layoutButton.text.toString() },
+                activate = { id, gesture ->
+                    when (gesture) {
+                        KeyGesture.TAP -> if (id == "penguin") runCustomCharacter() else runLiftTool(id)
+                        KeyGesture.HOLD -> if (id == "penguin") idleUi.buttonsUi.themeButton.performLongClick()
+                            else commonKeyActionListener.holdButton(id)
+                        KeyGesture.DOUBLE -> if (id == "penguin") org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.inputFeedback(
+                            org.fcitx.fcitx5.android.data.theme.CharacterCoordinator.Feedback.HEADPHONES)
+                        else -> Unit
+                    }
+                }
+            )
+            candidateTools = tools
+            toolbarButton.setOnClickListener {
+                openedAtKey = service.keyDispatchEpoch
+                tools.toggle()
+            }
+            toolbarButton.setOnLongClickListener {
+                tools.dismiss()
+                commonKeyActionListener.holdButton("more")
+            }
+            controls.bind(toolbarButton, KeyRef("bar", "dots"), slide = tools,
+                capture = { openedAtKey = service.keyDispatchEpoch }, beforeCustom = { tools.dismiss() })
             expandButton.setOnLongClickListener { commonKeyActionListener.holdButton("expand") }
+            controls.bind(expandButton, KeyRef("bar", "expand"), original = { gesture ->
+                when (gesture) {
+                    KeyGesture.TAP -> toggleExpandedCandidates()
+                    KeyGesture.HOLD -> expandButton.performLongClick()
+                    KeyGesture.DOWN -> service.requestHideSelf(0)
+                    else -> Unit
+                }
+            })
             expandButton.apply {
                 swipeEnabled = true
                 swipeThresholdY = dp(HEIGHT.toFloat())
@@ -459,75 +512,24 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         }
     }
 
-    /**
-     * 左三点（A2）：输入态点候选栏最左侧的 ⋮，在原行、同高度切回初始工具栏；未选拼音不提交、
-     * 不清空，工具栏最左给出「返回候选」两个竖点。再点具体工具或「更多工具」才进完整托盘。
-     */
-    private var candidateToolbar = false
+    private var candidateTools: CandidateToolRow? = null
+    private var openedAtKey = -1L
 
-    /** §13：进工具栏前记录会话/组合快照；「‹」收起时只有快照未变才刷新候选。 */
-    private var toolbarSession = -1L
-    private var toolbarComposition: String? = null
-
-    /**
-     * §13 M-37：九键本地组合（digit run）不经过引擎 preedit，删除/追加时
-     * KeyboardWindow.onCompositionEdited() 收不到回调。记录进工具栏时的本地
-     * code/preedit；本地候选刷新发现组合已变，就自动回候选条，避免工具栏卡在「‹」。
-     */
-    private var toolbarLocalComposition = ""
-
-    private fun localCompositionSignature(): String =
-        NineKeyLocalCandidates.code().orEmpty() + '\u0000' + NineKeyLocalCandidates.preedit().orEmpty()
-
-    private val toolbarVisibility = ToolbarPort { visible ->
-        if (visible) showCandidateToolbar() else hideCandidateToolbar()
+    internal fun runCustomCharacter() {
+        if (ThemeManager.isCharacter()) idleUi.buttonsUi.themeButton.performClick()
     }
 
-    private fun showCandidateToolbar() {
-        if (candidateToolbar) return
-        // 展开候选网格是独立窗口，切工具栏前先把它收起，避免盖住原位工具栏。
-        runCatching { windowManager.attachWindow(KeyboardWindow) }
-        candidateToolbar = true
-        toolbarSession = service.inputSessionId
-        toolbarComposition = service.appliedHostComposition()
-        toolbarLocalComposition = localCompositionSignature()
-        idleUi.showReturnToCandidates(true)
-        idleUi.returnToCandidatesButton.setOnLongClickListener { commonKeyActionListener.holdButton("return") }
-        idleUi.returnToCandidatesButton.setOnClickListener { toolbarVisibility.setVisible(false) }
-        idleUi.updateState(IdleUi.State.Toolbar)
-        idleUi.root.visibility = View.VISIBLE
-        barAnimator.displayedChild = 0
-        Timber.d(
-            "expanded collapse armed session=%d composition=%s",
-            toolbarSession, toolbarComposition
-        )
+    internal fun beforeControlDown(event: android.view.MotionEvent): Boolean {
+        candidateTools?.let { return it.beforeDown(event) }
+        controls.beforeDown(event)
+        return false
     }
 
-    private fun hideCandidateToolbar() {
-        if (!candidateToolbar) return
-        val session = service.inputSessionId
-        val composition = service.appliedHostComposition()
-        val sessionOk = session == toolbarSession
-        val compositionOk = composition == toolbarComposition
-        candidateToolbar = false
-        idleUi.showReturnToCandidates(false)
-        // 「‹」只收起原位工具栏：不提交、不清空 preedit、不移动光标。
-        // 会话或组合已变（用户又打字/换了编辑框）时仅收面板，不再按旧快照刷新候选。
-        switchUiByState(barStateMachine.currentState)
-        val nineKey = keyboardWindow.activeKeyboard is NineKeySentenceKeyboard
-        if (nineKey) Timber.d("ninekey collapse tap session=%d compositionOk=%b", session, compositionOk)
-        Timber.d(
-            "expanded collapse session=%d->%d sessionOk=%b compositionOk=%b",
-            toolbarSession, session, sessionOk, compositionOk
-        )
-    }
+    internal fun hideCandidateToolbar(): Boolean = candidateTools?.dismiss() == true
 
-    /**
-     * A2 (v5.1): typing or deleting inside a composition leaves the temporary toolbar at once,
-     * with the preedit still in the engine. Called on every composition edit.
-     */
     fun onCompositionEdited() {
-        hideCandidateToolbar()
+        // The same preedit can be reported again as candidate scores settle. It is not a key.
+        if (candidateTools?.showing == true && openedAtKey != service.keyDispatchEpoch) hideCandidateToolbar()
     }
 
     private val titleUi by lazy {
@@ -612,15 +614,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     private fun switchUiByState(state: KawaiiBarStateMachine.State) {
         onLiftContentChanged?.invoke()
-        // §13 M-38：用户把候选项切到工具栏面板后，任何异步候选/预编辑回调只更新数据，
-        // 不得把可见面板抢回候选条；面板由 hideCandidateToolbar() 关闭时再按最新数据重绘。
-        if (candidateToolbar) {
-            Timber.d(
-                "bar async update keptPanel=%s tool=%s state=%s",
-                "toolbar", idleUi.currentState.name, state.name
-            )
-            return
-        }
         val presented = if (state == KawaiiBarStateMachine.State.Title) state else {
             // Keep the strip in sync with the live composition and keyboard-local candidates.
             val showCandidates = CandidateStripPolicy.showStrip(
@@ -630,6 +623,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 KawaiiBarStateMachine.State.Idle
             else KawaiiBarStateMachine.State.Candidate
         }
+        if (presented != KawaiiBarStateMachine.State.Candidate) hideCandidateToolbar()
         val index = presented.ordinal
         if (barAnimator.displayedChild == index) return
         val new = barAnimator.getChildAt(index)
@@ -699,10 +693,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         if (active == translating) return
         translating = active
         updateGlassAlpha()
-        if (active) hideCandidateToolbar()
+        hideCandidateToolbar()
         idleUi.buttonsUi.translating = active
         applyVoiceInputButton()
-        candidateUi.toolbarButton.visibility = if (active) View.GONE else View.VISIBLE
         val params = barAnimator.layoutParams as FrameLayout.LayoutParams
         params.marginStart = if (active && !ThemeManager.glassActive) context.dp(LANGUAGE_WIDTH) else 0
         params.marginEnd = if (active && !ThemeManager.glassActive) context.dp(8) else 0
@@ -729,6 +722,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
      * lays the view back into it through [releaseCandidateView].
      */
     internal fun takeCandidateView(): android.view.View? {
+        hideCandidateToolbar()
         borrowedCandidateView?.let { return it }
         val view = horizontalCandidate.view
         val parent = view.parent as? android.view.ViewGroup ?: return null
@@ -762,6 +756,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 post { if (isAttachedToWindow && ThemeManager.inputSessionActive) { systemBackdrop?.start() } }
             }
             override fun onDetachedFromWindow() {
+                hideCandidateToolbar()
                 clearInlineSuggestions()
                 systemBackdrop?.stop()
                 super.onDetachedFromWindow()
@@ -810,7 +805,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     override fun onScopeSetupFinished(scope: DynamicScope) {
         preeditComponent.bindMirror(barPreedit) {
-            candidateUi.toolbarButton.visibility = if (translating) View.GONE else View.VISIBLE
+            onCompositionEdited()
         }
         ClipboardManager.lastEntry?.let {
             if (ClipboardSuggestionGate.remainingMs(clipboardItemTimeout.getValue(),
@@ -832,10 +827,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         updateGlassAlpha()
         if (!ThemeManager.glassActive) refreshCustomBackground()
         systemBackdrop?.start()
-        if (candidateToolbar) {
-            candidateToolbar = false
-            idleUi.showReturnToCandidates(false)
-        }
+        hideCandidateToolbar()
+        controls.clear()
         barStateMachine.setBooleanState(PreeditEmpty, true)
         barStateMachine.setBooleanState(CandidateEmpty, true)
         if (barStateMachine.currentState != KawaiiBarStateMachine.State.Title) barStateMachine.unsafeJump(KawaiiBarStateMachine.State.Idle)
@@ -854,14 +847,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     }
 
     override fun onPreeditEmptyStateUpdate(empty: Boolean) {
-        // §13 M-37：工具栏上的「‹」只在还有未上屏组合时保留。删除/提交把组合清空后，
-        // 立即收起临时工具栏并回到候选条（此时无候选则回初始工具栏）；继续输入仍由
-        // KeyboardWindow.onCompositionEdited() 收起工具栏。原条件写成 !empty，导致删空后
-        // 「‹」和工具栏一直停在候选条位置。
-        if (candidateToolbar && empty) {
-            candidateToolbar = false
-            idleUi.showReturnToCandidates(false)
-        }
         val effectiveEmpty = CandidateStripPolicy.effectivePreeditEmpty(empty, hasLocalCandidates())
         barStateMachine.push(PreeditUpdated, PreeditEmpty to effectiveEmpty)
         if (effectiveEmpty) {
@@ -920,12 +905,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         }
         barStateMachine.push(PreeditUpdated, PreeditEmpty to effectiveEmpty)
         barStateMachine.push(CandidatesUpdated, CandidateEmpty to !show)
-        // §13 M-37：九键本地组合刷新没有引擎 preedit 事件；组合一变就收起临时工具栏。
-        if (candidateToolbar && localCompositionSignature() != toolbarLocalComposition) {
-            hideCandidateToolbar()
-        } else {
-            switchUiByState(barStateMachine.currentState)
-        }
+        switchUiByState(barStateMachine.currentState)
     }
 
     override fun onCandidateUpdate(data: CandidateListEvent.Data) {
@@ -934,6 +914,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     }
 
     override fun onWindowAttached(window: InputWindow) {
+        hideCandidateToolbar()
         when (window) {
             is InputWindow.ExtendedInputWindow<*> -> {
                 titleUi.setTitle(window.title)
@@ -980,6 +961,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         internal const val LANGUAGE_WIDTH = 48
     }
 
+    internal fun chooseAppearance() {
+        ToolbarActions.chooseAppearance(context, service) { idleUi.buttonsUi.refreshAppearance() }
+    }
+
     internal fun runLiftTool(id: String) {
         val buttons = idleUi.buttonsUi
         when (id) {
@@ -990,10 +975,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             "calculator" -> buttons.calculatorButton.performClick()
             "link" -> buttons.linkButton.performClick()
             "voice" -> buttons.voiceButton.performClick()
-            "settings" -> buttons.settingsButton.performClick()
+            "settings" -> {
+                service.requestResumeAfterExternalActivity()
+                AppUtil.launchSettingsHome(context)
+            }
             "more" -> buttons.moreButton.performClick()
             "ink-mode" -> if (modes.handwritingAdded()) buttons.inkModeButton.performClick()
-            "night" -> ThemeManager.cycleAppearance()
+            ToolbarLayout.NIGHT_ID -> ToolbarActions.toggleAppearance()
+            ToolbarLayout.SYSTEM_SETTINGS_ID -> ToolbarActions.openSystemSettings(service)
             "manager" -> org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences.showDialog(context) {
                 service.showDialog(it)
             }

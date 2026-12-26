@@ -23,6 +23,11 @@ import org.fcitx.fcitx5.android.core.InputMethodEntry
 import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.data.InputFeedbacks
+import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyDefaults
+import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.theme.Theme
@@ -52,7 +57,8 @@ import kotlin.math.roundToInt
 abstract class BaseKeyboard(
     context: Context,
     protected val theme: Theme,
-    private val keyLayout: List<List<KeyDef>>
+    private val keyLayout: List<List<KeyDef>>,
+    private val customLayout: String? = null
 ) : ConstraintLayout(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -203,11 +209,17 @@ abstract class BaseKeyboard(
      */
     private val touchTarget = hashMapOf<Int, View>()
     private val typingKeys = mutableMapOf<KeyView, Char>()
+    private val typingOrder = TypingPressOrder()
+
+    /** A tap on a candidate or toolbar also ends an active keyboard tap sequence. */
+    internal fun flushPendingTaps() = typingOrder.beforeDown(this)
+
     private val expireTouches = Runnable { KeyTouchEvidence.clear() }
     internal var touchSession: (() -> Long?)? = null
         set(value) {
             field = value
             if (value == null) {
+                typingOrder.clear()
                 removeCallbacks(expireTouches)
                 KeyTouchEvidence.clear()
             }
@@ -289,12 +301,20 @@ abstract class BaseKeyboard(
     }
 
     private fun createKeyView(def: KeyDef): KeyView {
-        return when (def.appearance) {
-            is KeyDef.Appearance.AltText -> AltTextKeyView(context, theme, def.appearance)
-            is KeyDef.Appearance.ImageText -> ImageTextKeyView(context, theme, def.appearance)
-            is KeyDef.Appearance.Text -> TextKeyView(context, theme, def.appearance)
-            is KeyDef.Appearance.Image -> ImageKeyView(context, theme, def.appearance)
+        val keyRef = customLayout?.let { layout ->
+            KeyCustomizer.keyId(def, layout)?.let { KeyRef(layout, it) }
+        }
+        val changes = keyRef?.let { KeyBindings.forKey(context, it) }.orEmpty()
+        // Keep the native key and its measurement even when the user replaces a tap action.
+        val appearance = def.appearance
+        return when (appearance) {
+            is KeyDef.Appearance.AltText -> AltTextKeyView(context, theme, appearance)
+            is KeyDef.Appearance.ImageText -> ImageTextKeyView(context, theme, appearance)
+            is KeyDef.Appearance.Text -> TextKeyView(context, theme, appearance)
+            is KeyDef.Appearance.Image -> ImageKeyView(context, theme, appearance)
         }.apply {
+            if (keyRef != null && changes.isNotEmpty()) bindShortcutDisplay(keyRef, changes)
+            typingOrder = this@BaseKeyboard.typingOrder
             soundEffect = when (def) {
                 is SpaceKey -> InputFeedbacks.SoundEffect.SpaceBar
                 is MiniSpaceKey -> InputFeedbacks.SoundEffect.SpaceBar
@@ -303,34 +323,10 @@ abstract class BaseKeyboard(
                 else -> InputFeedbacks.SoundEffect.Standard
             }
             if (def is BackspaceKey) {
-                leftSwipeHoldEnabled = true
-                onLeftSwipeHoldListener = { onAction(KeyAction.ClearAllTextAction) }
-                swipeEnabled = true
-                swipeRepeatEnabled = true
-                swipeThresholdX = selectionSwipeThreshold
-                swipeThresholdY = disabledSwipeThreshold
-                // G35: long-press backspace accelerates from 260 ms down to 45 ms over 2 s.
-                repeatIntervalProvider = { heldMs -> BackspaceRepeatCurve.intervalMs(heldMs) }
-                onGestureListener = OnGestureListener { view, event ->
-                    when (event.type) {
-                        GestureType.Down -> { onAction(KeyAction.BackspaceGestureStartAction); false }
-                        GestureType.Move -> {
-                            val count = event.countX
-                            if (count != 0) {
-                                onAction(KeyAction.MoveSelectionAction(count))
-                                if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
-                                true
-                            } else false
-                        }
-                        GestureType.Up -> {
-                            onAction(KeyAction.DeleteSelectionAction(event.totalX))
-                            false
-                        }
-                        GestureType.Cancel -> { onAction(KeyAction.CancelBackspaceGestureAction); false }
-                    }
-                }
+                installDeleteDrag { onAction(it) }
             }
-            val fullSpace = id == org.fcitx.fcitx5.android.R.id.button_space
+            val fullSpace = id == org.fcitx.fcitx5.android.R.id.button_space &&
+                (keyRef == null || KeyDefaults.fullSpace(keyRef))
             if (fullSpace || id == org.fcitx.fcitx5.android.R.id.button_mini_space) {
                 val voiceThreshold = dp(CursorDragPolicy.VOICE_SWIPE_DP)
                 var originX = 0f
@@ -378,6 +374,44 @@ abstract class BaseKeyboard(
                     }
                 }
             }
+            installKeyBehaviors(this, def, changes)
+        }
+    }
+
+    /** Reuse the live view and native definition. Caps, punctuation and density belong to the layout. */
+    internal fun refreshLetterBindings(changed: Set<KeyRef>): Boolean {
+        val layout = customLayout ?: return true
+        val pending = changed.filterTo(mutableSetOf()) { it.layout == layout }
+        if (pending.isEmpty()) return true
+        // An UP must never be delivered to a different action than the corresponding DOWN.
+        if (touchInProgress && isAttachedToWindow) return false
+        for ((row, definitions) in keyLayout.withIndex()) {
+            for ((column, def) in definitions.withIndex()) {
+                if (def !is AlphabetKey) continue
+                val key = KeyRef(layout, KeyCustomizer.keyId(def, layout) ?: continue)
+                if (!pending.remove(key)) continue
+                val view = keyRows[row].getChildAt(column) as? AltTextKeyView ?: return false
+                val changes = KeyBindings.forKey(context, key)
+                // Complete a pending tap on this letter using its previous listener.
+                typingOrder.beforeNonTap(view)
+                // AlphabetKey always installs a native press, swipe and popup. Break the old
+                // gesture chain before reinstalling those listeners and any new overrides.
+                view.bindings = null
+                view.onGestureListener = null
+                view.onDoubleTapListener = null
+                view.doubleTapEnabled = false
+                view.deferClickForDoubleTap = false
+                view.setOnLongClickListener(null)
+                installKeyBehaviors(view, def, changes)
+                view.bindShortcutDisplay(key, changes)
+                if (pending.isEmpty()) return true
+            }
+        }
+        return false
+    }
+
+    private fun installKeyBehaviors(key: KeyView, def: KeyDef, changes: Map<KeyGesture, KeyBinding>) {
+        with(key) {
             def.behaviors.forEach {
                 when (it) {
                     is KeyDef.Behavior.Press -> {
@@ -387,6 +421,11 @@ abstract class BaseKeyboard(
                             is KeyAction.NineKeyAction -> action.key.takeIf { digit -> digit in '2'..'9' }
                             else -> null
                         }
+                        // A quick space or punctuation tap must not overtake the final letter.
+                        if (code != null || it.action is KeyAction.FcitxKeyAction || def is SpaceKey) {
+                            orderedTap = true
+                        }
+                        if (code != null || def is AlphabetKey) acceptRepeatedKey = true
                         if (code != null) {
                             typingKeys[this] = code
                             onPlainTap = { x, y -> observeTap(this, code, x, y) }
@@ -544,6 +583,10 @@ abstract class BaseKeyboard(
                     }
                 }
             }
+            if (changes.isNotEmpty()) {
+                KeyTouchBindings(this, def, changes, { onAction(it) }, { onPopupAction(it) },
+                    fromPopup = { onAction(it, KeyActionListener.Source.Popup) }).install()
+            }
         }
     }
 
@@ -613,79 +656,84 @@ abstract class BaseKeyboard(
         )
     }
 
+    private var touchInProgress = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchInProgress = true
+                typingOrder.startGesture()
+            }
+            MotionEvent.ACTION_UP -> touchInProgress = false
+            MotionEvent.ACTION_CANCEL -> {
+                touchInProgress = false
+                typingOrder.clear()
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         // intercept ACTION_DOWN and all following events will go to parent's onTouchEvent
         return if (vivoKeypressWorkaround && ev.actionMasked == MotionEvent.ACTION_DOWN) true
         else super.onInterceptTouchEvent(ev)
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (vivoKeypressWorkaround) {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN ||
-                event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
-                refreshWindowTouchBounds()
-            }
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    val target = findTargetChild(event.x, event.y) ?: return false
-                    touchTarget[event.getPointerId(0)] = target
-                    target.dispatchTouchEvent(
-                        transformMotionEventToChild(target, event, MotionEvent.ACTION_DOWN, 0)
-                    )
-                    return true
-                }
-                MotionEvent.ACTION_POINTER_DOWN -> {
-                    val i = event.actionIndex
-                    val target = findTargetChild(event.getX(i), event.getY(i)) ?: return false
-                    touchTarget[event.getPointerId(i)] = target
-                    target.dispatchTouchEvent(
-                        transformMotionEventToChild(target, event, MotionEvent.ACTION_DOWN, i)
-                    )
-                    return true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    for (i in 0 until event.pointerCount) {
-                        val target = touchTarget[event.getPointerId(i)] ?: continue
-                        target.dispatchTouchEvent(
-                            transformMotionEventToChild(target, event, MotionEvent.ACTION_MOVE, i)
-                        )
-                    }
-                    return true
-                }
-                MotionEvent.ACTION_UP -> {
-                    val i = event.actionIndex
-                    val pid = event.getPointerId(i)
-                    val target = touchTarget[event.getPointerId(i)] ?: return false
-                    target.dispatchTouchEvent(
-                        transformMotionEventToChild(target, event, MotionEvent.ACTION_UP, i)
-                    )
-                    touchTarget.remove(pid)
-                    return true
-                }
-                MotionEvent.ACTION_POINTER_UP -> {
-                    val i = event.actionIndex
-                    val pid = event.getPointerId(i)
-                    val target = touchTarget[event.getPointerId(i)] ?: return false
-                    target.dispatchTouchEvent(
-                        transformMotionEventToChild(target, event, MotionEvent.ACTION_UP, i)
-                    )
-                    touchTarget.remove(pid)
-                    return true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    val i = event.actionIndex
-                    val pid = event.getPointerId(i)
-                    val target = touchTarget[pid] ?: return false
-                    target.dispatchTouchEvent(
-                        transformMotionEventToChild(target, event, MotionEvent.ACTION_CANCEL, i)
-                    )
-                    touchTarget.remove(pid)
-                    return true
-                }
-            }
+    private fun dispatchPointer(target: View, event: MotionEvent, action: Int, index: Int) {
+        val single = transformMotionEventToChild(target, event, action, index)
+        try {
+            target.dispatchTouchEvent(single)
+        } finally {
+            single.recycle()
         }
-        return super.onTouchEvent(event)
     }
+
+    private fun cancelPointers(event: MotionEvent) {
+        for ((id, target) in touchTarget) {
+            // A parent can synthesize CANCEL with only the primary pointer still present.
+            dispatchPointer(target, event, MotionEvent.ACTION_CANCEL, event.findPointerIndex(id).coerceAtLeast(0))
+        }
+        touchTarget.clear()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!vivoKeypressWorkaround) return super.onTouchEvent(event)
+        val i = event.actionIndex
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN && touchTarget.isNotEmpty()) cancelPointers(event)
+                refreshWindowTouchBounds()
+                val target = findTargetChild(event.getX(i), event.getY(i))
+                    ?: return event.actionMasked == MotionEvent.ACTION_POINTER_DOWN
+                // A key view owns one gesture. Finish a repeated letter before reusing the view,
+                // while ignoring extra fingers on held function keys.
+                if (touchTarget.containsValue(target)) {
+                    if (target !is KeyView || target !in typingKeys || target.gestureLocked) return true
+                    val old = touchTarget.entries.first { it.value === target }.key
+                    val index = event.findPointerIndex(old)
+                    if (index < 0) return true
+                    touchTarget.remove(old)
+                    dispatchPointer(target, event, MotionEvent.ACTION_UP, index)
+                }
+                touchTarget[event.getPointerId(i)] = target
+                dispatchPointer(target, event, MotionEvent.ACTION_DOWN, i)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                for (index in 0 until event.pointerCount) {
+                    val target = touchTarget[event.getPointerId(index)] ?: continue
+                    dispatchPointer(target, event, MotionEvent.ACTION_MOVE, index)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val target = touchTarget.remove(event.getPointerId(i)) ?: return true
+                dispatchPointer(target, event, MotionEvent.ACTION_UP, i)
+            }
+            MotionEvent.ACTION_CANCEL -> cancelPointers(event)
+            else -> return super.onTouchEvent(event)
+        }
+        return true
+    }
+
 
     @CallSuper
     protected open fun onAction(

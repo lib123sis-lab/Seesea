@@ -12,7 +12,6 @@ import org.fcitx.fcitx5.android.data.theme.SceneryPhoto
 import org.fcitx.fcitx5.android.data.theme.KeyboardBackdropView
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.Gravity
@@ -21,7 +20,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.updateLayoutParams
-import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.input.keyboard.KeyboardSizing
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragHandle
@@ -51,32 +50,6 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
 
     var intrinsicHeight: Int = -1
         private set
-
-    private val keyboardPrefs = AppPrefs.getInstance().keyboard
-    private val keyboardHeightPercent by keyboardPrefs.keyboardHeightPercent
-    private val keyboardHeightPercentLandscape by keyboardPrefs.keyboardHeightPercentLandscape
-    private val keyboardSidePadding by keyboardPrefs.keyboardSidePadding
-    private val keyboardSidePaddingLandscape by keyboardPrefs.keyboardSidePaddingLandscape
-    private val keyboardBottomPadding by keyboardPrefs.keyboardBottomPadding
-    private val keyboardBottomPaddingLandscape by keyboardPrefs.keyboardBottomPaddingLandscape
-
-    private val keyboardSidePaddingPx: Int
-        get() {
-            val value = when (ctx.resources.configuration.orientation) {
-                Configuration.ORIENTATION_LANDSCAPE -> keyboardSidePaddingLandscape
-                else -> keyboardSidePadding
-            }
-            return ctx.dp(value)
-        }
-
-    private val keyboardBottomPaddingPx: Int
-        get() {
-            val value = when (ctx.resources.configuration.orientation) {
-                Configuration.ORIENTATION_LANDSCAPE -> keyboardBottomPaddingLandscape
-                else -> keyboardBottomPadding
-            }
-            return ctx.dp(value)
-        }
 
     private val navbarBackground = ThemeManager.prefs.navbarBackground
     private val keyBorder by ThemeManager.prefs.keyBorder
@@ -117,8 +90,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
         setPadding(ctx.dp(8), 0, ctx.dp(8), 0)
     }
 
-    private var keyboardWidth = -1
-    private var keyboardHeight = -1
+    private var keyboardSize = KeyboardSizing.preview(ctx)
     private lateinit var fakeKeyboardWindow: TextKeyboard
 
     private val fakeInputView = constraintLayout {
@@ -151,6 +123,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
         }
 
         override fun onDetachedFromWindow() {
+            previewAttached = false
             navbarBackground.unregisterOnChangeListener(navbarBkgChangeListener)
             keyBorderPref.unregisterOnChangeListener(livePreviewListener)
             keyRadiusPref.unregisterOnChangeListener(livePreviewListener)
@@ -161,38 +134,21 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
 
     var onSizeMeasured: ((Int, Int) -> Unit)? = null
 
-    private fun keyboardWindowAspectRatio(): Pair<Int, Int> {
-        val resources = ctx.resources
-        val displayMetrics = resources.displayMetrics
-        val w = displayMetrics.widthPixels
-        val h = displayMetrics.heightPixels
-        val hPercent = when (resources.configuration.orientation) {
-            Configuration.ORIENTATION_LANDSCAPE -> keyboardHeightPercentLandscape
-            else -> keyboardHeightPercent
-        }
-        return w to (h * hPercent / 100)
-    }
-
     init {
-        val (w, h) = keyboardWindowAspectRatio()
-        keyboardWidth = w
-        keyboardHeight = h
         setTheme(theme)
     }
 
     fun recalculateSize() {
-        val (w, h) = keyboardWindowAspectRatio()
-        keyboardWidth = w
-        keyboardHeight = h
+        keyboardSize = KeyboardSizing.preview(ctx)
         fakeKeyboardWindow.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            height = keyboardHeight
-            horizontalMargin = keyboardSidePaddingPx
+            height = keyboardSize.keyboardHeightPx
+            horizontalMargin = keyboardSize.sidePaddingPx
+            topMargin = stripHeight
         }
-        intrinsicWidth = keyboardWidth
-        // KawaiiBar height + WindowManager view height
-        intrinsicHeight = barHeight + stripHeight + keyboardHeight
-        // This preview is a card, without a second system navigation area.
-        intrinsicHeight += keyboardBottomPaddingPx.coerceIn(ctx.dp(4), ctx.dp(12))
+        intrinsicWidth = ctx.resources.displayMetrics.widthPixels
+        // This card has no system navigation area. Limit only its decorative bottom band.
+        intrinsicHeight = barHeight + stripHeight + keyboardSize.keyboardHeightPx +
+            keyboardSize.bottomPaddingPx.coerceIn(ctx.dp(4), ctx.dp(12))
         fakeInputView.updateLayoutParams<FrameLayout.LayoutParams> {
             width = intrinsicWidth
             height = intrinsicHeight
@@ -264,10 +220,10 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
             it.onAttach()
         }
         fakeInputView.apply {
-            add(fakeKeyboardWindow, lParams(matchConstraints, keyboardHeight) {
+            add(fakeKeyboardWindow, lParams(matchConstraints, keyboardSize.keyboardHeightPx) {
                 below(fakeKawaiiBar)
                 topMargin = stripHeight
-                centerHorizontally(keyboardSidePaddingPx)
+                centerHorizontally(keyboardSize.sidePaddingPx)
             })
         }
     }

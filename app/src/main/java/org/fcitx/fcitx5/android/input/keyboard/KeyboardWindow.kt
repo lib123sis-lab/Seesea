@@ -7,6 +7,7 @@ package org.fcitx.fcitx5.android.input.keyboard
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
 
 import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 
 import android.content.res.Configuration
 import android.text.InputType
@@ -92,7 +93,10 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     private val englishText = textLayout(KeyLayout.ENGLISH)
     private val requestedLayout get() = if (sensitiveEditor) englishText else directLayouts[directMode] ?: englishText
     private var attachedLayout = englishText
-    private fun wantsEnglish() = currentIme?.uniqueName == "keyboard-us" || sensitiveEditor
+    // The two text layouts have the same name. During activation the old engine can
+    // still report keyboard-us, so choose the requested layout before its callback.
+    internal var pendingPinyin = false
+    private fun wantsEnglish() = sensitiveEditor || (!pendingPinyin && currentIme?.uniqueName == "keyboard-us")
     private var attachedEnglish = false
     private val keyboards = mapOf(
         TextKeyboard.Name to textLayout(KeyLayout.PINYIN),
@@ -128,8 +132,26 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     /** The keyboard that is currently attached, for windows that need to route actions back. */
     val activeKeyboard: BaseKeyboard? get() = currentKeyboard
 
+    /** Detached layouts are cached too. Never instantiate a layout just to edit its keys. */
+    internal fun refreshLetterBindings(changed: Set<KeyRef>): Boolean {
+        if (changed.isEmpty()) return true
+        val layouts = sequenceOf(keyboards.getValue(TextKeyboard.Name), englishText) +
+            directLayouts.values + phoneticLayouts.values
+        return layouts.all { !it.isInitialized() || it.value.refreshLetterBindings(changed) }
+    }
+
     private var localBar: LocalCodeBar? = null
     internal val hasLocalInput get() = localBar?.pending == true
+
+    internal val pendingEditText: String?
+        get() = localBar?.pendingEditText ?: (currentKeyboard as? NineKeySentenceKeyboard)?.pendingEditText
+
+    internal fun resetAfterEditorCommand() {
+        localBar?.handle(KeyAction.ClearPreeditAction)
+        // The digits may be retained under a picker or the number layout.
+        val nineKey = keyboards.getValue(NineKeySentenceKeyboard.Name)
+        if (nineKey.isInitialized()) (nineKey.value as NineKeySentenceKeyboard).resetAfterEditorCommand()
+    }
 
     private fun resetLocalBar() {
         localBar?.dispose()
@@ -148,7 +170,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     }
 
     private val keyActionListener = KeyActionListener { it, source ->
-        if (localBar?.handle(it) == true) return@KeyActionListener
+        if (localBar?.handle(it, literal = source == KeyActionListener.Source.Popup) == true)
+            return@KeyActionListener
         if (it is KeyAction.LayoutSwitchAction) {
             switchLayout(it.act)
         } else {
@@ -254,11 +277,15 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
             keyboardView.apply { add(it, lParams(matchParent, matchParent)) }
             resetLocalBar()
             if (it is NineKeySentenceKeyboard) {
+                it.sideColumn.bindIdleControls(bar.controls)
                 it.onToggleExpand = { bar.toggleExpandedCandidates() }
             }
             it.onAttach()
             it.onReturnDrawableUpdate(returnKeyDrawable.resourceId)
-            it.onInputMethodUpdate(fcitx.runImmediately { inputMethodEntryCached })
+            val entry = fcitx.runImmediately { inputMethodEntryCached }
+            if (pendingPinyin && !sensitiveEditor && entry.uniqueName == "keyboard-us" && it is TextKeyboard)
+                it.showPendingPinyin()
+            else it.onInputMethodUpdate(entry)
             onActiveKeyboardChanged?.invoke()
             if (BuildConfig.DEBUG && FixtureTimingTrace.isEnabled() &&
                 service.currentInputEditorInfo?.packageName == "org.fcitx.v058fixture"
@@ -313,6 +340,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     }
 
     override fun onImeUpdate(ime: InputMethodEntry) {
+        if (pendingPinyin && !sensitiveEditor && ime.uniqueName == "keyboard-us") return
         currentIme = ime
         if (currentKeyboardName == TextKeyboard.Name) {
             refreshLayoutForEditor()

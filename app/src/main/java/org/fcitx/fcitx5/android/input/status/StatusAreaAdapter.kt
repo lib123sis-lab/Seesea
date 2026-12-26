@@ -29,7 +29,8 @@ abstract class StatusAreaAdapter : RecyclerView.Adapter<StatusAreaAdapter.Holder
         holder.ui.setEntry(entry)
         holder.ui.root.setOnLongClickListener(null)
         holder.ui.root.isLongClickable = false
-        if (entry.stableId in org.fcitx.fcitx5.android.data.keycustom.BarBindings.buttons) {
+        if (entry.stableId == org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout.NIGHT_ID ||
+            entry.stableId in org.fcitx.fcitx5.android.data.keycustom.BarBindings.buttons) {
             holder.ui.root.setOnLongClickListener { onToolHold(entry.stableId) }
         }
         holder.ui.root.setOnClickListener {

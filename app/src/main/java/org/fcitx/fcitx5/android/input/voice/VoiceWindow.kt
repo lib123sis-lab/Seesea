@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.voice
 
-import org.fcitx.fcitx5.android.data.theme.panelBackground
+import org.fcitx.fcitx5.android.data.theme.GlassSurface
 import org.fcitx.fcitx5.android.data.theme.ToolPhase
 
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardGuard
@@ -38,6 +38,7 @@ import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import android.widget.FrameLayout
 import org.fcitx.fcitx5.android.input.dependency.fcitx
 import com.google.android.material.button.MaterialButton
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -144,7 +145,11 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
     private var modelPreparationJob: Job? = null
     private var vocabularyJob: Job? = null
     private var pendingDecoder: PendingVoiceDecoder? = null
-    private var preparingSince = 0L
+    private var panelDrawn = false
+    private val startup = VoiceStartupTiming(android.os.SystemClock::elapsedRealtime) { event ->
+        Timber.i("voice startup request=%d stage=%s ms=%d model=%s frame=%s",
+            event.id, event.stage, event.ms, event.model ?: "-", event.frame ?: "-")
+    }
     private var model: OfflineRecognizer? = null
     private var warmToken: Long? = null
     private var residency: ModelResidency.Lease? = null
@@ -383,12 +388,12 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         statusScroll = ScrollView(materialContext).apply { addView(panel) }
         return LinearLayout(materialContext).apply {
             orientation = LinearLayout.VERTICAL
-            if (!inline) panelBackground(theme) { it.keyboardColor }
+            // InputWindowManager owns the root surface. Keep the candidate children on the same photo.
             addView(statusScroll, LinearLayout.LayoutParams(-1, statusViewportHeightPx))
             addView(candidateScroll, LinearLayout.LayoutParams(-1, dp(48)))
-            org.fcitx.fcitx5.android.data.theme.GlassSurface.bind(candidateScroll, theme)
+            GlassSurface.bind(candidateScroll, theme, directInput = true)
             candidateHost = FrameLayout(materialContext).apply { visibility = View.GONE }
-            org.fcitx.fcitx5.android.data.theme.GlassSurface.bind(candidateHost, theme)
+            GlassSurface.bind(candidateHost, theme, directInput = true)
             addView(candidateHost, LinearLayout.LayoutParams(-1, dp(48)))
             if (!inline) addView(keyboard, LinearLayout.LayoutParams(-1, 0, 1f))
         }
@@ -497,8 +502,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         if (VoiceModelPlan.ready(language, model != null)) {
             start()
         } else {
-            autoStart.request(service.inputSessionId, service.currentInputConnection)
-            prepareModel()
+            prepareForRecording()
         }
     }
 
@@ -748,7 +752,50 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         }
     }
 
-    private fun prepareModel() {
+    private fun beginStartup(): VoiceStartupTiming.Request {
+        val request = startup.begin(requestedAt)
+        requestedAt = 0L
+        if (panelDrawn && panelVisible(statusScroll)) {
+            request.visible(VoiceStartupTiming.Frame.ALREADY_VISIBLE)
+        } else awaitPanelFrame(request)
+        return request
+    }
+
+    private fun panelVisible(panel: View) = panel.isShown && panel.windowVisibility == View.VISIBLE &&
+        panel.alpha > 0f && panel.getGlobalVisibleRect(android.graphics.Rect())
+
+    // A view can be attached before the voice row has been laid out. Wait for a visible frame,
+    // keeping the software/older-Android fallback distinct from an actual frame commit.
+    private fun awaitPanelFrame(request: VoiceStartupTiming.Request) {
+        statusScroll.doOnPreDraw { panel ->
+            if (!request.current || !current()) return@doOnPreDraw
+            if (!panelVisible(panel)) {
+                awaitPanelFrame(request)
+                return@doOnPreDraw
+            }
+            val observer = panel.viewTreeObserver
+            val commit = android.os.Build.VERSION.SDK_INT >= 29 && panel.isHardwareAccelerated && observer.isAlive
+            val ready = Runnable {
+                if (!request.current || !current()) return@Runnable
+                if (!panelVisible(panel)) {
+                    if (panel.isAttachedToWindow) awaitPanelFrame(request)
+                    return@Runnable
+                }
+                panelDrawn = true
+                request.visible(if (commit) VoiceStartupTiming.Frame.COMMITTED else VoiceStartupTiming.Frame.DRAWN)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 29 && commit) observer.registerFrameCommitCallback(ready)
+            else panel.post(ready)
+        }
+    }
+
+    private fun prepareForRecording(request: VoiceStartupTiming.Request = beginStartup()) {
+        autoStart.request(service.inputSessionId, service.currentInputConnection)
+        prepareModel(request)
+    }
+
+    // Background refreshes (e.g. a newly installed model) have no explicit recording request.
+    private fun prepareModel(request: VoiceStartupTiming.Request? = null) {
         // Repeated opening of the panel can schedule more than one prepare; the first job wins and
         // every extra call is a no-op instead of building a second recognizer.
         if(!toolCurrent() || loading) return
@@ -769,11 +816,9 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
             showVoiceRecovery(canRetry = false, canCopy = transcript.text.isNotBlank(), kind = VoiceFailureKind.ENGINE)
             return
         }
-        preparingSince = requestedAt.takeIf { it > 0 } ?: android.os.SystemClock.elapsedRealtime()
-        requestedAt = 0L
         val pending = if (hasRecordPermission() && current() &&
             autoStart.consume(service.inputSessionId, service.currentInputConnection)) {
-            PendingVoiceDecoder().also { start(it) }
+            PendingVoiceDecoder().also { start(it, request) }
         } else null
         vocabularyJob?.cancel()
         hotwords = VoiceMeaning.hotwords(emptyList())
@@ -792,6 +837,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         residency = ModelResidency.enter(ModelResidency.Kind.VOICE, WarmVoiceModel::trim)
         modelPreparationJob = service.lifecycleScope.launch {
             var loaded: OfflineRecognizer? = null
+            var source = VoiceStartupTiming.Source.COLD
             var lease: Long? = null
             try {
                 withTimeout(ModelPreparationTimeoutMs) {
@@ -803,8 +849,8 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                             // An explicit recording can use an already prepared recognizer even
                             // if power saving started mid-request. In that case never retain it.
                             if (AdaptiveInputPolicy.canPrewarm) lease = ticket
-                            loaded = cached ?: SherpaVoiceModels.createRecognizer(service, chosenLanguage)
-                            timber.log.Timber.d("Qwen3-ASR detached recognizer reused=%s", cached != null)
+                            source = cached?.source ?: VoiceStartupTiming.Source.COLD
+                            loaded = cached?.model ?: SherpaVoiceModels.createRecognizer(service, chosenLanguage)
                             coroutine.ensureActive()
                         }
                     }
@@ -819,13 +865,13 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                 val decoder = pendingDecoder
                 if (pending != null && pending === decoder) {
                     pendingDecoder = null
-                    decoder.attach(QwenVoiceDecoder(requireNotNull(model)))
+                    if (decoder.attach(QwenVoiceDecoder(requireNotNull(model)))) request?.modelReady(source)
                 } else if (!recording) {
+                    request?.modelReady(source)
                     recordButton.isEnabled = true
                     companionArt?.showPhase(ToolPhase.LISTEN_READY)
                     status.text = context.getString(R.string.i18n_input_voice_ready)
                 }
-                timber.log.Timber.i("voice model ready ms=%d", android.os.SystemClock.elapsedRealtime() - preparingSince)
                 // Let ASR finish the memory-intensive cold start before optional punctuation.
                 if (VoiceLanguagePolicy.supportsChineseTerms(chosenLanguage) &&
                     !AdaptiveInputPolicy.powerSave && VoiceQualityPreferences.neuralPunctuation(service) &&
@@ -912,10 +958,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         when (action) {
             VoiceStartPolicy.Action.RECORD -> start()
             VoiceStartPolicy.Action.STOP -> stop()
-            VoiceStartPolicy.Action.PREPARE_MODEL -> {
-                autoStart.request(service.inputSessionId, service.currentInputConnection)
-                prepareModel()
-            }
+            VoiceStartPolicy.Action.PREPARE_MODEL -> prepareForRecording()
             VoiceStartPolicy.Action.REQUEST_PERMISSION -> requestRecordPermission()
             VoiceStartPolicy.Action.IGNORE -> Unit
         }
@@ -939,19 +982,24 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         }.onFailure { recordVoiceFailure("permission-activity", it) }
     }
 
-    private fun start(pending: PendingVoiceDecoder? = null) {
+    private fun start(
+        pending: PendingVoiceDecoder? = null, request: VoiceStartupTiming.Request? = null
+    ) {
         if (!current() || recording || (loading && pending == null) || insertionGuard.busy()) return
         if (!hasRecordPermission()) {
             requestRecordPermission()
             return
         }
+        val attempt = request ?: beginStartup()
         hideVoiceRecovery()
         reportedDroppedFrames = 0
         val ready = VoiceModelPlan.ready(language, model != null)
         if (!ready && pending == null) {
-            autoStart.request(service.inputSessionId,service.currentInputConnection);prepareModel(); return
+            prepareForRecording(attempt)
+            return
         }
-        closeRecording()
+        if (pending == null) attempt.modelReady(VoiceStartupTiming.Source.REUSED)
+        closeRecording(keepStartup = true)
         transcript.text = completed
         val initialLength = completed.length
         val token = generation
@@ -982,9 +1030,12 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     if (!valid()) return
                     try {
                         clearPendingPartial()
+                        val previous = completed
                         completed = decoderResults.accept(hypothesis, language, completed) {
                             VoiceQualityPreferences.autoPunctuation(context)
                         }
+                        // accept() returns the previous draft unchanged for empty text.
+                        attempt.result(nonEmpty = completed != previous)
                         transcript.text = completed
                     } catch (t: Throwable) {
                         recordVoiceFailure("result", t)
@@ -994,6 +1045,8 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     if (!valid()) return
                     try {
                         pendingPartial = decoderResults.preview(hypothesis, pendingPartial) ?: return
+                        // preview() rejects empty, whitespace and repeated hypotheses.
+                        attempt.result(nonEmpty = true)
                         if (!partialScheduled) {
                             partialScheduled = true
                             transcript.postDelayed(renderPartial, AdaptiveInputPolicy.partialUpdateMs)
@@ -1086,11 +1139,11 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                 }
             }
             check(recorder.startListening(dictation.listen(::current, listener)))
+            // startListening has verified AudioRecord.RECORDSTATE_RECORDING and started both workers.
+            if (valid()) attempt.captureReady()
             captureRevision = service.directEditGeneration
             live = service.startVoiceOutput()
             recording = true
-            if (pending != null) timber.log.Timber.i("voice capture ready ms=%d",
-                android.os.SystemClock.elapsedRealtime() - preparingSince)
             if (::waveform.isInitialized) waveform.clear()
             if (::levelLabel.isInitialized) {
                 lastLevelUpdateAt = 0L
@@ -1164,7 +1217,10 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         recordButton.postDelayed(finalizeWatchdog, if (pendingDecoder != null) ModelPreparationTimeoutMs + 15_000L else 15_000L)
     }
 
-    private fun closeRecording(discardDraft: Boolean = false, onReleased: () -> Unit = {}) {
+    private fun closeRecording(
+        discardDraft: Boolean = false, keepStartup: Boolean = false, onReleased: () -> Unit = {}
+    ) {
+        if (!keepStartup) startup.cancel()
         releaseOutput()
         companionArt?.showPhase(null)
         autoStart.cancel(); insertionGuard.cancel()
@@ -1267,6 +1323,8 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         if(!toolEnabled()) { exitVoice();return }
         toolRevision=InputToolPreferences.revision(context,InputToolPreferences.voiceTool(language))
         active = true; connection = service.currentInputConnection; inputSession = service.inputSessionId
+        panelDrawn = false
+        val request = beginStartup()
         characterOwner = org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.openTool()
         InputToolPreferences.preferences(context).registerOnSharedPreferenceChangeListener(toolListener)
         VoiceModelEvents.addListener(modelInstallListener)
@@ -1286,7 +1344,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
             }
         }
         if (service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            autoStart.request(inputSession,connection);prepareModel()
+            prepareForRecording(request)
         }
         else {
             status.text = context.getString(VoiceFailurePlan.messageRes(VoiceFailureKind.PERMISSION))

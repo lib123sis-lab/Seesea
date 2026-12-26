@@ -22,7 +22,7 @@ package org.fcitx.fcitx5.android.data.lexicon.ninekey
 import org.fcitx.fcitx5.android.data.lexicon.ninekey.NineKeyAllIndex
 import java.io.File
 import java.io.RandomAccessFile
-import java.security.MessageDigest
+import org.fcitx.fcitx5.android.data.lexicon.packFileSha256
 
 /** Why a pack directory did not match its manifest. */
 internal enum class NineKeyPackProblem {
@@ -51,21 +51,7 @@ internal enum class NineKeyPackProblem {
 internal object NineKeyPackVerifier {
 
     /** SHA-256 of [file] as lowercase hex. */
-    fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        val bytes = digest.digest()
-        val out = StringBuilder(bytes.size * 2)
-        for (byte in bytes) out.append("%02x".format(byte))
-        return out.toString()
-    }
+    fun sha256(file: File): String = packFileSha256(file)
 
     /** Parse a pack's `t9-all.idx`; null when the header or every bucket record is invalid. */
     fun readIndex(idx: File): NineKeyAllIndex? = runCatching {

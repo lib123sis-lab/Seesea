@@ -6,7 +6,8 @@ object BackupPreferenceRules {
     enum class Kind { BOOLEAN, INTEGER, LONG, FLOAT, STRING, STRING_SET }
     data class Rule(val kind: Kind, val integerRange: LongRange? = null,
                     val floatRange: ClosedFloatingPointRange<Float>? = null, val choices: Set<String>? = null,
-                    val maxStringLength: Int = 65536, val predicate: ((Any) -> Boolean)? = null) {
+                    val maxStringLength: Int = 65536, val importString: ((String) -> String?)? = null,
+                    val predicate: ((Any) -> Boolean)? = null) {
         init {
             require(maxStringLength in 1..65536)
             require(integerRange == null || (kind == Kind.INTEGER || kind == Kind.LONG) && !integerRange.isEmpty())
@@ -39,11 +40,19 @@ object BackupPreferenceRules {
             // Serialization errors may quote input fragments; do not expose private preference values.
             throw IllegalArgumentException("备份偏好格式或设置键不兼容")
         }
-        for ((store, values) in decoded) for ((key, value) in values) {
-            val rule = rules.getValue(store).getValue(key)
-            val accepted = try { rule.accepts(value) } catch (_: Exception) { false }
-            require(accepted) { "备份偏好类型或取值不兼容：$store/$key" }
-        }
-        return decoded
+        return decoded.mapValues { (store, values) ->
+            buildMap {
+                for ((key, raw) in values) {
+                    val rule = rules.getValue(store).getValue(key)
+                    val value = try {
+                        if (skipUnknown && raw is String && rule.importString != null) rule.importString.invoke(raw)
+                        else raw
+                    } catch (_: Exception) { null }
+                    val accepted = try { value != null && rule.accepts(value) } catch (_: Exception) { false }
+                    require(skipUnknown || accepted) { "备份偏好类型或取值不兼容：$store/$key" }
+                    if (accepted) put(key, requireNotNull(value))
+                }
+            }
+        }.filterValues { it.isNotEmpty() }
     }
 }

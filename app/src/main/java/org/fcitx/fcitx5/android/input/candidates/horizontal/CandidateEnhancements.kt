@@ -61,8 +61,8 @@ internal object EditDistanceCorrection {
 internal object EmojiSuggestions {
 
     /**
-     * Full-pinyin triggers only. Initial-only looks such as `m` must never produce an emoji:
-     * they used to match 吗/为什么 and put 🤔 on arbitrary pages.
+     * Full-pinyin triggers. Initial shortcuts are explicit, never inferred from
+     * an ambiguous first character (e.g. m must not guess 吗 and offer 🤔).
      */
     private val pinyinGroups: Map<String, String> = mapOf(
         "xiao" to "😄", "haha" to "😄", "kaixin" to "😄", "gaoxing" to "😄",
@@ -120,6 +120,7 @@ internal object EmojiSuggestions {
 
     fun forInput(preedit: String?, nineKeyDigits: String?): String? {
         if (nineKeyDigits == NINE_KEY_THINKING) return "\uD83E\uDD14"
+        if (nineKeyDigits == null && preedit.equals("h", ignoreCase = true)) return pinyinGroups["hao"]
         val key = preedit.orEmpty().lowercase().filter { it in 'a'..'z' }
         shortEmoji[key]?.let { return it }
         return pinyinGroups[key]

@@ -3,7 +3,7 @@ package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidateRules
 
-/** A lone initial has no emoji semantics. Keep native selections and fill sparse cold starts. */
+/** Keep native selections and fill sparse cold starts. Only explicit emoji shortcuts survive. */
 internal object InitialCandidateStrip {
     private val defaults = mapOf(
         'a' to "啊阿爱安按昂哎暗", 'b' to "不把吧被比别本并", 'c' to "才从出吃次成错车",
@@ -33,9 +33,10 @@ internal object InitialCandidateStrip {
         }
         val head = linkedMapOf<String, Int>()
         val tail = linkedMapOf<String, Int>()
+        val semantic = EmojiSuggestions.forInput(letter.toString(), null)
         for (i in texts.indices) {
             val text = texts[i]
-            if (HiddenCandidateRules.isFaceSuggestion(text)) continue
+            if (HiddenCandidateRules.isFaceSuggestion(text) && (text != semantic || hidden(text))) continue
             val target = if (text.any { it in '㐀'..'鿿' }) head else tail
             target.putIfAbsent(text, indices[i])
         }

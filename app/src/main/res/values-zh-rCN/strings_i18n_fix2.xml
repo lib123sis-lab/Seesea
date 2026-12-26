@@ -20,12 +20,6 @@
 
     <!-- English input diagnostics -->
 
-    <string name="i18n_fix2_spacing_empty">请在下方逐字输入 codex、work 或 hello world。</string>
-    <string name="i18n_fix2_spacing_fullwidth">检测到全角 ASCII 或全角空格。应检查全角转换及实际英文提交路径；这不是单纯的字体字距。</string>
-    <string name="i18n_fix2_spacing_extra_spaces">字母之间实际存在 U+0020 空格。需修复提交或自动空格逻辑，调整字体间距无效。</string>
-    <string name="i18n_fix2_spacing_test_ok">该测试文本的字符内容正确。如果看起来被拉开，应继续检查输入框或系统字体的视觉字距。</string>
-    <string name="i18n_fix2_spacing_ascii_ok">输入的是半角 ASCII 字符。请对照编码与预期文本；词与词之间的 U+0020 可能是正常空格。</string>
-    <string name="i18n_fix2_spacing_other">存在非 ASCII 字符。请查看具体编码点，区分中文、其他 Unicode 和实际插入的空格。</string>
 
     <!-- Custom phrases -->
 

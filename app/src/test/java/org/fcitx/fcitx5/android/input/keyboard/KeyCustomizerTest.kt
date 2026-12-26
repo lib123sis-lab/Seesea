@@ -23,18 +23,22 @@ class KeyCustomizerTest {
         for (a in bindings.chinese) for (b in bindings.chinese) {
             if (a == b) continue
             val pair = bindings.pair("$a,$b")
+            assertTrue(bindings.validPair(listOf(a, b)))
+            assertEquals(listOf(a, b), pair)
             assertEquals(b, bindings.next(pair, a))
             assertEquals(a, bindings.next(pair, b))
             assertEquals(a, bindings.next(pair, "english"))
             cases++
         }
         assertEquals(42, cases)
-        for (value in listOf("stroke,stroke","handwriting,wubi","english,wubi","wubi,stroke,sp_ms"))
-            assertTrue(!bindings.valid(bindings.PAIR, value))
+        for (value in listOf("stroke,stroke","handwriting,wubi","english,wubi","wubi,stroke,sp_ms")) {
+            assertTrue(!bindings.validPair(value.split(',')))
+            assertEquals(bindings.chinese.take(2), bindings.pair(value))
+        }
+        val actions = mapOf("more" to "handwriting", "layout" to "pair",
+            "ink-mode" to "typing", "penguin" to "character")
         for (button in bindings.buttons) {
-            assertTrue(bindings.valid(bindings.key(button), "none"))
-            assertTrue(bindings.valid(bindings.key(button), "default"))
-            assertTrue(!bindings.valid(bindings.key(button), "unrecognized"))
+            assertEquals(actions[button] ?: "none", bindings.default(button))
         }
     }
 

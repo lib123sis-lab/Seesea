@@ -16,11 +16,18 @@ import androidx.core.view.updateLayoutParams
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.core.KeySym
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyDescriptions
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.MissingAssetPolicy
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
+import org.fcitx.fcitx5.android.input.keyboard.BackspaceKey
+import org.fcitx.fcitx5.android.input.keyboard.BackspaceRepeatCurve
+import org.fcitx.fcitx5.android.input.keyboard.KeyAction
+import org.fcitx.fcitx5.android.input.keyboard.installDeleteDrag
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.OnGestureListener
 import org.fcitx.fcitx5.android.input.keyboard.ImageKeyView
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.CommitAction
@@ -33,6 +40,8 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Border
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Variant
 import org.fcitx.fcitx5.android.input.keyboard.KeyView
+import org.fcitx.fcitx5.android.input.keyboard.KeyTouchBindings
+import org.fcitx.fcitx5.android.input.keyboard.TypingPressOrder
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyView
 import org.fcitx.fcitx5.android.input.popup.EmojiModifier
 import org.fcitx.fcitx5.android.input.popup.PopupAction
@@ -89,6 +98,21 @@ class PickerPageUi(
 
     var keyActionListener: KeyActionListener? = null
     var popupActionListener: PopupActionListener? = null
+    private val symbolOrder = TypingPressOrder()
+
+    internal fun flushPendingTaps() = symbolOrder.beforeDown(this)
+
+    private fun bindSymbol(view: KeyView, id: String, def: () -> KeyDef) {
+        if (density != Density.High) return
+        view.typingOrder = symbolOrder
+        val key = KeyRef("symbols", id)
+        val changes = KeyBindings.forKey(ctx, key)
+        if (changes.isEmpty()) return
+        view.contentDescription = KeyDescriptions.describe(ctx, key, view.contentDescription, changes)
+        KeyTouchBindings(view, def(), changes,
+            { keyActionListener?.onKeyAction(it, Source.Keyboard) }, ::onPopupAction, inPager = true
+        ).install()
+    }
 
     /** Sticker artwork cannot travel through [CommitAction]; [PickerWindow] hands it to the editor instead. */
     var imageActionListener: ((String) -> Unit)? = null
@@ -156,6 +180,19 @@ class PickerPageUi(
             setOnClickListener(listener)
             repeatEnabled = true
             onRepeatListener = { view, _ -> action.invoke(view) }
+            if (density == Density.High) {
+                installDeleteDrag(inPager = true) { keyActionListener?.onKeyAction(it, Source.Keyboard) }
+                setOnLongClickListener {
+                    keyActionListener?.onKeyAction(KeyAction.UndoLastCommitAction, Source.Keyboard)
+                    true
+                }
+                onRepeatListener = { view, heldMs ->
+                    if (BackspaceRepeatCurve.countsWords(heldMs)) {
+                        keyActionListener?.onKeyAction(KeyAction.DeleteBackwardWordAction, Source.Keyboard)
+                    } else action(view)
+                }
+                bindSymbol(this, "back") { BackspaceKey() }
+            }
         }
     }
 
@@ -284,9 +321,19 @@ class PickerPageUi(
 
     fun setItems(items: List<String>, withSkinTone: Boolean = false,
                  onItemLongClick: ((android.view.View, String) -> Boolean)? = null) {
+        symbolOrder.clear()
         keyViews.forEachIndexed { i, keyView ->
             val sticker = stickerViews[i]
             keyView.apply {
+                // Recycled pages must not inherit the previous page's shortcut or double tap.
+                if (bindings != null) {
+                    bindings = null
+                    orderedTap = false
+                    doubleTapEnabled = false
+                    deferClickForDoubleTap = false
+                    onDoubleTapListener = null
+                    onPlainTap = null
+                }
                 if (i >= items.size) {
                     isEnabled = false
                     mainText.text = ""
@@ -366,6 +413,10 @@ class PickerPageUi(
                                 false
                             }
                         }
+                    }
+                    if (onItemLongClick == null) bindSymbol(this, label) {
+                        KeyDef(keyAppearance, setOf(KeyDef.Behavior.Press(CommitAction(commitString))),
+                            arrayOf(KeyDef.Popup.Keyboard(label)))
                     }
                 }
             }

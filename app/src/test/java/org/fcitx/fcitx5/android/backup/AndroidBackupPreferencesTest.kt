@@ -29,7 +29,7 @@ class AndroidBackupPreferencesTest {
             requested.add(name)
             store(when (name) {
                 "input-toolbar" -> mapOf("order" to "[]", "autoAfterCommit" to true, "secret" to "SYNTHETIC_TOOL_SECRET")
-                "input-tools" -> mapOf("mode" to "PINYIN", "handwriting-local-capture" to true)
+                "input-tools" -> mapOf("mode" to "PINYIN", "handwriting-pause-ms" to 1100L, "handwriting-local-capture" to true)
                 "toolbar-visibility-v1" -> mapOf("Penguin" to false, "Voice" to true, "unrelated" to "SYNTHETIC_TOOL_SECRET")
                 else -> emptyMap()
             })
@@ -43,9 +43,10 @@ class AndroidBackupPreferencesTest {
             "toolbar-visibility-v1" to setOf("Penguin", "Clipboard", "Calculator", "Voice"),
             "handwriting-menu" to setOf("order", "hidden")
         ))
-        assertEquals(mapOf("Penguin" to false, "Voice" to true), decoded["toolbar-visibility-v1"])
+        assertNull(decoded["toolbar-visibility-v1"])
+        assertFalse(text.contains("handwriting-pause-ms"))
         assertEquals(1, defaultReads)
-        assertEquals(setOf("input-tools", "nine-key-segmentation", "input-toolbar", "toolbar-visibility-v1", "handwriting-menu", "key_customizations"), requested.toSet())
+        assertEquals(setOf("input-tools", "nine-key-segmentation", "input-toolbar", "key_customizations"), requested.toSet())
         assertTrue(text.contains("layout")); assertTrue(text.contains("autoAfterCommit")); assertTrue(text.contains("\"mode\""))
         assertFalse(text.contains("SYNTHETIC_")); assertFalse(text.contains("online-consent"))
         assertFalse(text.contains("handwriting-local-capture")); assertFalse(text.contains("\"pid\""))

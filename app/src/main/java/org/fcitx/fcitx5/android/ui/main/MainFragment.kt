@@ -47,9 +47,7 @@ private class MenuRow(context: Context) : Preference(context) {
         super.onBindViewHolder(holder)
         val row = holder.itemView
         row.setTag(R.id.home_menu_labels, true)
-        row.findViewById<TextView>(android.R.id.title).apply {
-            setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (badge) R.drawable.update_badge else 0, 0)
-        }
+        row.findViewById<ImageView>(R.id.home_update_badge).visibility = if (badge) View.VISIBLE else View.GONE
         ViewCompat.setStateDescription(row, if (badge) context.getString(R.string.check_available) else null)
         row.findViewById<android.widget.TextView>(android.R.id.summary)?.apply {
             // A recycled two-line nearby row must never leave an empty subtitle gap.

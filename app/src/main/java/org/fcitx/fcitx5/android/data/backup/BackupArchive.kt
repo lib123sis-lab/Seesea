@@ -108,10 +108,9 @@ object BackupArchive {
         }
         // Reject malformed UTF-8 rather than silently replacing archive metadata characters.
         val text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes.toByteArray())).toString()
-        val manifest = json.decodeFromString<BackupManifest>(text)
-        BackupSchema.validate(manifest, expectedPackage, currentVersionCode)
-        checkedArchiveBytes(manifest.entries.sumOf { it.bytes }, bytes.size())
-        val expected = manifest.entries.associateBy { BackupSchema.name(it.root, it.path) }
+        val (manifest, expected) = BackupSchema.admit(text, expectedPackage, currentVersionCode)
+        checkedArchiveBytes(expected.values.sumOf { it.bytes }, bytes.size())
+        val admitted = manifest.entries.mapTo(hashSetOf()) { BackupSchema.name(it.root, it.path) }
         val payload = linkedMapOf<String, File>()
         val canonicalPayloads = hashSetOf<String>()
         val prefix = root.path + File.separator
@@ -136,9 +135,9 @@ object BackupArchive {
             val actual = hash(file, entry.bytes, checkCancelled = checkCancelled)
             require(actual.first == entry.bytes && actual.second == entry.sha256) { "备份内容大小或摘要不符" }
             require(canonicalPayloads.add(canonical.path)) { "备份中存在重复目标文件" }
-            payload[relative] = file
+            if (relative in admitted) payload[relative] = file
         }
-        require(payload.size == expected.size) { "备份内容不完整" }
+        require(canonicalPayloads.size == expected.size) { "备份内容不完整" }
         return InspectedBackup(manifest, payload)
     }
 }

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<resources>
+    <string name="key_ext_height_handle">Keyboard height handle</string>
+    <string name="key_ext_lift_handle">Bottom lift handle</string>
+    <string name="key_ext_handle_enabled">On</string>
+    <string name="key_ext_handle_hidden">Invisible</string>
+    <string name="key_ext_handle_off">Off</string>
+    <string name="key_ext_handle_height_hint">Drag to adjust the keyboard height.</string>
+    <string name="key_ext_handle_lift_hint">Drag to adjust the space below the keyboard.</string>
+    <string name="key_ext_handle_hidden_hint">The handle is invisible but still responds to taps and drags.</string>
+    <string name="key_ext_handle_off_hint">The handle is hidden and inactive, and the height stays the same.</string>
+    <string name="key_ext_undo">Undo</string>
+    <string name="key_ext_taps">Tap %1$d times</string>
+    <string name="key_ext_gesture_hint">Tap, hold, or swipe a key or icon to customize its action.</string>
+    <string name="key_ext_empty">Unassigned</string>
+    <string name="key_ext_custom">Edited</string>
+    <string name="key_ext_symbols">Symbols</string>
+    <string name="key_ext_symbol_title">Hold and drag to reorder. Tap a symbol to edit it. The first item is the default.</string>
+    <string name="key_ext_symbol_hint">One symbol, a pair or an emoji</string>
+    <string name="key_ext_symbol_add">Add a symbol</string>
+    <string name="key_ext_symbol_remove">Remove</string>
+    <string name="key_ext_symbol_need">Add at least one symbol.</string>
+    <string name="key_ext_symbol_duplicate">This item is already in the list.</string>
+    <string name="key_ext_phrase">Text</string>
+    <string name="key_ext_phrase_hint">Enter text, including line breaks</string>
+    <string name="key_ext_paused">Unavailable</string>
+    <string name="key_ext_saved">Applied</string>
+    <string name="key_ext_failed">Could not save. Check the size and values.</string>
+    <string name="key_ext_undo_done">Previous change undone</string>
+    <string name="key_ext_not_empty">Cannot be empty</string>
+    <string name="key_ext_hand_pad">Handwriting area</string>
+    <string name="key_ext_default_diff">Default · %1$s</string>
+    <string name="key_ext_current_diff">Current · %1$s</string>
+</resources>

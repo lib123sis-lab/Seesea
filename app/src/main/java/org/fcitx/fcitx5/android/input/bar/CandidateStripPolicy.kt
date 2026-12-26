@@ -255,25 +255,22 @@ internal class PreeditRemainderTracker {
     private var committedPrefix = ""
     private var served = ""
     private var remaining = ""
+    private var pendingAppend = ""
+
+    /** Only a real keystroke can distinguish typing another 'a' from an old 'aaa' echo. */
+    fun onTypingKey(key: Char?) {
+        pendingAppend = if (key != null && committedPrefix.isNotEmpty()) pendingAppend + key else ""
+    }
 
     /** m02387 B: pinyin consumed by the last partial commit (letters only, may be blank). */
     val committedCode: String
         get() = committedPrefix
 
-    /**
-     * m02387 B: the user picked a candidate for [code]; remember it so a stale full-run frame
-     * (engine echoing the whole preedit after the commit) can be trimmed back to nothing.
-     */
-    fun markCommitted(code: String) {
-        committedPrefix = code
-        served = ""
-        remaining = ""
-    }
-
     fun reset() {
         committedPrefix = ""
         served = ""
         remaining = ""
+        pendingAppend = ""
     }
 
     /** Returns the remaining pinyin for [raw]; never returns committed text or Han characters. */
@@ -285,6 +282,7 @@ internal class PreeditRemainderTracker {
         }
         val afterHanzi = PreeditRemainder.afterLastHanzi(text)
         if (afterHanzi != text) {
+            pendingAppend = ""
             committedPrefix = ""
             served = text
             remaining = afterHanzi
@@ -292,25 +290,39 @@ internal class PreeditRemainderTracker {
         }
         if (served.isNotEmpty() && text.length < served.length && served.endsWith(text)) {
             // Partial commit: the head of the previous preedit has been chosen.
+            pendingAppend = ""
             committedPrefix += served.substring(0, served.length - text.length)
             served = text
             remaining = text
             return text
         }
         if (committedPrefix.isNotEmpty()) {
-            if (text.startsWith(committedPrefix)) {
+            if (pendingAppend.isNotEmpty() && text.startsWith(remaining) && text.length > remaining.length) {
+                val added = text.substring(remaining.length).replace(" ", "")
+                if (added.isNotEmpty() && pendingAppend.startsWith(added)) {
+                    pendingAppend = pendingAppend.drop(added.length)
+                    remaining = text
+                    served = text
+                    return text
+                }
+            }
+            if (text != remaining && text.startsWith(committedPrefix) &&
+                text.startsWith(remaining, committedPrefix.length)) {
                 // Stale full-string frame from the engine: drop the committed head again.
+                if (text.length != committedPrefix.length + remaining.length) pendingAppend = ""
                 remaining = text.removePrefix(committedPrefix)
-                served = text
+                served = remaining
                 return remaining
             }
             if (remaining.isNotEmpty() && text.startsWith(remaining)) {
                 // The engine kept only the remaining pinyin and the user typed more of it.
+                if (text != remaining) pendingAppend = ""
                 remaining = text
                 served = text
                 return text
             }
         }
+        pendingAppend = ""
         committedPrefix = ""
         served = text
         remaining = text

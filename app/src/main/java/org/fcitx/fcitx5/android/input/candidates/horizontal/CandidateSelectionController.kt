@@ -18,7 +18,6 @@ import org.fcitx.fcitx5.android.data.emoji.RecentEmoji
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.candidates.ContextCorrection
 import org.fcitx.fcitx5.android.input.bar.CandidateEmoji
-import org.fcitx.fcitx5.android.input.bar.PreeditRemainderTracker
 import org.fcitx.fcitx5.android.input.preedit.PreeditLifecycle
 import org.fcitx.fcitx5.android.input.candidates.EmojiRecommendation
 import org.fcitx.fcitx5.android.input.candidates.EnglishHabit
@@ -53,12 +52,10 @@ internal class CandidateSelectionController(private val host: Host,
         val windowManager: InputWindowManager
         val candidateRevision: Long
         val candidateSession: CandidateSession
-        val preeditRemainder: PreeditRemainderTracker
         val engineTexts: Array<String>
         val lastSnapshotTexts: Array<String>
         val lastSnapshotIndices: IntArray
         val lastCode: String
-        val lastCommittedCode: String
         val englishMode: Boolean
         val panelPreedit: String
         val previewAhead: Boolean
@@ -76,7 +73,6 @@ internal class CandidateSelectionController(private val host: Host,
         fun refreshExpanded(count: Int)
         fun requestRender()
         fun saveCommittedSegment(word: String)
-        fun saveCommittedCode(code: String)
         fun saveRecentEmoji(items: List<String>)
         fun clearOffer()
     }
@@ -147,6 +143,8 @@ internal class CandidateSelectionController(private val host: Host,
                 if (BuildConfig.DEBUG) android.util.Log.i("CandidatePaging", "selected index=" + ticket.index)
                 val partial = NativeCommitSignal.seq == commitSeqBefore
                 if (partial) {
+                    // Only a confirmed partial pick can supply context for the next syllables.
+                    host.saveCommittedSegment(ticket.text)
                     host.service.stashPendingPartialText(ticket.text)
                 }
                 // R1: the text is committed first; learning is queued on the ranking writer thread
@@ -228,18 +226,19 @@ internal class CandidateSelectionController(private val host: Host,
         // Same rule as nine-key chips: commit first, then discard the engine composition. The
         // service owns the "Escape first, reset second" order; a bare reset() here would commit the
         // leftover preedit into the editor.
+        val selectionCode = host.lastCode
         val committed = runCatching {
             if (wholeReading) host.service.commitWholeReading(outgoing) else host.service.commitText(outgoing)
         }
             .onFailure { timber.log.Timber.w(it, "aux chip commit failed") }
         host.service.discardEngineComposition("aux-chip")
-        if (host.lastCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
+        if (committed.isSuccess && selectionCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
             runCatching {
                 UserCandidateRanker.get(host.context).recordAsync(
                     word,
-                    host.lastCode,
+                    selectionCode,
                     UserCandidateRanker.Kind.SELECT,
-                    LearningRecords.nineKeyAlias(host.lastCode)
+                    LearningRecords.nineKeyAlias(selectionCode)
                 )
             }
         }
@@ -399,6 +398,7 @@ internal class CandidateSelectionController(private val host: Host,
             val ticket = captureCandidateTicket(index, text, host.candidateRevision)
             val client = paging.deepClient
             val panel = paging.deepPanel
+            val selectionCode = host.lastCode
             return {
                 if (event != null && ticket != null && candidateTicketCurrent(ticket)) {
                     host.service.postFcitxJob {
@@ -407,9 +407,11 @@ internal class CandidateSelectionController(private val host: Host,
                         val committed = selectCandidateForEvent(event, index, text, client, panel)
                         if (committed) {
                             if (BuildConfig.DEBUG) android.util.Log.i("CandidatePaging", "selected index=" + index)
-                            if (NativeCommitSignal.seq == before) host.service.stashPendingPartialText(text)
-                            if (host.lastCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
-                                runCatching { UserCandidateRanker.get(host.context).recordAsync(text, host.lastCode, UserCandidateRanker.Kind.SELECT) }
+                            if (NativeCommitSignal.seq == before) {
+                                host.saveCommittedSegment(text)
+                                host.service.stashPendingPartialText(text)
+                            } else if (selectionCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
+                                runCatching { UserCandidateRanker.get(host.context).recordAsync(text, selectionCode, UserCandidateRanker.Kind.SELECT) }
                             }
                             host.service.characterAction(org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.SUCCESS)
                         }
@@ -436,18 +438,8 @@ internal class CandidateSelectionController(private val host: Host,
                 } else host.requestRender()
             }
         }
-        // G50：纠错 chip 的显示文本是「→X」，后面所有「记成已上屏/交给键盘提交」的路径都该
-        // 用真正的词 X，否则 `lastCommittedSegment` 会带上箭头，污染后续的剩余码过滤。
+        // Strip the display-only correction arrow when committing or learning.
         val word = ContextCorrection.wordOfChip(text) ?: text
-        // m02387 B: remember which Chinese head this tap consumes so later engine frames can be
-        // filtered before layering. A whole-run pick empties the remainder and disables filtering.
-        if (host.panelPreedit.isNotEmpty() && word.any { it.code in 0x4E00..0x9FFF }) {
-            host.saveCommittedSegment(word)
-            // Only the tracker knows the consumed pinyin. Falling back to the live preedit here
-            // would make the filter's "remainder contains the committed code" guard always true.
-            host.saveCommittedCode(host.preeditRemainder.committedCode)
-            host.preeditRemainder.markCommitted(host.lastCommittedCode)
-        }
         // Auxiliary chips (correction/English/emoji) are keyboard-owned but not nine-key local.
         // G13: the recommended emoji is plain text for the editor — commit it directly and forget
         // the offer; it must not go through NineKeyLocalCandidates (that commits Chinese words).
@@ -466,7 +458,12 @@ internal class CandidateSelectionController(private val host: Host,
             }
         }
         if (index <= host.auxIndexBase || index == host.emojiAuxIndex) {
-            return {
+            val code = host.panelPreedit
+            return commit@{
+                if (code.isNotEmpty() && code != host.panelPreedit) {
+                    host.requestRender()
+                    return@commit
+                }
                 // 二.7：从候选条点选的 emoji 记入最近使用，😊 入口下次显示它。
                 if (index == host.emojiAuxIndex) {
                     runCatching { host.saveRecentEmoji(RecentEmoji.record(host.context, text)) }

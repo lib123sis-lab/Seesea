@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.ui.main.settings.behavior
+
+import android.annotation.SuppressLint
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyDefaults
+import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
+import org.fcitx.fcitx5.android.data.keycustom.KeySlot
+import org.fcitx.fcitx5.android.data.keycustom.TapSequence
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.input.bar.BarGesturePolicy
+import org.fcitx.fcitx5.android.input.keyboard.KeyGesturePolicy
+import org.fcitx.fcitx5.android.input.keyboard.SlideHoldGate
+
+/** Pure input to the editor. Only the live IME dispatches actions to a host. */
+internal class KeyPreviewGesture(private val holdMs: Long) {
+    companion object {
+        // Every direction is available on the first edit, even before a binding exists.
+        private val directions = KeyGesture.entries.toSet()
+
+        fun direction(
+            key: KeyRef, dx: Float, dy: Float, density: Float, slop: Int,
+            bindings: Set<KeyGesture> = directions
+        ): KeyGesture? {
+            if (key.layout == "bar" || key.layout == "handwriting" || key.id == "side") {
+                return BarGesturePolicy.direction(dx, dy, maxOf(slop.toFloat(), density * 18f), bindings, density)
+            }
+            return KeyGesturePolicy.direction(dx, dy, density, key.id == "space" || key.id == "back", bindings)
+        }
+    }
+
+    private var pendingTap: KeySlot? = null
+    private var lastUp = 0L
+    private var moved = false
+    private var count = 0
+    private var locked = false
+    private var slide: SlideHoldGate? = null
+
+    private fun continues(key: KeyRef, time: Long) =
+        pendingTap?.key == key && time - lastUp in 0L..TapSequence.INTERVAL_MS
+
+    // The same key can still be recording a new, arbitrarily long shortcut. A different
+    // key must settle the old one first, even when the main thread delayed its timer.
+    fun finishBeforeDown(key: KeyRef, time: Long): KeySlot? =
+        if (continues(key, time)) null else takeTap()
+
+    fun takeTap(): KeySlot? = pendingTap?.also { reset() }
+
+    fun down(key: KeyRef, time: Long, density: Float) {
+        if (!continues(key, time)) count = 0
+        pendingTap = null
+        moved = false
+        locked = false
+        slide = if (KeyDefaults.canSlideToClear(key)) {
+            SlideHoldGate(density).apply { down(0f, 0f, time) }
+        } else null
+    }
+
+    fun reset() {
+        pendingTap = null
+        count = 0
+        slide = null
+    }
+
+    fun move(dx: Float, dy: Float, elapsed: Long, time: Long, slop: Int) {
+        if (!moved && elapsed >= holdMs) locked = true
+        if (dx * dx + dy * dy > slop * slop) moved = true
+        slide?.move(dx, dy, time)
+    }
+
+    fun up(
+        key: KeyRef, dx: Float, dy: Float, time: Long, density: Float, slop: Int,
+        bindings: Set<KeyGesture> = emptySet()
+    ): KeyGesture? {
+        // An assigned cardinal swipe wins over an unassigned diagonal just as in live input.
+        val assigned = if (bindings.isEmpty()) null else
+            direction(key, dx, dy, density, slop, bindings)?.takeIf { it in bindings }
+        // Short strokes are deliberate on the scaled preview. Keep the live keyboard's
+        // longer thresholds for typing, but never silently discard a preview gesture.
+        val direction = assigned ?: direction(key, dx, dy, density, slop) ?: when {
+            dx * dx + dy * dy <= slop * slop -> null
+            else -> KeyGesturePolicy.diagonalLane(dx, dy, directions) ?: when {
+                kotlin.math.abs(dx) > kotlin.math.abs(dy) -> if (dx < 0) KeyGesture.LEFT else KeyGesture.RIGHT
+                dy < 0 -> KeyGesture.UP
+                else -> KeyGesture.DOWN
+            }
+        }
+        return when {
+            direction != null && HandleMode.isHandle(key) -> direction
+            locked -> KeyGesture.HOLD
+            direction == KeyGesture.LEFT && slide?.settled(time) == true -> KeyGesture.STAY
+            direction != null -> direction
+            else -> {
+                lastUp = time
+                KeyGesture.taps(++count).also { pendingTap = KeySlot(key, it) }
+            }
+        }
+    }
+}
+
+/** Selecting an unassigned gesture is reversible. Running a binding waits for its final count. */
+internal enum class PreviewTap {
+    SELECT, SWITCH, WAIT;
+
+    companion object {
+        fun route(
+            slot: KeySlot, assigned: Set<KeyGesture>, editingGlobe: Boolean, hasText: Boolean
+        ): PreviewTap {
+            val id = slot.key.id
+            if (slot.gesture in assigned) return WAIT
+            if (slot.gesture == KeyGesture.TAP) {
+                if (id == "world") return when {
+                    assigned.any { it.tapCount > 1 } -> WAIT
+                    editingGlobe -> SELECT
+                    else -> SWITCH
+                }
+                if (id == "back" && hasText) return WAIT
+                if (id in navigation || (id == "n1" && slot.key.layout == "pinyin_9")) return WAIT
+            }
+            if (slot.gesture == KeyGesture.DOUBLE && (id == "caps" || id == "t-penguin")) return WAIT
+            return SELECT
+        }
+
+        private val navigation = setOf("numbers", "abc", "symbols", "caps", "dots", "expand",
+            "t-penguin", "t-layout", "t-ink-mode")
+    }
+}
+internal class KeyTrial(
+    private val onStart: () -> Unit,
+    private val onCount: (KeySlot?) -> Unit,
+    private val onTap: (KeySlot, Set<KeyGesture>) -> PreviewTap,
+    private val onFinish: (KeySlot) -> Unit
+) {
+    private val gesture = KeyPreviewGesture(AppPrefs.getInstance().keyboard.longPressDelay.getValue().toLong())
+    private var active: View? = null
+    private var pending: View? = null
+    private val deliverTap = Runnable {
+        val item = gesture.takeTap()
+        cancel()
+        if (item != null) onFinish(item)
+    }
+
+    private fun clearTimer() {
+        pending?.removeCallbacks(deliverTap)
+        pending = null
+    }
+
+    fun cancel() {
+        active?.isPressed = false
+        active = null
+        gesture.reset()
+        clearTimer()
+        onCount(null)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun attach(view: View, key: KeyRef, bindings: () -> Set<KeyGesture>) {
+        val density = view.resources.displayMetrics.density
+        val slop = ViewConfiguration.get(view.context).scaledTouchSlop
+        var first = -1
+        var x = 0f
+        var y = 0f
+        view.setOnTouchListener { button, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    clearTimer()
+                    gesture.finishBeforeDown(key, event.eventTime)?.let { previous ->
+                        onCount(null)
+                        onFinish(previous)
+                        // A mode switch may have removed the old surface under the new finger.
+                        if (!button.isAttachedToWindow || !button.isShown || !button.hasWindowFocus())
+                            return@setOnTouchListener true
+                    }
+                    onStart()
+                    active = button
+                    button.parent?.requestDisallowInterceptTouchEvent(true)
+                    button.drawableHotspotChanged(event.x, event.y)
+                    button.isPressed = true
+                    first = event.getPointerId(0)
+                    x = event.x
+                    y = event.y
+                    gesture.down(key, event.eventTime, density)
+                }
+                MotionEvent.ACTION_CANCEL -> cancel()
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (active === button) {
+                    val index = event.findPointerIndex(first)
+                    if (index < 0 || event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.actionIndex != index)
+                        return@setOnTouchListener true
+                    val dx = event.getX(index) - x
+                    val dy = event.getY(index) - y
+                    gesture.move(dx, dy, event.eventTime - event.downTime, event.eventTime, slop)
+                    if (event.actionMasked != MotionEvent.ACTION_MOVE) {
+                        active = null
+                        button.isPressed = false
+                        val assigned = bindings()
+                        val action = gesture.up(key, dx, dy, event.eventTime, density, slop, assigned)
+                        if (action != null && action.tapCount > 0) {
+                            val item = KeySlot(key, action)
+                            if (onTap(item, assigned) == PreviewTap.SWITCH) {
+                                cancel()
+                                onFinish(item)
+                            } else {
+                                pending = button
+                                onCount(item.takeIf { action.tapCount > 1 })
+                                button.postDelayed(deliverTap, (event.eventTime + TapSequence.INTERVAL_MS -
+                                    android.os.SystemClock.uptimeMillis()).coerceAtLeast(0L))
+                            }
+                        } else if (action != null) {
+                            onCount(null)
+                            onFinish(KeySlot(key, action))
+                        } else cancel()
+                    }
+                }
+            }
+            true
+        }
+    }
+}

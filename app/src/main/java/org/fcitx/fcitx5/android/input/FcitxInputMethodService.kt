@@ -84,6 +84,7 @@ import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
 import org.fcitx.fcitx5.android.input.voice.WarmVoiceModel
 import org.fcitx.fcitx5.android.input.adaptive.FloatingAutoWindow
@@ -361,7 +362,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      * 提交后排队的一次性动作（Escape/reset/剩余码重送）只在「还没有新按键」时才允许执行：
      * 否则它们会插到用户新按的字母前面，把刚打的 `z` 一并取消（表现为「按 z 丢失」「自动空格」）。
      */
-    private val keyDispatchEpoch get() = revisions.key
+    internal val keyDispatchEpoch get() = revisions.key
 
     internal val searchKeys = SearchKeyDispatch(this) { selection.latest.start }
 
@@ -485,11 +486,46 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     private val keyCustomPreferences by lazy { KeyCustomStore.preferences(this) }
-    private val keyCustomChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (inputView != null && KeyCustomStore.requiresNewKeys(key)) {
+    private val bindingToolbar by lazy { org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences.preferences(this) }
+    private val bindingModes by lazy {
+        getSharedPreferences(org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.PREFS, MODE_PRIVATE)
+    }
+    // A toolbar move updates two orders and sometimes the hidden set in one edit. Rebuild once
+    // after all listeners ran, never in the middle of a button callback or a restore transaction.
+    private val keyRefreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var requireFullKeyRefresh = false
+    private val refreshBoundKeys = Runnable {
+        val full = requireFullKeyRefresh
+        requireFullKeyRefresh = false
+        val current = inputView
+        if (current != null && (full || !current.refreshLetterBindings())) {
             val active = editorActive && isInputViewShown
             val view = replaceInputView(ThemeManager.activeTheme)
             if (active) currentInputEditorInfo?.let { view.startInput(it, capabilityFlags, restarting = true) }
+        }
+    }
+    private val keyCustomChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        val affected = when (prefs) {
+            keyCustomPreferences -> KeyCustomStore.requiresNewKeys(key)
+            bindingModes -> (key == null || key == "enabled") && KeyBindings.hasTools(this)
+            else -> when (key) {
+                null, "lift-left", "lift-right", "ink-center" -> true
+                "hidden", "order", "grid-order" -> KeyBindings.hasTools(this)
+                else -> false
+            }
+        }
+        if (affected && inputView != null) {
+            // Saving a key can also write default lift shortcuts. KeyBindings.load includes
+            // these, so a real change to one of them is detected as a non-letter edit.
+            val bindingEdit = when (prefs) {
+                keyCustomPreferences -> key == KeyBindings.ENTRIES
+                bindingToolbar -> key == "lift-left" || key == "lift-right" || key == "ink-center"
+                else -> false
+            }
+            // Keep structural or availability changes sticky across a coalesced restore.
+            if (!bindingEdit) requireFullKeyRefresh = true
+            keyRefreshHandler.removeCallbacks(refreshBoundKeys)
+            keyRefreshHandler.post(refreshBoundKeys)
         }
     }
 
@@ -626,6 +662,78 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     fun confirmClearEditor(dialogContext: Context, originalStart: Int = -1, originalEnd: Int = -1) =
         clearEditor.show(dialogContext, originalStart, originalEnd, translator)
 
+    private fun invalidateCommitRecovery() {
+        recovery = null
+        learning.lastCommittedLength = 0
+        learning.lastCommittedAtMs = 0L
+        learning.lastCommittedWord = null
+        learning.lastCommittedCode = null
+    }
+
+    /** The shortcut targets the routed connection, including a translation draft. */
+    internal suspend fun clearBoundEditor(ic: InputConnection, current: () -> Boolean): Boolean {
+        if (!current()) return false
+        takePendingPartialText() // also cancel the delayed partial-candidate commit
+        latestPanelPreedit = ""
+        seatedRemainderStart = -1
+        seatedRemainderText = ""
+        invalidateCommitRecovery()
+        resetComposingState()
+        PreeditLifecycle.onCompositionClosed()
+        commitHistory.clear()
+        DraftRecoveryStore.clear(this)
+        val panel = translator
+        if (panel != null) {
+            if (ic !== panel.connection) return false
+            panel.clearDraft()
+            return true
+        }
+        val previous = selection.latest
+        if (!ic.clearConfirmedEditorSelection(previous.start, previous.end, current)) return false
+        selection.predict(0)
+        return true
+    }
+
+    /** Preserve a visible reading once before changing the selection or inserting a clip. */
+    internal fun finishBoundComposition(ic: InputConnection, local: String?) {
+        flushPendingPartialText("editor-command")
+        if (composing.isEmpty() && !local.isNullOrEmpty()) {
+            val next = selection.latest.start + local.length
+            selection.predictIfAccepted(next, next) { ic.commitText(local, 1) }
+        }
+        finishComposing()
+        translator?.showPreedit("")
+    }
+
+    // The translation draft interprets every editor action as a request to translate.
+    internal fun performBoundAction(ic: InputConnection, action: Int): Boolean =
+        translator == null && ic === currentInputConnection && ic.performEditorAction(action)
+
+    internal fun selectAllBoundText(ic: InputConnection): Boolean {
+        val panel = translator ?: return ic.performContextMenuAction(android.R.id.selectAll)
+        val length = panel.connection.editable?.length ?: return false
+        if (ic !== panel.connection || !ic.setSelection(0, length)) return false
+        // The draft's cursor callback reports only the end. Paste replaces the whole range.
+        selection.resetTo(0, length)
+        return true
+    }
+
+    internal fun pasteBoundText(ic: InputConnection, text: String?): Boolean {
+        // Delegate non-text clips to the host. Never forward a draft action to that host.
+        val start = selection.latest.start
+        val accepted = if (text == null) {
+            translator == null && ic.performContextMenuAction(android.R.id.paste)
+        } else {
+            val next = start + text.length
+            selection.predictIfAccepted(next, next) { ic.commitText(text, 1) }
+        }
+        if (accepted) {
+            invalidateCommitRecovery()
+            commitHistory.recordPaste(text, start, PasswordFieldPolicy.allowsLearning(currentInputEditorInfo))
+        }
+        return accepted
+    }
+
     fun beginVoiceCaptureForeground() = voiceNotification.beginVoiceCaptureForeground()
     fun endVoiceCaptureForeground() = voiceNotification.endVoiceCaptureForeground()
 
@@ -661,6 +769,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             it.registerOnChangeListener(recreateInputViewListener)
         }
         keyCustomPreferences.registerOnSharedPreferenceChangeListener(keyCustomChangeListener)
+        bindingToolbar.registerOnSharedPreferenceChangeListener(keyCustomChangeListener)
+        bindingModes.registerOnSharedPreferenceChangeListener(keyCustomChangeListener)
         prefs.candidates.registerOnChangeListener(recreateCandidatesViewListener)
         ThemeManager.addOnChangedListener(onThemeChangeListener)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -1030,21 +1140,22 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         return deleteBeforeCursor(DeleteBeforeCursorPlanner.sentenceDeleteCount(before, boundary))
     }
 
-    /** Two-finger gesture undo: remove the last text we committed, if it is still behind cursor. */
+    /** Gesture or bound undo only at the original caret with the complete commit still present. */
     fun undoLastCommit(): Boolean {
-        val text = commitHistory.pop() ?: return false
         val ic = currentInputConnection ?: return false
-        val before = ic.getTextBeforeCursor(text.length, 0)?.toString().orEmpty()
-        if (!before.endsWith(text)) return false
-        // The window and `endsWith` work on UTF-16 units, but the delete count must be code points
+        val caret = selection.latest
+        if (draftComposing() || pendingPartialText.isNotEmpty() || caret.start < 0 ||
+            caret.start != caret.end || !ic.getSelectedText(0).isNullOrEmpty()) return false
+        val text = commitHistory.popMatching(caret.start) { ic.getTextBeforeCursor(it, 0) } ?: return false
+        // The verified window uses UTF-16 units, but the delete count must be code points
         // so a commit ending in an emoji does not leave half a surrogate pair behind.
-        val deleted = deleteBeforeCursor(DeleteBeforeCursorPlanner.codePointCount(text))
+        val next = caret.start - text.length
+        val deleted = selection.predictIfAccepted(next, next) {
+            deleteBeforeCursor(DeleteBeforeCursorPlanner.codePointCount(text))
+        }
         // U5: the two-finger undo already took this run back; do not let a later long-press
         // backspace "undo" the text that now sits behind the caret instead.
-        if (deleted) {
-            learning.lastCommittedLength = 0
-            learning.lastCommittedAtMs = 0L
-        }
+        if (deleted) invalidateCommitRecovery()
         return deleted
     }
 
@@ -1676,7 +1787,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             )
             return
         }
-        commitHistory.record(this, payload, currentInputEditorInfo, inputSessionId, directEditGeneration, ic)
         // committed text should replace composing (if any), replace selected range (if any),
         // or simply prepend before cursor
         // 部分提交的替换起点不再无条件信任 composing.start：宿主真实光标落在适配层认为的
@@ -1698,6 +1808,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             committedComposition = committedComposition
         )
         val start = commitRange.start
+        commitHistory.record(this, payload, start, currentInputEditorInfo, inputSessionId, directEditGeneration, ic)
         val hostHasComposition = committedComposition.isNotEmpty() && runCatching {
             ic.getTextBeforeCursor(committedComposition.length, 0)?.toString() == committedComposition
         }.getOrDefault(false)
@@ -2238,7 +2349,15 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     override fun onEvaluateFullscreenMode() = false
 
+    private var consumedToolbarBack = false
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.repeatCount == 0) consumedToolbarBack = inputView?.dismissCandidateTools() == true
+            if (consumedToolbarBack) return true
+        }
+        if (event.isPrintingKey || keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_DEL)
+            inputView?.beforeExternalKey()
         // request to show floating CandidatesView when pressing physical keyboard
         if (inputDeviceMgr.evaluateOnKeyDown(event, this)) {
             val owner = inputSessionId
@@ -2262,6 +2381,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && consumedToolbarBack) {
+            consumedToolbarBack = false
+            return true
+        }
         return hardwareKeys.forward(event) || super.onKeyUp(keyCode, event)
     }
 
@@ -3017,6 +3140,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             it.unregisterOnChangeListener(recreateInputViewListener)
         }
         keyCustomPreferences.unregisterOnSharedPreferenceChangeListener(keyCustomChangeListener)
+        bindingToolbar.unregisterOnSharedPreferenceChangeListener(keyCustomChangeListener)
+        bindingModes.unregisterOnSharedPreferenceChangeListener(keyCustomChangeListener)
+        keyRefreshHandler.removeCallbacks(refreshBoundKeys)
         prefs.candidates.unregisterOnChangeListener(recreateCandidatesViewListener)
         ThemeManager.removeOnChangedListener(onThemeChangeListener)
         super.onDestroy()

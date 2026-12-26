@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.candidates
 
 import java.io.File
+import org.fcitx.fcitx5.android.data.correction.SpellSuggest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -30,6 +31,19 @@ class SingleSyllableCharsTest {
         asset("pinyin/syllable-chars.tsv").bufferedReader().useLines {
             SyllableCharIndex.parseTable(it)
         }
+
+    @Test
+    fun spellingSuggestionsUseTheSameTonelessRowsAsChineseInput() {
+        val table = SyllableCharIndex(shipped()).table
+        for ((input, expected) in listOf("nii" to "你", "nihaoo" to "好", "yii" to "一", "lvv" to "旅")) {
+            val hint = SpellSuggest.suggest(input, lexicon = table).single()
+            assertEquals(input.lastIndex, hint.index)
+            assertTrue(input, expected in hint.suggestions)
+            assertTrue(hint.suggestions.size <= SpellSuggest.MAX_SUGGESTIONS)
+        }
+        assertTrue(SpellSuggest.suggest("woxiangchifan", lexicon = table).isEmpty())
+        assertTrue(SpellSuggest.suggest("nii", enabled = false, lexicon = table).isEmpty())
+    }
 
     private fun legacyReadings(): Map<Char, String> {
         val readings = LinkedHashMap<Char, String>()

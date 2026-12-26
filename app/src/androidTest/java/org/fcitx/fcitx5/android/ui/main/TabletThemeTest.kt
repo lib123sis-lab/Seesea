@@ -12,7 +12,8 @@ import org.fcitx.fcitx5.android.utils.config.ConfigDescriptor
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.ListPreference
 import org.fcitx.fcitx5.android.data.backup.AutoExportPrefs
-import org.fcitx.fcitx5.android.data.backup.BackupTypingControls
+import org.fcitx.fcitx5.android.data.backup.AndroidKeyboardSettingsRestore
+import org.fcitx.fcitx5.android.data.backup.KeyboardSettingsRestore
 import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
 import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
 import androidx.navigation.fragment.NavHostFragment
@@ -243,11 +244,15 @@ class TabletThemeTest {
             assertEquals(7, store.getInt(keys[4], 0))
             store.edit().putBoolean(keys[1], true).apply()
             assertEquals(CorrectionPolicy(true, false, 0, false), CorrectionPolicy.read(ctx))
-            BackupTypingControls.applyInput(ctx, mapOf("neighbor" to false, keys[1] to true,
-                keys[2] to true, keys[3] to 1), {}, {})
+            fun restore(values: Map<String, Any>) {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    AndroidKeyboardSettingsRestore.apply(ctx,
+                        KeyboardSettingsRestore.Plan(emptyMap(), null, controls = values))
+                }
+            }
+            restore(mapOf("neighbor" to false, keys[1] to true, keys[2] to true, keys[3] to 1))
             assertEquals(CorrectionPolicy(false, false, 0, false), CorrectionPolicy.read(ctx))
-            BackupTypingControls.applyInput(ctx, mapOf("neighbor" to true, keys[1] to false,
-                keys[2] to false, keys[3] to 2, keys[4] to 7), {}, {})
+            restore(mapOf("neighbor" to true, keys[1] to false, keys[2] to false, keys[3] to 2, keys[4] to 7))
             assertEquals(CorrectionPolicy(false, false, 7, false), CorrectionPolicy.read(ctx))
         } finally {
             val edit = store.edit()

@@ -1,4 +1,4 @@
-"""Verify the Seesea 0.70 ARM64 inventory and restore isolated upstream checkouts."""
+"""Verify the Seesea ARM64 inventory and restore isolated upstream checkouts."""
 import argparse
 import configparser
 import hashlib
@@ -33,6 +33,26 @@ def verify_files(files, expected, label):
         with file.open("rb") as src:
             require(digest(src) == expected[name], f"{label} SHA256 mismatch: {name}")
     print(f"{label}: {len(files)} SHA256 matches")
+
+
+def verify_jni_inputs(key, base):
+    expected = LOCK["jni"][key]
+    verify_files({name: base / name for name in expected}, expected, f"JNI {key}")
+
+
+def verify_jni_symbols(nm, inputs):
+    def symbols(lib, mode):
+        output = subprocess.check_output([nm, "-D", "-P", mode, inputs[lib]], text=True)
+        return {line.split()[0] for line in output.splitlines() if line.strip()}
+
+    jni = "libnative-lib.so"
+    exported = symbols(jni, "--defined-only")
+    for method in ("pinyin_PinyinDictManager_pinyinDictConv", "table_TableManager_tableDictConv"):
+        require(f"Java_org_fcitx_fcitx5_android_data_{method}" in exported, f"Missing JNI export: {method}")
+    close = "_ZNSt6__ndk113basic_filebufIcNS_11char_traitsIcEEE5closeEv"
+    require(close in symbols(jni, "--undefined-only"), "Missing JNI filebuf close import")
+    require(close in symbols("libc++_shared.so", "--defined-only"), "C++ runtime missing filebuf close")
+    print("JNI dictionary converters and C++ close provider verified")
 
 
 def restore(base, item):
@@ -88,6 +108,7 @@ def main():
         require(pins == {x["path"]: x["sha"] for x in t["tree"] if x["mode"] == "160000"}, "Upstream mismatch")
     print("19 upstream baseline gitlinks verified against " + ("tree and .gitmodules" if args.tree else ".gitmodules paths/URLs only"))
 
+    verify_jni_inputs("sources", ROOT / "app/src/main/cpp")
     expected = LOCK["arm64"]
     require(len(expected) == 31, "Unexpected ARM64 inventory")
     inputs = {}
@@ -98,6 +119,7 @@ def main():
     verify_files(inputs, expected, "checkout")
     if args.llvm:
         strip = args.llvm / "bin" / ("llvm-strip.exe" if (args.llvm / "bin/llvm-strip.exe").exists() else "llvm-strip")
+        verify_jni_symbols(strip.with_name("llvm-nm" + strip.suffix), inputs)
         with tempfile.TemporaryDirectory() as tmp:
             artifacts = {"libc++_shared.so": args.llvm / "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"}
             if args.jna:

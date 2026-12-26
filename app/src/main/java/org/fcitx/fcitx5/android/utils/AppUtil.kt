@@ -19,12 +19,6 @@ import kotlin.system.exitProcess
 
 object AppUtil {
 
-    fun launchMain(context: Context) {
-        context.startActivity<MainActivity> {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
-        }
-    }
-
     private fun launchMainToDest(context: Context, route: SettingsRoute) {
         context.startActivity<MainActivity> {
             action = Intent.ACTION_RUN
@@ -33,8 +27,14 @@ object AppUtil {
         }
     }
 
+    fun launchSettingsHome(context: Context) =
+        launchMainToDest(context, SettingsRoute.Index)
+
     fun launchMainToKeyboard(context: Context) =
         launchMainToDest(context, SettingsRoute.KeyboardOptions)
+
+    fun launchKeyCustomization(context: Context) =
+        launchMainToDest(context, SettingsRoute.KeyCustomization)
 
     fun launchMainToInputMethodList(context: Context) =
         launchMainToDest(context, SettingsRoute.InputMethodList)

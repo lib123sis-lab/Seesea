@@ -403,10 +403,6 @@ internal object NineKeyCandidateRules {
     /** Table view of `customphrase`, used by the keyboard at runtime. */
     fun parsePhrasesTable(lines: Sequence<String>): NineKeyTable = buildTable(phraseEntries(lines))
 
-    /** Map view of `customphrase`, kept for tests/diagnostics. */
-    fun parsePhrases(lines: Sequence<String>): Map<String, List<String>> =
-        parsePhrasesTable(lines).asMap()
-
     /** `t9-en.txt` -> `digits -> word`, keyed by the full T9 digits of each whole word. */
     private fun englishEntries(lines: Sequence<String>): Sequence<Pair<String, String>> =
         lines.mapNotNull { raw ->
@@ -419,10 +415,6 @@ internal object NineKeyCandidateRules {
 
     /** Table view of `t9-en.txt`, used by the keyboard at runtime. */
     fun parseEnglishTable(lines: Sequence<String>): NineKeyTable = buildTable(englishEntries(lines))
-
-    /** Map view of `t9-en.txt`, kept for tests/diagnostics. */
-    fun parseEnglish(lines: Sequence<String>): Map<String, List<String>> =
-        parseEnglishTable(lines).asMap()
 
     /**
      * Local candidates for [digits], in a stable priority order: custom shorthands, built-in

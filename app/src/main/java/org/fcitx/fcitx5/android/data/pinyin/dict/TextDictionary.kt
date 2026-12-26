@@ -22,18 +22,20 @@ class TextDictionary(file: File) : PinyinDictionary() {
     }
 
     override fun toTextDictionary(dest: File): TextDictionary {
-        ensureTxt(dest)
-        file.copyTo(dest)
+        writeText(dest) { stage ->
+            file.copyTo(stage, overwrite = true)
+        }
         return TextDictionary(dest)
     }
 
     override fun toLibIMEDictionary(dest: File): LibIMEDictionary {
-        ensureBin(dest)
-        PinyinDictManager.pinyinDictConv(
-            file.absolutePath,
-            dest.absolutePath,
-            PinyinDictManager.MODE_TXT_TO_BIN
-        )
+        writeBinary(dest) { stage ->
+            PinyinDictManager.pinyinDictConv(
+                file.absolutePath,
+                stage.absolutePath,
+                PinyinDictManager.MODE_TXT_TO_BIN
+            )
+        }
         return LibIMEDictionary(dest)
     }
 }

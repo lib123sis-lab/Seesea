@@ -27,7 +27,10 @@ internal data class NativeSentencePresentation(
 
     /** Keep the first row focused when a complete native sentence has no useful native prefix. */
     fun focusedFirstPage(renderedWords: List<String>, nativeWords: Sequence<String>): Set<String>? {
-        if (anchor !in renderedWords || renderedWords.none { it in weakerThanAnchor }) return null
+        // A later scorer can move a better word above the native anchor.
+        // Filtering to the old anchor here would hide the new winner on the
+        // bar and make it appear as the first unseen item in the dropdown.
+        if (renderedWords.firstOrNull() != anchor || renderedWords.none { it in weakerThanAnchor }) return null
         if (preferredPrefix(nativeWords) != null) return null
         return supportedReadings
     }

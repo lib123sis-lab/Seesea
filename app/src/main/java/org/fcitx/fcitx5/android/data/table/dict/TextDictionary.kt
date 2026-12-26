@@ -23,18 +23,20 @@ class TextDictionary(file: File) : Dictionary() {
     }
 
     override fun toTextDictionary(dest: File): TextDictionary {
-        ensureTxt(dest)
-        file.copyTo(dest)
+        writeText(dest) { stage ->
+            file.copyTo(stage, overwrite = true)
+        }
         return TextDictionary(dest)
     }
 
     override fun toLibIMEDictionary(dest: File): LibIMEDictionary {
-        ensureBin(dest)
-        TableManager.tableDictConv(
-            file.absolutePath,
-            dest.absolutePath,
-            TableManager.MODE_TXT_TO_BIN
-        )
+        writeBinary(dest) { stage ->
+            TableManager.tableDictConv(
+                file.absolutePath,
+                stage.absolutePath,
+                TableManager.MODE_TXT_TO_BIN
+            )
+        }
         return LibIMEDictionary(dest)
     }
 }

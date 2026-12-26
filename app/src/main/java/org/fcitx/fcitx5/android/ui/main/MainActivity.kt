@@ -132,7 +132,6 @@ class MainActivity : AppCompatActivity() {
             manager.fragments.forEach { fragment ->
                 if (fragment !is DialogFragment) fragment.view?.let(::applySettingsBackground)
                 if (fragment is org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment) fragment.refreshGlassSurface()
-                if (fragment is org.fcitx.fcitx5.android.ui.main.settings.PinyinDictionaryFragment) fragment.refreshGlassSurface()
                 if (fragment is org.fcitx.fcitx5.android.ui.main.settings.ProgressFragment) fragment.refreshGlassSurface()
                 if (fragment is org.fcitx.fcitx5.android.ui.main.settings.GlassDynamicListFragment) fragment.refreshGlassSurface()
                 refresh(fragment.childFragmentManager)
@@ -222,6 +221,7 @@ class MainActivity : AppCompatActivity() {
         appliedCharacterStyle = battleCatSettingsStyle(delegate.localNightMode == AppCompatDelegate.MODE_NIGHT_YES)
         if (appliedCharacterStyle != 0) setTheme(appliedCharacterStyle)
         super.onCreate(savedInstanceState)
+        lifecycle.addObserver(UpdatePrompt(this))
         if (SettingsPalette.isTablet(this)) {
             val active = ThemeManager.activeTheme
             val asset = (active as? org.fcitx.fcitx5.android.data.theme.Theme.Builtin)?.backgroundAsset
@@ -348,8 +348,14 @@ class MainActivity : AppCompatActivity() {
             Intent.ACTION_RUN -> {
                 val route = intent.parcelable<SettingsRoute>(EXTRA_SETTINGS_ROUTE) ?: return
                 navController.popBackStack(SettingsRoute.Index, false)
-                navController.navigateWithAnim(route)
+                if (route != SettingsRoute.Index) navController.navigateWithAnim(route)
             }
+        }
+    }
+
+    internal fun showUpdateProgress() {
+        if (navController.currentDestination?.hasRoute<SettingsRoute.About>() != true) {
+            navController.navigateWithAnim(SettingsRoute.About)
         }
     }
 

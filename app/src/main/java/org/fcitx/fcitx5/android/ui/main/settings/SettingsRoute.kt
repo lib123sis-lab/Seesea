@@ -42,6 +42,8 @@ sealed class SettingsRoute : Parcelable {
     @Serializable
     data object KeyboardOptions : SettingsRoute()
     @Serializable
+    data object KeyCustomization : SettingsRoute()
+    @Serializable
     data object FontLibrary : SettingsRoute()
 
     @Serializable
@@ -178,6 +180,9 @@ sealed class SettingsRoute : Parcelable {
             fragment<MainFragment, Index> { label = "Seesea" }
 
             fragment<KeyboardSettingsFragment, KeyboardOptions> { label = ctx.getString(R.string.v2_keys) }
+            fragment<org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyCustomizationFragment, KeyCustomization> {
+                label = ctx.getString(R.string.key_custom_title)
+            }
             fragment<PersonalDictionaryFragment, Dictionary> { label = ctx.getString(R.string.v2_dict) }
             fragment<ComponentManagementFragment, Components> { label = ctx.getString(R.string.settings_components) }
             fragment<VoiceModelsFragment, VoiceModels> { label = ctx.getString(R.string.v2_voice) }

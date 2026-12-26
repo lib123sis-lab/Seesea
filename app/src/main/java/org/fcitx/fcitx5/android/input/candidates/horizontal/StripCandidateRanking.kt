@@ -36,6 +36,8 @@ import org.fcitx.fcitx5.android.input.candidates.CandidateSnapshot
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
 import org.fcitx.fcitx5.android.input.candidates.Layer
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
+import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
+import org.fcitx.fcitx5.android.input.candidates.PinnedCandidates
 import org.fcitx.fcitx5.android.input.candidates.Ranked
 import org.fcitx.fcitx5.android.input.dependency.context
 import org.fcitx.fcitx5.android.input.dependency.fcitx
@@ -164,6 +166,30 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         }
     }
 
+    // Render-local only. The native and augmented passes share expensive
+    // spelling lookups, but never share commit indices, editor text or a cache
+    // with another frame. A changed lexicon takes effect on the next render.
+    inner class Frame {
+        private val code = host.panelPreedit
+        val full = NineKeyLexicon.current()?.full
+        val lookups by lazy(LazyThreadSafetyMode.NONE) {
+            StripFrameLookups(
+                { key -> full?.spelledWords(key, 32).orEmpty() },
+                { key -> PinnedCandidates.words(host.context, key) },
+            )
+        }
+        val exactCache = HashMap<String, Boolean>(16)
+        val learned by lazy(LazyThreadSafetyMode.NONE) { queries.learnedWordsForPreedit(code) }
+        val sentences by lazy(LazyThreadSafetyMode.NONE) {
+            runCatching {
+                val combined = LinkedHashSet<String>()
+                val words = queries.sentenceExtraWords(code, combined)
+                val decoded = queries.decodedSentenceWords(code)
+                words to if (combined.isEmpty()) decoded else combined.toList() + decoded
+            }.getOrDefault(emptyList<String>() to emptyList())
+        }
+    }
+
     /**
      * m02287: single ordering entry for the strip and (through the published snapshot) the
      * expanded window. ranking-memory's [CandidateRanker], when installed, scores the two
@@ -172,6 +198,7 @@ internal class StripCandidateRanking(private val host: Host, private val queries
     fun layerCandidates(
         rawTexts: Array<String>,
         rawIndices: IntArray,
+        frame: Frame,
     ): Pair<Array<String>, IntArray> {
         latinDictionaryBacked = emptySet()
         // m02387 B: drop candidates that spell the already-committed head again (候选输出 for the
@@ -241,12 +268,7 @@ internal class StripCandidateRanking(private val host: Host, private val queries
             // 全拼且词表已加载时才出，负索引走 aux 提交，绝不改写引擎 composing。
             // P0-2：整串精确词（九键表/热词）排在逐字解码之前——长句里用户常用的 2–4 字词
             // 只有这几个词源能给出来，解码槽位只认识引擎候选里的单字。
-            val combined = LinkedHashSet<String>()
-            val (exact, generated) = runCatching {
-                val words = queries.sentenceExtraWords(host.panelPreedit, combined)
-                val decoded = queries.decodedSentenceWords(host.panelPreedit)
-                words to (combined.toList() + decoded)
-            }.getOrDefault(emptyList<String>() to emptyList())
+            val (exact, generated) = frame.sentences
             val alternatives = queries.nativeSentenceAlternatives.words.filterNot(HiddenCandidates::isHidden)
             if (exact.isNotEmpty() || alternatives.isNotEmpty() || generated.isNotEmpty()) {
                 val known = texts.toHashSet()
@@ -340,7 +362,7 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         // can displace a complete native phrase. Aliases and auto-commits are weaker.
         var learnedHead: List<Pair<String, Int>> = emptyList()
         if (!host.englishMode && host.panelPreedit.isNotEmpty()) {
-            val learnedWords = queries.learnedWordsForPreedit(host.panelPreedit)
+            val learnedWords = frame.learned
             if (learnedWords.isNotEmpty()) {
                 val headTexts = ArrayList<String>(learnedWords.size)
                 val headIndices = ArrayList<Int>(learnedWords.size)
@@ -456,9 +478,8 @@ internal class StripCandidateRanking(private val host: Host, private val queries
                 }
             }
         }
-        val exactCache = HashMap<String, Boolean>(16)
         fun exactReadingOf(text: String): Boolean =
-            exactCache.getOrPut(text) {
+            frame.exactCache.getOrPut(text) {
                 text in exactChars || RemainderCandidateFilter.pinyinOf(text) == exactQuery
             }
 
@@ -627,6 +648,7 @@ internal class StripCandidateRanking(private val host: Host, private val queries
     fun enhanceWithAux(
         texts: Array<String>,
         nativeIndices: IntArray,
+        frame: Frame,
         allowEmoji: Boolean,
         preedit: String,
         nineKeyDigits: String?,
@@ -768,9 +790,16 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         }
         if (allowEmoji) {
             val emoji = EmojiSuggestions.forInput(preedit, nineKeyDigits)
-            if (emoji != null && seen.add(emoji)) {
-                outTexts.add(emoji)
-                outIndices.add(host.emojiAuxIndex)
+            if (emoji != null) {
+                // The engine can already supply the same glyph. Keep a single semantic
+                // ticket so EmojiSlot can recognize it even when the native row won dedup.
+                if (seen.add(emoji)) {
+                    outTexts.add(emoji)
+                    outIndices.add(host.emojiAuxIndex)
+                } else {
+                    val existing = outTexts.indexOf(emoji)
+                    if (existing >= 0) outIndices[existing] = host.emojiAuxIndex
+                }
                 auxChipTypes[host.emojiAuxIndex] = CandidateChipType.EMOJI
             }
         }
@@ -786,7 +815,7 @@ internal class StripCandidateRanking(private val host: Host, private val queries
                 auxChipTypes[CandidateEmoji.ENTRY_INDEX] = CandidateChipType.EMOJI
             }
         }
-        val ranked = layerCandidates(outTexts.toTypedArray(), outIndices.toIntArray())
+        val ranked = layerCandidates(outTexts.toTypedArray(), outIndices.toIntArray(), frame)
         // Keep the engine winner and every native click index. Promote only a supplemental hit.
         if (daily.isNotEmpty() && ranked.first.size > 2 && ranked.first.size == ranked.second.size) {
             val pos = ranked.first.indexOf(daily.first().word)

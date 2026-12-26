@@ -71,6 +71,53 @@ class FullSpellingOrderTest {
         assertSame(other, FullSpellingOrder.questionBackups(code, other, intArrayOf(1,2)) { false }.first)
     }
 
+    @Test fun matchAfterTheNativeWindowReturnsWithItsOwnTicket() {
+        for ((code, target) in listOf("hewei" to "何为", "nijia" to "你家", "zhetiao" to "这条",
+            "yiqishenghuo" to "一起生活", "sunyanzi" to "孙燕姿",
+            "lianxiangyingyongshangdian" to "联想应用商店", "aaa" to "啊啊啊")) {
+            val words = Array(27) { if (it == 26) target else "好" }
+            val tickets = IntArray(words.size) { if (it == 26) -115021 else it + 3 }
+            val result = FullSpellingOrder.finalReading(code, words, tickets, listOf(target),
+                { error("Indexed reading did not need a reverse lookup") }) { false }
+            assertEquals(code, target, result.first.first())
+            assertEquals(-115021, result.second.first())
+            assertEquals(tickets.toList(), result.second.drop(1) + result.second.first())
+            assertEquals("好", words.first())
+            assertSame(words, FullSpellingOrder.finalReading(code, words, tickets,
+                listOf(target), { null }) { it == 0 }.first)
+        }
+    }
+
+    @Test fun nativeShortPairsAndTiedReadingsRemainSelectable() {
+        val words = arrayOf("和", "河", "何为", "何谓")
+        val ids = intArrayOf(0, 4, 12, 15)
+        val result = FullSpellingOrder.finalReading("hewei", words, ids, emptyList(),
+            { if (it == "何为") "hewei" else null }) { false }
+        assertEquals(listOf(12, 0, 4, 15), result.second.toList())
+        val alternatives = FullSpellingOrder.preferWordBackups(result.first, result.second,
+            listOf("何为", "何谓")) { false }
+        assertEquals(listOf("何为", "何谓", "和", "河"), alternatives.first.toList())
+        assertEquals(listOf(12, 15, 0, 4), alternatives.second.toList())
+        assertSame(words, FullSpellingOrder.finalReading("hewe", words, ids, emptyList(),
+            { "hewei" }) { false }.first)
+    }
+
+    @Test fun multiSyllableBackupsReuseNativeStemsWithoutRemovingOffscreenSingles() {
+        val words = arrayOf("手势舞", "收", "首", "手", "手势", "受")
+        val ids = intArrayOf(-115000, 0, 3, 5, 8, 13)
+        val known = listOf("手势舞")
+        val (page, tickets) = FullSpellingOrder.preferWordBackups(words, ids, known) { false }
+        assertEquals(listOf(-115000, 8, 0, 3, 5, 13), tickets.toList())
+        val keep = org.fcitx.fcitx5.android.input.candidates.BackupPriority.compoundSlots(
+            "shoushiwu", page, known, { it == 2 }, { null }, { false })
+        assertEquals(listOf(0, 1, 2, 4), keep)
+        assertEquals("首", page[3])
+        assertEquals(3, tickets[3])
+        val short = arrayOf("一个部落", "一", "以", "一个部")
+        assertSame(short, FullSpellingOrder.preferWordBackups(short, intArrayOf(0, 2, 5, 8),
+            listOf(short[0])) { false }.first)
+    }
+
     @Test fun singleHomophonesCannotDisplaceCompleteNativeSentences() {
         val code = "nizaihangzhouma"
         val target = "你在杭州吗"

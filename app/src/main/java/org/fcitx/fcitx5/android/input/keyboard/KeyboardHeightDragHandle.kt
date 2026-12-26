@@ -10,7 +10,6 @@ import android.graphics.Paint
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import androidx.core.view.ViewCompat
 import org.fcitx.fcitx5.android.R
 import splitties.dimensions.dp
@@ -73,7 +72,12 @@ class KeyboardHeightDragHandle(
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    internal var showPill = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     /** Where the finger was when this gesture started changing the height. */
     private var anchorY = 0f
@@ -110,6 +114,7 @@ class KeyboardHeightDragHandle(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (!showPill || !isEnabled) return
         val pillWidth = dp(if (dragging) DRAG_PILL_WIDTH_DP else PILL_WIDTH_DP).toFloat()
         val pillHeight = dp(PILL_HEIGHT_DP).toFloat()
         val centerX = width / 2f
@@ -124,6 +129,7 @@ class KeyboardHeightDragHandle(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled && event.actionMasked != MotionEvent.ACTION_CANCEL) return false
         // The bar and the keyboard are not scrollable, but a host application's gesture handling
         // must not steal the drag once it has started inside the keyboard.
         val parent = parent
@@ -219,7 +225,7 @@ class KeyboardHeightDragHandle(
      * action was handled; the ratio range itself is enforced by [KeyboardHeightDragPolicy].
      */
     private fun stepForAccessibility(direction: Int): Boolean {
-        if (dragging) return false
+        if (!isEnabled || dragging) return false
         val current = KeyboardHeightDragPolicy.sanitize(currentRatio())
         val next = KeyboardHeightDragPolicy.stepRatio(current, direction)
         if (next == current) return true

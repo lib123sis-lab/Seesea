@@ -167,8 +167,11 @@ class InputWindowManager : UniqueViewComponent<InputWindowManager, FrameLayout>(
             scope += window
             window.onCreateView()
         }
+        // Dictation embeds the live keyboard. Covering its root here hides the shared
+        // photo after VoiceWindow creates its children, especially without glass.
         val directInput = window is org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow ||
-            window is org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow
+            window is org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow ||
+            window is VoiceWindow
         // The more panel manages its own zero-to-full photo backdrop, including theme changes.
         if (window !is org.fcitx.fcitx5.android.input.status.StatusAreaWindow)
             org.fcitx.fcitx5.android.data.theme.GlassSurface.bind(newView, theme, directInput)

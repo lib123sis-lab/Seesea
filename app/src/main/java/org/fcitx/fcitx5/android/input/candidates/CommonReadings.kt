@@ -379,12 +379,12 @@ internal class CommonReadings private constructor(private val scores: Map<String
     fun partialLeader(code: String, matches: Matches, head: String?): String? {
         if (matches.exact.isEmpty() && code.all { it in 'a'..'z' }) {
             longCompletion(code, matches.abbreviated, head)?.let { return it }
-            // One initial followed by complete syllables (w + ai + ni). Only displace
-            // an unverified fragment, never a known word or an ambiguous expansion.
+            // One initial followed by complete syllables (w + yi + wei). A frequent
+            // one-character prefix is still partial. Preserve attested two-word heads.
             if (code.length in 5..14 && head != null && head.length in 1..2 &&
-                head !in matches.abbreviated && head !in verifiedPairs && head !in scores &&
-                !org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(head) &&
-                matches.abbreviated.any { it.length in 3..5 }) {
+                head !in matches.abbreviated && matches.abbreviated.any { it.length in 3..5 } &&
+                (head.length == 1 || (head !in verifiedPairs && head !in scores &&
+                    !org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(head)))) {
                 var leader: String? = null
                 for ((word, reading) in mixed[code.take(2)].orEmpty()) {
                     if (word.length !in 3..5 || word !in matches.abbreviated ||
@@ -701,6 +701,13 @@ internal class CommonReadings private constructor(private val scores: Map<String
             return words.toMutableList().apply { remove(full); add(0, full) }
         }
 
+        /** Two explicitly prioritised alternatives for one consonant-only abbreviation. */
+        fun initialPair(code: String): Pair<String, String>? {
+            if (priorityInitials.size != 2 || code.length !in 4..6 || code.any { it !in 'a'..'z' || it in "aeiouv" } ||
+                priorityInitials.any { it.length != code.length || it !in abbreviated }) return null
+            return priorityInitials[0] to priorityInitials[1]
+        }
+
         fun exactOnly(): Matches = if (exact.isEmpty()) NONE else Matches(exact, emptyList(), emptyList())
 
         fun inContext(previous: String?): Matches {
@@ -838,6 +845,22 @@ internal class CommonReadings private constructor(private val scores: Map<String
                         val right = code.drop(i)
                         for (letter in "aeiouvngh") probeFull(left + letter + right)
                         if (hits.size > 1) break
+                    }
+                }
+                // An extra initial before a whole phrase or a stray nasal coda
+                // used to wait behind an already full correction quota. Admit only
+                // unambiguous dictionary readings, keeping explicit fuzzy choices.
+                if (hits.isEmpty() && repeatedKey == null && code.length >= 6) {
+                    if (code[0] !in "aeiouv" && code[1] !in "aeiouv" &&
+                        !(code[0] in "zcs" && code[1] == 'h')) {
+                        full[code.drop(1)]?.singleOrNull()?.word?.takeIf { it.length >= 3 }?.let(hits::add)
+                    }
+                    for (i in 2 until code.lastIndex) {
+                        if (code[i] != 'g' || code[i - 1] != 'n' || code[i + 1] in "aeiouv") continue
+                        val shorter = code.removeRange(i, i + 1)
+                        if (!policy.blockedPair(code, shorter)) {
+                            full[shorter]?.singleOrNull()?.word?.let(hits::add)
+                        }
                     }
                 }
                 correction = repeatedKey ?: hits.singleOrNull()

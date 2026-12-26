@@ -37,7 +37,7 @@ val PopupPreset: Map<String, Array<String>> = hashMapOf(
     "v" to arrayOf("?", "V"),
     "b" to arrayOf("!", "B", "¡"),
     "n" to arrayOf("~", "N"),
-    "m" to arrayOf("…", "、", "M"),
+    "m" to arrayOf("、", "…", "M"),
     // Nine-key letter groups (long-press shows every letter of the key)
     "abc" to arrayOf("a", "b", "c"),
     "def" to arrayOf("d", "e", "f"),
@@ -75,7 +75,7 @@ val PopupPreset: Map<String, Array<String>> = hashMapOf(
     "V" to arrayOf("?", "v"),
     "B" to arrayOf("!", "b", "¡"),
     "N" to arrayOf("~", "n", "Ñ", "Ń"),
-    "M" to arrayOf("…", "、", "m"),
+    "M" to arrayOf("、", "…", "m"),
     //
     // Upper case Cyrillic
     //
@@ -185,13 +185,10 @@ internal fun fixedPopupFocusColumn(keys: Array<String>): Int? = when {
     keys.contentEquals(arrayOf("×", ":", ";", "X")) -> 1
     // 用户指定顺序：底行 ` ‘ ’ ‘’、顶行 ż ž ź Z；默认停在 ‘（更常用），Z 键仍保留在最后。
     keys.contentEquals(arrayOf("`", "‘", "’", "‘’", "ż", "ž", "ź", "Z")) -> 1
-    // 长按 m/M：省略号在首位，默认仍停在「、」。
-    keys.contentEquals(arrayOf("…", "\\", "M")) -> 1
-    keys.contentEquals(arrayOf("…", "\\", "m")) -> 1
     // Nine-key letter groups: keep A→B→C… order instead of shuffling columns.
     keys.isNotEmpty() && keys.all { it.length == 1 && it[0] in 'a'..'z' } -> 0
     else -> null
 }
 
 internal fun popupUsesLiteralCommit(key: String): Boolean =
-    key in setOf("—", "——", "￫", "《", "》", "“", "”", "“”", "‘’")
+    key in setOf("、", "…", "—", "——", "￫", "《", "》", "“", "”", "“”", "‘’")

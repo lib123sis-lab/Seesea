@@ -85,6 +85,8 @@ object ToolbarPreferences {
         "voice" to context.getString(R.string.i18n_m2_toolbar_voice),
         "calculator" to context.getString(R.string.i18n_m2_toolbar_calculator),
         "link" to context.getString(R.string.i18n_m2_toolbar_link),
+        ToolbarLayout.NIGHT_ID to context.getString(R.string.toolbar_day_night),
+        ToolbarLayout.SYSTEM_SETTINGS_ID to context.getString(R.string.toolbar_system_settings),
         ToolbarLayout.INK_ID to (context.getString(R.string.ink_mode_keyboard) + " / " +
             context.getString(R.string.ink_mode_pad)),
         ToolbarLayout.MANAGER_ID to context.getString(R.string.i18n_m2_toolbar_manager),
@@ -249,6 +251,11 @@ object ToolbarPreferences {
             .setTitle(context.getString(R.string.i18n_m2_toolbar_title))
             .setView(content)
             .setPositiveButton(context.getString(R.string.i18n_m2_toolbar_done), null)
+            .apply {
+                setNegativeButton(R.string.key_custom_title) { _, _ ->
+                    org.fcitx.fcitx5.android.utils.AppUtil.launchKeyCustomization(context)
+                }
+            }
             .setNeutralButton(context.getString(R.string.i18n_m2_toolbar_restore), null)
             .create()
         dialog.setOnShowListener {

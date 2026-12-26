@@ -72,9 +72,9 @@ object LegacyBackupConverter {
         val metadata = try {
             val bytes = read(metadataFile, 65536)
             val text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
-            Json.decodeFromString<Metadata>(text)
+            Json { ignoreUnknownKeys = true }.decodeFromString<Metadata>(text)
         } catch (_: Exception) { throw IllegalArgumentException("旧备份元数据格式不兼容") }
-        require(metadata.packageName == expectedPackage && metadata.versionCode > 0 && metadata.exportTime >= 0 &&
+        require(BackupSchema.compatiblePackage(metadata.packageName, expectedPackage) && metadata.versionCode > 0 && metadata.exportTime >= 0 &&
             metadata.versionName.isNotBlank() && metadata.versionName.length <= 64) { "旧备份包名或版本信息不兼容" }
         val preserved = BackupMetadata(metadata.packageName, metadata.versionName, metadata.versionCode, metadata.exportTime)
         // Unlike the live engine's trusted external root, this directory comes from an archive.
@@ -86,7 +86,7 @@ object LegacyBackupConverter {
             require(!preferenceRoot.exists() || preferenceRoot.isDirectory) { "旧备份shared_prefs不是目录" }
             val stores = allowedPreferences.mapValues { (store, keys) ->
                 checkCancelled()
-                val filename = if (store == "default") "${expectedPackage}_preferences.xml" else "$store.xml"
+                val filename = if (store == "default") "${metadata.packageName}_preferences.xml" else "$store.xml"
                 checkedFile(root, "shared_prefs/$filename")?.let {
                     LegacyBackupPreferences.decode(read(it, 2 * 1024 * 1024), keys, checkCancelled)
                 } ?: emptyMap()

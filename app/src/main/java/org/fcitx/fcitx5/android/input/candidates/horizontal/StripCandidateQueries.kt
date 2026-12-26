@@ -105,8 +105,6 @@ internal class StripCandidateQueries(private val host: Host) {
     private var spellJob: Job? = null
     private var spellPreedit = ""
     var spellChips: Array<SpellChips.Chip> = emptyArray()
-    @Volatile private var spellLexicon: Map<String, List<String>>? = null
-    private var spellLexiconJob: Job? = null
 
     /** 二.1：26 键上下文打分。实例懒加载一次，绝不每次按键重新 open 模型。 */
     private var contextScorer: ContextScorer? = null
@@ -237,19 +235,15 @@ internal class StripCandidateQueries(private val host: Host) {
         val editGeneration = host.service.directEditGeneration
         val editor = host.service.currentInputConnection ?: return emptyList()
         val personal = PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
-        val weights = AdaptiveCorrection.weights(host.context, code, personal)
         val previous = if (personal) AdaptiveCorrection.previousContext(contextPreviousText) else null
-        adaptiveJob = host.service.lifecycleScope.launch {
-            delay(when { code.length < 6 -> 80L; code.length < 12 -> 45L; else -> 24L })
-            val suggestions = withContext(Dispatchers.Default) {
-                AdaptiveCorrection.suggest(code, weights, previous, policy) { ensureActive() }
-            }
-            ensureActive()
+        adaptiveJob = AdaptiveCorrection.schedule(
+            host.service.lifecycleScope, host.context, code, previous, personal, policy, nine = false
+        ) { suggestions ->
             if (code != adaptiveCode || code != host.panelPreedit || host.englishMode ||
                 host.preeditHadCommittedPart || session != host.service.inputSessionId ||
                 editGeneration != host.service.directEditGeneration ||
                 personal != PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo) ||
-                editor !== host.service.currentInputConnection || policy != CorrectionPolicy.read(host.context,false)) return@launch
+                editor !== host.service.currentInputConnection || policy != CorrectionPolicy.read(host.context,false)) return@schedule
             if (suggestions.isNotEmpty()) {
                 adaptiveHits = suggestions
                 host.requestRender()
@@ -379,11 +373,10 @@ internal class StripCandidateQueries(private val host: Host) {
                 scheduleSpell(preedit, eligible = false)
                 return@launch
             }
-            val lexicon = spellLexicon ?: loadSpellLexicon()
-            if (lexicon == null || spellPreedit != preedit) return@launch
-            val suggestions = runCatching {
-                SpellSuggest.suggest(preedit, enabled = true, lexicon = lexicon)
-            }.getOrDefault(emptyList())
+            val suggestions = withContext(Dispatchers.Default) {
+                SpellSuggest.suggest(preedit)
+            }
+            if (spellPreedit != preedit || host.panelPreedit != preedit) return@launch
             val words = SpellChips.collect(
                 preedit = preedit,
                 engineCandidates = host.engineTotal,
@@ -409,23 +402,6 @@ internal class StripCandidateQueries(private val host: Host) {
             }
             host.requestRender()
         }
-    }
-
-    /** Loads [SpellSuggest.defaultLexicon] once off the main thread; null means "still loading". */
-    private fun loadSpellLexicon(): Map<String, List<String>>? {
-        if (spellLexiconJob == null) {
-            spellLexiconJob = host.service.lifecycleScope.launch(Dispatchers.IO) {
-                val lexicon = runCatching { SpellSuggest.defaultLexicon() }.getOrNull()
-                withContext(Dispatchers.Main) {
-                    spellLexiconJob = null
-                    if (lexicon != null) {
-                        spellLexicon = lexicon
-                        if (host.panelPreedit.isNotEmpty() && spellPreedit == host.panelPreedit) scheduleWordQueries(host.panelPreedit)
-                    }
-                }
-            }
-        }
-        return null
     }
 
     /**

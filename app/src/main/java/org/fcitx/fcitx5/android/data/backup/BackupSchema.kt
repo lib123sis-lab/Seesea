@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.backup
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonPrimitive
 import org.fcitx.fcitx5.android.utils.SafeZipExtractor
 
 /** Shared by writing and inspection. Never open an entry before its schema is accepted. */
@@ -9,33 +12,86 @@ internal object BackupSchema {
     const val NODE_LIMIT = 50000
     private val limits = SafeZipExtractor.DEFAULT_LIMITS
 
-    fun name(root: BackupRoot, path: String): String {
+    private fun validatePath(path: String) {
         require(path.isNotEmpty() && path.toByteArray(Charsets.UTF_8).size <= 1024 &&
             '\\' !in path && ':' !in path && path.none { it.code < 32 || it.code == 127 } &&
             path.split('/').none { it.isBlank() || it == "." || it == ".." }) { "备份文件相对路径不合法" }
+    }
+
+    fun name(root: BackupRoot, path: String): String {
+        validatePath(path)
         when (root) {
             BackupRoot.MY_DICTIONARY -> require(path == "entries.json")
             BackupRoot.DICT_PACKS -> require(path.matches(Regex("[0-9a-f]{32}[.]dpack")))
-            BackupRoot.APPEARANCE -> require(path == "appearance.json" ||
-                path == PortableAppearance.BACKGROUND || path.matches(Regex("[0-9a-f]{64}[.]font")))
+            BackupRoot.APPEARANCE, BackupRoot.PREFERENCES, BackupRoot.PINYIN_CONFIG, BackupRoot.APP_STATE ->
+                require(acceptsSetting(root, path)) { "不支持的设置文件" }
             BackupRoot.LEARNING_STATE -> require(path == "state.bin") { "不是受支持的纠偏记录" }
             BackupRoot.USER_RANKING -> require(path in setOf(
                 "usage.tsv", "learning-meta.json", "learning-summary.csv", "learning-aliases.tsv"
             )) { "不是受支持的学习记录" }
             BackupRoot.PINYIN_USER -> require(path in setOf("user.dict", "user.history", "customphrase")) { "不是受支持的个人词库文件" }
             BackupRoot.ENGLISH_USER -> require(path == "hidden-words.txt") { "不是受支持的英文个人数据文件" }
-            BackupRoot.PINYIN_CONFIG -> require(path in setOf("sp.dat", "symbols")) { "不是受支持的拼音配置文件" }
-            BackupRoot.PREFERENCES -> require(path == "values.json") { "不是受支持的偏好清单" }
             BackupRoot.PINNED_IMAGES -> require(org.fcitx.fcitx5.android.data.clipboard.PinnedImageAssets.validName(path)) { "不是受支持的钉住图片" }
             BackupRoot.PINNED_CLIPBOARD -> require(path == "pinned.json") { "不是受支持的钉住内容清单" }
             BackupRoot.INPUT_TELEMETRY -> require(path == "events.tsv") { "不是受支持的输入统计文件" }
             BackupRoot.RESOURCE_INVENTORY -> require(path == "inventory.json") { "资源模块只保存清单" }
-            BackupRoot.APP_STATE -> require(path in setOf("app-state.json", BackupAppState.SECRETS_FILE_NAME)) {
-                "应用状态只保存清单与加密密钥"
-            }
             else -> Unit // Actual Android restore destinations remain the catalogue's responsibility.
         }
         return "entries/${root.id}/$path"
+    }
+
+    // The envelope is verified in full. Only the current catalogue can grant a restore target.
+    @Serializable
+    private data class WireManifest(val schemaVersion: Int, val metadata: BackupMetadata,
+        val modules: List<String>, val entries: List<WireEntry>)
+
+    @Serializable
+    internal data class WireEntry(val root: String, val path: String, val bytes: Long, val sha256: String)
+
+    internal data class Admission(val manifest: BackupManifest, val contents: Map<String, WireEntry>)
+    private val reader = Json { ignoreUnknownKeys = true }
+    private val moduleNames = BackupModule.entries.associateBy {
+        reader.encodeToJsonElement(BackupModule.serializer(), it).jsonPrimitive.content
+    }
+    private val roots = BackupRoot.entries.associateBy { it.id }
+    private val validId = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}")
+    private val digest = Regex("[a-f0-9]{64}")
+
+    fun admit(text: String, expectedPackage: String, version: Long): Admission {
+        val raw = reader.decodeFromString<WireManifest>(text)
+        require(raw.modules.size in 1..64 && raw.modules.distinct().size == raw.modules.size &&
+            raw.modules.all(validId::matches)) { "备份模块为空、重复或不合法" }
+        require(raw.entries.size <= FILE_LIMIT) { "备份文件过多" }
+        val contents = linkedMapOf<String, WireEntry>()
+        val admitted = mutableListOf<BackupEntry>()
+        var total = 0L
+        for (item in raw.entries) {
+            require(validId.matches(item.root))
+            validatePath(item.path)
+            require(item.bytes in 0..limits.fileBytes && item.bytes <= limits.totalBytes - total)
+            total += item.bytes
+            require(digest.matches(item.sha256))
+            val key = "entries/${item.root}/${item.path}"
+            require(contents.put(key, item) == null) { "备份清单包含重复文件" }
+            val root = roots[item.root] ?: continue
+            // Obsolete settings files are not an error in an otherwise compatible backup.
+            if (root.module == BackupModule.SETTINGS && !acceptsSetting(root, item.path)) continue
+            admitted += BackupEntry(root, item.path, item.bytes, item.sha256)
+        }
+        val manifest = BackupManifest(raw.schemaVersion, raw.metadata, raw.modules.mapNotNull(moduleNames::get), admitted)
+        validate(manifest, expectedPackage, version)
+        return Admission(manifest, contents)
+    }
+
+    private fun acceptsSetting(root: BackupRoot, path: String): Boolean = when (root) {
+        BackupRoot.CONFIG -> path in BackupDataCatalog.configNames
+        BackupRoot.THEMES -> BackupDataCatalog.isThemeFile(path)
+        BackupRoot.PREFERENCES -> path == "values.json"
+        BackupRoot.APPEARANCE -> path == "appearance.json" || path == PortableAppearance.BACKGROUND ||
+            path.matches(Regex("[0-9a-f]{64}[.]font"))
+        BackupRoot.APP_STATE -> path == "app-state.json" || path == BackupAppState.SECRETS_FILE_NAME
+        BackupRoot.PINYIN_CONFIG -> path in BackupDataCatalog.pinyinConfigNames
+        else -> false
     }
 
     private val seeseaPackages = setOf(

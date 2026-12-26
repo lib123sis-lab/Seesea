@@ -6,5 +6,4 @@
     <string name="backup_appearance">主题、键帽、字体与背景</string>
     <string name="backup_clipboard_settings">剪贴板设置</string>
     <string name="backup_restore_selected">恢复所选</string>
-    <string name="backup_selected_done">已恢复所选数据</string>
 </resources>

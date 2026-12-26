@@ -122,9 +122,6 @@ internal class AsrHotwords private constructor(
         return total
     }
 
-    /** True when any positive hotword exists in [text]. */
-    fun containsWord(text: String): Boolean = hits(text).any { !it.blacklisted }
-
     /**
      * Differing characters between [text] and [word] inside the span, capped at one. At least one
      * of the two characters must be a substitution of the other, so an unreadable span (a

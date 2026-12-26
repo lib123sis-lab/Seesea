@@ -34,28 +34,12 @@ object AndroidLearningDataRestore {
         internal val locks: String?,
         internal val entries: List<UserCandidateRanker.Entry>,
         internal val summedCounts: Boolean,
-    ) {
-        val hasPreferences: Boolean get() = pinned != null || locks != null
-        val hasUsage: Boolean get() = entries.isNotEmpty()
-    }
+    )
 
-    /** Returns true when [plan] succeeds, so the import dialog can offer the action up front. */
-    fun canRestore(backup: InspectedBackup): Boolean = runCatching { plan(backup) }.isSuccess
-
-    internal fun plan(backup: InspectedBackup): Plan {
-        var pinned: String? = null
-        var locks: String? = null
-        if (backup.manifest.entries.any { it.root == BackupRoot.PREFERENCES }) {
-            // A damaged preference payload must not block the usage table; each part is optional.
-            val values = runCatching {
-                BackupPreferenceValues.decode(
-                    AndroidToolbarSettingsRestore.readPayload(backup),
-                    AndroidBackupPreferences.allowedKeys(), skipUnknown = true
-                )
-            }.getOrDefault(emptyMap())
-            pinned = (values[INPUT_TOOLS]?.get(PINNED) as? String)?.takeIf(::validPinned)
-            locks = (values[SEGMENTATION]?.get(LOCKS) as? String)?.takeIf(::validLocks)
-        }
+    internal fun plan(backup: InspectedBackup, preferences: Map<String, Map<String, Any>>?): Plan {
+        // The settings snapshot has already passed the same pinned-word and lock validators.
+        val pinned = preferences?.get(INPUT_TOOLS)?.get(PINNED) as? String
+        val locks = preferences?.get(SEGMENTATION)?.get(LOCKS) as? String
         val entry = backup.manifest.entries.firstOrNull { it.root == BackupRoot.USER_RANKING && it.path == "usage.tsv" }
         val entries = if (entry == null) {
             emptyList()
@@ -110,7 +94,7 @@ object AndroidLearningDataRestore {
         return file.readText(Charsets.UTF_8)
     }
 
-    private fun validPinned(raw: String): Boolean {
+    internal fun validPinned(raw: String): Boolean {
         if (raw.isEmpty()) return true
         val lines = raw.lineSequence().filter { it.isNotEmpty() }.toList()
         if (lines.size > MAX_PINNED_CODES) return false

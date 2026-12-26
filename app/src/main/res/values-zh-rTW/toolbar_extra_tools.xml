@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toolbar_system_settings">系統設定</string>
+    <string name="toolbar_day_night">日夜模式</string>
+    <string name="toolbar_system_settings_failed">無法開啟系統設定</string>
+</resources>

@@ -1158,9 +1158,11 @@ Java_org_fcitx_fcitx5_android_data_pinyin_PinyinDictManager_pinyinDictConv(JNIEn
         dict.load(PinyinDictionary::SystemDict, *CString(env, src),
                   mode == JNI_TRUE ? PinyinDictFormat::Binary : PinyinDictFormat::Text);
         std::ofstream out;
+        out.exceptions(std::ios::failbit | std::ios::badbit);
         out.open(*CString(env, dest), std::ios::out | std::ios::binary);
         dict.save(PinyinDictionary::SystemDict, out,
                   mode == JNI_TRUE ? PinyinDictFormat::Text : PinyinDictFormat::Binary);
+        out.close();
     } catch (const std::exception &e) {
         throwJavaException(env, e.what());
     }
@@ -1174,8 +1176,10 @@ Java_org_fcitx_fcitx5_android_data_table_TableManager_tableDictConv(JNIEnv *env,
     try {
         dict.load(*CString(env, src), mode == JNI_TRUE ? TableFormat::Binary : TableFormat::Text);
         std::ofstream out;
+        out.exceptions(std::ios::failbit | std::ios::badbit);
         out.open(*CString(env, dest), std::ios::out | std::ios::binary);
         dict.save(out, mode == JNI_TRUE ? TableFormat::Text : TableFormat::Binary);
+        out.close();
     } catch (const std::exception &e) {
         throwJavaException(env, e.what());
     }

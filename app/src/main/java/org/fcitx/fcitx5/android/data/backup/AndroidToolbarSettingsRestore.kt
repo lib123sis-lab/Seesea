@@ -2,6 +2,11 @@
 package org.fcitx.fcitx5.android.data.backup
 
 import android.content.Context
+import org.fcitx.fcitx5.android.data.keycustom.BarBindings
+import org.fcitx.fcitx5.android.data.keycustom.BindingCodec
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 import android.content.SharedPreferences
 import android.os.Looper
 import android.util.AtomicFile
@@ -13,29 +18,22 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
 
-/**
- * Restores the three preference stores that describe the input toolbar:
- * ordering/visibility inside the keyboard toolbar, historical per-tool visibility fields, and the
- * ordering of the handwriting overflow menu. Historical fields remain in their original store.
- *
- * These stores are separate files (not the app default preferences), so every store is
- * snapshotted, written, read back and rolled back as one logical unit.
- */
+/** Only the live layout and key binding stores participate in portable restore. */
 object AndroidToolbarSettingsRestore {
     private const val INPUT_TOOLBAR = "input-toolbar"
-    private const val VISIBILITY = LegacyToolbarVisibilitySchema.STORE
-    private const val HANDWRITING = "handwriting-menu"
     private const val CUSTOM = "key_customizations"
-    internal val customRules = mapOf("entries" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
-        predicate = { raw ->
-            val codec = org.fcitx.fcitx5.android.data.keycustom.KeyCustomSpecs
-            val entries = codec.parseTable(raw as String)
-            codec.format(entries) == raw && codec.splitLegacy(entries).size <= codec.MAX_ENTRIES && entries.all { codec.validate(it) == null }
-        })) + org.fcitx.fcitx5.android.data.keycustom.BarBindings.keys.associateWith { key ->
-            BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
-                predicate = { raw -> org.fcitx.fcitx5.android.data.keycustom.BarBindings.valid(key, raw as String) })
-        }
-    private val stores = listOf(INPUT_TOOLBAR, VISIBILITY, HANDWRITING, CUSTOM)
+    private val handleRule = BackupPreferenceRules.Rule(
+        BackupPreferenceRules.Kind.STRING, choices = HandleMode.entries.map { it.name }.toSet()
+    )
+    internal val customRules = mapOf(
+        KeyBindings.ENTRIES to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+            importString = BindingCodec::importEntries, predicate = { raw -> BindingCodec.valid(raw as String) }),
+        KeyBindings.PROFILES to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+            importString = BindingCodec::importProfiles,
+            predicate = { raw -> runCatching { BindingCodec.decodeProfiles(raw as String) }.isSuccess }),
+        BarBindings.PAIR to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+            predicate = { raw -> BarBindings.validPair((raw as String).split(',')) })
+    ) + HandleMode.keys.associateWith { handleRule }
     private val layoutKeys = setOf("order", "grid-order", "hidden", "grid-hidden")
 
     private val orderRule = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING, maxStringLength = 65536,
@@ -50,40 +48,46 @@ object AndroidToolbarSettingsRestore {
         })
     private val boolRule = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.BOOLEAN)
 
-    private fun rulesFor(store: String): Map<String, BackupPreferenceRules.Rule> = when (store) {
-        CUSTOM -> customRules
-        INPUT_TOOLBAR -> mapOf(
+    internal val storeRules = mapOf(
+        CUSTOM to customRules,
+        INPUT_TOOLBAR to mapOf(
             "order" to orderRule,
             "grid-order" to orderRule,
             "hidden" to hiddenRule,
             "grid-hidden" to hiddenRule,
             "autoAfterCommit" to boolRule
         ).plus(ToolbarSettingsRestore.liftRules)
-        VISIBILITY -> LegacyToolbarVisibilitySchema.KEYS.associateWith { boolRule }
-        HANDWRITING -> mapOf("order" to orderRule, "hidden" to hiddenRule)
-        else -> error("未知工具栏设置存储：$store")
-    }
+    )
 
     class Plan internal constructor(internal val values: Map<String, Map<String, Any>>) {
         internal val size: Int get() = values.values.sumOf { it.size }
     }
 
     fun plan(backup: InspectedBackup, customOnly: Boolean = false): Plan {
-        val bytes = readPayload(backup)
-        val allowed = AndroidBackupPreferences.allowedKeys()
-        val decoded = BackupPreferenceValues.decode(bytes, allowed, skipUnknown = true)
-        val values = linkedMapOf<String, Map<String, Any>>()
-        for (store in stores) {
-            if ((store == CUSTOM) != customOnly) continue
-            val incoming = decoded[store].orEmpty()
-            if (incoming.isEmpty()) continue
-            val rules = rulesFor(store)
-            require(incoming.keys.all { it in rules.keys }) { "备份包含未知的工具栏设置项：$store" }
-            val encoded = BackupPreferenceValues.encode(mapOf(store to incoming), mapOf(store to rules.keys))
-            values[store] = BackupPreferenceRules.decode(encoded, mapOf(store to rules)).getValue(store)
-        }
+        return plan(readPayload(backup), customOnly)
+    }
+
+    internal fun plan(bytes: ByteArray, customOnly: Boolean = false): Plan {
+        val rules = storeRules.filterKeys { (it == CUSTOM) == customOnly }
+        return plan(BackupPreferenceRules.decode(bytes, rules, skipUnknown = true), customOnly)
+    }
+
+    internal fun plan(admitted: Map<String, Map<String, Any>>, customOnly: Boolean = false): Plan {
+        val store = if (customOnly) CUSTOM else INPUT_TOOLBAR
+        val incoming = admitted[store].orEmpty()
+        val values = incoming.mapNotNull { (key, value) ->
+            val allowed = if (key == "grid-order") ToolbarLayout.TOOLS + ToolbarLayout.MANAGER_ID else ToolbarLayout.TOOLS
+            val current = when (key) {
+                "order", "grid-order" -> Json.decodeFromString<List<String>>(value as String)
+                    .filter { it in allowed }.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }
+                "hidden", "grid-hidden" -> (value as Set<*>).filterIsInstance<String>()
+                    .filter { it in allowed }.toSet().takeIf { it.isNotEmpty() || value.isEmpty() }
+                else -> value
+            }
+            current?.let { key to it }
+        }.toMap()
         require(values.isNotEmpty()) { "备份不含可恢复的工具栏设置" }
-        return Plan(values)
+        return Plan(mapOf(store to values))
     }
 
     internal fun readPayload(backup: InspectedBackup): ByteArray {
@@ -109,7 +113,7 @@ object AndroidToolbarSettingsRestore {
 
     fun apply(context: Context, plan: Plan): Int {
         check(Looper.myLooper() == Looper.getMainLooper()) { "设置恢复须在主线程串行提交" }
-        val prefs = stores.associateWith { context.getSharedPreferences(it, Context.MODE_PRIVATE) }
+        val prefs = storeRules.keys.associateWith { context.getSharedPreferences(it, Context.MODE_PRIVATE) }
         // Restored layouts already passed preflight. Mark them as migrated in the same transaction;
         // otherwise the first toolbar read would overwrite the user's restored choices with defaults.
         // Non-layout restores and ordinary legacy installs retain the existing migration behavior.

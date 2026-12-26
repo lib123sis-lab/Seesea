@@ -9,7 +9,8 @@ import org.fcitx.fcitx5.android.input.preedit.CommittedCandidateFilter
 
 /** No previous-word or undo context crosses the editor boundary. */
 internal class EditorCommitHistory {
-    private val recentCommits = ArrayDeque<String>()
+    private class Commit(val text: String, val end: Int)
+    private val recentCommits = ArrayDeque<Commit>()
 
     fun clear() {
         recentCommits.clear()
@@ -18,13 +19,33 @@ internal class EditorCommitHistory {
         org.fcitx.fcitx5.android.data.ranking.InstalledCandidateRanker.updatePreviousText(null)
     }
 
-    fun pop() = recentCommits.removeLastOrNull()
-
-    fun discardIfLast(text: String) {
-        if (recentCommits.lastOrNull() == text) recentCommits.removeLast()
+    /** An unverified suffix must not expose an older entry on the next undo press. */
+    fun popMatching(caret: Int, beforeCursor: (Int) -> CharSequence?): String? {
+        val last = recentCommits.lastOrNull() ?: return null
+        if (caret != last.end || beforeCursor(last.text.length)?.toString() != last.text) {
+            recentCommits.clear()
+            return null
+        }
+        return recentCommits.removeLast().text
     }
 
-    fun record(context: Context, payload: String, currentInputEditorInfo: EditorInfo?,
+    /** Explicit paste may be undone, but must never feed the word or emoji learners. */
+    fun recordPaste(text: String?, start: Int, allowed: Boolean) {
+        // The deletion path can verify at most 4096 UTF-16 units. Never undo part of a clip.
+        if (!allowed || text.isNullOrEmpty() || text.length > 4096 || start < 0) recentCommits.clear()
+        else remember(text, start)
+    }
+
+    private fun remember(text: String, start: Int) {
+        recentCommits.addLast(Commit(text, start + text.length))
+        while (recentCommits.size > 50) recentCommits.removeFirst()
+    }
+
+    fun discardIfLast(text: String) {
+        if (recentCommits.lastOrNull()?.text == text) recentCommits.removeLast()
+    }
+
+    fun record(context: Context, payload: String, start: Int, currentInputEditorInfo: EditorInfo?,
                inputSessionId: Long, directEditGeneration: Long, ic: InputConnection) {
         // Item 1: the strip may still receive one stale candidate frame for this composition.
         // Remember the word that actually reached the editor so the next render can drop it.
@@ -51,9 +72,6 @@ internal class EditorCommitHistory {
         org.fcitx.fcitx5.android.data.lm.LmCache.noteCommitted(payload)
         org.fcitx.fcitx5.android.data.ranking.InstalledCandidateRanker.updatePreviousText(payload)
         org.fcitx.fcitx5.android.input.candidates.expanded.ExpandedCandidateFilter.remember(payload)
-        if (payload.isNotBlank()) {
-            recentCommits.addLast(payload)
-            while (recentCommits.size > 50) recentCommits.removeFirst()
-        }
+        if (payload.isNotBlank() && start >= 0) remember(payload, start)
     }
 }

@@ -224,6 +224,10 @@ class PickerWindow(
         tabsUi.apply {
             setTabs(pickerPagesAdapter.getCategoryList(), scrollable = key != Key.Symbol)
             setOnTabClickListener { i ->
+                if (key == Key.Symbol) {
+                    pickerPagesAdapter.flushPendingTaps()
+                    embeddedKeyboard.flushPendingTaps()
+                }
                 pager.setCurrentItem(pickerPagesAdapter.getRangeOfCategoryIndex(i).first, false)
             }
         }
@@ -248,6 +252,7 @@ class PickerWindow(
                 }
 
                 override fun onPageSelected(position: Int) {
+                    if (key == Key.Symbol) pickerPagesAdapter.flushPendingTaps()
                     tabsUi.activateTab(pickerPagesAdapter.getCategoryIndexOfPage(position))
                     popup.dismissAll()
                     react(org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.FOCUSED)
@@ -283,6 +288,7 @@ class PickerWindow(
         pickerLayout.embeddedKeyboard.also {
             it.onReturnDrawableUpdate(returnKeyDrawable.resourceId)
             it.keyActionListener = keyActionListener
+            it.popupActionListener = popupActionListener
         }
         if (isEmoji) {
             val size = symbolPrefs.emojiSize.getValue()
@@ -301,6 +307,7 @@ class PickerWindow(
         if (key == Key.Symbol) symbolArithmeticBar.deactivate()
         popup.dismissAll()
         pickerLayout.embeddedKeyboard.keyActionListener = null
+        pickerLayout.embeddedKeyboard.popupActionListener = null
         if (isEmoji) {
             symbolPrefs.emojiSize.unregisterOnChangeListener(refreshPagesListener)
             defaultEmojiSkinTonePrefs.unregisterOnChangeListener(refreshPagesListener)

@@ -18,9 +18,6 @@ object AndroidInputTelemetryRestore {
 
     class Plan internal constructor(internal val events: ByteArray)
 
-    /** Returns true when [plan] succeeds, so the import dialog can offer the action up front. */
-    fun canRestore(backup: InspectedBackup): Boolean = runCatching { plan(backup) }.isSuccess
-
     internal fun plan(backup: InspectedBackup): Plan {
         backup.manifest.entries.firstOrNull {
             it.root == BackupRoot.INPUT_TELEMETRY && it.path == "events.tsv"

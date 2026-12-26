@@ -6,10 +6,8 @@ package org.fcitx.fcitx5.android.input.bar.ui
 
 import org.fcitx.fcitx5.android.data.theme.barInk
 import android.content.Context
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.TextView
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.bind
@@ -21,8 +19,6 @@ import org.fcitx.fcitx5.android.input.bar.ui.idle.InlineSuggestionsUi
 import org.fcitx.fcitx5.android.input.bar.ui.idle.NumberRow
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.popup.PopupComponent
-import org.fcitx.fcitx5.android.utils.borderlessRippleDrawable
-import org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.before
 import splitties.views.dsl.constraintlayout.centerVertically
@@ -73,46 +69,8 @@ class IdleUi(
     val buttonsUi = ButtonsBarUi(ctx, theme)
 
     /**
-     * 「返回候选 <」：输入态点候选栏左三点后，工具栏原位显示，最左给一个回退入口；
-     * 有未上屏拼音时保留它在原位，点它或继续按字母都会回到候选栏。
+     * Idle tools and the in-place candidate toolbar share actions but have separate controls.
      */
-    val returnToCandidatesButton = TextView(ctx).apply {
-        gravity = Gravity.CENTER
-        textSize = 22f
-        text = "‹"
-        isClickable = true
-        isFocusable = true
-        isSingleLine = true
-        contentDescription = ctx.getString(R.string.i18n_m2_bar_return_candidates)
-        background = if (ToolButton.disableAnimation) {
-            circlePressHighlightDrawable(theme.keyPressHighlightColor)
-        } else {
-            borderlessRippleDrawable(theme.keyPressHighlightColor, ctx.dp(20))
-        }
-        setTextColor(theme.barInk)
-        theme.bind(this) { view, palette ->
-            view.background = if (ToolButton.disableAnimation) {
-                circlePressHighlightDrawable(palette.keyPressHighlightColor)
-            } else {
-                borderlessRippleDrawable(palette.keyPressHighlightColor, ctx.dp(20))
-            }
-            view.setTextColor(palette.barInk)
-        }
-        visibility = View.GONE
-    }
-
-    init {
-        buttonsUi.leading = returnToCandidatesButton
-    }
-
-    /** 由 KawaiiBarComponent 在「候选栏原位工具栏」进出时调用。 */
-    fun showReturnToCandidates(show: Boolean) {
-        val target = if (show) View.VISIBLE else View.GONE
-        if (returnToCandidatesButton.visibility == target) return
-        returnToCandidatesButton.visibility = target
-        buttonsUi.rebuild()
-    }
-
     val clipboardUi = ClipboardSuggestionUi(ctx, theme)
 
     val numberRow = NumberRow(ctx, theme).apply {

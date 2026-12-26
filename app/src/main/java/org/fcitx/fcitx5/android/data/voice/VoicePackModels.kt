@@ -81,9 +81,6 @@ internal object VoicePackModels {
         pack.files.all { File(directory, it.local).length() == it.bytes }
     }.getOrDefault(false)
 
-    /** Approximate size in MiB, used by the settings screen before downloading. */
-    fun sizeInMib(pack: VoicePack): Long = pack.totalBytes / (1024L * 1024L)
-
     fun file(context: Context, pack: VoicePack, name: String): File =
         File(directory(context, pack), name)
 

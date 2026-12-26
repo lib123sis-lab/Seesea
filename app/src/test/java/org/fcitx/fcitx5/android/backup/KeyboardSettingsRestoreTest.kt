@@ -34,6 +34,43 @@ class KeyboardSettingsRestoreTest {
         assertEquals(true, store.values["vibrate"])
         assertEquals(mapOf("vibrate" to null), KeyboardSettingsRestore.readRollback(requireNotNull(store.snapshot), keys))
     }
+    @Test fun failedLayoutSelectionRollsBackTheWholeInputGroupAndPreservesUnrelatedKeys() {
+        val defaults = Store()
+        val tools = Store().apply { values["emoji-recommend-enabled"] = true }
+        val modes = Store().apply { values["current"] = "pinyin_26" }
+        val original = listOf(defaults, tools, modes).map { it.values.toMap() }
+        val metadata = AndroidBackupRestoreRules.rules(emptyList(), emptyList()) + rules
+        val bytes = BackupPreferenceValues.encode(mapOf("default" to mapOf("height" to 300, "vibrate" to true),
+            "input-tools" to mapOf("mode" to "HANDWRITING")),
+            metadata.mapValues { it.value.keys })
+        val incoming = KeyboardSettingsRestore.decode(bytes, metadata, keys)
+        var selected = false
+        try {
+            KeyboardSettingsRestore.apply(incoming, defaults, mapOf("input-tools" to tools, "modes" to modes),
+                mapOf("input-tools" to mapOf("emoji-recommend-enabled" to false)),
+                mapOf("input-tools" to setOf("mode"), "modes" to setOf("current", "enabled"))) {
+                selected = true
+                assertEquals(300, defaults.values["height"])
+                assertEquals(false, tools.values["emoji-recommend-enabled"])
+                modes.values["enabled"] = "pinyin_26,handwriting"
+                modes.values["current"] = "handwriting"
+                tools.values["mode"] = "HANDWRITING"
+                false
+            }
+            fail("failed layout selection was accepted")
+        } catch (failure: KeyboardSettingsRestore.Failure) { assertTrue(failure.rolledBack) }
+        assertTrue(selected)
+        assertEquals(original, listOf(defaults.values, tools.values, modes.values))
+    }
+    @Test fun densityAndCorrectionsShareOneStoreWithoutOverwritingEachOther() {
+        val settings = BackupTypingControls.inputWrites(mapOf("density" to "compact", "neighbor" to false,
+            "typo_pairs" to 7, "typo_near" to true))
+        val edits = settings.getValue("candidate_enhancements")
+        assertEquals("compact", edits["chip_density"])
+        assertEquals(false, edits["typo_near"])
+        assertEquals(0, edits["typo_fuzzy_mode"])
+        assertEquals(7, edits["typo_pairs"])
+    }
     @Test fun writeFailureRestoresMissingAndExistingKeys() {
         val store = Store().apply { fail = true }
         try { KeyboardSettingsRestore.apply(plan(mapOf("height" to 300, "vibrate" to true)), store); fail() }

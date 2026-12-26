@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.data.InputFeedbacks
+import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.theme.GlassTouchLight
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.OnGestureListener
@@ -93,14 +94,16 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     private var swipeTotalY = 0
     private var gestureConsumed = false
     private var gestureActive = false
+    private var ownerPointer = MotionEvent.INVALID_POINTER_ID
+    internal val gestureLocked: Boolean get() =
+        holdReached || repeatStarted || swipeRepeatTriggered || gestureConsumed || bindings?.claimed != null
     private val glassTouchLight = GlassTouchLight(this)
 
     var doubleTapEnabled = false
 
-    /** 为 true 时第一次点击要等双击窗口过去才生效（自定义双击键用，见 [KeyDef.Behavior.DoubleTap]）。 */
+    /** Only keys with a custom tap sequence wait for more taps. */
     var deferClickForDoubleTap = false
 
-    private var pendingSingleClick: Runnable? = null
     private var lastClickTime = 0L
     private var maybeDoubleTap = false
 
@@ -113,17 +116,20 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
      */
     var repeatIntervalProvider: ((Long) -> Long)? = null
     internal var onPlainTap: ((Float, Float) -> Unit)? = null
+    internal var typingOrder: TypingPressOrder? = null
+    internal var acceptRepeatedKey = false
+    private var repeatedKey: TypingPressOrder.RepeatedKey? = null
+    internal var bindings: KeyTouchBindings? = null
+    internal var holdReached = false
+        private set
+    internal var orderedTap = false
+    private var typingPress: TypingPressOrder.Press? = null
     var onGestureListener: OnGestureListener? = null
     var leftSwipeHoldEnabled = false
     var onLeftSwipeHoldListener: ((View) -> Unit)? = null
     private var leftSwipeHoldJob: Job? = null
-    private var leftSwipeHoldTriggered = false
     private val slideHold = SlideHoldGate(resources.displayMetrics.density)
-    private var clearConnection: android.view.inputmethod.InputConnection? = null
-    private var clearSession = -1L
     private var clearFired = false
-    private var clearStart = -1
-    private var clearEnd = -1
 
     /**
      * M-22: editor identity captured on [MotionEvent.ACTION_DOWN]. A long press that outlives
@@ -140,29 +146,26 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         }
         return null
     }
-    private fun trackClear(event: MotionEvent): Boolean {
-        if (leftSwipeHoldEnabled && clearFired) return true
-        if (!leftSwipeHoldEnabled || !slideHold.move(event.rawX, event.rawY, SystemClock.uptimeMillis())) return false
-        if (!leftSwipeHoldTriggered) {
-            leftSwipeHoldTriggered = true; gestureConsumed = true
-            imeService()?.takeIf { it.currentInputConnection === clearConnection && it.inputSessionId == clearSession && clearStart >= 0 && clearEnd >= 0 }
-                ?.currentInputConnection?.setSelection(clearStart, clearEnd)
-        }
+    private fun trackClear(event: MotionEvent) {
+        if (clearFired || !leftSwipeHoldEnabled ||
+            !slideHold.move(event.rawX, event.rawY, SystemClock.uptimeMillis())) return
         longPressJob?.cancel(); longPressJob = null
         repeatJob?.cancel(); repeatJob = null
         leftSwipeHoldJob?.cancel()
         leftSwipeHoldJob = lifecycleScope.launch {
             delay(slideHold.remaining(SystemClock.uptimeMillis()))
-            val ime = imeService()
-            if (isAttachedToWindow && isShown && isEnabled && slideHold.settled(SystemClock.uptimeMillis()) &&
-                ime != null && ime.currentInputConnection === clearConnection && ime.inputSessionId == clearSession) {
-                InputFeedbacks.hapticFeedback(this@CustomGestureView, true)
-                clearFired = true
-                onLeftSwipeHoldListener?.invoke(this@CustomGestureView)
-                slideHold.reset()
-            }
+            if (!gestureActive || !isAttachedToWindow || !isShown || !isEnabled ||
+                !slideHold.settled(SystemClock.uptimeMillis()) || pressConnection == null ||
+                !pressStillCurrent()) return@launch
+            // Keep the selection alive for a quick left flick. Only a completed stay takes
+            // ownership and restores the pre-drag selection before running the new action.
+            if (bindings?.claimed == null) dispatchGestureEvent(GestureType.Cancel, swipeLastX, swipeLastY)
+            clearFired = true
+            gestureConsumed = true
+            slideHold.reset()
+            InputFeedbacks.hapticFeedback(this@CustomGestureView, true)
+            onLeftSwipeHoldListener?.invoke(this@CustomGestureView)
         }
-        return true
     }
 
     var soundEffect: InputFeedbacks.SoundEffect = InputFeedbacks.SoundEffect.Standard
@@ -202,13 +205,67 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
      * user switches fields/apps mid-press, the old space gesture must not commit into (or pop the
      * keyboard picker over) the new editor.
      */
-    private fun pressStillCurrent(): Boolean {
-        val expected = pressConnection ?: return true
+    private fun pressStillCurrent(
+        expected: android.view.inputmethod.InputConnection? = pressConnection,
+        session: Long = pressSession
+    ): Boolean {
+        if (expected == null) return session == -1L
         val ime = imeService() ?: return false
-        return ime.currentInputConnection === expected && ime.inputSessionId == pressSession
+        return ime.currentInputConnection === expected && ime.inputSessionId == session
     }
 
     private var pendingSpaceVoice: Runnable? = null
+
+    /** A reassigned rightward delete gesture only shortens an existing selection. */
+    internal fun shrinkSelection() {
+        val ime = imeService() ?: return
+        val range = ime.currentInputSelection
+        if (range.start >= 0 && range.start < range.end) ime.applySelectionOffset(1)
+    }
+
+    /** Queue custom actions behind older thumb presses using the same editor/session guard. */
+    internal fun deliverBound(action: () -> Unit) {
+        cancelRepeatedKey()
+        val ordered = typingPress
+        typingPress = null
+        if (ordered == null) {
+            if (isEnabled && isAttachedToWindow && isShown && pressStillCurrent()) action()
+            return
+        }
+        val owner = pressConnection
+        val session = pressSession
+        ordered.finish {
+            if (isEnabled && isAttachedToWindow && isShown && pressStillCurrent(owner, session)) action()
+        }
+    }
+
+    /** Claim before the native key gets a MOVE, so a rebound drag cannot both move the
+     * caret and run its shortcut. A HOLD popup, once open, keeps its entire selection path. */
+    private fun handleBoundSwipe(event: MotionEvent, up: Boolean): Boolean {
+        val binding = bindings ?: return false
+        if (holdReached || repeatStarted) return false
+        val gesture = binding.claimed ?: run {
+            if (gestureConsumed) return false
+            val claimed = binding.claim(event.x, event.y)
+                ?: return !up && binding.pendingDiagonal(event.x, event.y)
+            if (deferClickForDoubleTap) typingOrder?.beforeNonTap(this)
+            longPressJob?.cancel()
+            repeatJob?.cancel()
+            cancelSpaceVoice()
+            dispatchGestureEvent(GestureType.Cancel, event.x, event.y)
+            if (claimed == KeyGesture.UP && (id == org.fcitx.fcitx5.android.R.id.button_space ||
+                        id == org.fcitx.fcitx5.android.R.id.button_mini_space) && !up) {
+                armSpaceVoice { deliverBound { binding.dispatch(KeyGesture.UP) } }
+            }
+            claimed
+        }
+        // A separate left-slide-and-hold still wins over an ordinary left flick.
+        if (!up && gesture == KeyGesture.LEFT && leftSwipeHoldEnabled) trackClear(event)
+        if (up && !gestureConsumed) {
+            deliverBound { binding.dispatch(gesture) }
+        }
+        return true
+    }
 
     internal fun cancelSpaceVoice() {
         pendingSpaceVoice?.let { removeCallbacks(it) }
@@ -233,15 +290,16 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
 
     private fun resetState() {
         cancelSpaceVoice()
+        ownerPointer = MotionEvent.INVALID_POINTER_ID
+        holdReached = false
+        gestureConsumed = false
         touchMovedOutside = false
         slideHold.reset()
         clearFired = false
-        clearConnection = null
         pressConnection = null
         pressSession = -1L
         leftSwipeHoldJob?.cancel()
         leftSwipeHoldJob = null
-        leftSwipeHoldTriggered = false
         longPressTriggered = false
         if (longPressEnabled) {
             longPressTriggered = false
@@ -261,18 +319,83 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
             swipeYUnconsumed = 0f
             swipeTotalX = 0
             swipeTotalY = 0
-            gestureConsumed = false
         }
         // double tap state should be preserved on touch up
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // ViewGroup splits different keys for two-thumb typing, but pointers that hit
+        // the same key can still share a MotionEvent. Only the original finger may
+        // steer a held popup or complete a gesture. Never promote a secondary finger.
+        when (event.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (acceptRepeatedKey && !doubleTapEnabled && gestureActive && !gestureLocked &&
+                    typingPress != null && isEnabled && pressStillCurrent()) {
+                    val owner = pressConnection
+                    val session = pressSession
+                    val repeats = repeatedKey ?: typingOrder?.RepeatedKey { x, y ->
+                        if (isEnabled && isAttachedToWindow && isShown && pressStillCurrent(owner, session)) {
+                            onPlainTap?.invoke(x, y)
+                            performClick()
+                        }
+                    }?.also { repeatedKey = it }
+                    val index = event.actionIndex
+                    repeats?.down(event.getPointerId(index), event.getX(index), event.getY(index), event.eventTime)
+                    emitKeyHaptic()
+                    emitKeySound()
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                val released = event.actionMasked != MotionEvent.ACTION_MOVE
+                repeatedKey?.let { repeats ->
+                    if (!released) {
+                        for (i in 0 until event.pointerCount) {
+                            repeats.move(event.getPointerId(i), event.getX(i), event.getY(i), touchSlop)
+                        }
+                    } else if (event.getPointerId(event.actionIndex) != ownerPointer) {
+                        val i = event.actionIndex
+                        val x = event.getX(i)
+                        val y = event.getY(i)
+                        repeats.up(event.getPointerId(i), x, y, event.eventTime, longPressDelay.toLong(), pointInView(x, y))
+                        if (!gestureActive && repeats.empty) repeatedKey = null
+                        return true
+                    }
+                }
+                if (!gestureActive) return true
+                val index = event.findPointerIndex(ownerPointer)
+                if (index < 0 || (released && event.actionIndex != index)) return true
+                if (index != 0 || event.actionMasked == MotionEvent.ACTION_POINTER_UP) {
+                    val primary = MotionEvent.obtain(event)
+                    if (released) primary.action = MotionEvent.ACTION_UP
+                    primary.setLocation(event.getX(index), event.getY(index))
+                    try { return handleOwnerTouch(primary) } finally { primary.recycle() }
+                }
+            }
+        }
+        return handleOwnerTouch(event)
+    }
+
+    private fun cancelRepeatedKey() {
+        val repeats = repeatedKey ?: return
+        repeatedKey = null
+        repeats.cancel()
+    }
+
+    private fun handleOwnerTouch(event: MotionEvent): Boolean {
         val x = event.x
         val y = event.y
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (!isEnabled) return false
+                cancelRepeatedKey()
+                ownerPointer = event.getPointerId(0)
+                typingPress?.finish()
+                typingOrder?.beforeDown(this)
+                typingPress = if (deferClickForDoubleTap || (orderedTap && !doubleTapEnabled))
+                    typingOrder?.begin() else null
+                bindings?.down(x, y)
                 gestureActive = true
                 if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) {
                     glassTouchLight.press(x, y)
@@ -280,15 +403,9 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 slideHold.down(event.rawX, event.rawY, SystemClock.uptimeMillis())
                 val imeAtDown = imeService()
                 if (imeAtDown != null) {
-                    clearConnection = imeAtDown.currentInputConnection
-                    clearSession = imeAtDown.inputSessionId
-                    clearStart = imeAtDown.currentInputSelection.start
-                    clearEnd = imeAtDown.currentInputSelection.end
                     pressConnection = imeAtDown.currentInputConnection
                     pressSession = imeAtDown.inputSessionId
                 } else {
-                    clearConnection = null
-                    clearSession = -1L
                     pressConnection = null
                     pressSession = -1L
                 }
@@ -305,10 +422,16 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                         // A stale hold must not pop the space picker over the next editor.
                         if (!gestureActive || !isAttachedToWindow || !isShown) return@launch
                         if (!pressStillCurrent()) return@launch
+                        if (deferClickForDoubleTap) typingOrder?.beforeNonTap(this@CustomGestureView)
                         if (longPressFeedbackEnabled) {
                             emitKeyHaptic(longPress = true)
                         }
+                        holdReached = true
+                        cancelRepeatedKey()
                         longPressTriggered = performLongClick()
+                        // A held menu must not block ordinary taps until the finger finally lifts.
+                        typingPress?.finish()
+                        typingPress = null
                     }
                 }
                 if (repeatEnabled) {
@@ -320,6 +443,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                         // T7: first repeat after 400 ms. G35 keys then follow their own interval
                         // curve; other Repeat keys keep the fixed 60 ms cadence.
                         delay(NineKeyBackspaceTiming.INITIAL_DELAY_MS)
+                        if (deferClickForDoubleTap) typingOrder?.beforeNonTap(this@CustomGestureView)
                         repeatStarted = true
                         while (isActive && isEnabled) {
                             val triggerAt = SystemClock.uptimeMillis()
@@ -343,31 +467,56 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 isPressed = false
                 emitKeyHaptic(keyUp = true)
                 val pressCurrent = pressStillCurrent()
-                if (!leftSwipeHoldTriggered && pressCurrent) dispatchGestureEvent(GestureType.Up, event.x, event.y)
-                val shouldPerformClick = pressCurrent && !(touchMovedOutside ||
+                val customSwipe = pressCurrent && handleBoundSwipe(event, true)
+                if (!pressCurrent) dispatchGestureEvent(GestureType.Cancel, x, y)
+                else if (!customSwipe && !clearFired) dispatchGestureEvent(GestureType.Up, x, y)
+                val shouldPerformClick = pressCurrent && !customSwipe && !(touchMovedOutside ||
                         longPressTriggered ||
                         repeatStarted ||
                         swipeRepeatTriggered ||
                         gestureConsumed)
+                val ordered = typingPress
+                typingPress = null
+                val owner = pressConnection
+                val session = pressSession
+                if (!shouldPerformClick) cancelRepeatedKey()
+                else if (repeatedKey?.empty == true) repeatedKey = null
                 resetState()
+                if (ordered != null) {
+                    if (!shouldPerformClick) ordered.finish()
+                    else if (deferClickForDoubleTap) {
+                        val delay = KeyGesturePolicy.DOUBLE_TAP_MS
+                        val timeout = ordered.customTap(
+                            this, SystemClock.uptimeMillis(), delay,
+                            current = { isEnabled && isAttachedToWindow && isShown && pressStillCurrent(owner, session) },
+                            single = {
+                                onPlainTap?.invoke(x, y)
+                                performClick()
+                            },
+                            multiple = { gesture ->
+                                if (gesture == KeyGesture.DOUBLE) onDoubleTapListener?.invoke(this)
+                                else bindings?.dispatch(gesture)
+                            },
+                            sequence = bindings?.taps
+                        )
+                        if (timeout != null) postDelayed(timeout, delay)
+                    } else ordered.finish {
+                        // This view may have received another DOWN while a previous thumb was held.
+                        // Guard the original editor and deliver its touch evidence with its key.
+                        if (isEnabled && pressStillCurrent(owner, session)) {
+                            onPlainTap?.invoke(x, y)
+                            performClick()
+                        }
+                    }
+                    return true
+                }
                 if (shouldPerformClick) {
                     if (!doubleTapEnabled) onPlainTap?.invoke(x, y)
                     if (doubleTapEnabled) {
-                        val now = System.currentTimeMillis()
-                        if (maybeDoubleTap && now - lastClickTime <= longPressDelay) {
+                        val now = SystemClock.uptimeMillis()
+                        if (maybeDoubleTap && now - lastClickTime <= KeyGesturePolicy.DOUBLE_TAP_MS) {
                             maybeDoubleTap = false
-                            pendingSingleClick?.let { removeCallbacks(it) }
-                            pendingSingleClick = null
                             onDoubleTapListener?.invoke(this)
-                        } else if (deferClickForDoubleTap) {
-                            maybeDoubleTap = true
-                            val runnable = Runnable {
-                                pendingSingleClick = null
-                                maybeDoubleTap = false
-                                performClick()
-                            }
-                            pendingSingleClick = runnable
-                            postDelayed(runnable, longPressDelay.toLong())
                         } else {
                             maybeDoubleTap = true
                             performClick()
@@ -394,7 +543,9 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                     touchMovedOutside = true
                     return true
                 }
-                if (trackClear(event)) return true
+                if (handleBoundSwipe(event, false)) return true
+                if (!holdReached && !repeatStarted) trackClear(event)
+                if (clearFired) return true
                 drawableHotspotChanged(x, y)
                 if (!touchMovedOutside && !pointInView(x, y)) {
                     touchMovedOutside = true
@@ -410,9 +561,10 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                         isPressed = false
                     }
                 }
-                if (!swipeEnabled || longPressTriggered || repeatStarted || leftSwipeHoldTriggered) return true
+                if (!swipeEnabled || longPressTriggered || repeatStarted) return true
                 val countX = consumeSwipe(x, SwipeAxis.X)
                 val countY = consumeSwipe(y, SwipeAxis.Y)
+                if (deferClickForDoubleTap && (countX != 0 || countY != 0)) typingOrder?.beforeNonTap(this)
                 dispatchGestureEvent(GestureType.Move, x, y, countX, countY)
                 swipeLastX = x
                 swipeLastY = y
@@ -420,6 +572,9 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                cancelRepeatedKey()
+                typingPress?.finish()
+                typingPress = null
                 gestureActive = false
                 glassTouchLight.release()
                 isPressed = false
@@ -429,8 +584,6 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 if (doubleTapEnabled) {
                     maybeDoubleTap = false
                     lastClickTime = 0
-                    pendingSingleClick?.let { removeCallbacks(it) }
-                    pendingSingleClick = null
                 }
                 return true
             }
@@ -504,6 +657,9 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     }
 
     override fun onDetachedFromWindow() {
+        typingOrder?.clear()
+        cancelRepeatedKey()
+        typingPress = null
         glassTouchLight.stop()
         if (gestureActive) {
             gestureActive = false

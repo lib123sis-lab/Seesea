@@ -10,13 +10,12 @@ import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.preedit.PreeditLifecycle
 
-private fun isCursorDragKey(view: View): Boolean = view is KeyView && view.id == R.id.button_space
+private fun isSpaceKey(view: View): Boolean = view is KeyView && view.id == R.id.button_space
 
 /**
  * Touchpad cursor movement:
- * - horizontal drag on the space key moves the caret one char per [stepPx] (slower drags take
- *   larger steps so a long swipe can skip by word-ish units);
- * - horizontal drag on empty keyboard padding moves the caret freely with the same step size.
+ * - horizontal drag on the space key moves the caret one character per 10 dp;
+ * - pressing blank padding for half a second before dragging enables a finer pace.
  *
  * The gesture stays out of the way until the touch actually moves horizontally past [slopPx],
  * so tapping space still commits a space and pressing keys is unaffected.
@@ -29,29 +28,48 @@ private fun isCursorDragKey(view: View): Boolean = view is KeyView && view.id ==
 internal class CursorTouchpad(
     private val host: View,
     private val service: FcitxInputMethodService,
-    private val stepPx: Float,
     private val slopPx: Float,
     private val blankTopInsetPx: Float,
     private val excludedView: View? = null,
+    private val excludedLift: View? = null,
     private val nativeComposition: () -> String? = { null },
 ) {
 
     companion object {
+        private fun step(stepPx: Float, slow: Boolean) = if (slow) stepPx * 2.5f else stepPx
+
         /** Pure distance→character-count rule, shared with the unit test. */
-        fun charsFor(dxPx: Float, stepPx: Float, slow: Boolean): Int {
-            val step = if (slow) stepPx * 2.5f else stepPx
-            return (dxPx / step).toInt()
+        fun charsFor(dxPx: Float, stepPx: Float, slow: Boolean): Int =
+            (dxPx / step(stepPx, slow)).toInt()
+    }
+
+    internal class Steps(private val stepPx: Float) {
+        private var anchor = 0f
+        private var precision = false
+
+        fun start(x: Float, precision: Boolean) {
+            anchor = x
+            this.precision = precision
+        }
+
+        fun consume(x: Float): Int {
+            val delta = charsFor(x - anchor, stepPx, precision)
+            anchor += delta * step(stepPx, precision)
+            return delta
         }
     }
 
     private enum class Mode { NONE, SPACE, BLANK }
 
     private val rootOffset = IntArray(2)
+    private val hitRect = android.graphics.Rect()
+    private val stepPx = host.resources.displayMetrics.density * CursorDragPolicy.SPACE_SWIPE_THRESHOLD_DP
     private var mode = Mode.NONE
+    private var spaceView: KeyView? = null
     private var downX = 0f
     private var downY = 0f
     private var downAt = 0L
-    private var lastChars = 0
+    private val steps = Steps(stepPx)
     private var dragging = false
     private var gestureSession = -1L
     private var gestureEdit = -1L
@@ -68,14 +86,14 @@ internal class CursorTouchpad(
     fun onIntercept(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                reset()
                 // getGlobalVisibleRect is in root-view coordinates; rawX/Y are screen coordinates.
                 host.rootView.getLocationOnScreen(rootOffset)
                 mode = classify(event.rawX - rootOffset[0], event.rawY - rootOffset[1])
+                if (mode == Mode.NONE) return false
                 downX = event.rawX
                 downY = event.rawY
                 downAt = event.eventTime
-                lastChars = 0
-                dragging = false
                 gestureSession = service.inputSessionId
                 gestureEdit = service.directEditGeneration
                 gesturePreedit = PreeditLifecycle.currentGeneration
@@ -85,19 +103,24 @@ internal class CursorTouchpad(
                 // normal keyboard dispatch instead of disappearing into the touchpad.
                 return false
             }
+            MotionEvent.ACTION_POINTER_DOWN -> reset()
             MotionEvent.ACTION_MOVE -> {
-                if ((mode == Mode.SPACE || mode == Mode.BLANK) && !dragging && horizontalDrag(event)) {
-                    dragging = true
+                if (mode != Mode.NONE && !dragging && horizontalDrag(event)) {
+                    // Android sends CANCEL to the child on this frame. The next frame may be UP.
+                    track(event)
                     host.parent?.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging) {
-                    reset()
-                    return true
-                }
+            MotionEvent.ACTION_UP -> {
+                // A fast flick need not contain a MOVE sample.
+                val flick = mode == Mode.SPACE && event.eventTime - downAt < CustomGestureView.longPressDelay &&
+                    horizontalDrag(event)
+                if (flick) track(event)
+                reset()
+                return flick
             }
+            MotionEvent.ACTION_CANCEL -> reset()
         }
         return false
     }
@@ -112,16 +135,12 @@ internal class CursorTouchpad(
             MotionEvent.ACTION_MOVE -> {
                 if (mode == Mode.NONE) return false
                 if (!dragging && !horizontalDrag(event)) return false
-                dragging = true
-                val chars = charsMoved(event)
-                if (chars != lastChars) {
-                    move(chars - lastChars)
-                    lastChars = chars
-                }
+                track(event)
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (mode == Mode.NONE) return false
+                if (dragging && event.actionMasked == MotionEvent.ACTION_UP) track(event)
                 reset()
                 return true
             }
@@ -129,10 +148,15 @@ internal class CursorTouchpad(
         return false
     }
 
-    private fun horizontalDrag(event: MotionEvent): Boolean = CursorDragPolicy.intercept(
-        mode == Mode.SPACE, event.rawX - downX, event.rawY - downY,
-        host.resources.displayMetrics.density * CursorDragPolicy.SPACE_SWIPE_THRESHOLD_DP, slopPx
-    )
+    private fun horizontalDrag(event: MotionEvent): Boolean {
+        // A custom space gesture is resolved by the key. Do not send it CANCEL from the parent.
+        if (spaceView?.bindings?.takesCursorDrag(event.rawX - downX, event.rawY - downY) == true ||
+            spaceView?.holdReached == true) return false
+        return CursorDragPolicy.intercept(
+            mode == Mode.SPACE, event.rawX - downX, event.rawY - downY,
+            stepPx, slopPx
+        )
+    }
 
     private fun move(delta: Int) {
         val owner = gestureSession
@@ -159,46 +183,40 @@ internal class CursorTouchpad(
         }
     }
 
-    private fun charsMoved(event: MotionEvent): Int {
-        // A slow, deliberate drag moves the caret more per pixel (word-ish jumps) than a quick flick.
-        val slow = event.eventTime - downAt > 500L
-        return charsFor(event.rawX - downX, stepPx, slow)
+    private fun track(event: MotionEvent) {
+        // Lock the pace once. Rescaling the entire distance after 500 ms moved the
+        // cursor backwards even with a stationary finger. Carry sub-step movement forward.
+        if (!dragging) {
+            steps.start(downX, precision = mode == Mode.BLANK && event.eventTime - downAt > 500L)
+            dragging = true
+        }
+        val delta = steps.consume(event.rawX)
+        if (delta != 0) move(delta)
     }
 
     private fun reset() {
         mode = Mode.NONE
+        spaceView = null
         dragging = false
-        lastChars = 0
         gestureConnection = null
         gestureNativeText = null
     }
 
     private fun classify(x: Float, y: Float): Mode {
         if (excludedView?.let { inside(it, x, y) } == true) return Mode.NONE
-        val space = findCursorDragKey(host, x, y)
-        if (space != null) return Mode.SPACE
-        val rect = android.graphics.Rect()
-        if (!host.getGlobalVisibleRect(rect) || y < rect.top + blankTopInsetPx) return Mode.NONE
-        if (x !in rect.left.toFloat()..rect.right.toFloat()) return Mode.NONE
-        // Only the strip below the last key row is padding; anything the hit test resolves to a
-        // key stays NONE so the key gets the touch.
-        val key = findKeyAt(host, x, y)
-        return if (key == null) Mode.BLANK else Mode.NONE
-    }
-
-    private fun findCursorDragKey(view: View, x: Float, y: Float): View? {
-        if (isCursorDragKey(view) && inside(view, x, y)) return view
-        if (view is android.view.ViewGroup) {
-            for (i in 0 until view.childCount) {
-                findCursorDragKey(view.getChildAt(i), x, y)?.let { return it }
-            }
+        if (excludedLift?.let { inside(it, x, y) } == true) return Mode.NONE
+        val view = host.findViewById<View>(R.id.button_space)
+        if (view != null && isSpaceKey(view) && inside(view, x, y)) {
+            spaceView = view as KeyView
+            return Mode.SPACE
         }
-        return null
+        if (!inside(host, x, y) || y < hitRect.top + blankTopInsetPx) return Mode.NONE
+        return if (findKeyAt(host, x, y) == null) Mode.BLANK else Mode.NONE
     }
 
     private fun findKeyAt(view: View, x: Float, y: Float): KeyView? {
-        if (view is KeyView && inside(view, x, y)) return view
-        if (view is android.view.ViewGroup) {
+        if (view is KeyView) return if (inside(view, x, y)) view else null
+        if (view is android.view.ViewGroup && inside(view, x, y)) {
             for (i in 0 until view.childCount) {
                 findKeyAt(view.getChildAt(i), x, y)?.let { return it }
             }
@@ -208,8 +226,7 @@ internal class CursorTouchpad(
 
     private fun inside(view: View, x: Float, y: Float): Boolean {
         if (view.visibility != View.VISIBLE) return false
-        val rect = android.graphics.Rect()
-        if (!view.getGlobalVisibleRect(rect)) return false
-        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+        if (!view.getGlobalVisibleRect(hitRect)) return false
+        return x >= hitRect.left && x < hitRect.right && y >= hitRect.top && y < hitRect.bottom
     }
 }

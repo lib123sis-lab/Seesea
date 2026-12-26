@@ -56,6 +56,10 @@ class DictionaryGlassFragmentTest {
                 page.refreshGlassSurface()
                 assertNull("Turning glass on reveals the sampled backdrop again", content.background)
                 val list = (0 until content.childCount).map(content::getChildAt).filterIsInstance<RecyclerView>().single()
+                val decorationCount = list.itemDecorationCount
+                page.refreshGlassSurface()
+                page.refreshGlassSurface()
+                assertEquals("Repeated refresh must not stack glass decorations", decorationCount, list.itemDecorationCount)
                 assertTrue("The functional dictionary adapter remains attached", list.adapter != null)
                 manager.commitNow { detach(page) }
                 assertTrue("Old surface releases the retained list root", content.parent == null)
@@ -66,6 +70,7 @@ class DictionaryGlassFragmentTest {
                 assertSame("The same list and its actions are reused safely", second, content.parent)
                 assertNull("Re-entry reveals the sampled backdrop", content.background)
                 assertSame(list, (0 until content.childCount).map(content::getChildAt).filterIsInstance<RecyclerView>().single())
+                assertEquals("Re-entry must not stack glass decorations", decorationCount, list.itemDecorationCount)
             } finally {
                 if (preferenceWasPresent) glass.setValue(originalValue)
                 else glass.sharedPreferences.edit().remove(glass.key).apply()

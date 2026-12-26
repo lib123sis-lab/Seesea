@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toolbar_system_settings">System settings</string>
+    <string name="toolbar_day_night">Day and night</string>
+    <string name="toolbar_system_settings_failed">Unable to open system settings</string>
+</resources>

@@ -606,7 +606,6 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                     // ordering). Re-sorting here made the strip and the dropdown disagree, which is
                     // what duplicated candidates across the two surfaces.
                     val displayLocal = local
-                    candidateLayout.hideSectionLabels()
                     // m02745: the strip snapshot is the single source of truth. The grid
                     // renders those items first (same order as the bar) and the paged engine
                     // source continues with the remaining engine rows, deduplicated by text.
@@ -792,7 +791,6 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         val surfaceTexts = surfacePairs.map { it.first }
         val surfaceIndices = surfacePairs.map { it.second }
         Timber.i("expand realtime remainderLength=%d items=%d", remainder.orEmpty().length, surfaceTexts.size)
-        candidateLayout.hideSectionLabels()
         pages.publishGridTotal(surfaceTexts.size)
         pages.restorePagedSpanLookup()
         candidateLayout.recyclerView.adapter = adapter

@@ -519,7 +519,6 @@ internal class SegmentRewriteController(private val host: Host) {
     private fun reopenWithQuery(query: String?) {
         if (!host.attached) return
         val shownTexts = host.horizontalCandidate.visibleStripTexts()
-        host.candidateLayout.hideSectionLabels()
         host.candidateLayout.recyclerView.adapter = host.adapter
         host.adapter.refreshWithOffset(0)
         host.restartPaging(0, query?.takeIf { it.isNotBlank() }, shownTexts)

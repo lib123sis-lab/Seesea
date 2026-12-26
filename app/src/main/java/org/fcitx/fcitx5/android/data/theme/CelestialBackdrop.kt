@@ -91,7 +91,7 @@ internal class CelestialBackdrop(base: Drawable, body: String, private val asset
             val constrained = !reduced && (saver || ScenePower.constrained(host.context))
             frameDelay = SceneFramePolicy.intervalMs(!reduced, constrained)
         }
-        val interval = (host as? KeyboardBackdropImage)?.typingBudget?.interval(frameDelay, now) ?: frameDelay
+        val interval = (host as? KeyboardBackdropImage)?.typingBudget?.interval(frameDelay, now, ThemeManager.glassActive) ?: frameDelay
         if (interval <= 0L) previous = 0L
         else if (SceneFramePolicy.due(previous, now, interval)) {
             if (previous != 0L) elapsed += (now - previous).coerceIn(0L, 100L)

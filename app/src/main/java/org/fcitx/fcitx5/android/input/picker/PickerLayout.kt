@@ -6,6 +6,7 @@ package org.fcitx.fcitx5.android.input.picker
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.MotionEvent
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.viewpager2.widget.ViewPager2
 import org.fcitx.fcitx5.android.R
@@ -45,7 +46,7 @@ class PickerLayout(
                 PunctuationKey("."),
                 ReturnKey()
             )
-        )
+        ), if (switchKey is ImageLayoutSwitchKey) "symbols" else null
     ) {
 
         class PunctuationKey(val symbol: String) : KeyDef(
@@ -74,6 +75,20 @@ class PickerLayout(
     val tabsUi = PickerTabsUi(context, theme)
 
     val paginationUi = PickerPaginationUi(context, theme)
+
+    private val symbolPicker = switchKey is ImageLayoutSwitchKey
+
+    /** The swipeable symbol grid and its fixed bottom row have different press queues.
+     * Crossing between them ends the old tap sequence before the new key receives DOWN. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (symbolPicker && (event.actionMasked == MotionEvent.ACTION_DOWN ||
+                event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)) {
+            if (event.getY(event.actionIndex) >= embeddedKeyboard.y)
+                (pager.adapter as? PickerPagesAdapter)?.flushPendingTaps()
+            else embeddedKeyboard.flushPendingTaps()
+        }
+        return super.dispatchTouchEvent(event)
+    }
 
     init {
         add(pager, lParams {

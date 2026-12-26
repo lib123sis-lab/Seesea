@@ -4,21 +4,41 @@ package org.fcitx.fcitx5.android.input.toolbar
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.Shape
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.ColorUtils
+import org.fcitx.fcitx5.android.data.theme.FloatingContrast
+import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs
+import org.fcitx.fcitx5.android.data.theme.barInk
 import org.fcitx.fcitx5.android.data.theme.glassKeySurface
 import org.fcitx.fcitx5.android.ui.common.ImeDialogColors
 import splitties.dimensions.dp
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyCatalog
+import org.fcitx.fcitx5.android.data.keycustom.KeyCommands
+import org.fcitx.fcitx5.android.data.keycustom.KeyDescriptions
+import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
+import org.fcitx.fcitx5.android.data.theme.AppearanceFonts
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.ui.common.glassDialogBuilder
 import org.fcitx.fcitx5.android.ui.common.materialThemedContext
@@ -37,7 +57,6 @@ internal object LiftTools {
     }
 
     fun labels(context: Context) = ToolbarPreferences.toolLabels(context).apply {
-        put("night", context.getString(R.string.i18n_misc_theme_appearance))
         put("script", context.getString(R.string.lift_script))
         put("settings", context.getString(R.string.open_input_method_settings))
         keys.retainAll(ids.filter { ToolbarPreferences.available(context, it) }.toSet())
@@ -49,7 +68,15 @@ internal object LiftTools {
             ?.takeIf { it in options } ?: fallback
     }
 
-    fun icon(id: String) = when (id) {
+    fun icon(id: String) = when (id.removePrefix("lift:")) {
+        KeyCommands.PASTE -> R.drawable.ic_baseline_content_paste_24
+        KeyCommands.SELECT_ALL -> R.drawable.ic_key_select_all
+        KeyCommands.UNDO -> R.drawable.ic_key_undo
+        KeyCommands.CLEAR -> R.drawable.ic_baseline_delete_sweep_24
+        KeyCommands.NEWLINE -> R.drawable.ic_baseline_keyboard_return_24
+        KeyCommands.SEND -> R.drawable.ic_baseline_send_24
+        KeyCommands.SEARCH -> R.drawable.ic_baseline_search_24
+        KeyCommands.DONE_NEXT -> R.drawable.ic_baseline_done_24
         "penguin" -> R.drawable.ic_baseline_palette_24
         "layout" -> R.drawable.ic_baseline_keyboard_24
         "clipboard" -> R.drawable.ic_clipboard
@@ -58,15 +85,57 @@ internal object LiftTools {
         "link" -> R.drawable.ic_baseline_sync_24
         "ink-mode" -> R.drawable.ic_baseline_edit_24
         "voice" -> R.drawable.ic_baseline_keyboard_voice_24
-        "more" -> R.drawable.ic_baseline_more_horiz_24
-        "night" -> when (ThemeManager.appearanceMode) {
+        ToolbarLayout.MORE_ID -> R.drawable.ic_seesea_tools_grid
+        ToolbarLayout.SYSTEM_SETTINGS_ID -> R.drawable.ic_toolbar_system_settings
+        ToolbarLayout.NIGHT_ID -> when (ThemeManager.appearanceMode) {
             ThemePrefs.PenguinAppearance.Auto -> R.drawable.ic_theme_follow_system_24
             ThemePrefs.PenguinAppearance.Light -> R.drawable.ic_baseline_light_mode_24
             ThemePrefs.PenguinAppearance.Dark -> R.drawable.ic_baseline_dark_mode_24
         }
-        "script" -> R.drawable.ic_fcitx_status_chttrans_simp
+        "script", KeyCommands.SCRIPT -> R.drawable.ic_fcitx_status_chttrans_simp
         "manager" -> R.drawable.ic_lift_toolbar
-        else -> R.drawable.ic_baseline_settings_24
+        else -> if (id.startsWith(KeyCommands.MODE_PREFIX)) R.drawable.ic_baseline_keyboard_24
+            else R.drawable.ic_baseline_settings_24
+    }
+
+    /** Keep the existing icon slot and tint behavior for both ImageButton and MaterialButton. */
+    fun drawable(context: Context, id: String): Drawable? {
+        val label = KeyCommands.shortLabel(id) ?: return AppCompatResources.getDrawable(context, icon(id))
+        val side = context.dp(24)
+        val ink = Rect()
+        return ShapeDrawable(object : Shape() {
+            override fun draw(canvas: Canvas, paint: Paint) {
+                val scale = minOf(width / side, height / side,
+                    width * .94f / ink.width().coerceAtLeast(1), height * .94f / ink.height().coerceAtLeast(1))
+                val save = canvas.save()
+                canvas.translate(width / 2f, height / 2f)
+                canvas.scale(scale, scale)
+                canvas.drawText(label, -ink.exactCenterX(), -ink.exactCenterY(), paint)
+                canvas.restoreToCount(save)
+            }
+        }).apply {
+            intrinsicWidth = side
+            intrinsicHeight = side
+            val prefs = ThemeManager.prefs
+            val font = AppearanceFonts.baseTypeface(context, prefs.keyboardFontFamily.getValue())
+            paint.typeface = Typeface.create(font, Typeface.BOLD)
+            paint.isAntiAlias = true
+            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 18f * prefs.textScale,
+                context.resources.displayMetrics)
+            paint.getTextBounds(label, 0, label.length, ink)
+        }
+    }
+
+    fun shortcutInk(theme: Theme) = if (theme.isDark) Color.WHITE
+        else FloatingContrast.readableOn(theme, theme.barInk)
+
+    data class Shortcut(val icon: Drawable?, val description: CharSequence?)
+
+    fun shortcut(context: Context, key: KeyRef, id: String, labels: Map<String, String>): Shortcut {
+        val rules = KeyBindings.forKey(context, key)
+        val tool = rules[KeyGesture.TAP] as? KeyBinding.Tool
+        val name = if (tool == null) labels[id] else KeyCatalog.label(context, key)
+        return Shortcut(drawable(context, tool?.id ?: id), KeyDescriptions.describe(context, key, name, rules))
     }
 
     private const val INK_CENTER = "ink-center"
@@ -168,8 +237,7 @@ internal object LiftTools {
                         textSize = 13f
                         setTextColor(ink)
                         setPadding(dp(4), dp(12), dp(4), dp(9))
-                        val glyph = requireNotNull(androidx.appcompat.content.res.AppCompatResources
-                            .getDrawable(ctx, icon(id))).mutate()
+                        val glyph = requireNotNull(AppCompatResources.getDrawable(ctx, icon(id))).mutate()
                         glyph.setTint(if (checked) ink else palette.accent)
                         glyph.setBounds(0, 0, dp(23), dp(23))
                         setCompoundDrawables(null, glyph, null, null)
@@ -185,6 +253,7 @@ internal object LiftTools {
                     setOnClickListener {
                         ToolbarPreferences.preferences(context).edit()
                             .putString(when (startLeft) { null -> INK_CENTER; true -> LEFT; false -> RIGHT }, id).apply()
+                        KeyBindings.clearShortcut(context, startLeft)
                         onSelected?.invoke()
                         dialog.dismiss()
                     }

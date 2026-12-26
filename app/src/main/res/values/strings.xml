@@ -309,18 +309,6 @@
     <string name="english_habits_title">English sentence habits</string>
     <string name="english_habits_summary">Capitalize the first letter of a sentence and add a space after punctuation</string>
     <string name="key_custom_title">Button behaviors</string>
-    <string name="key_custom_add">Customize a key</string>
-    <string name="key_custom_empty_summary">Pick a key and replace its long-press symbols with your own</string>
-    <string name="key_custom_row_title">Key “%1$s”</string>
-    <string name="key_custom_key_label">Which key</string>
-    <string name="key_custom_key_hint">The character on the key, e.g. q</string>
-    <string name="key_custom_popup_label">Long-press popup (comma separated, may be empty)</string>
-    <string name="key_custom_popup_hint">e.g. ★, ☆, ~</string>
-    <string name="key_custom_double_label">Double tap does</string>
-    <string name="key_custom_double_none">Nothing extra</string>
-    <string name="key_custom_double_text">Type a phrase</string>
-    <string name="key_custom_double_action">Open a feature</string>
-    <string name="key_custom_text_hint">e.g. abc@qq.com</string>
     <string name="key_custom_desc_popup">Long press: %1$s</string>
     <string name="key_custom_desc_double_text">Double tap types: %1$s</string>
     <string name="key_custom_desc_double_action">Double tap opens: %1$s</string>
@@ -330,14 +318,6 @@
     <string name="key_custom_action_voice">Voice input</string>
     <string name="key_custom_action_status">Status area</string>
     <string name="key_custom_action_symbols">Symbol panel</string>
-    <string name="key_custom_edit">Edit key behavior</string>
-    <string name="key_custom_delete">Delete</string>
-    <string name="key_custom_delete_confirm">Remove the customization of “%1$s”?</string>
-    <string name="key_custom_err_empty_key">Please fill in the key first</string>
-    <string name="key_custom_err_key_too_long">That key name is too long</string>
-    <string name="key_custom_err_too_many">At most %1$d customized keys</string>
-    <string name="key_custom_err_popup_long">One symbol should stay very short</string>
-    <string name="key_custom_err_text_long">A phrase can be at most %1$d characters</string>
     <string name="settings_emoji_title">Emoji and symbols</string>
     <!-- Theme gallery groups and the full-screen preview -->
     <string name="theme_group_my_themes">My themes</string>

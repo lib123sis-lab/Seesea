@@ -7,7 +7,9 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.core.KeyState
@@ -22,6 +24,8 @@ import org.fcitx.fcitx5.android.utils.ErrorBudget
 import org.fcitx.fcitx5.android.utils.StaleEditGuard
 import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
+import org.fcitx.fcitx5.android.data.keycustom.KeyCommands
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateComponent
 import org.fcitx.fcitx5.android.input.dependency.context
@@ -54,6 +58,7 @@ import org.fcitx.fcitx5.android.input.picker.PickerWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.fcitx.fcitx5.android.input.modes.InputModeController
 import org.fcitx.fcitx5.android.utils.switchToNextIME
+import org.fcitx.fcitx5.android.utils.toast
 import org.mechdancer.dependency.Dependent
 import org.mechdancer.dependency.UniqueComponent
 import org.mechdancer.dependency.manager.ManagedHandler
@@ -146,7 +151,72 @@ class CommonKeyActionListener :
             horizontalCandidate.adapter.nativeIndices.getOrNull(0)
         )
 
+    /** Order edits after queued keystrokes and never resolve a different field on return. */
+    private fun runEditCommand(id: String) {
+        val ic = service.currentInputConnection ?: return
+        val session = service.inputSessionId
+        val movement = service.directEditGeneration
+        fun current() = StaleEditGuard.allows(session, service.inputSessionId, ic, service.currentInputConnection,
+            movement, service.directEditGeneration, service.isInputViewShown)
+        if (!current()) return
+        val editorAction = KeyCommands.editorAction(id, service.currentInputEditorInfo?.imeOptions ?: 0)
+        val keyboard = windowManager.getEssentialWindow(KeyboardWindow) as KeyboardWindow
+        val paste = if (id == KeyCommands.PASTE) {
+            val item = runCatching {
+                context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+                    ?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+            }.getOrNull()
+            if (item == null || (item.text.isNullOrEmpty() && item.uri == null)) {
+                context.toast(R.string.hy_empty)
+                return
+            }
+            item.text?.toString()?.takeIf { it.isNotEmpty() }
+        } else null
+        service.postFcitxJob {
+            val native = clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty()
+            val resetEngine = withContext(Dispatchers.Main.immediate) {
+                if (!current()) return@withContext false
+                val local = keyboard.pendingEditText
+                if (id == KeyCommands.UNDO) {
+                    if (!native && local == null && service.undoLastCommit()) keyboard.resetAfterEditorCommand()
+                    return@withContext false
+                }
+                val composing = native || service.draftComposing()
+                if (id != KeyCommands.CLEAR) service.finishBoundComposition(ic, local)
+                keyboard.resetAfterEditorCommand()
+                horizontalCandidate.onHostCommit()
+                when (id) {
+                    KeyCommands.CLEAR -> {
+                        if (!service.clearBoundEditor(ic, ::current) && current())
+                            context.toast(R.string.i18n_input_clear_editor_unsupported)
+                    }
+                    KeyCommands.NEWLINE -> service.commitText("\n")
+                    KeyCommands.SELECT_ALL -> service.selectAllBoundText(ic)
+                    KeyCommands.PASTE -> if (!service.pasteBoundText(ic, paste)) context.toast(R.string.hy_empty)
+                    else -> if (editorAction != null && current() && !service.performBoundAction(ic, editorAction))
+                        context.toast(R.string.keymap_edit_unsupported)
+                }
+                composing || id == KeyCommands.CLEAR
+            }
+            if (resetEngine && session == service.inputSessionId && ic === service.currentInputConnection) {
+                // A bare reset may commit the discarded pinyin back into the cleared editor.
+                sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
+                reset()
+            }
+        }
+    }
+
+    internal fun dispatchBinding(binding: org.fcitx.fcitx5.android.data.keycustom.KeyBinding): Boolean {
+        val action = org.fcitx.fcitx5.android.data.keycustom.KeyBindings.action(binding)
+        if (action != null) listener.onKeyAction(action, KeyActionListener.Source.Keyboard)
+        return action != null || binding is org.fcitx.fcitx5.android.data.keycustom.KeyBinding.Off
+    }
+
     internal fun holdButton(id: String, characterMenu: (() -> Unit)? = null): Boolean {
+        if (id == ToolbarLayout.NIGHT_ID) {
+            bar.chooseAppearance()
+            return true
+        }
         val action = org.fcitx.fcitx5.android.data.keycustom.BarBindings.default(id)
         if (action == "character") characterMenu?.invoke()
         else KeyCustomizer.actionFor(action)?.let { listener.onKeyAction(it, KeyActionListener.Source.Keyboard) }
@@ -277,7 +347,13 @@ class CommonKeyActionListener :
                 is VoiceAction -> bar.showVoicePanel()
                 // Tools that the comma key's long-press menu can pin. Each one is the same entry
                 // point as the corresponding candidate-bar button, so both stay in sync.
-                is KeyAction.ToolAction -> when (action.id) {
+                is KeyAction.ToolAction -> when (KeyCommands.target(action.id)) {
+                    KeyCommands.SETTINGS -> bar.runLiftTool("settings")
+                    "penguin" -> bar.runCustomCharacter()
+                    ToolbarLayout.NIGHT_ID, ToolbarLayout.SYSTEM_SETTINGS_ID -> bar.runLiftTool(action.id)
+                    KeyCommands.SCRIPT -> service.postFcitxJob {
+                        statusArea().firstOrNull { it.icon.startsWith("fcitx-chttrans") }?.let { activateAction(it.id) }
+                    }
                     "layout" -> modes.toggleLayout()
                     "pair" -> modes.chooseChinesePair()
                     "translation" -> service.toggleTranslation()
@@ -288,7 +364,13 @@ class CommonKeyActionListener :
                         !org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow.isPassword(service.currentInputEditorInfo)) {
                         modes.requestHandwriting()
                     }
-                    else -> Unit
+                    else -> when {
+                        KeyCommands.isEdit(action.id) -> runEditCommand(action.id)
+                        action.id.startsWith(KeyCommands.MODE_PREFIX) ->
+                            modes.selectEnabledKeyboard(action.id.removePrefix(KeyCommands.MODE_PREFIX))
+                        action.id.startsWith("lift:") -> bar.runLiftTool(action.id.substring(5))
+                        else -> Unit
+                    }
                 }
                 is CalculatorAction -> modes.calculator()
                 is HandwritingAction -> modes.select(InputModeController.Mode.HANDWRITING)

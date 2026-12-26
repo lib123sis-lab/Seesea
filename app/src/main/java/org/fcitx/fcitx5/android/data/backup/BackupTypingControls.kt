@@ -51,47 +51,36 @@ internal object BackupTypingControls {
         )
     }
 
-    fun read(backup: InspectedBackup): Map<String, Any> {
-        if (backup.manifest.entries.none { it.root == BackupRoot.PREFERENCES }) return emptyMap()
-        return BackupPreferenceRules.decode(AndroidToolbarSettingsRestore.readPayload(backup),
-            mapOf(STORE to rules), skipUnknown = true)[STORE].orEmpty()
-    }
+    val inputRules = rules - HOURS
+    val clipboardRules = rules.filterKeys { it == HOURS }
 
-    fun hasClipboard(values: Map<String, Any>) = HOURS in values
-    fun hasInput(values: Map<String, Any>) = values.keys.any { it != HOURS }
+    fun hasInput(values: Map<String, Any>) = values.keys.any { it in inputRules }
 
     fun applyClipboard(values: Map<String, Any>) {
         (values[HOURS] as? Int)?.let(ClipboardManager::writeRetentionHours)
     }
 
-    fun applyInput(
-        context: Context,
-        values: Map<String, Any>,
-        applyEmoji: (Boolean) -> Unit,
-        applyFilter: (Boolean) -> Unit,
-    ) {
-        (values[TypingPreferences.EMOJI_RECOMMEND] as? Boolean)?.let {
-            applyEmoji(it)
+    /** Map the portable controls to their real stores before any preference is edited. */
+    fun inputWrites(values: Map<String, Any>): Map<String, Map<String, Any>> = buildMap {
+        if (!hasInput(values)) return@buildMap
+        values[TypingPreferences.EMOJI_RECOMMEND]?.let {
+            put(TypingPreferences.STORE, mapOf(TypingPreferences.EMOJI_RECOMMEND to it))
         }
-        CorrectionPolicy.prefs(context).edit().apply {
-            if (values[NEIGHBOR] == true && CorrectionPolicy.NEAR !in values &&
-                CorrectionPolicy.SPELL !in values && CorrectionPolicy.MODE !in values) {
-                putBoolean(CorrectionPolicy.NEAR, true).putBoolean(CorrectionPolicy.SPELL, true)
-                    .putInt(CorrectionPolicy.MODE, 1)
-            }
-            for (key in listOf(CorrectionPolicy.NEAR, CorrectionPolicy.SPELL))
-                (values[key] as? Boolean)?.let { putBoolean(key,it) }
-            for (key in listOf(CorrectionPolicy.MODE, CorrectionPolicy.CUSTOM))
-                (values[key] as? Int)?.let { putInt(key,it) }
-            if (values[NEIGHBOR] == false) CorrectionPolicy.disableAll(this)
-        }.apply()
-        (values[FILTER] as? Boolean)?.let {
-            PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(TypingPreferences.FILTER_KEY, it).apply()
-            applyFilter(it)
+        values[FILTER]?.let { put("default", mapOf(TypingPreferences.FILTER_KEY to it)) }
+        values[DENSITY]?.let { put(CandidateChipDensity.PREF_FILE, mapOf(CandidateChipDensity.PREF_KEY to it)) }
+        val correction = values.filterKeys { it in setOf(CorrectionPolicy.NEAR, CorrectionPolicy.SPELL,
+            CorrectionPolicy.MODE, CorrectionPolicy.CUSTOM) }.toMutableMap()
+        val master = values[NEIGHBOR] as? Boolean
+        if (master != null && (!master || correction.keys.none { it != CorrectionPolicy.CUSTOM })) {
+            correction[CorrectionPolicy.NEAR] = master
+            correction[CorrectionPolicy.SPELL] = master
+            correction[CorrectionPolicy.MODE] = if (master) 1 else 0
         }
-        (values[DENSITY] as? String)?.let {
-            context.getSharedPreferences(CandidateChipDensity.PREF_FILE, Context.MODE_PRIVATE)
-                .edit().putString(CandidateChipDensity.PREF_KEY, it).apply()
-        }
+        if (correction.isNotEmpty()) put(CorrectionPolicy.PREFS, get(CorrectionPolicy.PREFS).orEmpty() + correction)
+    }
+
+    fun notifyInput(values: Map<String, Any>, applyEmoji: (Boolean) -> Unit, applyFilter: (Boolean) -> Unit) {
+        (values[TypingPreferences.EMOJI_RECOMMEND] as? Boolean)?.let(applyEmoji)
+        (values[FILTER] as? Boolean)?.let(applyFilter)
     }
 }

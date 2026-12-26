@@ -1,11 +1,46 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
+import org.fcitx.fcitx5.android.input.candidates.CandidateQuality
 import org.fcitx.fcitx5.android.input.candidates.CommonReadings
 import org.fcitx.fcitx5.android.input.candidates.ExactPhrasePromotion
 
 /** Final first-page pass. Never scan the lexicon or infer a noun from individual characters. */
 internal object FullSpellingOrder {
+    data class FinalPage(val words: Array<String>, val ids: IntArray, val deferred: Set<String>)
+
+    /** Final first-page decisions after context and native restoration. Keep every live ticket. */
+    fun finish(
+        preedit: String, words: Array<String>, ids: IntArray, verified: List<String>, packed: List<String>,
+        protected: (String, Int) -> Boolean, reading: (String) -> String?,
+    ): FinalPage {
+        val exact = verified.ifEmpty { packed }
+        var page = words
+        var tickets = ids
+        var deferred = emptySet<String>()
+        if (preedit.length >= 3 && words.isNotEmpty() &&
+            (words.first().length == 1 || preedit.endsWith("ma") || hasDeterminer(preedit))) {
+            val code = preedit.replace("'", "").replace(" ", "")
+            val result = finalReading(code, words, ids, exact, reading) { protected(words[it], ids[it]) }
+            fun preserve(i: Int) = protected(result.first[i], result.second[i]) ||
+                (i != 0 && result.first[i] in verified)
+            val filtered = if (hasDeterminer(code))
+                nounPhrase(code, result.first, result.second, CommonReadings.current::exactWords,
+                    CandidateQuality::supported, ::preserve)
+            else questionBackups(code, result.first, result.second, ::preserve)
+            if (filtered.first.size < result.first.size)
+                deferred = result.first.toSet() - filtered.first.toSet()
+            page = filtered.first
+            tickets = filtered.second
+        }
+        if (page.size >= 3 && page[0].length >= 2 && (page[1].length == 1 || page[2].length == 1)) {
+            val ranked = preferWordBackups(page, tickets, exact) { protected(page[it], tickets[it]) }
+            page = ranked.first
+            tickets = ranked.second
+        }
+        return FinalPage(page, tickets, deferred)
+    }
+
     private const val QUANTITY_TICKET = -105_400
     private val numbers = mapOf("yi" to "一", "liang" to "两", "san" to "三", "si" to "四",
         "wu" to "五", "liu" to "六", "qi" to "七", "ba" to "八", "jiu" to "九", "shi" to "十",
@@ -110,7 +145,7 @@ internal object FullSpellingOrder {
      * Move its original ticket so a tap consumes the same input as before. */
     fun finalReading(code: String, words: Array<String>, ids: IntArray, exact: List<String>,
                      reading: (String) -> String?, protected: (Int) -> Boolean): Pair<Array<String>, IntArray> {
-        if (code.length !in 6..40 || words.size < 2 || words.size != ids.size ||
+        if (code.length !in 3..40 || words.size < 2 || words.size != ids.size ||
             words[0].isEmpty() || words[0][0] !in '㐀'..'鿿' || words[0] in exact ||
             protected(0) || code.any { it !in 'a'..'z' }) return words to ids
         if (words[0].length > 1) {
@@ -126,13 +161,42 @@ internal object FullSpellingOrder {
             val keep = listOf(at) + (1 until words.size).filter { it != at }
             return Array(keep.size) { words[keep[it]] } to IntArray(keep.size) { ids[keep[it]] }
         }
-        val candidates = 1 until minOf(words.size, 16)
-        fun eligible(i: Int) = words[i].length in 3..code.length &&
+        // Indexed words can be appended after all native and correction slots.
+        // Only the reverse-reading fallback needs a bounded scan. Never promote
+        // arbitrary generated text merely because its characters sound right.
+        fun eligible(i: Int) = words[i].length in 2..code.length &&
             words[i].all { it in '㐀'..'鿿' } && !protected(i)
-        val index = candidates.firstOrNull { words[it] in exact && eligible(it) }
-            ?: candidates.firstOrNull { ids[it] >= 0 && eligible(it) && reading(words[it]) == code }
-            ?: return words to ids
+        val indexed = if (exact.isEmpty()) null else (1 until words.size).firstOrNull {
+            words[it] in exact && eligible(it)
+        }
+        val index = indexed ?: (1 until minOf(words.size, 24)).firstOrNull {
+            ids[it] >= 0 && code.length <= words[it].length * 6 && eligible(it) && reading(words[it]) == code
+        } ?: return words to ids
         return StripPromotion.move(words, ids, index, 0)
+    }
+
+    /** Let a second exact reading or native stem occupy an otherwise single-character
+     * slot. Keep the original action and avoid moving truncations of a classifier. */
+    fun preferWordBackups(words: Array<String>, ids: IntArray, exact: Collection<String>,
+                          protected: (Int) -> Boolean): Pair<Array<String>, IntArray> {
+        if (words.size < 3 || words.size != ids.size || words[0].length < 2 ||
+            words[0] !in exact) return words to ids
+        var result = words to ids
+        for (slot in 1..2) {
+            val (page, tickets) = result
+            if (page[slot].length != 1 || page[slot][0] !in '㐀'..'鿿' || protected(slot)) continue
+            val head = page.first()
+            val from = (slot + 1 until page.size).firstOrNull { i ->
+                page[i].length >= 2 && page[i] in exact
+            } ?: (slot + 1 until minOf(24, page.size)).firstOrNull { i ->
+                tickets[i] >= 0 && page[i].length in 2 until head.length && head.startsWith(page[i]) &&
+                    !(head.length == 4 && page[i].length == 3 &&
+                        org.fcitx.fcitx5.android.input.candidates.startsWithClassifier(head))
+            } ?: break
+            if ((slot + 1..from).any(protected)) break
+            result = StripPromotion.move(page, tickets, from, slot)
+        }
+        return result
     }
 
     fun apply(code: String, words: Array<String>, ids: IntArray, exact: List<String>,

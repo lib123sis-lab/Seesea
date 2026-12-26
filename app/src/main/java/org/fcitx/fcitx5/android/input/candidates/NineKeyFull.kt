@@ -287,6 +287,9 @@ internal class NineKeyFull private constructor(
 
     fun pinyinOf(word: String): String? = pinyinByWord[word]
 
+    /** Optional supplementary reads must not rebuild the reverse index after memory trim. */
+    internal fun readyPinyinOf(word: String): String? = reverseIndex?.get(word)
+
     /**
      * 词条数（[words] 与 [pinyins] 一一对应）。只读访问器供离线索引构建使用，
      * 不改变表的加载/查询行为。

@@ -9,6 +9,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NineKeySessionRetentionTest {
+    @Test
+    fun onlyMatchingLiveDigitResultsCanSkipPublication() {
+        assertTrue(NineKeySessionRetention.canReuseStrip("964", "964", true, false))
+        assertFalse(NineKeySessionRetention.canReuseStrip("964", "964", false, false))
+        assertFalse(NineKeySessionRetention.canReuseStrip("964", "96", true, false))
+        assertFalse(NineKeySessionRetention.canReuseStrip("964", null, false, false))
+        assertFalse(NineKeySessionRetention.canReuseStrip("964", "964", true, true))
+    }
+
 
     @Test
     fun `real session boundaries clear the digit run`() {

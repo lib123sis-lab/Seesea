@@ -20,6 +20,37 @@ import org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore
  */
 object KeyCustomizer {
 
+    /** Stable identity before case conversion, localization and punctuation remapping. */
+    internal fun keyId(def: KeyDef, layout: String): String? = when (def) {
+        is SpaceKey, is MiniSpaceKey -> "space"
+        is LanguageKey -> "world"
+        is BackspaceKey, is NineKeyBackspaceKey -> "back"
+        is ReturnKey -> "enter"
+        is CapsKey -> "caps"
+        is CommaKey -> "comma"
+        is NineKeyContextKey -> "face"
+        is ImagePickerSwitchKey -> "face"
+        is ImageLayoutSwitchKey -> if (layout == "symbols") "numbers" else null
+        is LayoutSwitchKey -> when (def.to) {
+            TextKeyboard.Name -> "abc"
+            NumberKeyboard.Name -> "numbers"
+            else -> "symbols"
+        }
+        else -> {
+            val face = def.appearance as? KeyDef.Appearance.Text
+            val text = face?.displayText?.substringBefore("  ")?.lowercase()
+            when {
+                text.isNullOrBlank() -> null
+                layout == KeyLayout.NINE.modeId && face is KeyDef.Appearance.AltText ->
+                    "n" + face.altText.last()
+                text == "," -> "comma"
+                text == "." -> "dot"
+                layout != "numbers" && layout != "symbols" && text.length == 1 && text[0] in '0'..'9' -> "num$text"
+                else -> text
+            }
+        }
+    }
+
     fun apply(context: Context, layout: List<List<KeyDef>>, target: KeyLayout = KeyLayout.PINYIN) =
         apply(layout, KeyCustomStore.load(context), target)
 

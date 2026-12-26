@@ -18,6 +18,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.BuildConfig
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 internal object UpdateChecks {
     private const val PERIODIC = 0x53454131
@@ -25,6 +27,7 @@ internal object UpdateChecks {
     private const val ENABLED = "enabled"
     private const val DAYS = "days"
     private const val AVAILABLE_FOR = "available_for"
+    const val PENDING = "pending_release"
     val periods = listOf(1, 3, 7)
     fun interval(days: Int) = TimeUnit.DAYS.toMillis(days.takeIf { it in periods }?.toLong() ?: 1L)
     fun prefs(context: Context) = context.getSharedPreferences("release_checks", Context.MODE_PRIVATE)
@@ -43,7 +46,7 @@ internal object UpdateChecks {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
         val first = !enabled(context)
         val edit = prefs(context).edit().putBoolean(ENABLED, enable).putInt(DAYS, days)
-        if (!enable) edit.remove(AVAILABLE_FOR)
+        if (!enable) edit.remove(AVAILABLE_FOR).remove(PENDING)
         edit.apply()
         if (!enable) {
             scheduler.cancel(INITIAL)
@@ -70,9 +73,27 @@ internal object UpdateChecks {
             else excerpt
     }
 
-    fun record(context: Context, newer: Boolean) {
-        if (!enabled(context)) return
-        prefs(context).edit().putInt(AVAILABLE_FOR, if (newer) BuildConfig.VERSION_CODE else -1).apply()
+    fun pending(payload: String?, installed: String, code: Int): AndroidRelease.Update? {
+        if (payload == null || payload.length > 8192) return null
+        return try {
+            val update = Json.decodeFromString<AndroidRelease.Update>(payload)
+            update.takeIf { it.newerThan(installed, code) && AndroidRelease.validAsset(it) }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    // Both checks run on the main thread after fetching metadata. Coalesce detections
+    // while the settings app is closed, but let a later check prompt again after dismissal.
+    fun record(context: Context, update: AndroidRelease.Update, manual: Boolean = false): Boolean {
+        val automatic = enabled(context)
+        if (!automatic && !manual) return false
+        val newer = update.newerThan(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        val edit = prefs(context).edit()
+        if (automatic) edit.putInt(AVAILABLE_FOR, if (newer) BuildConfig.VERSION_CODE else -1)
+        if (newer) edit.putString(PENDING, Json.encodeToString(update)) else edit.remove(PENDING)
+        edit.apply()
+        return newer
     }
 }
 
@@ -88,8 +109,7 @@ internal class UpdateCheckJob : JobService() {
                 lock.withLock {
                     if (UpdateChecks.enabled(this@UpdateCheckJob)) {
                         val release = withContext(Dispatchers.IO) { AndroidRelease.latest() }
-                        UpdateChecks.record(this@UpdateCheckJob,
-                            release.newerThan(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
+                        UpdateChecks.record(this@UpdateCheckJob, release)
                     }
                 }
                 false

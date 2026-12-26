@@ -29,6 +29,12 @@ class PickerPagesAdapter(
 ) : RecyclerView.Adapter<PickerPagesAdapter.ViewHolder>() {
 
     private val isEmoji = picker == PickerWindow.Key.Emoji
+    private val symbolPages = mutableSetOf<PickerPageUi>()
+
+    /** Committing a shortcut may detach the picker, so iterate a snapshot. */
+    internal fun flushPendingTaps() {
+        symbolPages.toList().forEach { it.flushPendingTaps() }
+    }
 
     class ViewHolder(val ui: PickerPageUi) : RecyclerView.ViewHolder(ui.root)
 
@@ -187,7 +193,7 @@ class PickerPagesAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         if (position == 0) {
-            holder.ui.popupActionListener = null
+            holder.ui.popupActionListener = popupActionListener.takeIf { picker == PickerWindow.Key.Symbol }
             showRecentPage(holder.ui)
         } else {
             holder.ui.popupActionListener = popupActionListener
@@ -211,11 +217,12 @@ class PickerPagesAdapter(
     }
 
     override fun onViewAttachedToWindow(holder: ViewHolder) {
+        if (picker == PickerWindow.Key.Symbol) symbolPages.add(holder.ui)
         holder.ui.keyActionListener = keyActionListener
         holder.ui.imageActionListener = imageActionListener
         if (holder.bindingAdapterPosition == 0) {
-            // prevent popup on RecentlyUsed page
-            holder.ui.popupActionListener = null
+            // Manual symbols retain their own long-press choices on the recent page as well.
+            holder.ui.popupActionListener = popupActionListener.takeIf { picker == PickerWindow.Key.Symbol }
             showRecentPage(holder.ui)
         } else {
             holder.ui.popupActionListener = popupActionListener
@@ -223,6 +230,7 @@ class PickerPagesAdapter(
     }
 
     override fun onViewDetachedFromWindow(holder: ViewHolder) {
+        symbolPages.remove(holder.ui)
         holder.ui.keyActionListener = null
         holder.ui.imageActionListener = null
         holder.ui.popupActionListener = null

@@ -24,6 +24,14 @@ object BackupImportPreparation {
             require(fresh.manifest == inspected.manifest) { "备份预览后清单发生变化，请重新选择" }
             return fresh
         }
+        // Delta assembly may inherit an obsolete entry. It stays in staging and is hashed again
+        // against the target manifest, never exposed as an eligible restore file.
+        internal fun verifiedContents() = BackupSchema.admit(File(directory, "manifest.json").readText(),
+            expectedPackage, currentVersionCode).contents
+        internal fun verifiedFile(name: String) = File(directory, name).also {
+            require(!closed && it.isFile && it.canonicalFile == it.absoluteFile &&
+                it.path.startsWith(directory.path + File.separator))
+        }
         override fun close() {
             if (closed) return
             cleanup(ownerDirectory)

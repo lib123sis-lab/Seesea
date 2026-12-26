@@ -21,10 +21,10 @@ object AdaptiveInputPolicy {
     val canPrewarm: Boolean get() = !lowRam && !powerSave &&
         ModelResidency.mayPrewarm(android.os.SystemClock.elapsedRealtime())
     @Volatile private var recognitionMs = 0L
-    @Volatile private var userHandwritingPauseMs = 1100L
+    private const val DEFAULT_HANDWRITING_PAUSE_MS = 1100L
 
     val handwritingPauseMs: Long
-        get() = maxOf(userHandwritingPauseMs, if (powerSave) 1100L else 700L, recognitionMs.coerceAtMost(1400L))
+        get() = maxOf(DEFAULT_HANDWRITING_PAUSE_MS, recognitionMs.coerceAtMost(1400L))
     val partialUpdateMs: Long
         get() = if (powerSave || lowRam) 350L else 150L
     val idleDelayMs: Long
@@ -36,7 +36,6 @@ object AdaptiveInputPolicy {
 
     fun init(context: Context) {
         val ctx = context.applicationContext
-        userHandwritingPauseMs = ctx.getSharedPreferences("input-tools", Context.MODE_PRIVATE).getLong("handwriting-pause-ms", 1100L).coerceIn(700L, 3000L)
         val power = ctx.getSystemService(PowerManager::class.java)
         lowRam = ctx.getSystemService(ActivityManager::class.java).isLowRamDevice
         fun update() {

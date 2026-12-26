@@ -36,11 +36,14 @@ class LegacyBackupPreferencesTest {
             catch (e: IllegalArgumentException) { assertNull(e.cause); assertFalse(e.message!!.contains("nonexistent")) }
         }
     }
-    @Test fun rejectsWrongTypesOverflowMalformedStructureAndDuplicateSelectedKeys() {
+    @Test fun dropsUnusableValuesAndAmbiguousKeysButRejectsMalformedStructure() {
         for (xml in listOf("""<map><boolean name="k" value="yes"/></map>""",
             """<map><int name="k" value="2147483648"/></map>""", """<map><float name="k" value="NaN"/></map>""",
-            """<map><string name="k">one</string><string name="k">two</string></map>""",
-            """<map><set name="k"><string>a</string><string>a</string></set></map>""",
+            """<map><string name="k">one</string><string name="k">two</string></map>""")) {
+            val mixed = xml.replace("</map>", """<boolean name="keep" value="true"/></map>""")
+            assertEquals(mapOf("keep" to true), decode(mixed, setOf("k", "keep")))
+        }
+        for (xml in listOf("""<map><set name="k"><string>a</string><string>a</string></set></map>""",
             """<map><set name="k"><set/></set></map>""", """<wrong/>""",
             """<map><string name="k"><child/></string></map>""")) {
             try { decode(xml, setOf("k")); fail("invalid legacy value") } catch (_: IllegalArgumentException) { }
@@ -58,8 +61,8 @@ class LegacyBackupPreferencesTest {
         catch (_: IllegalArgumentException) { }
     }
     @Test fun invalidPrivateValuesNeverAppearInErrors() {
-        try { decode("""<map><int name="k" value="synthetic-private-value"/></map>""", setOf("k")); fail("bad int") }
-        catch (e: IllegalArgumentException) { assertFalse(e.message!!.contains("synthetic")); assertNull(e.cause) }
+        val result = decode("""<map><int name="k" value="synthetic-private-value"/></map>""", setOf("k"))
+        assertTrue(result.isEmpty())
     }
     @Test fun cancellationRemainsCancellationAndDoesNotReturnPartialSettings() {
         var checks = 0

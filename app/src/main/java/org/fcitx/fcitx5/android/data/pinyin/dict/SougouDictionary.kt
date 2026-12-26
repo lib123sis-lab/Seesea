@@ -22,8 +22,9 @@ class SougouDictionary(file: File) : PinyinDictionary() {
     }
 
     override fun toTextDictionary(dest: File): TextDictionary {
-        ensureTxt(dest)
-        PinyinDictManager.sougouDictConv(file.absolutePath, dest.absolutePath)
+        writeText(dest) { stage ->
+            PinyinDictManager.sougouDictConv(file.absolutePath, stage.absolutePath)
+        }
         return TextDictionary(dest)
     }
 
@@ -37,12 +38,7 @@ class SougouDictionary(file: File) : PinyinDictionary() {
             toTextDictionary(text).toLibIMEDictionary(binary).toTextDictionary(roundtrip)
             val audit = org.fcitx.fcitx5.android.data.pinyin.DictionaryConversionAudit.compare(text, roundtrip)
             check(audit.importedEntries > 0) { "这个细胞词库没有可导入的拼音词条，未安装空词库" }
-            try {
-                binary.copyTo(dest)
-            } catch (error: Exception) {
-                dest.delete()
-                throw error
-            }
+            writeBinary(dest, replace = false) { binary.copyTo(it, overwrite = true) }
             return LibIMEDictionary(dest).also { it.conversionAudit = audit }
         } finally {
             text.delete()

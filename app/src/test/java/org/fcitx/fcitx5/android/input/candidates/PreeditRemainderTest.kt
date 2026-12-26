@@ -24,6 +24,48 @@ class PreeditRemainderTest {
     }
 
     @Test
+    fun repeatedEchoCannotConsumeTheSamePrefixTwice() {
+        val tracker = PreeditRemainderTracker()
+        tracker.update("nihaoshijie")
+        repeat(3) {
+            assertEquals("shijie", tracker.update("shijie"))
+            assertEquals("shijie", tracker.update("nihaoshijie"))
+            assertEquals("nihao", tracker.committedCode)
+        }
+        tracker.reset()
+        tracker.update("aaa")
+        assertEquals("aa", tracker.update("aa"))
+        assertEquals("aa", tracker.update("aa"))
+        assertEquals("aai", tracker.update("aai"))
+    }
+
+    @Test
+    fun repeatedLetterAfterPartialPickRequiresAnActualKey() {
+        val tracker = PreeditRemainderTracker()
+        tracker.update("aaa")
+        tracker.update("aa")
+        assertEquals("aa", tracker.update("aaa"))
+        tracker.onTypingKey('a')
+        assertEquals("aa", tracker.update("aa"))
+        assertEquals("aaa", tracker.update("aaa"))
+        assertEquals("aaa", tracker.update("aaaa"))
+        assertEquals("a", tracker.committedCode)
+    }
+
+    @Test
+    fun repeatedKeysMayBeAcknowledgedTogetherAndCancelled() {
+        val tracker = PreeditRemainderTracker()
+        tracker.update("a a a")
+        tracker.update("a a")
+        tracker.onTypingKey('a')
+        tracker.onTypingKey('a')
+        assertEquals("a a a a", tracker.update("a a a a"))
+        tracker.onTypingKey('a')
+        tracker.onTypingKey(null)
+        assertEquals("a a a a", tracker.update("a a a a a"))
+    }
+
+    @Test
     fun plainCompositionIsNeverTrimmed() {
         val tracker = PreeditRemainderTracker()
         assertEquals("nihaoshijie", tracker.update("nihaoshijie"))

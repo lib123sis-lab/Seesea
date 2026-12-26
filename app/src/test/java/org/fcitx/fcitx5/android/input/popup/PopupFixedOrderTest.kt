@@ -47,6 +47,17 @@ class PopupFixedOrderTest {
         assertNull(focus(keys("a")))
     }
 
+    @Test fun mAndShiftMPlaceEnumerationCommaUnderTheFinger() {
+        val usesLiteral = presetClass.getMethod("popupUsesLiteralCommit", String::class.java)
+        for ((label, alternate) in listOf("m" to "M", "M" to "m")) {
+            val items = keys(label)
+            assertArrayEquals(arrayOf("、", "…", alternate), items)
+            assertNull(focus(items)) // adaptive menus focus item zero at either edge
+            assertTrue(usesLiteral.invoke(null, items[0]) as Boolean)
+            assertTrue(usesLiteral.invoke(null, items[1]) as Boolean)
+        }
+    }
+
     @Test fun fSymbolsUseLiteralOutputWithoutChangingMinusOrLetter() {
         val usesLiteral = presetClass.getMethod("popupUsesLiteralCommit", String::class.java)
         assertTrue(usesLiteral.invoke(null, "—") as Boolean)

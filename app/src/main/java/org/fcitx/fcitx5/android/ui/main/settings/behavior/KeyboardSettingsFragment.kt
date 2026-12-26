@@ -8,6 +8,8 @@ import android.os.Bundle
 import androidx.preference.SwitchPreferenceCompat
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
+import org.fcitx.fcitx5.android.utils.navigateWithAnim
 
 /** The keyboard owns size and toolbar editing. Show only everyday key choices here. */
 class KeyboardSettingsFragment : org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment() {
@@ -28,7 +30,10 @@ class KeyboardSettingsFragment : org.fcitx.fcitx5.android.ui.common.PaddingPrefe
                     true
                 }
             })
-            KeyCustomEditor(ctx, this).attach()
+            KeyCustomEditor(ctx, this).attach().setOnPreferenceClickListener {
+                this@KeyboardSettingsFragment.navigateWithAnim(SettingsRoute.KeyCustomization)
+                true
+            }
             addPreference(KeyOptions.longPress(ctx))
             addPreference(KeyOptions.feedback(ctx, vibration = true))
             addPreference(KeyOptions.feedback(ctx, vibration = false))

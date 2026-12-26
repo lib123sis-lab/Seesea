@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.backup
 
-import kotlinx.serialization.json.Json
+import org.fcitx.fcitx5.android.data.prefs.LegacyInputModeRestore
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceUi
 import org.fcitx.fcitx5.android.data.theme.ManagedThemePreference
@@ -16,49 +16,29 @@ object AndroidBackupRestoreRules {
         val themeNames = ThemeManager.getAllThemes().map { it.name }.toSet() + validatedThemeNames
         // Older archives can still carry settings for providers this build removed; keep the rest
         // of the import working by skipping those entries instead of rejecting the whole backup.
-        return BackupPreferenceRules.decode(bytes, rules(providers.flatMap { it.managedPreferences.values },
+        return BackupPreferenceRules.decode(bytes, rules(AndroidBackupPreferences.portablePreferences(providers),
             providers.flatMap { it.managedPreferencesUi }, themeNames), skipUnknown = true)
     }
+
+    private val bool = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.BOOLEAN)
+    internal val inputTools = mapOf(
+        LegacyInputModeRestore.LEGACY_MODE to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+            choices = setOf("PINYIN", "ENGLISH", "HANDWRITING")),
+        LegacyInputModeRestore.LEGACY_NINE_KEY to bool,
+    )
+    // Export exactly the settings whose owning restore group supplies a validation rule.
+    internal val extras = mapOf(
+        BackupTypingControls.STORE to BackupTypingControls.rules,
+        LegacyInputModeRestore.INPUT_TOOLS to inputTools.plus(
+            "nine_key_pinned_candidates" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+                predicate = { AndroidLearningDataRestore.validPinned(it as String) })),
+        "nine-key-segmentation" to mapOf("locks" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+            predicate = { AndroidLearningDataRestore.validLocks(it as String) }))
+    ) + AndroidToolbarSettingsRestore.storeRules
 
     internal fun rules(registered: List<ManagedPreference<*>>, ui: List<ManagedPreferenceUi<*>>,
                        themeNames: Set<String> = emptySet()): Map<String, Map<String, BackupPreferenceRules.Rule>> {
         fun rule(kind: BackupPreferenceRules.Kind) = BackupPreferenceRules.Rule(kind)
-        val bool = rule(BackupPreferenceRules.Kind.BOOLEAN)
-        val order = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING, predicate = { value ->
-            val entries = Json.decodeFromString<List<String>>(value as String)
-            entries.size <= 128 && entries.distinct().size == entries.size &&
-                entries.all { it.length in 1..256 && it.none { c -> c.code < 32 || c.code == 127 } }
-        })
-        val hidden = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING_SET, maxStringLength = 256,
-            predicate = { value -> (value as Set<*>).all { it is String && it.isNotEmpty() && it.none { c -> c.code < 32 || c.code == 127 } } })
-        val pinnedCandidates = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING, maxStringLength = 65536,
-            predicate = { value ->
-                val raw = value as String
-                raw.isEmpty() || run {
-                    val lines = raw.lineSequence().filter { it.isNotEmpty() }.toList()
-                    lines.size <= 120 && lines.all { line ->
-                        val parts = line.split('\t')
-                        parts.firstOrNull()?.isNotEmpty() == true && parts.size <= 9 &&
-                            parts.drop(1).all { it.isNotEmpty() && it.none { c -> c.code < 32 || c.code == 127 } }
-                    }
-                }
-            })
-        val segmentationLocks = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING, maxStringLength = 65536,
-            predicate = { AndroidLearningDataRestore.validLocks(it as String) })
-        val extras = mapOf(
-            BackupTypingControls.STORE to BackupTypingControls.rules,
-            "input-tools" to mapOf("mode" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
-                choices = setOf("PINYIN", "ENGLISH", "HANDWRITING")),
-                "nine-key" to bool,
-                "handwriting-pause-ms" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.LONG, integerRange = 700L..3000L),
-                "nine_key_pinned_candidates" to pinnedCandidates),
-            "nine-key-segmentation" to mapOf("locks" to segmentationLocks),
-            "input-toolbar" to mapOf("order" to order, "grid-order" to order, "hidden" to hidden, "grid-hidden" to hidden, "autoAfterCommit" to bool).plus(ToolbarSettingsRestore.liftRules),
-            LegacyToolbarVisibilitySchema.STORE to LegacyToolbarVisibilitySchema.KEYS.associateWith { bool },
-            "key_customizations" to AndroidToolbarSettingsRestore.customRules,
-            "handwriting-menu" to mapOf("order" to order, "hidden" to hidden)
-        )
-        check(extras.mapValues { it.value.keys } == AndroidBackupPreferences.extraKeys) { "导出与恢复偏好清单不一致" }
         val defaults = linkedMapOf<String, BackupPreferenceRules.Rule>()
         for (preference in registered) {
             val expected = when (preference) {

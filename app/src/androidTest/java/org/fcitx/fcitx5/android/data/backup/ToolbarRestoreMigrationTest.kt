@@ -4,6 +4,9 @@ package org.fcitx.fcitx5.android.data.backup
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import org.fcitx.fcitx5.android.data.theme.IsolatedCandidateTestContext
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
 import org.junit.Assert.assertEquals
@@ -13,6 +16,40 @@ import org.junit.Test
 
 /** Real target-UID preferences and restore transaction, isolated from the user's toolbar. */
 class ToolbarRestoreMigrationTest {
+    @Test fun handleModesRoundTripAndMissingLegacyFieldsPreserveCurrentChoices() {
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val context = IsolatedCandidateTestContext(instrument.targetContext)
+        val upper = KeyRef("bar", "heightHandle")
+        val lower = KeyRef("bar", "liftHandle")
+        val name = "key_customizations"
+        try {
+            assertEquals(HandleMode.ENABLED, KeyBindings.handleMode(context, upper))
+            assertEquals(HandleMode.ENABLED, KeyBindings.handleMode(context, lower))
+            assertFalse(KeyBindings.setHandleMode(context, KeyRef("bar", "entries"), HandleMode.OFF))
+            assertTrue(KeyBindings.setHandleMode(context, upper, HandleMode.HIDDEN))
+            assertTrue(KeyBindings.setHandleMode(context, lower, HandleMode.OFF))
+            val bytes = AndroidBackupPreferences.capture(emptyList()) {
+                context.getSharedPreferences(it, Context.MODE_PRIVATE)
+            }
+            val values = BackupPreferenceRules.decode(bytes,
+                mapOf(name to AndroidToolbarSettingsRestore.customRules), skipUnknown = true)
+            assertTrue(context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit())
+            instrument.runOnMainSync {
+                assertEquals(2, AndroidToolbarSettingsRestore.apply(context, AndroidToolbarSettingsRestore.Plan(values)))
+            }
+            assertEquals(HandleMode.HIDDEN, KeyBindings.handleMode(context, upper))
+            assertEquals(HandleMode.OFF, KeyBindings.handleMode(context, lower))
+            instrument.runOnMainSync {
+                val oldBackup = mapOf(name to mapOf("entries" to "a\t甲,乙\tt:测试"))
+                assertEquals(1, AndroidToolbarSettingsRestore.apply(context, AndroidToolbarSettingsRestore.Plan(oldBackup)))
+            }
+            assertEquals(HandleMode.HIDDEN, KeyBindings.handleMode(context, upper))
+            assertEquals(HandleMode.OFF, KeyBindings.handleMode(context, lower))
+        } finally {
+            context.close()
+        }
+    }
+
     @Test fun customKeysRoundTrip() {
         val instrument = InstrumentationRegistry.getInstrumentation()
         val context = IsolatedCandidateTestContext(instrument.targetContext)
@@ -94,10 +131,12 @@ class ToolbarRestoreMigrationTest {
                 val legacy = context.getSharedPreferences("toolbar-visibility-v1", Context.MODE_PRIVATE)
                 assertTrue(current.edit().putString("order", "[\"voice\"]").commit())
                 assertTrue(legacy.edit().putBoolean("Calculator", true).commit())
-                val values = mapOf<String, Any>("Penguin" to false, "Clipboard" to true, "Voice" to false)
-                assertEquals(values.size, AndroidToolbarSettingsRestore.apply(context,
-                    AndroidToolbarSettingsRestore.Plan(mapOf("toolbar-visibility-v1" to values))))
-                assertEquals(mapOf("Calculator" to true, "Penguin" to false, "Clipboard" to true, "Voice" to false), legacy.all)
+                val values = mapOf("toolbar-visibility-v1" to mapOf("Penguin" to false),
+                    "input-toolbar" to mapOf("autoAfterCommit" to false, "order" to "[\"retired\"]"))
+                val bytes = BackupPreferenceValues.encode(values, values.mapValues { it.value.keys })
+                assertEquals(1, AndroidToolbarSettingsRestore.apply(context, AndroidToolbarSettingsRestore.plan(bytes)))
+                assertFalse(current.getBoolean("autoAfterCommit", true))
+                assertEquals(mapOf("Calculator" to true), legacy.all)
                 assertEquals("[\"voice\"]", current.getString("order", null))
                 assertFalse(current.contains("layout-v2"))
             }

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.input.keyboard.BackspaceRepeatCurve
 import kotlin.math.abs
 
@@ -42,6 +43,26 @@ internal class InkBackspace(
             if (tracking && (!ink || hasInk())) {
                 host.postDelayed(this, BackspaceRepeatCurve.intervalMs(SystemClock.uptimeMillis() - start))
             }
+        }
+    }
+
+    /** A customized backspace still needs the source captured at DOWN for native gestures. */
+    fun captureSource() {
+        cancel()
+        ink = hasInk()
+        blocked = false
+        start = SystemClock.uptimeMillis()
+    }
+
+    fun original(gesture: KeyGesture) {
+        when (gesture) {
+            KeyGesture.TAP -> step()
+            KeyGesture.LEFT -> if (ink) clear()
+            KeyGesture.HOLD -> {
+                tracking = host.isPressed
+                if (tracking) repeat.run() else step()
+            }
+            else -> Unit
         }
     }
 
@@ -86,7 +107,7 @@ internal class InkBackspace(
         return true
     }
 
-    private fun cancel() {
+    fun cancel() {
         if (tracking) host.parent?.requestDisallowInterceptTouchEvent(false)
         tracking = false
         host.removeCallbacks(repeat)

@@ -42,9 +42,6 @@ object KeyCustomSpecs {
     /** 长按面板里最多放几个符号。 */
     const val MAX_POPUP = 6
 
-    /** 双击输入的文字最长多少字符。 */
-    const val MAX_TEXT = 60
-
     /** 最多能自定义多少个键。 */
     const val MAX_ENTRIES = 192 // 96 legacy rules can expand to two independent layouts each.
 
@@ -79,7 +76,7 @@ object KeyCustomSpecs {
         "pair" to R.string.custom_layout_pair
     )
 
-    enum class Problem { EMPTY_KEY, KEY_TOO_LONG, TOO_MANY_POPUP, POPUP_TOO_LONG, TEXT_TOO_LONG }
+    enum class Problem { EMPTY_KEY, KEY_TOO_LONG, TOO_MANY_POPUP, POPUP_TOO_LONG }
 
     /**
      * 存储格式：一行一个键，`键<TAB>长按符号(逗号分隔)<TAB>双击定义`，
@@ -125,7 +122,6 @@ object KeyCustomSpecs {
         if (key.length > 2) return Problem.KEY_TOO_LONG
         if (spec.popup.size > MAX_POPUP) return Problem.TOO_MANY_POPUP
         if (spec.popup.any { it.length > 4 }) return Problem.POPUP_TOO_LONG
-        if ((spec.doubleTapText?.trim()?.length ?: 0) > MAX_TEXT) return Problem.TEXT_TOO_LONG
         return null
     }
 

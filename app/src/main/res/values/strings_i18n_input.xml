@@ -3,10 +3,7 @@
     <string name="i18n_input_hw_title">Handwriting</string>
     <string name="i18n_input_hw_bottom_actions_desc">Handwriting bottom actions</string>
     <!-- §11 M-29：空格右侧四角图标的两态语义（展开全屏 / 返回半屏）。 -->
-    <string name="i18n_input_hw_fullscreen_desc">Expand to fullscreen handwriting</string>
-    <string name="i18n_input_hw_restore_desc">Return to half-screen handwriting</string>
     <string name="i18n_input_hw_language_switch_desc">Switch to English; long-press to choose an input method</string>
-    <string name="i18n_input_hw_clear">Clear</string>
     <string name="i18n_input_hw_candidates_desc">Handwriting candidates; swipe to see more</string>
     <string name="i18n_input_hw_empty_hint">Write a character or phrase; pause to recognize</string>
     <string name="i18n_input_hw_cancel">Cancel</string>
@@ -49,9 +46,6 @@
     <string name="i18n_input_voice_preparing_model">Preparing the voice model…</string>
     <string name="i18n_input_voice_ready">Ready to speak. Tap the microphone to start.</string>
     <string name="i18n_input_voice_model_failed">Model preparation failed: %1$s. You can retry.</string>
-    <string name="i18n_input_voice_model_not_downloaded">Built-in speech model is not ready.</string>
-    <string name="i18n_input_voice_model_missing_files">Missing speech model files: %1$s</string>
-    <string name="i18n_input_voice_model_file_mismatch">Incomplete speech model %1$s (expected %2$s, found %3$s).</string>
     <string name="i18n_input_voice_engine_load_failed">Voice engine failed to load: %1$s. Use the keyboard instead; if it keeps failing, restart the input method and try again.</string>
     <string name="i18n_input_voice_no_speech">No text recognized; tap Record to retry.</string>
     <string name="i18n_input_voice_ending_commit">Recognition finished; inserting…</string>
@@ -65,7 +59,6 @@
     <string name="i18n_input_voice_stop_desc">Stop recording and start recognition</string>
     <string name="i18n_input_voice_recognition_timeout">Recognition did not finish in time; the draft was kept. Long-press it to copy or insert.</string>
     <string name="i18n_input_voice_model_timeout">Voice model preparation timed out; try again.</string>
-    <string name="i18n_input_voice_hq_fallback">Using the standard Chinese voice model.</string>
     <string name="i18n_input_clip_entry">Clipboard entry</string>
     <string name="i18n_input_clip_send_current_failed">Unable to share the clipboard. Copy the item and try again.</string>
     <string name="i18n_input_clip_send_entry_failed">Cannot share this item. Select it again.</string>

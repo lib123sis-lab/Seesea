@@ -37,6 +37,7 @@ import org.mechdancer.dependency.manager.ManagedHandler
 import org.mechdancer.dependency.manager.managedHandler
 import org.mechdancer.dependency.manager.must
 import org.fcitx.fcitx5.android.data.keycustom.BarBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyCommands
 import org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.utils.localizedResources
@@ -150,6 +151,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     fun finishInput() {
         pausedInk = null
         sessionActive = false
+        (windows.getEssentialWindow(KeyboardWindow) as KeyboardWindow).pendingPinyin = false
         revision++
         windows.attachWindow(KeyboardWindow)
     }
@@ -195,6 +197,26 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
             candidate = step(candidate)
         }
         return start
+    }
+
+    /** A saved key binding may outlive the keyboard's membership in the enabled list. */
+    internal fun selectEnabledKeyboard(id: String) {
+        if (!sessionActive || service.currentInputConnection == null ||
+            HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
+        val keyboard = SeeseaKeyboard.ofId(id) ?: return
+        if (id !in selectionStore.snapshot().enabledIds) {
+            val strings = context.localizedResources()
+            val message = strings.getString(R.string.i18n_m2_mode_engine_unavailable, strings.getString(keyboard.labelRes))
+            Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (keyboard != currentKeyboard()) {
+            applyKeyboard(keyboard)
+        } else if (mode != Mode.HANDWRITING) {
+            // A number or symbol surface can cover the active mode. Reveal it without resetting composition.
+            if (!windows.isMainKeyboard) windows.attachWindow(KeyboardWindow)
+            switchActiveKeyboardNow()
+        }
     }
 
     fun nextShort() {
@@ -348,7 +370,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         if (!sessionActive || !handwritingAdded() || service.currentInputConnection == null ||
             HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
         // From plain typing or the dedicated pad, enter keyboard ink. From ink, open the pad.
-        val onKeys = mode == Mode.HANDWRITING || !InputToolPreferences.handwritingOnKeyboard(service)
+        val onKeys = KeyCommands.nextInkOnKeys(mode == Mode.HANDWRITING, InputToolPreferences.handwritingOnKeyboard(service))
         val change = {
             if (handwritingAdded()) {
                 InputToolPreferences.setEnabled(service, InputToolPreferences.Tool.HANDWRITING, true)
@@ -410,6 +432,8 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         closeHandwritingOnKeyboard?.invoke()
         AppPrefs.getInstance().internal.nineKeyKeyboard.setValue(target == Mode.PINYIN && nineKey)
         val restoreEditorLayout = !remember && preserveComposition
+        val renderer = windows.getEssentialWindow(KeyboardWindow) as KeyboardWindow
+        renderer.pendingPinyin = target == Mode.PINYIN && !restoreEditorLayout
         if (target == Mode.PINYIN) switchActiveKeyboardNow(restoreEditorLayout)
         // M-70：一次异步切换只属于发起时的编辑器/组合/布局；返回时任何一项变了都丢弃。
         revision++
@@ -464,6 +488,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                     )
                     return@launch
                 }
+                renderer.pendingPinyin = false
                 mode = target
                 if (target == Mode.HANDWRITING) windows.attachWindow(HandwritingWindow())
                 else {
@@ -497,6 +522,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
             } catch (e: Exception) {
                 if (current()) {
                     // M-70：模式切换失败时 renderer 也回滚，不能只把控制器 mode 改回去。
+                    renderer.pendingPinyin = false
                     mode = previous
                     directMode = oldDirect
                     (windows.getEssentialWindow(KeyboardWindow) as KeyboardWindow).directMode = oldDirect
@@ -515,7 +541,10 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                     Toast.makeText(service, service.getString(R.string.i18n_m2_mode_switch_failed, e.message), Toast.LENGTH_LONG).show()
                 }
             } finally {
-                if (engineRequest === request) engineRequest = null
+                if (engineRequest === request) {
+                    renderer.pendingPinyin = false
+                    engineRequest = null
+                }
             }
         }
     }

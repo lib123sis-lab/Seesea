@@ -20,12 +20,6 @@
 
     <!-- English input diagnostics -->
 
-    <string name="i18n_fix2_spacing_empty">Type codex, work or hello world below, one character at a time.</string>
-    <string name="i18n_fix2_spacing_fullwidth">Full-width ASCII or full-width spaces detected. Check full-width conversion and the actual English commit path; this is not only font kerning.</string>
-    <string name="i18n_fix2_spacing_extra_spaces">U+0020 spaces physically exist between letters. Fix the commit or automatic spacing logic; changing font spacing will not help.</string>
-    <string name="i18n_fix2_spacing_test_ok">The test text characters are correct. If it still looks spread out, check the visual spacing of the input box or system font.</string>
-    <string name="i18n_fix2_spacing_ascii_ok">Half-width ASCII characters were entered. Compare the code points with the expected text; a U+0020 between words may be a normal space.</string>
-    <string name="i18n_fix2_spacing_other">Non-ASCII characters are present. Inspect the code points to tell Chinese, other Unicode and actually inserted spaces apart.</string>
 
     <!-- Custom phrases -->
 
