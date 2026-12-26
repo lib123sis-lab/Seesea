@@ -3,7 +3,6 @@ package org.fcitx.fcitx5.android.data.keycustom
 
 import android.content.Context
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.input.bar.CandidateToolRow
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
@@ -93,7 +92,7 @@ object KeyBindings {
 
     fun tools(context: Context): Map<String, String> {
         val labels = ToolbarPreferences.toolLabels(context)
-        return CandidateToolRow.ids(context).filter { it in labels }.associateWith {
+        return ToolbarPreferences.bindingTools(context).filter { it in labels }.associateWith {
             if (it == "penguin") context.getString(R.string.keymap_wave) else labels.getValue(it)
         }
     }
@@ -108,7 +107,7 @@ object KeyBindings {
     fun forKey(context: Context, key: KeyRef): Map<KeyGesture, KeyBinding> {
         val rules = snapshot(context).byKey[key] ?: return emptyMap()
         if (rules.values.none { it is KeyBinding.Tool }) return rules
-        val visible by lazy(LazyThreadSafetyMode.NONE) { CandidateToolRow.ids(context) }
+        val visible by lazy(LazyThreadSafetyMode.NONE) { ToolbarPreferences.bindingTools(context) }
         return rules.filterValues { binding ->
             active(context, key, binding) { id -> KeyCommands.available(context, id) || id in visible }
         }

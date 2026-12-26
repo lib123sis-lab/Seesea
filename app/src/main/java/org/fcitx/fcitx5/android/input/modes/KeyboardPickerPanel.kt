@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import org.fcitx.fcitx5.android.R
 
 /**
- * D-04（键盘内「长按空格」面板）与语言页共享的状态契约。
+ * D-04（键盘内「长按地球键」面板）与语言页共享的状态契约。
  *
  * 权威定义在 `data/keyboard/KeyboardModeState.kt` 的 `KeyboardModeStore` companion
  * （`PREFS = "language-page-keyboards"`、`order` / `enabled` / `current`）。这里保留同值常量，

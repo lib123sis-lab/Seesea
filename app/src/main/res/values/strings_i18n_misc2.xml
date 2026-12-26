@@ -39,7 +39,6 @@
     <string name="i18n_m2_toolbar_manager">Toolbar manager</string>
     <string name="i18n_m2_toolbar_main_toolbar">Main toolbar</string>
     <string name="i18n_m2_toolbar_more_panel">More panel</string>
-    <string name="i18n_m2_toolbar_description">Long-press the rainbow dots on the right to drag and reorder. Hidden entries leave no gap.</string>
     <string name="i18n_m2_toolbar_title">Toolbar and more</string>
     <string name="i18n_m2_toolbar_done">Done</string>
     <string name="i18n_m2_toolbar_restore">Restore defaults</string>

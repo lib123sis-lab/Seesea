@@ -488,7 +488,8 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                     )
                     return@launch
                 }
-                renderer.pendingPinyin = false
+                // Publish the confirmed engine before clearing the pending layout guard.
+                // Otherwise a queued render can pick up keyboard-us for one more frame.
                 mode = target
                 if (target == Mode.HANDWRITING) windows.attachWindow(HandwritingWindow())
                 else {
@@ -505,6 +506,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                 // event. Publish its actual state instead of leaving the initial
                 // "unavailable" label cached on the space key.
                 activeIme?.let { if (current()) broadcaster.onImeUpdate(it) }
+                if (engineRequest === request) renderer.pendingPinyin = false
                 // M-70：只有引擎/窗口都成功返回后才写唯一模式契约；
                 // 旧 `input-tools.mode` 由 store 的投影一并更新，不再有第二个写入者。
                 if (current()) {
@@ -746,7 +748,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     }
 
     /**
-     * M-21 / P1：长按空格弹出的「更改键盘」面板。
+     * M-21 / P1：长按地球键弹出的「更改键盘」面板。
      *
      * 只列语言页真实启用的 Seesea 键盘（`enabled` + `order`），绝不列系统其它 IME；选中后立刻
      * 生效，并把当前项写回同一份 prefs（`current`），所以下一次进语言页显示的就是刚选的那一项。

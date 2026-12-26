@@ -596,9 +596,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             return
         }
         if (action is KeyAction.NineKeyAction) sentenceDpPrewarmer.cancelPending()
-        // M-23：长按空格/语言键只是打开「更改键盘」面板，不是组合边界。面板的取消、点外、
+        // M-23：长按地球键只是打开「更改键盘」面板，不是组合边界。面板的取消、点外、
         // 返回和选当前项都必须保持本地数字串、候选和引擎组合原样，不能在这里清掉。
-        if (action is KeyAction.SpaceLongPressAction || action is KeyAction.LangSwitchLongAction) {
+        if (action is KeyAction.LangSwitchLongAction) {
             super.onAction(action, source)
             return
         }
@@ -2050,7 +2050,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             UserCandidateRanker.get(context).selectionSlots(buffer) {
                 it in contextual || it in assembledWords
             } else null
-        val orderedPublished = (slots?.order(contextual, assembledWords) ?: contextual).ifEmpty {
+        val orderedPublished = HiddenCandidates.filterWords(slots?.order(contextual, assembledWords) ?: contextual).ifEmpty {
             // Final filtering may remove all words after the initial fallback decision.
             if (buffer.isEmpty()) emptyList() else {
                 val raw = literalText ?: literalCandidate(buffer)

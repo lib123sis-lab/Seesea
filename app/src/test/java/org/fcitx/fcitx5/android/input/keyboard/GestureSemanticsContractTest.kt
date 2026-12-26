@@ -26,14 +26,16 @@ class GestureSemanticsContractTest {
         behaviors.filterIsInstance<KeyDef.Behavior.LongPress>().map { it.action }
 
     @Test
-    fun spacePressSendsSpaceAndLongPressOpensModePicker() {
+    fun spacePressSendsSpaceAndHasNoDefaultHold() {
         val space = SpaceKey()
 
         assertEquals(
             listOf(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space))),
             space.pressActions()
         )
-        assertEquals(listOf(KeyAction.SpaceLongPressAction), space.longPressActions())
+        assertEquals(emptyList<KeyAction>(), space.longPressActions())
+        assertEquals(emptyList<KeyAction>(), MiniSpaceKey().longPressActions())
+        assertEquals(listOf(KeyAction.LangSwitchLongAction), LanguageKey().longPressActions())
     }
 
     @Test

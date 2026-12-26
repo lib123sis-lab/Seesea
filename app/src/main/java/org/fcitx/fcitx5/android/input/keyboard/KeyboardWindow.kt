@@ -10,6 +10,7 @@ import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 
 import android.content.res.Configuration
+import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -282,10 +283,15 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
             }
             it.onAttach()
             it.onReturnDrawableUpdate(returnKeyDrawable.resourceId)
-            val entry = fcitx.runImmediately { inputMethodEntryCached }
-            if (pendingPinyin && !sensitiveEditor && entry.uniqueName == "keyboard-us" && it is TextKeyboard)
+            // The input thread may still be activating pinyin. Never block this frame
+            // on a native snapshot or copy the outgoing English label to the new keys.
+            val entry = currentIme
+            if (pendingPinyin && !sensitiveEditor && it is TextKeyboard &&
+                (entry == null || entry.uniqueName == "keyboard-us")) {
                 it.showPendingPinyin()
-            else it.onInputMethodUpdate(entry)
+            } else if (entry != null) {
+                it.onInputMethodUpdate(entry)
+            }
             onActiveKeyboardChanged?.invoke()
             if (BuildConfig.DEBUG && FixtureTimingTrace.isEnabled() &&
                 service.currentInputEditorInfo?.packageName == "org.fcitx.v058fixture"
@@ -299,7 +305,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     fun switchLayout(to: String, remember: Boolean = true) {
         val requested = to.ifEmpty { lastSymbolType }
         val target = if (requested == TextKeyboard.Name) preferredTextLayout() else requested
-        ContextCompat.getMainExecutor(service).execute {
+        val render = Runnable {
             if (keyboards.containsKey(target)) {
                 if (remember && target != TextKeyboard.Name &&
                     target != NineKeySentenceKeyboard.Name && target != NumberKeyboard.Name
@@ -307,7 +313,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
                     lastSymbolType = target
                 }
                 if (target == currentKeyboardName && (target != TextKeyboard.Name || wantsEnglish() == attachedEnglish &&
-                    attachedLayout === (if (attachedEnglish) requestedLayout else phoneticLayouts[phoneticMode] ?: keyboards[target]))) return@execute
+                    attachedLayout === (if (attachedEnglish) requestedLayout else phoneticLayouts[phoneticMode] ?: keyboards[target]))) return@Runnable
                 dismissHandwritingOverlay?.invoke()
                 detachCurrentLayout()
                 attachLayout(target)
@@ -320,6 +326,13 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
                 }
                 windowManager.attachWindow(PickerWindow.Key.Symbol)
             }
+        }
+        // A globe tap already runs on the main thread. Draw the selected keyboard before
+        // an engine callback can race this request. Keep unrelated window changes posted.
+        if (pendingPinyin && to == TextKeyboard.Name && Looper.myLooper() == Looper.getMainLooper()) {
+            render.run()
+        } else {
+            ContextCompat.getMainExecutor(service).execute(render)
         }
     }
 

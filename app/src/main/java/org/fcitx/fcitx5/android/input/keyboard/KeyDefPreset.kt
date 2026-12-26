@@ -181,7 +181,6 @@ class LanguageKey : KeyDef(
     ),
     setOf(
         Behavior.Press(KeyAction.LangSwitchShortAction),
-        // 长按不再弹「26 键/九键/手写/英文」选择器：布局切换已经搬到候选栏工具栏的 layoutButton 上
         Behavior.LongPress(KeyAction.LangSwitchLongAction)
     )
 )
@@ -196,8 +195,7 @@ class SpaceKey : KeyDef(
         soundEffect = InputFeedbacks.SoundEffect.SpaceBar
     ),
     setOf(
-        Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space))),
-        Behavior.LongPress(KeyAction.SpaceLongPressAction)
+        Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)))
     )
 )
 

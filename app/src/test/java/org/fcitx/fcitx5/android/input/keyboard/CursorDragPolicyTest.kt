@@ -21,7 +21,7 @@ class CursorDragPolicyTest {
     @Test fun spaceIsInterceptedBeforeItsOwnFirstSwipeAction() {
         assertFalse(CursorDragPolicy.intercept(true, 9.9f, 0f, 10f, 12f))
         assertTrue(CursorDragPolicy.intercept(true, 10f, 0f, 10f, 12f))
-        // D-04: 空格上横向必须占优。横向 10 / 纵向 20 是竖直手势，交给空格键自己（长按弹面板），
+        // D-04: 空格上横向必须占优。横向 10 / 纵向 20 是竖直手势，交给空格键自己（上滑语音），
         // 光标拖拽不再抢它。
         assertFalse(CursorDragPolicy.intercept(true, -10f, 20f, 10f, 12f))
         assertTrue(CursorDragPolicy.intercept(true, -20f, 10f, 10f, 12f))

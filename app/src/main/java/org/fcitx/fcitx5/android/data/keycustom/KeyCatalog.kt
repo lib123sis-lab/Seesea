@@ -218,7 +218,6 @@ object KeyCatalog {
             }
             HOLD -> when (id) {
                 "world" -> R.string.keymap_picker
-                "space" -> if (KeyDefaults.fullSpace(key)) R.string.keymap_picker else null
                 "back" -> when {
                     nine -> R.string.keymap_clear
                     ink -> R.string.keymap_repeat_ink
@@ -292,6 +291,6 @@ object KeyCatalog {
             ?: (if (BindingCodec.isLiftTool(slot.key, binding.id))
                 LiftTools.labels(context)[binding.id.substring(5)] else KeyBindings.tools(context)[binding.id])
             ?: context.getString(R.string.keymap_paused)
-        KeyBinding.Off -> context.getString(R.string.keymap_off)
+        KeyBinding.Off -> ""
     }
 }

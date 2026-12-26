@@ -245,8 +245,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                 context,
                 theme,
                 this@ClipboardWindow.adapter,
-                96,
-                4,
+                context.dp(clipboardEntryRadius.toFloat()),
                 onImagePaste = { image -> pasteImage(image) },
                 onImageActions = { anchor, image, pinned -> showImageActions(anchor, image, pinned) },
                 onImageSwiped = { image, pinned -> deleteImage(image, pinned) }
@@ -262,12 +261,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                 }
             )
             recyclerView.apply {
-                layoutManager = androidx.recyclerview.widget.GridLayoutManager(context, 2).apply {
-                    spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
-                        override fun getSpanSize(position: Int): Int =
-                            if (listAdapter?.isImage(position) == true) 2 else 1
-                    }
-                }
+                layoutManager = StaggeredGridLayoutManager(2, RecyclerView.VERTICAL)
                 adapter = images
             }
             // 点按只把最近几条放进候选栏，绝不直接写入系统剪贴板或插入文本。

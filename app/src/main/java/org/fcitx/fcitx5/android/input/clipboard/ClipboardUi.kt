@@ -46,7 +46,7 @@ import timber.log.Timber
 class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     val recyclerView = recyclerView {
-        addItemDecoration(SpacesItemDecoration(dp(4)))
+        addItemDecoration(SpacesItemDecoration(dp(ClipboardGrid.INSET_DP)))
     }
 
     val enableUi = ClipboardInstructionUi.Enable(ctx, theme)

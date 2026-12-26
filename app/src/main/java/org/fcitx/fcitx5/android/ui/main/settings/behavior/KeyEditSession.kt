@@ -199,6 +199,8 @@ internal class KeyEditSession : ViewModel() {
         if (layout == "handwriting") note(layout, "back", KeyGesture.LEFT)
         else if (KeyDefaults.canSlideToClear(KeyRef(layout, "back"))) note(layout, "back", KeyGesture.STAY)
         if (toolbar) note("bar", "t-layout", KeyGesture.HOLD)
+        // An explicit deletion shadows the inherited action, even after reopening the editor.
+        removeAll { rules[it] == KeyBinding.Off }
     }
 
     // Delete an assignment entirely, except when an inherited action needs an explicit override.

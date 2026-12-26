@@ -5,6 +5,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OffensiveWordsTest {
+    @Test fun expandedVariantsRespectTheSwitchAndNativeIndices() {
+        val raw = arrayOf("傻屌", "沙雕艺术", "这个傻·屌", "沙调", "傻\u2060屌", "你個蠢貨", "傻ＤＩＡＯ")
+        val ids = intArrayOf(2, 9, 12, 17, 28, 32, 39)
+        val on = HiddenCandidateRules.visible(raw, ids, emptySet(), offensive = true)
+        assertArrayEquals(arrayOf("沙雕艺术", "沙调"), on.texts)
+        assertArrayEquals(intArrayOf(9, 17), on.nativeIndices)
+        assertArrayEquals(raw, HiddenCandidateRules.visible(raw, ids, emptySet(), offensive = false).texts)
+    }
+
+    @Test fun mixedPhrasesAndOrdinaryWords() {
+        for (word in listOf("你個傻屌", "傻…叼", "傻１３", "滚你丫的", "死撲街", "你個混蛋",
+            "真是個醜八怪", "go FUCK yourself", "ＦＵＣＫ off", "真是bullshit啊", "你个ＮＭＳＬ")) {
+            assertTrue(word, OffensiveWords.blocks(word, true))
+            assertFalse(word, OffensiveWords.blocks(word, false))
+        }
+        for (word in listOf("沙雕", "沙雕作品", "雕塑", "傻瓜相机", "屌丝逆袭", "我妈的手机", "他奶奶的生日", "我草稿写完了",
+            "陈嘉映", "USB接口", "classroom", "Scunthorpe", "Shitake", "shellfish", "password", "Markdown")) {
+            assertFalse(word, OffensiveWords.blocks(word, true))
+        }
+    }
+
     @Test fun variantsAndBoundaries() {
         for (word in listOf("去你媽的", "傻Ｂ", "傻·逼", "ＣＮＭ", "T.M.D", "狗雜種", "真是個王八蛋", "Fuck you!", "他媽的！", "腦殘", "傻\u200b逼")) {
             assertTrue(word, OffensiveWords.blocks(word, true))

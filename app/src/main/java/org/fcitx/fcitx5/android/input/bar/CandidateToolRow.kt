@@ -66,18 +66,10 @@ internal class CandidateToolRow(
         if (!dismiss()) show()
     }
 
-    internal companion object {
-        internal fun ids(context: android.content.Context, translating: Boolean = false): List<String> {
-            val visible = ToolbarPreferences.visibleMain(context) +
-                ToolbarPreferences.visibleGrid(context, ToolbarLayout.TOOLS)
-            val excluded = if (translating) setOf("penguin", "translation", ToolbarLayout.INK_ID)
-                else emptySet()
-            return visible.filterNot { it == ToolbarLayout.MORE_ID || it == ToolbarLayout.MANAGER_ID ||
-                it in excluded }.distinct() + ToolbarLayout.MORE_ID
-        }
+    // Both keyboard heights use the same main toolbar. Grid tools stay behind More.
+    private fun ids() = ToolbarPreferences.visibleMain(context).filterNot {
+        translating() && (it == "penguin" || it == "translation" || it == ToolbarLayout.INK_ID)
     }
-
-    private fun ids() = CandidateToolRow.ids(context, translating())
 
     fun show(): Boolean {
         if (showing) return true

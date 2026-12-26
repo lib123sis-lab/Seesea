@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "UNI-6 gesture semantics contract: space/backspace swipes, candidate long-press menus, and the user-guide sentences that describe them.",
+  "description": "Default gestures, candidate menus and their localized labels.",
   "thresholds": {
     "selectionSwipeDp": 10,
     "spaceSwipeRepeat": true,
@@ -8,16 +8,14 @@
   },
   "space": {
     "press": "SymAction(KeySym(FcitxKey_space))",
-    "longPress": {
-      "action": "SpaceLongPressAction",
-      "effect": "InputModeController.picker() single-choice input-mode dialog"
-    },
+    "longPress": null,
     "swipeHorizontal": {
       "left": "FcitxKey_Left",
       "right": "FcitxKey_Right",
       "repeat": "repeat(abs(countX))",
       "effect": "parent intercepts space before the child swipe; visible native composition sends virtual direction keys, otherwise moves the host selection"
-    }
+    },
+    "swipeUp": "VoiceAction"
   },
   "backspace": {
     "tap": "SymAction(FcitxKey_BackSpace) deletes one character",
@@ -46,93 +44,181 @@
     }
   },
   "candidateLongPress": {
-    "gate": "revision check; stale presses are ignored",
-    "localCandidate": {
-      "menu": [
-        "action_forget_candidate_word"
-      ],
-      "effect": "HiddenCandidates.hide(text); NineKeyLocalCandidates.remove(text); requestRender()"
-    },
-    "engineCandidate": {
-      "menu": [
-        "action_forget_candidate_word",
-        "engine getCandidateActions() items"
-      ],
-      "effect": "when engine actions exist, forget is merged with engine actions; deep windows expose a guarded hide action"
-    }
+    "gate": "Check the menu request, revision, editor and composition before acting",
+    "menu": [
+      "candidate_word_hide",
+      "candidate_word_first"
+    ],
+    "effect": "Hide the selected word or pin it for its reading"
   },
   "knownGaps": [],
   "guideStrings": [
     {
-      "file": "app/src/main/res/values-zh-rCN/strings_i18n_guide.xml",
-      "name": "i18n_guide_pinyin_p2",
+      "file": "app/src/main/res/values-zh-rCN/key_binding_catalog.xml",
+      "name": "keymap_picker",
       "contains": [
-        "短按地球键在当前拼音布局、手写和英文之间轮换",
-        "长按地球键或空格键打开输入方式面板"
+        "选择输入方式"
       ]
     },
     {
-      "file": "app/src/main/res/values-zh-rCN/strings_i18n_guide.xml",
-      "name": "i18n_guide_pinyin_p3",
+      "file": "app/src/main/res/values-zh-rCN/key_binding_catalog.xml",
+      "name": "keymap_next",
       "contains": [
-        "在空格键上左右滑动可移动光标",
-        "退格键左滑并稍停可确认清空整个输入框",
-        "长按误学的候选可「忘记」该词"
+        "切换到下一个输入方式"
       ]
     },
     {
-      "file": "app/src/main/res/values-zh-rCN/strings_i18n_guide.xml",
-      "name": "i18n_guide_keys_p3",
+      "file": "app/src/main/res/values-zh-rCN/key_binding_catalog.xml",
+      "name": "keymap_voice",
       "contains": [
-        "退格键左滑并稍停可确认清空整个输入框"
+        "语音输入"
       ]
     },
     {
-      "file": "app/src/main/res/values-zh-rTW/strings_i18n_guide.xml",
-      "name": "i18n_guide_pinyin_p2",
+      "file": "app/src/main/res/values-zh-rCN/key_binding_catalog.xml",
+      "name": "keymap_move_left",
       "contains": [
-        "短按地球鍵在目前拼音配置、手寫和英文之間輪換",
-        "長按地球鍵或空白鍵開啟輸入方式面板"
+        "光标左移"
       ]
     },
     {
-      "file": "app/src/main/res/values-zh-rTW/strings_i18n_guide.xml",
-      "name": "i18n_guide_pinyin_p3",
+      "file": "app/src/main/res/values-zh-rCN/key_binding_catalog.xml",
+      "name": "keymap_move_right",
       "contains": [
-        "在空白鍵上左右滑動可移動游標",
-        "退格鍵左滑並稍停可確認清空整個輸入框",
-        "長按誤學的候選可「忘記」該詞"
+        "光标右移"
       ]
     },
     {
-      "file": "app/src/main/res/values-zh-rTW/strings_i18n_guide.xml",
-      "name": "i18n_guide_keys_p3",
+      "file": "app/src/main/res/values-zh-rCN/key_binding_catalog.xml",
+      "name": "keymap_clear",
       "contains": [
-        "退格鍵左滑並稍停可確認清空整個輸入框"
+        "清空内容"
       ]
     },
     {
-      "file": "app/src/main/res/values/strings_i18n_guide.xml",
-      "name": "i18n_guide_pinyin_p2",
+      "file": "app/src/main/res/values-zh-rCN/candidate_word_actions.xml",
+      "name": "candidate_word_hide",
       "contains": [
-        "Short-press the globe key to cycle the current pinyin layout, handwriting and English",
-        "long-press the globe or the space bar to open the input-method panel"
+        "不再显示"
       ]
     },
     {
-      "file": "app/src/main/res/values/strings_i18n_guide.xml",
-      "name": "i18n_guide_pinyin_p3",
+      "file": "app/src/main/res/values-zh-rCN/candidate_word_actions.xml",
+      "name": "candidate_word_first",
       "contains": [
-        "Swipe left or right on the space bar to move the cursor",
-        "swipe left on Backspace and hold briefly to confirm clearing the whole input field",
-        "Long-press a wrongly learned candidate and choose Forget word"
+        "固定首位"
       ]
     },
     {
-      "file": "app/src/main/res/values/strings_i18n_guide.xml",
-      "name": "i18n_guide_keys_p3",
+      "file": "app/src/main/res/values-zh-rTW/key_binding_catalog.xml",
+      "name": "keymap_picker",
       "contains": [
-        "swipe left on Backspace and hold briefly to confirm clearing the whole input field"
+        "選擇輸入方式"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/key_binding_catalog.xml",
+      "name": "keymap_next",
+      "contains": [
+        "切換到下一個輸入方式"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/key_binding_catalog.xml",
+      "name": "keymap_voice",
+      "contains": [
+        "語音輸入"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/key_binding_catalog.xml",
+      "name": "keymap_move_left",
+      "contains": [
+        "游標左移"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/key_binding_catalog.xml",
+      "name": "keymap_move_right",
+      "contains": [
+        "游標右移"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/key_binding_catalog.xml",
+      "name": "keymap_clear",
+      "contains": [
+        "清空內容"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/candidate_word_actions.xml",
+      "name": "candidate_word_hide",
+      "contains": [
+        "不再顯示"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values-zh-rTW/candidate_word_actions.xml",
+      "name": "candidate_word_first",
+      "contains": [
+        "固定首位"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/key_binding_catalog.xml",
+      "name": "keymap_picker",
+      "contains": [
+        "Choose keyboard"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/key_binding_catalog.xml",
+      "name": "keymap_next",
+      "contains": [
+        "Next keyboard"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/key_binding_catalog.xml",
+      "name": "keymap_voice",
+      "contains": [
+        "Voice input"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/key_binding_catalog.xml",
+      "name": "keymap_move_left",
+      "contains": [
+        "Move cursor left"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/key_binding_catalog.xml",
+      "name": "keymap_move_right",
+      "contains": [
+        "Move cursor right"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/key_binding_catalog.xml",
+      "name": "keymap_clear",
+      "contains": [
+        "Clear text"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/candidate_word_actions.xml",
+      "name": "candidate_word_hide",
+      "contains": [
+        "Hide this candidate"
+      ]
+    },
+    {
+      "file": "app/src/main/res/values/candidate_word_actions.xml",
+      "name": "candidate_word_first",
+      "contains": [
+        "Pin to first place"
       ]
     }
   ],
@@ -142,14 +228,10 @@
       "required": [
         "selectionSwipeThreshold = dp(CursorDragPolicy.SPACE_SWIPE_THRESHOLD_DP)",
         "if (def is BackspaceKey)",
-        "leftSwipeHoldEnabled = true",
-        "onLeftSwipeHoldListener = { onAction(KeyAction.ClearAllTextAction) }",
-        "KeyAction.BackspaceGestureStartAction",
-        "KeyAction.MoveSelectionAction(count)",
-        "KeyAction.DeleteSelectionAction(event.totalX)",
-        "KeyAction.CancelBackspaceGestureAction",
-        "if (def is SpaceKey)",
-        "swipeThresholdX = selectionSwipeThreshold",
+        "installDeleteDrag",
+        "if (fullSpace || id == org.fcitx.fcitx5.android.R.id.button_mini_space)",
+        "swipeThresholdX = if (fullSpace) selectionSwipeThreshold",
+        "armSpaceVoice { onAction(KeyAction.VoiceAction) }",
         "FcitxKeyMapping.FcitxKey_Left",
         "FcitxKeyMapping.FcitxKey_Right",
         "repeat(event.countX.absoluteValue)",
@@ -174,14 +256,7 @@
       "file": "app/src/main/java/org/fcitx/fcitx5/android/input/FcitxInputMethodService.kt",
       "required": [
         "fun confirmClearEditor",
-        "val strings = dialogContext.localizedResources()",
-        ".setTitle(strings.getText(R.string.i18n_input_clear_editor_title))",
-        ".setMessage(strings.getText(R.string.i18n_input_clear_editor_message))",
-        ".setNegativeButton(strings.getText(R.string.i18n_input_clear_editor_cancel), null)",
-        ".setPositiveButton(strings.getText(R.string.i18n_input_clear_editor_confirm))",
-        "dialogContext.toast(strings.getString(R.string.i18n_input_clear_editor_unsupported))",
-        "reset()",
-        "connection.clearConfirmedEditorSelection("
+        "clearEditor.show(dialogContext, originalStart, originalEnd, translator)"
       ]
     },
     {
@@ -208,31 +283,25 @@
         "viewId = R.id.button_space",
         "class MiniSpaceKey : KeyDef(",
         "viewId = R.id.button_mini_space",
-        "Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)))",
-        "Behavior.LongPress(KeyAction.SpaceLongPressAction)"
+        "Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)))"
       ]
     },
     {
       "file": "app/src/main/java/org/fcitx/fcitx5/android/input/modes/InputModeController.kt",
       "required": [
-        "fun chooseHandwritingSurface()",
+        "fun toggleHandwritingSurface()",
         "fun handwritingAdded()",
-        "R.string.ink_mode_keyboard",
-        "R.string.ink_mode_pad",
-        "R.string.ink_mode_typing"
+        "InputToolPreferences.setHandwritingOnKeyboard(service, onKeys)",
+        "fun picker("
       ]
     },
     {
       "file": "app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateComponent.kt",
       "required": [
         "fun showCandidateActionMenu(",
-        "fun forgetLocalCandidate(text: String)",
-        "candidateTicketCurrent(ticket)",
-        "CandidateMenuPolicy.Secondary.Forget",
-        "action_forget_candidate_word",
-        "HiddenCandidates.hide(text)",
-        "NineKeyLocalCandidates.remove(text)",
-        "getCandidateActions(idx)"
+        "CandidateWordPopup.create(",
+        "selection.forgetLocalCandidate(text)",
+        "PinnedCandidates.pinFirst(context, code, text)"
       ]
     },
     {
@@ -259,8 +328,62 @@
       "file": "app/src/main/java/org/fcitx/fcitx5/android/input/modes/InputModeCycle.kt",
       "required": [
         "fun shortNext(",
-        "Choice.PINYIN_26, Choice.PINYIN_9 -> hand",
-        "Choice.ENGLISH -> if (chinese == Choice.PINYIN_9) Choice.PINYIN_9 else Choice.PINYIN_26"
+        "if (enabled.isEmpty()) return null",
+        "enabled[(enabled.indexOf(current) + 1) % enabled.size].takeUnless { it == current }"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyTouchBindings.kt",
+      "required": [
+        "leftSwipeHoldEnabled = true",
+        "onLeftSwipeHoldListener = { action(KeyAction.ClearAllTextAction) }",
+        "KeyAction.BackspaceGestureStartAction",
+        "KeyAction.MoveSelectionAction(event.countX)",
+        "KeyAction.DeleteSelectionAction(event.totalX)",
+        "KeyAction.CancelBackspaceGestureAction"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/ClearEditorConfirmation.kt",
+      "required": [
+        "val strings = dialogContext.localizedResources()",
+        ".setTitle(colors.label(strings.getText(R.string.i18n_input_clear_editor_title)))",
+        ".setMessage(colors.label(strings.getText(R.string.i18n_input_clear_editor_message), colors.secondary))",
+        ".setNegativeButton(strings.getText(R.string.i18n_input_clear_editor_cancel), null)",
+        ".setPositiveButton(strings.getText(R.string.i18n_input_clear_editor_confirm))",
+        "dialogContext.toast(strings.getString(R.string.i18n_input_clear_editor_unsupported))",
+        "reset()",
+        "connection.clearConfirmedEditorSelection("
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/CandidateSelectionController.kt",
+      "required": [
+        "fun forgetLocalCandidate(text: String)",
+        "candidateTicketCurrent(ticket)",
+        "HiddenCandidates.hide(text)",
+        "NineKeyLocalCandidates.remove(text)",
+        "getCandidateActions(ticket.index)"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/CandidateWordPopup.kt",
+      "required": [
+        "row(R.string.candidate_word_hide, false)",
+        "if (canPin) row(R.string.candidate_word_first, true)"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CustomGestureView.kt",
+      "required": [
+        "event.eventTime - pressStartedAt >= longPressDelay",
+        "!heldSpace &&"
+      ]
+    },
+    {
+      "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt",
+      "required": [
+        "Behavior.LongPress(KeyAction.LangSwitchLongAction)"
       ]
     }
   ],
@@ -271,7 +394,7 @@
     },
     {
       "id": "mode-cycle",
-      "evidence": "InputModeCycle.shortNext retains the last Chinese layout; the picker exposes the two layouts separately"
+      "evidence": "Globe taps follow the enabled order. Only the globe opens the keyboard picker by default."
     },
     {
       "id": "clear-confirmation",

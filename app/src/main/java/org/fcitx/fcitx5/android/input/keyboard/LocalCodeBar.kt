@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import org.fcitx.fcitx5.android.data.theme.panelFill
 import android.view.Gravity
+import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
 import org.fcitx.fcitx5.android.data.theme.barInk
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -35,6 +36,7 @@ internal class LocalCodeBar(
     }
     private val font = android.graphics.Paint()
     private fun visible(text: String): Boolean {
+        if (HiddenCandidates.isHidden(text)) return false
         var i = 0
         while (i < text.length) {
             val end = i + Character.charCount(text.codePointAt(i))
@@ -120,7 +122,7 @@ internal class LocalCodeBar(
         if (completion) {
             val prefix = raw
             val matches = InflectedCompletion.rank(mode.id, previousWord, prefix,
-                table?.lookup(prefix.lowercase(), false).orEmpty(), precedingWord)
+                table?.lookup(prefix.lowercase(), false).orEmpty(), precedingWord).filterNot(HiddenCandidates::isHidden)
             if (matches.isEmpty()) {
                 bar.showLocalStrip(viewport, false)
                 return
@@ -150,11 +152,11 @@ internal class LocalCodeBar(
                 val dictionary = table
                 val basic = linkedSetOf(text)
                 if (dictionary != null) {
-                    basic.addAll(dictionary.lookup(text, false).take(4))
+                    basic.addAll(dictionary.lookup(text, false).filterNot(HiddenCandidates::isHidden).take(4))
                     val expected = phraseRevision
                     loader.execute {
                         if (expected != phraseRevision) return@execute
-                        val result = dictionary.japanese(text)
+                        val result = dictionary.japanese(text).filterNot { it != text && HiddenCandidates.isHidden(it) }
                         host.post {
                             if (!disposed && expected == phraseRevision && valid() && result.size > choices.size) {
                                 val extra = result.drop(choices.size)
@@ -269,7 +271,7 @@ internal class LocalCodeBar(
             action == KeyAction.ClearPreeditAction -> clear()
             action is KeyAction.CapsAction -> return false
             input != null || action is KeyAction.LayoutSwitchAction ||
-                action == KeyAction.SpaceLongPressAction || action == KeyAction.LangSwitchShortAction -> {
+                action == KeyAction.LangSwitchShortAction -> {
                 val first = choices.firstOrNull() ?: return true
                 finish(first)
                 return false

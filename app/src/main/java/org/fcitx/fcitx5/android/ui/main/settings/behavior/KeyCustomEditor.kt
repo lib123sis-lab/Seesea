@@ -402,8 +402,7 @@ internal class KeyEditorPage(
                 return
             }
         }
-        if (item.gesture == KeyGesture.HOLD && (id == "world" ||
-                KeyDefaults.fullSpace(item.key))) {
+        if (item.gesture == KeyGesture.HOLD && id == "world") {
             dialogs.pickMode(modeNames(), session.layout) { target ->
                 if (!disposed && session.previewMode(item, target, enabled)) render()
             }
@@ -456,7 +455,7 @@ internal class KeyEditorPage(
             is KeyBinding.Text -> insertSample(binding.value)
             is KeyBinding.Symbols -> dialogs.pickSymbol(binding.items, ::insertSample)
             is KeyBinding.Original -> previewNative(item.copy(gesture = binding.gesture))
-            KeyBinding.Off -> render()
+            KeyBinding.Off -> choose(item)
             is KeyBinding.Tool -> {
                 val id = KeyCommands.target(binding.id).removePrefix("lift:")
                 when {

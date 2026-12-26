@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // UNI-6: verify the gesture semantics contract, its source anchors and the
-// user-guide sentences that promise those gestures.
+// localized labels of the available actions.
 //
 // Usage:
 //   node tools/contracts/check-gestures.mjs [--json]
@@ -124,8 +124,9 @@ for (const anchor of contract.sourceAnchors ?? []) {
 // The old empty-actions early return was a documented gap, not a gesture requirement.
 // Check its replacement and stale-action guard without requiring a local JDK.
 const candidateSource = read('app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/HorizontalCandidateComponent.kt')
-if (candidateSource !== null) {
-  for (const problem of checkG64CandidateMenu(candidateSource)) fail(`G64 candidate menu: ${problem}`)
+const selectionSource = read('app/src/main/java/org/fcitx/fcitx5/android/input/candidates/horizontal/CandidateSelectionController.kt')
+if (candidateSource !== null && selectionSource !== null) {
+  for (const problem of checkG64CandidateMenu(candidateSource, selectionSource)) fail(`G64 candidate menu: ${problem}`)
 }
 
 // 3. Guide strings: each locale must still contain every promised phrase.
@@ -148,6 +149,13 @@ for (const guide of contract.guideStrings ?? []) {
       fail(`${guide.file}: ${guide.name} is missing phrase: ${JSON.stringify(phrase)}`)
     }
   }
+}
+
+const preset = read('app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/KeyDefPreset.kt')
+for (const key of ['SpaceKey', 'MiniSpaceKey']) {
+  const body = preset?.split('class ' + key + ' : KeyDef(')[1]?.split('class ')[0]
+  if (contract.space?.longPress !== null || !body?.includes('FcitxKey_space') || body.includes('Behavior.LongPress('))
+    fail(key + ' must have a space tap and no default long press')
 }
 
 // 4. Known gaps are informational: they must be documented, not silently fixed.

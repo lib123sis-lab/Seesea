@@ -160,7 +160,6 @@ class LayoutSpecConsistencyTest {
         KeyAction.LangSwitchLongAction -> "LangSwitchLongAction"
         KeyAction.ShowInputMethodPickerAction -> "ShowInputMethodPickerAction"
         KeyAction.ClearAllTextAction -> "ClearAllTextAction"
-        KeyAction.SpaceLongPressAction -> "SpaceLongPressAction"
         KeyAction.SendAction -> "SendAction"
         is KeyAction.PickerSwitchAction -> "PickerSwitchAction:${action.key}"
         else -> "UnsupportedAction"

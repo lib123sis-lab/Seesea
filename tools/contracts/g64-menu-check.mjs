@@ -1,29 +1,30 @@
-// The G64 contract checks source structure; execute g64_menu_host.mjs for the Kotlin branch behavior.
-export function checkG64CandidateMenu(source) {
-  source = source.replace(/\r\n/g, '\n')
+// The popup owns user actions. Engine selection and stale-action checks live in the controller.
+export function checkG64CandidateMenu(source, controller) {
   const errors = []
-  const menuStart = source.indexOf('fun showCandidateActionMenu(')
-  const queryStart = source.indexOf('val actions = fcitx.runOnReady {', menuStart)
-  const queryEnd = source.indexOf('// G64: the forget entry', queryStart)
-  if (menuStart < 0 || queryStart < 0 || queryEnd < 0) return ['G64 guarded native action query not found']
-  const query = source.slice(queryStart, queryEnd)
-  if (!/if\s*\(\s*!candidateTicketCurrent\(ticket\)\s*\|\|\s*getCandidates\(idx,\s*1\)\.firstOrNull\(\)\s*!=\s*text\s*\)\s*null\s*else\s*getCandidateActions\(idx\)/.test(query) || !/}\s*\?:\s*return@launch/.test(query)) {
-    errors.push('invalid candidate must return null before querying native actions')
+  const start = source.indexOf('fun showCandidateActionMenu(')
+  const popup = source.indexOf('CandidateWordPopup.create(', start)
+  const end = source.indexOf('candidateActionMenu = menu', popup)
+  if (start < 0 || popup < 0 || end < 0) return ['Candidate popup not found']
+  const menu = source.slice(start, end)
+  if (/getCandidateActions\(|actions\.isEmpty\(/.test(menu)) errors.push('The popup must be independent of native actions')
+  const dispatch = menu.indexOf('if (pin)')
+  if (dispatch < 0 || !menu.includes('PinnedCandidates.pinFirst(') || !menu.includes('selection.forgetLocalCandidate(text)'))
+    errors.push('Missing pin or hide action')
+  const guards = menu.slice(0, dispatch)
+  for (const guard of ['gate.current(', 'request != menuRequest', 'revision != candidateRevision',
+    'session != service.inputSessionId', 'movement != service.directEditGeneration',
+    'connection !== service.currentInputConnection', 'code != pinCode()) return@create']) {
+    if (!guards.includes(guard)) errors.push('Missing popup guard ' + guard)
   }
-  if (/actions\s*\.\s*isEmpty\s*\(\s*\)/.test(query)) errors.push('empty native actions must not suppress the common menu')
-  if (!/request\s*!=\s*menuRequest\s*\|\|\s*!candidateTicketCurrent\(ticket\)/.test(query)) errors.push('native action result requires current menu and ticket')
-  const menuEnd = source.indexOf('presentCandidateMenus(', queryEnd)
-  const menu = source.slice(queryEnd, menuEnd)
-  if (menuEnd < 0 || !/canForget\s*=\s*true/.test(menu) || !/canCopy\s*=\s*true/.test(menu) || !/canPin\s*=\s*true/.test(menu)) {
-    errors.push('valid native candidate must retain common pin, forget and copy actions')
+  const offset = controller.indexOf('private fun dispatchCandidate(')
+  const select = controller.indexOf('selectCandidateIfMatches(ticket.index, ticket.text, client, panel)', offset)
+  if (offset < 0 || select < 0) return [...errors, 'Ordinary taps must match text and composition']
+  const before = controller.slice(offset, select)
+  for (const guard of ['if (!candidateTicketCurrent(ticket)) return@postFcitxJob',
+    'if (actionId != null && getCandidateActions(ticket.index).none { it.id == actionId && it.text == actionText }) return@postFcitxJob',
+    'if (actionId != null && getCandidates(ticket.index, 1).firstOrNull() != ticket.text) return@postFcitxJob',
+    'client != clientPreeditCached.toString()', 'panel != inputPanelCached.preedit.toString()', 'if (actionId == null) {']) {
+    if (!before.includes(guard)) errors.push('Missing selection guard ' + guard)
   }
-  const dispatchStart = source.indexOf('private fun dispatchCandidate(')
-  const relocationStart = source.indexOf('if (getCandidates(ticket.index, 1).firstOrNull() != ticket.text) {', dispatchStart)
-  const relocationEnd = source.indexOf('if (actionId != null && getCandidateActions', relocationStart)
-  if (dispatchStart < 0 || relocationStart < 0 || relocationEnd < 0) return [...errors, 'candidate relocation branch not found']
-  const relocation = source.slice(relocationStart, relocationEnd)
-  const reject = relocation.indexOf('if (actionId != null) return@postFcitxJob tapOrDrop(')
-  const select = relocation.indexOf('selectCandidateIfMatches(relocated, ticket.text, client, panel)')
-  if (reject < 0 || select < 0 || reject >= select) errors.push('stale menu actions must drop before ordinary-tap relocation selects')
   return errors
 }

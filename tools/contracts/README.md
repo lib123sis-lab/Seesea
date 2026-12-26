@@ -10,8 +10,8 @@
 | `layouts/text.json` | 26 键（`TextKeyboard`）四行布局契约 |
 | `check-descriptor.mjs` | 校验 `app/src/main/assets/descriptor.json` 与资产树/整体 SHA-256 |
 | `check-layouts.mjs` | 校验布局契约的结构（宽度预算、动作编码、键类型） |
-| `gestures.json` | 手势语义契约：空格/退格滑动、候选长按菜单、三语引导文案与源码锚点 |
-| `check-gestures.mjs` | 校验手势契约、源码锚点、三语引导文案 |
+| `gestures.json` | 手势语义契约：空格/退格滑动、候选长按菜单、三语功能名称与源码锚点 |
+| `check-gestures.mjs` | 校验手势契约、源码锚点、三语功能名称 |
 | `check-theme-tokens.mjs` | 校验 21 个主题色 token 在 `Theme` 四类表示、11 个内置主题与 2.0/2.1 迁移中一致 |
 | `check-sync-protocol.mjs` | 校验 Android / Windows / 协议文档的帧类型、magic、长度、版本与配对卡常量 |
 
@@ -30,7 +30,7 @@ JSON 中一行对应键盘一行，`keys` 顺序即渲染顺序。字段：
 
 动作编码：`FcitxKeyAction:Q`、`NineKeyAction:2`、`SymAction:BackSpace|space|Return`、
 `CapsAction:true|false`、`LayoutSwitchAction:?123`、`LangSwitchAction`、`LangSwitchLongAction`、
-`ShowInputMethodPickerAction`、`ClearAllTextAction`、`SpaceLongPressAction`、`SendAction`。
+`ShowInputMethodPickerAction`、`ClearAllTextAction`、`SendAction`。
 
 新增/调整键盘时：
 
@@ -44,17 +44,13 @@ JSON 中一行对应键盘一行，`keys` 顺序即渲染顺序。字段：
 
 ## 手势契约（UNI-6）
 
-`gestures.json` 把三个容易漂移的手势写成可执行契约：
+- 空格轻点输入或选词，长按默认无操作，左右滑动移动光标，上滑启动语音。
+- 地球键轻点按已启用顺序切换，长按选择输入方式。
+- 退格左滑停留可确认清空，左右滑动按当前组合和选区处理。
+- 候选长按可隐藏词条，有读音时可固定首位。操作前检查编辑器和候选版本。
 
-- **空格**：左右滑动按 `countX` 重复发 `FcitxKey_Left/Right`，阈值 10dp；长按打开输入模式选择器。
-- **退格**：点按/重复删除；左滑并停触发 `ClearAllTextAction`（确认对话框后清空整个输入框）；
-  有组合或候选时左滑松手取消组合，空闲时左滑移动选区、左滑松手删除选区。
-- **候选长按**：本地候选只有「忘记候选词」；引擎候选先拉 `getCandidateActions`，再把忘记合并进去；
-  引擎没有 action 时当前不弹菜单（`knownGaps` 已记录）。
-
-`check-gestures.mjs` 同时校验 `BaseKeyboard` / `CommonKeyActionListener` /
-`FcitxInputMethodService` / `KeyDefPreset` / `HorizontalCandidateComponent` 的源码锚点，
-以及简中、繁体、英文三份引导文案。`knownGaps` 只警告、不失败，用来记录“文案承诺与实现边界”的差异。
+运行 `node tools/contracts/check-gestures.mjs` 校验手势路径和三语功能名称。
+运行 `node --test tools/contracts/g64-menu-check.test.mjs` 校验过期菜单和候选选择保护。
 
 ## 主题 token 与同步协议（PAT-4）
 

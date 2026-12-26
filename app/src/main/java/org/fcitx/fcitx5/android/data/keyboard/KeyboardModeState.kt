@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * M-19：语言页与键盘内「长按空格」面板共用的单一份有序状态。
+ * M-19：语言页与键盘内「长按地球键」面板共用的单一份有序状态。
  *
  * 模式 ID 由语言页、键盘选择面板和地球键共用，保留已有 ID 以兼容历史设置。
  *

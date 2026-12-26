@@ -34,6 +34,20 @@ import splitties.views.dsl.core.wrapContent
 import splitties.views.imageDrawable
 import splitties.views.setPaddingDp
 
+internal fun CustomGestureView.styleClipboardCard(theme: Theme, radius: Float) {
+    theme.bind(this) { view, palette -> view.foreground = RippleDrawable(
+        ColorStateList.valueOf(palette.keyPressHighlightColor), null,
+        GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
+    ) }
+    theme.bind(this) { view, palette ->
+        val density = view.resources.displayMetrics.density
+        val card = ClipboardCardDrawable(palette, radius, density)
+        view.background = if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive)
+            palette.glassKeySurface(card, radius, density.toInt().coerceAtLeast(1))
+        else card
+    }
+}
+
 class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radius: Float) : Ui {
 
     val textView = textView {
@@ -81,20 +95,22 @@ class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radi
         })
     }
 
-    override val root = CustomGestureView(ctx).apply {
-        isClickable = true
-        minimumHeight = dp(30)
-        theme.bind(this) { view, palette -> view.foreground = RippleDrawable(
-            ColorStateList.valueOf(palette.keyPressHighlightColor), null,
-            GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
-        ) }
-        theme.bind(this) { view, palette ->
-            val density = view.resources.displayMetrics.density
-            val card = ClipboardCardDrawable(palette, radius, density)
-            view.background = if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive)
-                palette.glassKeySurface(card, radius, density.toInt().coerceAtLeast(1))
-            else card
+    override val root: CustomGestureView = object : CustomGestureView(ctx) {
+        private val row = dp(ClipboardGrid.ROW_DP)
+        private val gap = dp(ClipboardGrid.INSET_DP) * 2
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+            val height = resolveSize(ClipboardGrid.textHeight(measuredHeight, row, gap), heightMeasureSpec)
+            if (height != measuredHeight) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            }
         }
+    }.apply {
+        isClickable = true
+        minimumHeight = dp(ClipboardGrid.ROW_DP)
+        styleClipboardCard(theme, radius)
         add(layout, lParams(matchParent, matchParent))
         addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {

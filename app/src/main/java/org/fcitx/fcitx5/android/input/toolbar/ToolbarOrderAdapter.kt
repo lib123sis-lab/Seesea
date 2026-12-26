@@ -40,7 +40,7 @@ internal sealed interface ToolbarManagerRow {
     ) : ToolbarManagerRow
 }
 
-/** A 48dp touch target with only two restrained, vertically stacked rainbow dots. */
+/** The two dots share a narrow, full-height drag target. */
 internal class ToolbarDragHandle(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -71,10 +71,8 @@ internal class ToolbarDragHandle(context: Context) : View(context) {
             paint.shader = null
             paint.color = ColorUtils.setAlphaComponent(MaterialColors.getColor(this,
                 com.google.android.material.R.attr.colorOnSurface, ThemeManager.activeTheme.keyTextColor), 175)
-            for (x in -1..1) {
-                canvas.drawCircle(centerX + x * 7f * density, centerY - 4f * density, 2f * density, paint)
-                canvas.drawCircle(centerX + x * 7f * density, centerY + 4f * density, 2f * density, paint)
-            }
+            canvas.drawCircle(centerX, upperY, radius, paint)
+            canvas.drawCircle(centerX, lowerY, radius, paint)
             return
         }
         // A dot is a single solid rainbow colour; adjacent dots walk the palette and wrap after 7.
@@ -311,7 +309,7 @@ internal class ToolbarOrderAdapter(
         val handle = ToolbarDragHandle(context)
         line.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         line.addView(toggleView, LinearLayout.LayoutParams(dp(60), ViewGroup.LayoutParams.WRAP_CONTENT))
-        line.addView(handle, LinearLayout.LayoutParams(dp(48), dp(56)))
+        line.addView(handle, LinearLayout.LayoutParams(dp(32), dp(56)))
         card.addView(line, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
         return EntryHolder(card, title, toggleView, handle)
     }

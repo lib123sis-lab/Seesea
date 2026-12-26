@@ -65,7 +65,7 @@ internal class StripTapPopup(
             it.isClippingEnabled = false
             it.isFocusable = false
             it.isOutsideTouchable = false
-            // 用户反馈 r19：默认 touchModal=true 会吞掉条带以外的触摸（长按空格失效），关掉。
+            // 用户反馈 r19：默认 touchModal=true 会吞掉条带以外的触摸，关掉。
             runCatching {
                 android.widget.PopupWindow::class.java
                     .getMethod("setTouchModal", java.lang.Boolean.TYPE)

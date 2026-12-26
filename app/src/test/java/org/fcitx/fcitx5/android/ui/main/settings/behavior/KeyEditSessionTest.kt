@@ -182,13 +182,31 @@ class KeyEditSessionTest {
         val rules = mapOf(up to KeyBinding.Off, triple to KeyBinding.Text("!"),
             many to KeyBinding.Tool("voice"), letter to KeyBinding.Text("m"))
         assertTrue(session.save(rules) { true })
-        assertEquals(setOf(up, triple, many), session.notes(setOf(space), false))
+        assertEquals(setOf(triple, many), session.notes(setOf(space), false))
         assertEquals(setOf(letter), session.notes(setOf(target), false))
         assertTrue(session.undo { true })
         assertEquals(setOf(up), session.notes(setOf(space), false))
         val dots = KeyRef("bar", "dots")
         assertEquals(setOf(up, KeySlot(dots, KeyGesture.HOLD)), session.notes(setOf(space, dots), true))
         assertEquals(setOf(up), session.notes(setOf(space, dots), false))
+    }
+
+    @Test fun deletedDefaultsStayInvisibleAcrossNavigationAndReopenUntilRebound() {
+        val dots = KeyRef("bar", "dots")
+        val hold = KeySlot(dots, KeyGesture.HOLD)
+        val visible = setOf(space, dots)
+        val session = KeyEditSession().apply { layout = space.layout }
+        session.slot = hold
+        session.navigationTap = true
+        session.refresh(mapOf(up to KeyBinding.Off, hold to KeyBinding.Off))
+        assertTrue(session.notes(visible, true).isEmpty())
+        val reopened = KeyEditSession().apply { layout = space.layout }
+        reopened.refresh(session.rules)
+        assertTrue(reopened.notes(visible, true).isEmpty())
+        assertTrue(reopened.save(reopened.rules + (up to KeyBinding.Text("OK"))) { true })
+        assertEquals(setOf(up), reopened.notes(visible, true))
+        assertTrue(reopened.undo { true })
+        assertTrue(reopened.notes(visible, true).isEmpty())
     }
 
     @Test fun transientUndoExpiresAndCannotUndoEarlierChanges() {

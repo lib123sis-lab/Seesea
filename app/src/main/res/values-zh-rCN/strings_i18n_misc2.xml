@@ -39,7 +39,6 @@
     <string name="i18n_m2_toolbar_manager">工具栏管理</string>
     <string name="i18n_m2_toolbar_main_toolbar">主工具栏</string>
     <string name="i18n_m2_toolbar_more_panel">更多面板</string>
-    <string name="i18n_m2_toolbar_description">长按右侧彩虹双点拖动排序；关闭入口后不会留下空位。</string>
     <string name="i18n_m2_toolbar_title">工具栏与更多管理</string>
     <string name="i18n_m2_toolbar_done">完成</string>
     <string name="i18n_m2_toolbar_restore">恢复默认</string>

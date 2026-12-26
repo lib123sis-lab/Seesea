@@ -81,8 +81,6 @@ sealed class KeyAction {
 
     data class PickerSwitchAction(val key: PickerWindow.Key? = null) : KeyAction()
 
-    data object SpaceLongPressAction : KeyAction()
-
     /**
      * Gboard 参考布局（九键）：「词」键与右侧动作列的展开键共用一个动作。
      *

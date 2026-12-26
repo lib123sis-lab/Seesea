@@ -33,9 +33,6 @@ object AppUtil {
     fun launchMainToKeyboard(context: Context) =
         launchMainToDest(context, SettingsRoute.KeyboardOptions)
 
-    fun launchKeyCustomization(context: Context) =
-        launchMainToDest(context, SettingsRoute.KeyCustomization)
-
     fun launchMainToInputMethodList(context: Context) =
         launchMainToDest(context, SettingsRoute.InputMethodList)
 

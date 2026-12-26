@@ -2442,6 +2442,12 @@ class HorizontalCandidateComponent :
                 finalIndices = moved.second
             }
         }
+        // Late spelling, personal and stable-strip promotions can introduce new words.
+        if (finalTexts.any(HiddenCandidates::isHidden)) {
+            val filtered = HiddenCandidates.visible(finalTexts, finalIndices)
+            finalTexts = filtered.texts
+            finalIndices = filtered.nativeIndices
+        }
         stableStrip.displayed(panelPreedit, finalTexts)
         if (trackSegment && !preeditHadCommittedPart)
             continuation.update(panelPreedit, "", finalTexts.firstOrNull())

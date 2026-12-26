@@ -25,6 +25,7 @@ internal object KeyDescriptions {
         val result = StringBuilder()
         fun append(gesture: KeyGesture) {
             val binding = rules[gesture] ?: return
+            if (binding == KeyBinding.Off) return
             val action = KeyCatalog.describe(ctx, KeySlot(key, gesture), binding)
             result.append(if (chinese) "，" else ", ").append(KeyCatalog.gesture(ctx, gesture)).append(' ')
             if (binding is KeyBinding.Tool && binding.id.startsWith(KeyCommands.MODE_PREFIX)) {

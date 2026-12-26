@@ -94,6 +94,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     private var swipeTotalY = 0
     private var gestureConsumed = false
     private var gestureActive = false
+    private var pressStartedAt = 0L
     private var ownerPointer = MotionEvent.INVALID_POINTER_ID
     internal val gestureLocked: Boolean get() =
         holdReached || repeatStarted || swipeRepeatTriggered || gestureConsumed || bindings?.claimed != null
@@ -202,8 +203,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
 
     /**
      * M-22: the editor that received ACTION_DOWN must still own the input connection. When the
-     * user switches fields/apps mid-press, the old space gesture must not commit into (or pop the
-     * keyboard picker over) the new editor.
+     * user switches fields/apps mid-press, the gesture must not affect the new editor.
      */
     private fun pressStillCurrent(
         expected: android.view.inputmethod.InputConnection? = pressConnection,
@@ -396,6 +396,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 typingPress = if (deferClickForDoubleTap || (orderedTap && !doubleTapEnabled))
                     typingOrder?.begin() else null
                 bindings?.down(x, y)
+                pressStartedAt = event.eventTime
                 gestureActive = true
                 if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) {
                     glassTouchLight.press(x, y)
@@ -419,7 +420,6 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                     longPressJob = lifecycleScope.launch {
                         delay(longPressDelay.toLong())
                         // M-22: the finger may still be down while the editor/host changed.
-                        // A stale hold must not pop the space picker over the next editor.
                         if (!gestureActive || !isAttachedToWindow || !isShown) return@launch
                         if (!pressStillCurrent()) return@launch
                         if (deferClickForDoubleTap) typingOrder?.beforeNonTap(this@CustomGestureView)
@@ -470,7 +470,12 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 val customSwipe = pressCurrent && handleBoundSwipe(event, true)
                 if (!pressCurrent) dispatchGestureEvent(GestureType.Cancel, x, y)
                 else if (!customSwipe && !clearFired) dispatchGestureEvent(GestureType.Up, x, y)
-                val shouldPerformClick = pressCurrent && !customSwipe && !(touchMovedOutside ||
+                // A stationary space hold has no default action, including on release.
+                // Explicit holds and swipes have already had a chance to handle the gesture.
+                val heldSpace = (id == org.fcitx.fcitx5.android.R.id.button_space ||
+                    id == org.fcitx.fcitx5.android.R.id.button_mini_space) &&
+                    event.eventTime - pressStartedAt >= longPressDelay
+                val shouldPerformClick = pressCurrent && !customSwipe && !heldSpace && !(touchMovedOutside ||
                         longPressTriggered ||
                         repeatStarted ||
                         swipeRepeatTriggered ||

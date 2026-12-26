@@ -5,9 +5,7 @@ import android.app.Dialog
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.ContextThemeWrapper
-import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.DynamicColors
 import org.fcitx.fcitx5.android.R
@@ -107,6 +105,12 @@ object ToolbarPreferences {
     /** 主工具栏实际绘制顺序，末尾永远有 more。 */
     fun visibleMain(context: Context): List<String> =
         ToolbarLayout.visible(hidden(context), mainOrder(context)).filter { available(context, it) }
+
+    // Gesture bindings can still target tools that live inside More.
+    internal fun bindingTools(context: Context): List<String> =
+        (visibleMain(context) + visibleGrid(context, ToolbarLayout.TOOLS))
+            .filterNot { it == ToolbarLayout.MORE_ID || it == ToolbarLayout.MANAGER_ID }
+            .distinct() + ToolbarLayout.MORE_ID
 
     internal fun available(context: Context, id: String) = when (id) {
         "penguin" -> org.fcitx.fcitx5.android.data.theme.ThemeManager.isCharacter()
@@ -237,25 +241,12 @@ object ToolbarPreferences {
             overScrollMode = RecyclerView.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
         adapter.attach(list)
-        // The title, switch, description and dialog buttons share the available window.
         // Give the list the remaining space so its last rows remain scrollable on short screens.
         content.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-        content.addView(TextView(themed).apply {
-            text = themed.getString(R.string.i18n_m2_toolbar_description)
-            if (glass) setTextColor(com.google.android.material.color.MaterialColors.getColor(this,
-                com.google.android.material.R.attr.colorOnSurface, palette.keyTextColor))
-            textSize = 12f
-            setPadding(dp(4), dp(8), dp(4), 0)
-        }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         val dialog = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(themed)
             .setTitle(context.getString(R.string.i18n_m2_toolbar_title))
             .setView(content)
             .setPositiveButton(context.getString(R.string.i18n_m2_toolbar_done), null)
-            .apply {
-                setNegativeButton(R.string.key_custom_title) { _, _ ->
-                    org.fcitx.fcitx5.android.utils.AppUtil.launchKeyCustomization(context)
-                }
-            }
             .setNeutralButton(context.getString(R.string.i18n_m2_toolbar_restore), null)
             .create()
         dialog.setOnShowListener {

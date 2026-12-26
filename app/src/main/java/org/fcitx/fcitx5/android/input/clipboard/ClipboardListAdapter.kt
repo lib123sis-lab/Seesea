@@ -24,15 +24,14 @@ import splitties.dimensions.dp
 /**
  * One clipboard list: images and text share the same scroll and are ordered by copy time.
  *
- * Text cards keep their existing rendering (swipe to delete, long press menu, masking, …) by
+ * Text cards keep their existing rendering (swipe to delete, long press menu, selection) by
  * delegating to [text]'s view holder; this adapter only decides where each row goes.
  */
 class ClipboardListAdapter(
     private val context: android.content.Context,
     private val theme: Theme,
     private val text: ClipboardAdapter,
-    private val cardHeightDp: Int,
-    private val edgeMarginDp: Int,
+    private val entryRadius: Float,
     private val onImagePaste: (SyncImages.Cached) -> Unit,
     private val onImageActions: (View, SyncImages.Cached, Boolean) -> Unit,
     private val onImageSwiped: (SyncImages.Cached, Boolean) -> Unit,
@@ -100,7 +99,11 @@ class ClipboardListAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         if (viewType == TYPE_IMAGE) {
             return ImageHolder(CustomGestureView(context).apply {
-                layoutParams = RecyclerView.LayoutParams(-1, context.dp(cardHeightDp))
+                styleClipboardCard(theme, entryRadius)
+                // The staggered grid subtracts decoration from a fixed item height.
+                // Size the child instead, so the outer spacing matches two text rows.
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT)
             })
         }
         return text.createViewHolder(parent, text.getItemViewType(0))
@@ -120,9 +123,6 @@ class ClipboardListAdapter(
         val card = (holder as ImageHolder).card
         card.removeAllViews()
         card.swipeEnabled = true
-        card.layoutParams = RecyclerView.LayoutParams(-1, context.dp(cardHeightDp)).apply {
-            setMargins(context.dp(edgeMarginDp), context.dp(edgeMarginDp), context.dp(edgeMarginDp), context.dp(edgeMarginDp))
-        }
         card.addView(ImageView(context).apply {
             setImageBitmap(row.bitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -131,7 +131,8 @@ class ClipboardListAdapter(
                 row.pinned -> context.getString(R.string.i18n_input_clip_image_pinned_desc)
                 else -> context.getString(R.string.i18n_input_clip_image_desc)
             }
-        }, FrameLayout.LayoutParams(-1, -1))
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ClipboardGrid.imageHeight(context.dp(ClipboardGrid.ROW_DP), 2 * context.dp(ClipboardGrid.INSET_DP))))
         if (row.bitmap == null) {
             card.addView(TextView(context).apply {
                 text = context.getString(R.string.i18n_input_clip_image_unavailable)

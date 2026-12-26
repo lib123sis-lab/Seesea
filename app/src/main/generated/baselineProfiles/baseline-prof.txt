@@ -4862,8 +4862,6 @@ PLorg/fcitx/fcitx5/android/input/keyboard/KeyAction$LayoutSwitchAction;-><init>(
 PLorg/fcitx/fcitx5/android/input/keyboard/KeyAction$PickerSwitchAction;-><init>(Lorg/fcitx/fcitx5/android/input/picker/PickerWindow$Key;)V
 PLorg/fcitx/fcitx5/android/input/keyboard/KeyAction$SendAction;-><clinit>()V
 PLorg/fcitx/fcitx5/android/input/keyboard/KeyAction$SendAction;-><init>()V
-PLorg/fcitx/fcitx5/android/input/keyboard/KeyAction$SpaceLongPressAction;-><clinit>()V
-PLorg/fcitx/fcitx5/android/input/keyboard/KeyAction$SpaceLongPressAction;-><init>()V
 PLorg/fcitx/fcitx5/android/input/keyboard/KeyAction$SymAction;-><init>(II)V
 PLorg/fcitx/fcitx5/android/input/keyboard/KeyAction$SymAction;-><init>(IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 PLorg/fcitx/fcitx5/android/input/keyboard/KeyAction$SymAction;-><init>(IILkotlin/jvm/internal/DefaultConstructorMarker;)V

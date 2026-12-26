@@ -30,7 +30,6 @@ const ACTION_PREFIXES = new Set([
   'LangSwitchLongAction',
   'ShowInputMethodPickerAction',
   'ClearAllTextAction',
-  'SpaceLongPressAction',
   'SendAction',
 ])
 

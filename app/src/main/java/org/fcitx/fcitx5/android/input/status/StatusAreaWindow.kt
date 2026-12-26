@@ -24,7 +24,6 @@ import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
-import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.fcitx
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
@@ -49,9 +48,7 @@ import org.fcitx.fcitx5.android.utils.localizedDisplayName
 import org.mechdancer.dependency.manager.must
 import splitties.dimensions.dp
 import splitties.resources.styledColor
-import splitties.views.dsl.core.add
 import splitties.views.dsl.core.horizontalLayout
-import splitties.views.dsl.core.lParams
 import splitties.views.dsl.recyclerview.recyclerView
 import splitties.views.recyclerview.gridLayoutManager
 
@@ -225,7 +222,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
         blurControl.tint(palette)
         if (shared || width <= 0 || height <= 0) {
             view.background = null
-            blurControl.visibility = View.INVISIBLE // Keep the end actions aligned.
+            blurControl.visibility = View.INVISIBLE
             return
         }
         // Wait for the measured aspect ratio. Keep the current frame during a resize.
@@ -309,24 +306,10 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     override fun onCreateView() = view
 
-    private val settingsButton by lazy {
-        ToolButton(context, R.drawable.ic_baseline_settings_24, theme).apply {
-            contentDescription = context.getString(R.string.open_input_method_settings)
-            setOnClickListener {
-                // Item 4: remember that this exit was intentional so the IME can come back
-                // when the settings activity finishes instead of staying hidden.
-                service.requestResumeAfterExternalActivity()
-                AppUtil.launchSettingsHome(context)
-            }
-
-        }
-    }
-
     private val barExtension by lazy {
         context.horizontalLayout {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             addView(blurControl, android.widget.LinearLayout.LayoutParams(0, dp(48), 1f))
-            add(settingsButton, lParams(dp(48), dp(48)))
         }
     }
 
@@ -336,6 +319,8 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
         visible = true
         updateBackdrop(theme)
         ToolbarPreferences.preferences(context).registerOnSharedPreferenceChangeListener(preferenceListener)
+        // Static tools, including the manager, do not depend on the native status actions.
+        if (availableEntries.isEmpty()) onStatusAreaUpdate(emptyArray()) else refreshEntries()
         fcitx.launchOnReady {
             val data = it.statusArea()
             service.lifecycleScope.launch {

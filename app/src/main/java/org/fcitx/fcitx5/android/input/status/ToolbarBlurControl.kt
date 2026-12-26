@@ -14,7 +14,7 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.barInk
 import splitties.dimensions.dp
 
-/** Only the space between Back and the two trailing actions belongs to the slider. */
+/** The slider uses the space remaining beside Back. */
 internal class ToolbarBlurControl(
     context: Context,
     private val preview: (Int) -> Unit

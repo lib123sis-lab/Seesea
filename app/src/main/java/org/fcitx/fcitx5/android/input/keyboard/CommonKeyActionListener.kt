@@ -50,7 +50,6 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.HandwritingAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.LinkAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.StatusAreaAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.ShowInputMethodPickerAction
-import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SpaceLongPressAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SymAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.UndoLastCommitAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.VoiceAction
@@ -459,7 +458,6 @@ class CommonKeyActionListener :
                         windowManager.attachWindow(key)
                     }
                 }
-                is SpaceLongPressAction -> modes.picker()
                 is UndoLastCommitAction -> {
                     // U5：长按退格撤回「上一次上字」。返回 false（无可撤回）时不拦截任何东西，
                     // 同一次按压的 Repeat 仍按原来的普通连删继续工作，与改前一致。

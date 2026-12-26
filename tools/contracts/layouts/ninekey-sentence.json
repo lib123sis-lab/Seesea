@@ -96,7 +96,6 @@
           "label": " ",
           "width": 0.0,
           "press": "SymAction:space",
-          "longPress": "SpaceLongPressAction",
           "imageViewId": "button_space"
         },
         {
