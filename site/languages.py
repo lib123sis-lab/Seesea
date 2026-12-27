@@ -53,6 +53,44 @@ def menu(page, selected, label):
         f'{globe}{LANGUAGES[selected]}</summary><div>{"".join(links)}</div></details>')
 
 
+def current_heading(text):
+    version, build = TAG.removeprefix('v').split('-')
+    return re.search(rf'(?<![\d.]){re.escape(version)}(?![\d.]).*?(?<!\d){build}(?!\d)', text)
+
+
+def check_readme(md, name, files):
+    release = re.search(r'\[([^\]\n]+)\]\(https://github\.com/lib123sis-lab/Seesea/releases/tag/'
+                        + re.escape(TAG) + r'\)', md)
+    headings = re.findall(r'^#{2,3} (.+)$', md, re.M)
+    if not release or not current_heading(release[1]) or not any(map(current_heading, headings)):
+        raise ValueError('Stale visible release in ' + name)
+    # Verify both the displayed MB and the byte count for each platform.
+    # Thousands separators differ among locales, including narrow non-breaking spaces.
+    for key in ('apk', 'exe'):
+        size = files[key]['size']
+        match = re.search(key.upper() + r'(?: Android| Windows)?\s+([\d., \u00a0\u202f]+)[.,](\d{2})\s+'
+                          r'(?:MB|Mo|МБ)\s*[（(]([\d., \u00a0\u202f]+)', md)
+        if match:
+            mb = re.sub(r'\D', '', match[1]) + '.' + match[2]
+            exact = re.sub(r'\D', '', match[3])
+            if exact == str(size) and mb == f'{size / 1e6:.2f}':
+                continue
+        raise ValueError(f'Stale download size for {key} in {name}')
+
+
+def subtitle_times(text, name):
+    blocks = re.split(r'\n[ \t]*\n', text.strip())
+    if blocks[0] != 'WEBVTT' or len(blocks) < 2:
+        raise ValueError('Missing captions in ' + name)
+    times = []
+    for block in blocks[1:]:
+        timing, _, caption = block.partition('\n')
+        if not re.fullmatch(r'[\d:.]+ --> [\d:.]+', timing) or not caption.strip() or '-->' in caption:
+            raise ValueError('Invalid or empty caption in ' + name)
+        times.append(timing)
+    return times
+
+
 def render_pages(root, out, translations, context, files):
     times = None
     for lang, strings in translations.items():
@@ -70,8 +108,8 @@ def render_pages(root, out, translations, context, files):
                 raise ValueError('Missing localized media ' + name)
             shutil.copyfile(path, out / name)
         text = (root/vtt).read_text(encoding='utf8')
-        cues = re.findall(r'^([\d:.]+ --> [\d:.]+)\s*$', text, re.M)
-        if not text.startswith('WEBVTT') or not cues or (times and cues != times):
+        cues = subtitle_times(text, vtt)
+        if times and cues != times:
             raise ValueError('Subtitle timeline differs in ' + vtt)
         times = cues
         md = (root.parent/readme).read_text(encoding='utf8')
@@ -80,12 +118,7 @@ def render_pages(root, out, translations, context, files):
         for item in required:
             if item not in md:
                 raise ValueError(f'Missing {item} in {readme}')
-        # README byte counts use language-specific thousands separators.
-        numbers = {re.sub(r'\D', '', n) for n in re.findall(
-            r'(?<!\d)\d{1,3}(?:[., \u00a0\u202f]\d{3})+(?!\d)', md)}
-        for key in ('apk', 'exe'):
-            if str(files[key]['size']) not in numbers:
-                raise ValueError(f'Stale download size for {key} in {readme}')
+        check_readme(md, readme, files)
         labels.update(lang=lang, home=filename('index',lang), support=filename('support',lang),
                       readme=readme, movie=movie+'?v='+TAG, poster=poster+'?v='+TAG)
         labels['messages'] = ' '.join(
@@ -99,9 +132,8 @@ def render_pages(root, out, translations, context, files):
             template = re.sub(r'{{(\w+)}}', lambda m:html.escape(strings[m[1]]), template)
             labels['alternates'], labels['languages'] = menu(page,lang,strings['language'])
             if page == 'index':
-                version, number = TAG.removeprefix('v').split('-')
                 intro = re.search(r'<details open><summary>(.*?)</summary>', template)
-                if not intro or version not in intro[1] or number not in intro[1]:
+                if not intro or not current_heading(intro[1]):
                     raise ValueError('Stale update heading in ' + lang)
             if page == 'index' and not all(template.count('@@'+key+'links@@') == 1 for key in files):
                 raise ValueError('Incomplete downloads in ' + lang)
