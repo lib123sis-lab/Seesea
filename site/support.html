@@ -1,3 +1,58 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>支持 Seesea</title>
-<style>body{font:17px/1.65 system-ui,sans-serif;margin:0 auto;padding:5vh 20px;max-width:840px;color:#183146;background:#eef5fc;text-align:center}a{color:#18598e}main{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;margin:32px auto}article{width:min(320px,85vw);background:white;border-radius:24px;padding:16px}img{max-width:100%;max-height:400px}h1{margin:.25em}h2{font-size:19px;margin:4px 0 16px}</style>
-<a href="./"><img src="icon.png" width="72" alt="Seesea 官网"></a><h1>支持 Seesea</h1><p>如果 Seesea 让你的输入更顺手，欢迎自愿支持开发与维护。<br>所有功能均可免费使用。</p><main><article><h2>微信支付</h2><a href="wechat.png"><img src="wechat.png" alt="微信收款码"></a></article><article><h2>支付宝</h2><a href="alipay.jpg"><img src="alipay.jpg" alt="支付宝收款码"></a></article></main><p>点击查看原图，长按保存后可从相册扫码。付款前请核对收款人和金额。</p><a href="./">返回 Seesea 官网</a> · <a href="https://github.com/lib123sis-lab/Seesea">GitHub</a></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>支持 Seesea</title>
+<link rel="icon" href="icon.png">
+@@alternates@@
+<link rel="stylesheet" href="language.css">
+<script defer src="language.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;width:min(800px,91%);padding:20px 0 40px;font:16px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#103552;background:#f7fafc;text-align:center}
+a{color:#095b8e;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+a:focus-visible{outline:3px solid #1469a3;outline-offset:3px}
+header,.brand,footer{display:flex;align-items:center}
+header{justify-content:space-between;gap:10px;flex-wrap:wrap}
+.brand{gap:8px;color:#103552;font-weight:700;font-size:23px;letter-spacing:-.7px}
+.brand img{border-radius:10px}
+
+
+
+h1{margin:clamp(30px,6vh,56px) 0 10px;font-size:clamp(28px,6vw,40px);line-height:1.25}
+p{max-width:610px;margin:0 auto;color:#486076;text-wrap:pretty}
+.codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:26px auto;max-width:712px}
+article{background:#fff;border:1px solid #dce7ee;border-radius:22px;padding:16px;display:flex;flex-direction:column}
+h2{font-size:19px;margin:0 0 12px}
+article a{display:grid;place-items:center;flex:1;border-radius:10px}
+article img{display:block;max-width:100%;max-height:400px;height:auto}
+footer{flex-wrap:wrap;justify-content:center;gap:8px 24px;margin-top:25px;font-size:15px}
+@media(max-width:600px){
+  body{font-size:15px;padding-top:14px}
+  .brand{font-size:20px;gap:6px}
+  .brand img{width:30px;height:30px}
+
+  .codes{grid-template-columns:1fr;max-width:344px;gap:14px;margin:20px auto}
+}
+</style>
+</head>
+<body @@messages@@>
+<header>
+  <a class="brand" href="index.html"><img src="icon.png" width="38" height="38" alt="">Seesea</a>
+  @@languages@@
+</header>
+<main>
+  <h1>支持 Seesea</h1>
+  <p>如果 Seesea 让你打字更顺手，欢迎自愿支持开发与维护。<br>所有功能均可免费使用。</p>
+  <div class="codes">
+    <article><h2>微信支付</h2><a href="wechat.png"><img src="wechat.png" alt="查看微信收款码原图"></a></article>
+    <article><h2>支付宝</h2><a href="alipay.jpg"><img src="alipay.jpg" alt="查看支付宝收款码原图"></a></article>
+  </div>
+  <p>点按收款码查看原图。长按保存后，可在支付应用中从相册扫码。<br>付款前请核对收款人和金额。</p>
+</main>
+<footer><a href="index.html">返回 Seesea 官网</a><a href="https://github.com/lib123sis-lab/Seesea">GitHub ↗</a></footer>
+</body>
+</html>

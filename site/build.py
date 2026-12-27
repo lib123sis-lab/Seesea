@@ -1,10 +1,12 @@
 from pathlib import Path
 import hashlib, json, os, re, urllib.request, shutil, sys
 
+from languages import catalog, render_pages
+
 root = Path(__file__).resolve().parent
 out = Path(os.getenv('SITE_OUT', '_site'))
 out.mkdir(exist_ok=True)
-for file in ['Seesea-0.80.mp4','Seesea-0.80.zh.vtt','support.html','wechat.png','alipay.jpg','film-poster.jpg','style.css','verify.js','download-sw.js']:
+for file in ['language.js','language.css','wechat.png','alipay.jpg','style.css','verify.js','download-sw.js']:
     shutil.copyfile(root/file,out/file)
 shutil.copyfile(root.parent/'app/src/main/res/mipmap-xxxhdpi/ic_seesea.png',out/'icon.png')
 
@@ -40,6 +42,8 @@ shared = release('Seesea', 'v0.70')  # unchanged JNI sources and JVM library
 bridge = release('Seesea', 'v0.71')
 windows = release('penguin-clipboard-sync', linked_tag('penguin-clipboard-sync', 'exe'))
 values = {'version':android['tag_name'], 'winver':windows['tag_name']}
+translations = catalog(root)
+context = {lang: values.copy() for lang in translations}
 files = {}
 parts = json.loads((root/'parts.json').read_text(encoding='utf8'))
 parallel = {}
@@ -71,25 +75,34 @@ for key, data, suffix in [('apk',android,'-arm64-v8a.apk'),('exe',windows,'Seese
         if not any(a['name']==plan.name and a['digest']==expected for a in android['assets']):
             raise ValueError('Update plan differs from GitHub')
     files[key] = dict(url=url,sha256=digest,size=size)
-    values[key] = url
-    values[key+'size'] = f'{size/1e6:.2f} MB（{size:,} 字节）' if size>=1e6 else f'{size/1000:.1f} KB'
-    if key in ('apk', 'bridge', 'exe', 'src', 'code', 'deps', 'jar'):
+    for lang, strings in translations.items():
+        labels = context[lang]
+        labels[key] = url
+        size_label = f'{size/1e6:.2f} MB' if size >= 1e6 else f'{size/1000:.1f} KB'
+        units = f"{size:,} {strings['bytes']}"
+        labels[key+'size'] = size_label + (f'（{units}）' if lang.startswith('zh') else f' ({units})')
         options = ''.join(f'<a href="https://{host}/{url}">{host} ↗</a>' for host in hosts)
         if mirror:
-            options = f'<a href="{mirror}{asset["name"]}">独立镜像 ↗</a>' + options
-        values[key+'links'] = f'''<div class="speed"><p>国内备用镜像 · 含第三方代理</p><div class="mirrors">{options}<a href="{url}">GitHub 原站 ↗</a></div></div>
-        <details><summary>校验 SHA-256</summary><code>{digest}</code><button data-copy="{digest}">复制 SHA-256</button></details>'''
+            title = strings['mirror']
+            options = f'<a href="{mirror}{asset["name"]}">{title} ↗</a>' + options
+        routes = strings['routes']
+        direct = strings['direct']
+        check = strings['check']
+        copy = strings['copy']
+        links = f'''<div class="speed"><p>{routes}</p><div class="mirrors">{options}<a href="{url}">{direct} ↗</a></div></div>
+        <details><summary>{check}</summary><code>{digest}</code><button data-copy="{digest}">{copy}</button></details>'''
         if key not in ('apk', 'bridge', 'exe'):
-            values[key+'links'] = '<details><summary>备用下载与校验</summary>'+values[key+'links']+'</details>'
-        if digest in parts:
-            data = parts[digest]
-            if (data['chunk'] != 4194304 or len(data['hashes']) != (size + data['chunk'] - 1) // data['chunk']
-                    or not all(re.fullmatch('[a-f0-9]{64}', h) for h in data['hashes'])):
-                raise ValueError('Invalid parallel download hashes: '+key)
-            parallel[asset['name']] = dict(**data, size=size, url=url, mirrors=([mirror] if mirror else []) + ['https://'+h+'/' for h in hosts])
+            title = strings['others']
+            links = f'<details><summary>{title}</summary>{links}</details>'
+        labels[key+'links'] = links
+    if digest in parts:
+        data = parts[digest]
+        if (data['chunk'] != 4194304 or len(data['hashes']) != (size + data['chunk'] - 1) // data['chunk']
+                or not all(re.fullmatch('[a-f0-9]{64}', h) for h in data['hashes'])):
+            raise ValueError('Invalid parallel download hashes: '+key)
+        parallel[asset['name']] = dict(**data, size=size, url=url, mirrors=([mirror] if mirror else []) + ['https://'+h+'/' for h in hosts])
 (out/'parallel.json').write_text(json.dumps(parallel),encoding='utf8')
-page = re.sub(r'@@(\w+)@@',lambda m:values[m[1]],(root/'index.html').read_text(encoding='utf8'))
-(out/'index.html').write_text(page,encoding='utf8')
+render_pages(root, out, translations, context, files)
 (out/'downloads.json').write_text(json.dumps(files,indent=2))
 (out/'SHA256SUMS.txt').write_text(''.join(f"{x['sha256']}  {x['url'].split('/')[-1]}\n" for x in files.values()))
 

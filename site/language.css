@@ -1,0 +1,11 @@
+.languages{position:relative;z-index:5;flex:none;line-height:1.4}
+.languages summary{display:flex;gap:7px;align-items:center;font-size:14px;font-weight:600;list-style:none;white-space:nowrap;background:#e4f1f7;color:#095b8e;border-radius:24px;padding:10px 14px;cursor:pointer}
+.languages summary::-webkit-details-marker{display:none}
+.languages summary:after{content:"";width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg);margin:-3px 2px 0 3px}
+.languages[open] summary:after{transform:rotate(225deg);margin-top:3px}
+.languages>div{position:absolute;right:0;top:calc(100% + 8px);display:grid;grid-template-columns:1fr 1fr;width:min(276px,88vw);max-height:65vh;overflow:auto;padding:7px;gap:3px;background:white;border:1px solid #dce7ee;border-radius:18px;box-shadow:0 12px 40px #0a314a21}
+.languages a{text-align:center;display:block;white-space:nowrap;padding:12px 6px;font-size:15px;border-radius:12px;color:#095b8e}
+.languages a:hover,.languages summary:hover{text-decoration:none;background:#edf6fc}
+.languages a[aria-current]{background:#075b91;color:white;font-weight:600}
+.languages :focus-visible{outline:2px solid #1079a5;outline-offset:1px}
+@media(max-width:375px){.languages summary{font-size:13px;padding:9px 11px;gap:5px}}

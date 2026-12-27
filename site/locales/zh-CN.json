@@ -1,0 +1,15 @@
+{
+  "language": "语言",
+  "mirror": "独立镜像",
+  "routes": "国内备用镜像 · 含第三方代理",
+  "direct": "GitHub 原站",
+  "check": "校验 SHA-256",
+  "copy": "复制 SHA-256",
+  "others": "备用下载与校验",
+  "bytes": "字节",
+  "copied": "已复制 ✓",
+  "copyFail": "请长按上方文字复制",
+  "fast": "加速",
+  "fastAPK": "四路加速下载",
+  "speed": "并行获取并校验每个分段。若浏览器无法保存，请选用下方直链。"
+}

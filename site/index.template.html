@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="@@lang@@">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="{{t60}}">
+<meta name="referrer" content="no-referrer">
+<title>{{t1}}</title>
+@@alternates@@
+<link rel="stylesheet" href="language.css">
+<script defer src="language.js"></script>
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css"><script defer src="verify.js"></script>
+</head>
+<body @@messages@@>
+<header><nav><a class="brand" href="@@home@@"><img src="icon.png" width="38" height="38" alt="">Seesea</a>
+<a href="#download">{{t2}}</a><a href="#source">{{t3}}</a><a href="https://github.com/lib123sis-lab/Seesea/blob/main/@@readme@@">GitHub ↗</a>
+@@languages@@</nav></header>
+<main>
+<section class="hero">
+<div class="intro"><span class="tag">{{t4}}</span>
+<h1>Seesea</h1>
+<p>{{t5}}</p>
+<a class="primary" href="#download">{{t6}}</a><a class="more" href="https://github.com/lib123sis-lab/Seesea/releases/tag/@@version@@">{{t7}}</a></div>
+<figure class="film">
+<video controls playsinline preload="metadata" aria-label="{{t62}}" poster="@@poster@@" src="@@movie@@">@@track@@</video>
+<figcaption>{{t8}} <a href="@@movie@@">{{t9}}</a></figcaption>
+</figure>
+</section>
+<section id="download"><h2>{{t2}}</h2>
+<div class="grid">
+<article><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24a14 14 0 0 1 28 0Z" fill="currentColor"/><path d="m9 13-4-7m18 7 4-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="18" r="1.6" fill="white"/><circle cx="22" cy="18" r="1.6" fill="white"/></svg><h3>{{t10}}</h3><small>@@version@@</small></div>
+<p>{{t11}}</p>
+<a class="download" data-apk href="@@apk@@">{{t12}} <span>@@apksize@@ ↓</span></a><p class="note" id="speed">{{t13}}</p>@@apklinks@@
+<details open><summary>{{t14}}</summary><ul>
+<li>{{t15}}</li>
+<li>{{t16}}</li>
+<li>{{t17}}</li>
+<li>{{t18}}</li>
+<li>{{t19}}</li>
+</ul></details>
+<p class="note">{{t20}}</p>
+<details id="migration"><summary>{{t21}}</summary>
+<p>{{t22}} <a data-apk href="@@bridge@@">{{t23}}</a> {{t24}}</p>
+<p>{{t25}}</p>
+<p>{{t26}}</p>@@bridgelinks@@</details></article>
+<article id="windows"><div class="row"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M2 4h13v12H2zm15 0h13v12H17zM2 18h13v12H2zm15 0h13v12H17z"/></svg><h3>{{t27}}</h3><small>@@winver@@</small></div>
+<p>{{t28}}</p>
+<a class="download" data-parallel href="@@exe@@">{{t29}} <span>@@exesize@@ ↓</span></a>@@exelinks@@</article>
+</div>
+<p class="note">{{t30}} <a href="SHA256SUMS.txt">{{t31}}</a></p>
+</section>
+<section id="source"><h2>{{t32}}</h2>
+<p class="note"><a href="https://github.com/lib123sis-lab/Seesea/blob/main/docs/UPDATES.md">{{t33}}</a> · <a href="https://github.com/lib123sis-lab/Seesea/tree/main/app/src/main/assets">{{t34}}</a> · <a href="https://github.com/lib123sis-lab/Seesea/blob/main/app/src/main/assets/voice/model-qwen3-asr.zip">{{t35}}</a> · <a href="https://github.com/lib123sis-lab/Seesea/blob/main/app/src/main/assets/translation/Hy-MT2-1.8B-1.25Bit.gguf">{{t36}}</a>{{t37}}</p>
+<div class="list"><article><a data-parallel href="@@code@@">{{t38}} <span>{{t39}}</span></a>@@codelinks@@</article>
+<article><a data-parallel href="@@src@@">{{t40}} <span>{{t41}}</span></a>@@srclinks@@</article>
+<article><a data-parallel href="@@deps@@">{{t42}} <span>{{t43}}</span></a>@@depslinks@@</article>
+<article><a data-parallel href="@@jar@@">{{t44}} <span>{{t45}}</span></a>@@jarlinks@@</article></div>
+<div class="links"><a href="https://github.com/lib123sis-lab/Seesea/blob/main/docs/INTEGRATION.md">{{t46}}</a><a href="https://github.com/lib123sis-lab/Seesea/tree/main/examples/candidates">{{t47}}</a><a href="https://github.com/lib123sis-lab/Seesea/blob/main/docs/RELEASE72.md">{{t48}}</a><a href="https://github.com/lib123sis-lab/Seesea/blob/main/RESOURCE_LICENSES.md">{{t49}}</a></div></section>
+<section class="help"><h2>{{t50}}</h2>
+<details><summary>{{t51}}</summary><p>{{t52}}</p></details>
+<details><summary>{{t53}}</summary><p>{{t54}}</p></details>
+<details><summary>{{t55}}</summary><p>{{t56}}</p><code>Get-FileHash "filename" -Algorithm SHA256</code></details>
+</section></main>
+<footer>Seesea<a href="@@support@@">{{t57}}</a><a href="https://github.com/lib123sis-lab/Seesea/blob/v0.80-1722/DATA-RIGHTS.md">{{t58}}</a><a href="https://github.com/lib123sis-lab/Seesea/issues">{{t59}}</a></footer>
+</body></html>

@@ -1,12 +1,14 @@
-# Seesea
+# Seesea · Android 开源输入法
 
-[观看两分钟认识 Seesea](https://lib123sis-lab.github.io/Seesea/Seesea-0.80.mp4) · [支持开发者](https://lib123sis-lab.github.io/Seesea/support.html)
+**简体中文** · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Русский](README.ru.md)
+
+Seesea 是一款基于 Fcitx5 for Android 的开源输入法。你可以切换多种语言和键盘布局，在键盘上直接手写，或用语音输入。拼音、手写识别、语音识别和翻译都在设备上运行。
+
+[官网](https://lib123sis-lab.github.io/Seesea/) · [两分钟认识 Seesea](https://lib123sis-lab.github.io/Seesea/Seesea-0.80.mp4) · [支持开发者](https://lib123sis-lab.github.io/Seesea/support.html)
 
 **[⚡ 官网加速下载](https://lib123sis-lab.github.io/Seesea/#download)　·　[最新正式版 0.80（1722）](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.80-1722)　·　[0.70 用户迁移](https://lib123sis-lab.github.io/Seesea/#migration)**
 
 > 国内用户请优先使用官网。支持并行下载、备用线路和分段校验。GitHub Latest 指向 0.80 正式版。
-
-适用于 Android 的中文输入法，基于 Fcitx5 for Android。拼音、手写、语音识别和翻译在本机运行。开启多端互联后，可以在局域网内手动选择设备发送文件或剪贴板内容。
 
 Android APK 1658.32 MB（1,658,318,706 字节） · Windows EXE 79.72 MB（79,717,326 字节）
 
@@ -40,7 +42,7 @@ Windows EXE 可与 Android 手机和平板双向互传剪贴板内容和文件�
 
 ## 安装
 
-Android 6.0 及以上，ARM64。完整安装包 1647.16 MB，内置离线模型。安装后在系统输入法设置中启用并选择 Seesea。开发包使用独立的 `.debug` 包名，迁移前请先导出备份，确认数据已恢复后再移除旧应用。
+支持 Android 6.0 及以上的 ARM64 设备，安装包已包含离线模型。安装后在系统输入法设置中启用并选择 Seesea。开发包使用独立的 `.debug` 包名，迁移前请先导出备份，确认数据已恢复后再移除旧应用。
 
 ## 从一个小功能开始
 

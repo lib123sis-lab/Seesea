@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="@@lang@@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{t57}}</title>
+<link rel="icon" href="icon.png">
+@@alternates@@
+<link rel="stylesheet" href="language.css">
+<script defer src="language.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;width:min(800px,91%);padding:20px 0 40px;font:16px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#103552;background:#f7fafc;text-align:center}
+a{color:#095b8e;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+a:focus-visible{outline:3px solid #1469a3;outline-offset:3px}
+header,.brand,footer{display:flex;align-items:center}
+header{justify-content:space-between;gap:10px;flex-wrap:wrap}
+.brand{gap:8px;color:#103552;font-weight:700;font-size:23px;letter-spacing:-.7px}
+.brand img{border-radius:10px}
+
+
+
+h1{margin:clamp(30px,6vh,56px) 0 10px;font-size:clamp(28px,6vw,40px);line-height:1.25}
+p{max-width:610px;margin:0 auto;color:#486076;text-wrap:pretty}
+.codes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:26px auto;max-width:712px}
+article{background:#fff;border:1px solid #dce7ee;border-radius:22px;padding:16px;display:flex;flex-direction:column}
+h2{font-size:19px;margin:0 0 12px}
+article a{display:grid;place-items:center;flex:1;border-radius:10px}
+article img{display:block;max-width:100%;max-height:400px;height:auto}
+footer{flex-wrap:wrap;justify-content:center;gap:8px 24px;margin-top:25px;font-size:15px}
+@media(max-width:600px){
+  body{font-size:15px;padding-top:14px}
+  .brand{font-size:20px;gap:6px}
+  .brand img{width:30px;height:30px}
+
+  .codes{grid-template-columns:1fr;max-width:344px;gap:14px;margin:20px auto}
+}
+</style>
+</head>
+<body @@messages@@>
+<header>
+  <a class="brand" href="@@home@@"><img src="icon.png" width="38" height="38" alt="">Seesea</a>
+  @@languages@@
+</header>
+<main>
+  <h1>{{t57}}</h1>
+  <p>{{t63}}</p>
+  <div class="codes">
+    <article><h2>{{t64}}</h2><a href="wechat.png"><img src="wechat.png" alt="{{t68}}"></a></article>
+    <article><h2>{{t65}}</h2><a href="alipay.jpg"><img src="alipay.jpg" alt="{{t69}}"></a></article>
+  </div>
+  <p>{{t66}}</p>
+</main>
+<footer><a href="@@home@@">{{t67}}</a><a href="https://github.com/lib123sis-lab/Seesea/blob/main/@@readme@@">GitHub ↗</a></footer>
+</body>
+</html>

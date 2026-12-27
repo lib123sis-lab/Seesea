@@ -1,9 +1,10 @@
+const labels = document.body.dataset
 document.addEventListener('click',async e=>{
-  const b=e.target.closest('[data-copy]');
+  const b=e.target.closest('button[data-copy]');
   if(!b)return;
-  try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='已复制 ✓'}
-  catch{b.textContent='请长按上方文字复制'}
-  setTimeout(()=>b.textContent='复制 SHA-256',2500);
+  try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent=labels.copied}
+  catch{b.textContent=labels.copyFail}
+  setTimeout(()=>b.textContent=labels.copyLabel,2500);
 });
 
 if ('serviceWorker' in navigator && window.isSecureContext && window.ReadableStream && crypto.subtle) {
@@ -16,11 +17,14 @@ if ('serviceWorker' in navigator && window.isSecureContext && window.ReadableStr
       if (!manifest[name]) continue
       a.href = 'parallel/'+name
       if (a.matches('.download[data-apk]')) {
-        a.firstChild.textContent = '四路加速下载 '
+        a.firstChild.textContent = labels.fastApk + ' '
         document.querySelector('#speed').textContent =
-          '并行获取并校验每个分段。若浏览器无法保存，请选用下方直链。'
+          labels.speed
       } else if (a.hasAttribute('data-parallel')) {
-        if (!a.firstChild.textContent.includes('加速')) a.firstChild.textContent = a.firstChild.textContent.trim() + ' · 加速 '
+        if (!a.dataset.fast) {
+          a.dataset.fast = '1'
+          a.firstChild.textContent = a.firstChild.textContent.trim() + ' · ' + labels.fast + ' '
+        }
       }
     }
   }

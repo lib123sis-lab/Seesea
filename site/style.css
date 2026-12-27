@@ -75,3 +75,33 @@ section:not(.hero){margin-top:26px}
 .mirrors a{font-size:14px;background:#edf6fc;padding:9px 12px;border-radius:9px;overflow-wrap:anywhere}
 .mirrors a:hover{background:#d6ecf9}
 .grid article>.note{font-size:14px;margin-bottom:12px}
+
+.tag{letter-spacing:.45px}
+.download{flex-wrap:wrap;column-gap:12px}
+.download span,.list span{font-variant-numeric:tabular-nums}
+footer{flex-wrap:wrap;gap:12px}
+.row svg,small{flex-shrink:0}
+.download,.list article>a,.row{overflow-wrap:anywhere}
+@media(max-width:900px){.list article>a{flex-wrap:wrap}}
+@media(max-width:720px){
+  nav{height:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 2px;padding:14px 0}
+  nav .brand{grid-area:1/1/2/3;justify-self:start}
+  nav .languages{grid-area:1/2/2/4;justify-self:end}
+  nav>a:not(.brand){text-align:center;line-height:30px;font-size:clamp(12px,3.3vw,14px)}
+  .download{padding:12px 14px}
+  .download span{font-size:12px}
+  .row{gap:8px}
+  small{font-size:12px;padding:3px 6px}
+}
+@media(max-width:390px){.row h3{font-size:16px}.more{font-size:14px}}
+
+@media(min-width:721px) and (max-width:920px){nav{gap:16px}.grid article{padding:20px}.row{flex-wrap:wrap}.hero{padding:30px 4%}}
+@media(max-width:460px){.row{flex-wrap:wrap}.download span{overflow-wrap:normal}}
+
+html{overflow-wrap:anywhere}
+.row{flex-wrap:wrap}
+.row h3{flex:1 1 130px}
+.intro{min-width:0}
+.intro .more{display:inline-block;margin-top:12px}
+.list article>a{flex-wrap:wrap}
+#download .download span{max-width:100%;overflow-wrap:break-word}
