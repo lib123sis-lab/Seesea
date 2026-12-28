@@ -1,8 +1,8 @@
 """Build all public languages from the same release assets, before Pages can deploy."""
+import hashlib
 import html
 import json
 import re
-import shutil
 
 LANGUAGES = {
     'zh-CN': '简体中文', 'zh-TW': '繁體中文', 'en': 'English', 'ja': '日本語',
@@ -79,21 +79,21 @@ def check_readme(md, name, files):
         raise ValueError(f'Stale download size for {key} in {name}')
 
 
-def subtitle_times(text, name):
-    blocks = re.split(r'\n[ \t]*\n', text.strip())
-    if blocks[0] != 'WEBVTT' or len(blocks) < 2:
-        raise ValueError('Missing captions in ' + name)
-    times = []
-    for block in blocks[1:]:
-        timing, _, caption = block.partition('\n')
-        if not re.fullmatch(r'[\d:.]+ --> [\d:.]+', timing) or not caption.strip() or '-->' in caption:
-            raise ValueError('Invalid or empty caption in ' + name)
-        times.append(timing)
-    return times
+def publish_media(root, out, name):
+    # Replacing a film or poster within a release must invalidate only that asset.
+    source = root / name
+    if not source.is_file() or not source.stat().st_size:
+        raise ValueError('Missing localized media ' + name)
+    digest = hashlib.sha256()
+    with source.open('rb') as src, (out / name).open('wb') as dst:
+        while chunk := src.read(1024 * 1024):
+            digest.update(chunk)
+            dst.write(chunk)
+    return f'{name}?v={TAG}-{digest.hexdigest()[:12]}'
 
 
 def render_pages(root, out, translations, context, files):
-    times = None
+    credits = publish_media(root, out, 'film-credits.txt')
     for lang, strings in translations.items():
         labels = context[lang]
         if labels['version'] != TAG:
@@ -102,17 +102,6 @@ def render_pages(root, out, translations, context, files):
         readme = 'README' + ext + '.md'
         movie = FILM + ext + '.mp4'
         poster = 'film-poster' + ext + '.jpg'
-        vtt = FILM + (ext or '.zh') + '.vtt'
-        for name in [movie, poster, vtt]:
-            path = root / name
-            if not path.is_file() or not path.stat().st_size:
-                raise ValueError('Missing localized media ' + name)
-            shutil.copyfile(path, out / name)
-        text = (root/vtt).read_text(encoding='utf8')
-        cues = subtitle_times(text, vtt)
-        if times and cues != times:
-            raise ValueError('Subtitle timeline differs in ' + vtt)
-        times = cues
         md = (root.parent/readme).read_text(encoding='utf8')
         required = [TAG, movie, files['apk']['url'], files['exe']['url']]
         required += ['(README' + suffix(item) + '.md)' for item in LANGUAGES if item != lang]
@@ -121,12 +110,11 @@ def render_pages(root, out, translations, context, files):
                 raise ValueError(f'Missing {item} in {readme}')
         check_readme(md, readme, files)
         labels.update(lang=lang, home=filename('index',lang), support=filename('support',lang),
-                      readme=readme, movie=movie+'?v='+TAG, poster=poster+'?v='+TAG)
+                      readme=readme, credits=credits, movie=publish_media(root, out, movie),
+                      poster=publish_media(root, out, poster))
         labels['messages'] = ' '.join(
             'data-' + re.sub(r'([A-Z]+)',lambda m:'-'+m[1].lower(),k) + '="' + html.escape(strings[k]) + '"'
             for k in MESSAGES).replace('data-copy=', 'data-copy-label=')
-        labels['track'] = (f'<track kind="captions" src="{vtt}?v={TAG}" srclang="{lang}" '
-                           f'label="{LANGUAGES[lang]}"' + (' default' if ext else '') + '>')
         for page in ['index','support']:
             source = root/(page + ('.template' if ext else '') + '.html')
             template = source.read_text(encoding='utf8')

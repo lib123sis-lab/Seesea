@@ -1,0 +1,23 @@
+Seesea overview films · Audio credits
+
+Music
+Franz Liszt, Hungarian Rhapsody No. 2, excerpt from the fast section.
+The films retain the music from the original Seesea overview.
+
+English edition · Seesea-overview.en.mp4
+The French line in the travel translation demo was synthesized with
+Piper fr_FR-siwis-medium and mixed with the original soundtrack.
+The other seven language editions retain their original audio.
+
+Voice model
+https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/siwis/medium/MODEL_CARD
+
+Training dataset
+Junichi Yamagishi, Pierre-Edouard Honnet, Philip Garner and Alexandros Lazaridis.
+The SIWIS French Speech Synthesis Database, 2016. University of Edinburgh, 2017.
+https://doi.org/10.7488/ds/1705
+https://datashare.is.ed.ac.uk/handle/10283/2353
+
+Dataset license
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
