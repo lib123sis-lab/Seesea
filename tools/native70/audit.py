@@ -121,8 +121,8 @@ def main():
     verify_jni_inputs("sources", ROOT / "app/src/main/cpp")
     expected = LOCK["arm64"]
     require(RETIRED.isdisjoint(expected), "Retired native library in current lock")
-    require(len(expected) == 29, "Unexpected ARM64 inventory")
-    require({"libonnxruntime.so", "libonnxruntime4j_jni.so", "libsherpa-onnx-jni.so"} <= expected.keys(),
+    require(len(expected) == 30, "Unexpected ARM64 inventory")
+    require({"libseesea_edit.so", "libonnxruntime.so", "libonnxruntime4j_jni.so", "libsherpa-onnx-jni.so"} <= expected.keys(),
             "Missing inference library in current lock")
     inputs = {}
     for source in ("app/src/main", "tools/full-voice"):
