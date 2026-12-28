@@ -2732,7 +2732,7 @@ f9d184f0c86e2dc1155c3a1f29598e9c21277fcf1712e2a05680258f746f2d07  app/src/test/j
 20f819b9b1f6b339ba8fbeab39b66a905fdcb2a7a5628377e3ea55109f7bf5aa  app/src/test/java/org/fcitx/fcitx5/android/data/ranking/LearningMemoryRecoveryTest.kt
 41343d41868faa7e58b59e9babfb81b3a59741d7ec5150d9331ef354e2576649  app/src/test/java/org/fcitx/fcitx5/android/data/ranking/LearningMemoryTest.kt
 1a190b23432b13e968cadc034c6e4b5b0c3b2c22381b501c94d70fcdb9075f77  app/src/test/java/org/fcitx/fcitx5/android/data/ranking/LearningRecordsTest.kt
-c7c6725be3971567cfe7c935a5ba8135fb3beb8f2750dfcf4ef00f5b1cd2b1be  app/src/test/java/org/fcitx/fcitx5/android/data/ranking/NegativeLearningTest.kt
+820a8920c95e7f67efe4d311ea65df8828d7a6ac09f8c545189ba3a3dfd013fe  app/src/test/java/org/fcitx/fcitx5/android/data/ranking/NegativeLearningTest.kt
 c1b48e2228bd48288c20cd75b9d00a77fc5f8499ccf11769df3c0b7e2d473684  app/src/test/java/org/fcitx/fcitx5/android/data/ranking/NegativeSignalTest.kt
 f5012e5965b6ed0b9cc1a47cda4ea10d7cdf454d7cf51ee506f3410ae68e21c4  app/src/test/java/org/fcitx/fcitx5/android/data/ranking/SyllableAlignerTest.kt
 d0881912da0d6a9ad593d591a4c0d994548841fa635089bad15f69419356ff2c  app/src/test/java/org/fcitx/fcitx5/android/data/ranking/TestLearningMemoryStorage.kt

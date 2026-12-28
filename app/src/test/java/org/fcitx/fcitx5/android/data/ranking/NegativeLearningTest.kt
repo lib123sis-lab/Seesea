@@ -54,7 +54,7 @@ class NegativeLearningTest {
         assertEquals(3.0, cold.entries().single().count, 1e-9)
     }
 
-    @Test fun oldSkipsExpireAndReselectionDoesNotReviveStaleCounts() {
+    @Test fun oldSkipsExpireButSelectionsRetainCountAndPriority() {
         val ranker = ranker()
         val ready = java.util.concurrent.CountDownLatch(1)
         ranker.preloadForNineKey { ready.countDown() }
@@ -63,14 +63,18 @@ class NegativeLearningTest {
         repeat(4) { ranker.recordSkip("xing", "行") }
         assertTrue(ranker.skipPenalty("xing", "行") < 0)
         now += 365L * 86_400_000
-        assertTrue(ranker.wordsForCode("xing").isEmpty())
-        assertEquals(null, ranker.repeatedSelection("xing", listOf("星")))
+        assertEquals(listOf("星"), ranker.wordsForCode("xing"))
+        assertEquals("星", ranker.repeatedSelection("xing", listOf("星")))
         assertEquals(0.0, ranker.skipPenalty("xing", "行"), 0.0)
         ranker.recordSkip("xing", "行")
         assertEquals(1, ranker.skipCount("xing", "行"))
         ranker.record("星", "xing", Kind.SELECT)
-        assertTrue(ranker.entries().single().count < 1.01)
-        assertEquals(null, ranker.repeatedSelection("xing", listOf("星")))
+        assertEquals(11.0, ranker.entries().single().count, 1e-9)
+        assertEquals("星", ranker.repeatedSelection("xing", listOf("星")))
+    }
+
+    @Test fun deletingNewSelectionsStillRemovesThem() {
+        val ranker = ranker()
         repeat(3) {
             ranker.record("星", "xing", Kind.SELECT)
             ranker.noteDeletedAfterCommit("星", "xing")
