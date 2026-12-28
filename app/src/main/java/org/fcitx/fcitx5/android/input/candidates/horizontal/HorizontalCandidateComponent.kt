@@ -5,6 +5,8 @@
 
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
+import org.fcitx.fcitx5.android.input.candidates.PinyinSpill
+
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 
 import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
@@ -441,8 +443,6 @@ class HorizontalCandidateComponent :
     }
     private var lastCommittedSegment = ""
     private var lastCommittedCode = ""
-
-    private val spellChipColor = 0xFFF43146.toInt()
 
     private val enhancementPrefs
         get() = context.getSharedPreferences(CandidateEnhancements.PREF_FILE, Context.MODE_PRIVATE)
@@ -906,7 +906,7 @@ class HorizontalCandidateComponent :
                 super.onBindViewHolder(holder, position)
                 val index = holder.idx
                 val expected = holder.text
-                // 三.1: typed chips are drawn with a short prefix + type color; `expected` stays
+                // 三.1: typed chips are drawn with a short prefix; `expected` stays
                 // raw so tap, pin, favorite and the expanded window never see the prefix.
                 val type = ranking.chipTypeOf(index, expected)
                 val displayed = candidateText(index, expected)
@@ -919,20 +919,11 @@ class HorizontalCandidateComponent :
                 } else CandidateChipTypes.decorate(
                     CandidateSyllableText.ellipsize(displayed), type
                 )
-                val textColor = if (type == CandidateChipType.SPELL) {
-                    // G6：置信度越高越实（1.0/0.8/0.5 → 100%/91%/80% 不透明度），
-                    // 让「同音节」和「模糊音」建议一眼可辨；文本、前缀与点击行为都不变。
-                    val alpha = ((0.55 + 0.45 * ranking.chipConfidenceOf(index)) * 255).toInt().coerceIn(0, 255)
-                    (spellChipColor and 0x00FFFFFF) or (alpha shl 24)
-                } else {
-                    theme.barInk
-                }
                 holder.ui.text.paint.isFakeBoldText = false
-                holder.ui.text.setTextColor(ThemeManager.prefs.fontInk(textColor))
+                holder.ui.text.setTextColor(ThemeManager.prefs.fontInk(theme.barInk))
                 if (type != CandidateChipType.NORMAL) {
                     val label = StripPresentation.chipTypeLabelRes(type)?.let { context.getString(it) }
-                    // G6：纠错 chip 把置信度同时写进无障碍描述（拼写建议 置信度 80%），
-                    // 与上面的透明度强弱互补。
+                    // Keep correction confidence available to screen readers without tinting the candidate.
                     val strength = if (type == CandidateChipType.SPELL) {
                         "置信度${(ranking.chipConfidenceOf(index) * 100).toInt()}%"
                     } else {
@@ -1650,6 +1641,8 @@ class HorizontalCandidateComponent :
             }
         }
         // Shortcuts, decoded sentences and auxiliary words can enter after engine filtering.
+        if (!englishMode && !doublePinyin && !t9EnglishActive() && local.isEmpty())
+            entries.removeSpills(panelPreedit)
         entries.removeHidden()
         if (panelPreedit.length >= 6 && !englishMode && !t9EnglishActive() && local.isEmpty() &&
             !emailShown && !preeditHadCommittedPart && arithmeticOffer == null &&
@@ -1957,6 +1950,14 @@ class HorizontalCandidateComponent :
             UserCandidateRanker.get(context).selectionSlots(lastCode) {
                 it in entries.words || it in texts
             } else null
+        // Resolve aliases against the entire spelling index, not just the frequent phrases.
+        if (canCheckSegments && !doublePinyin && !preeditHadCommittedPart && paging.stripPage == 0 &&
+            panelPreedit.length in 4..40 && arithmeticOffer == null) {
+            val key = org.fcitx.fcitx5.android.data.lexicon.canonicalPinyin(panelPreedit)
+            if (key != panelPreedit || texts.any { PinyinSpill.matches(it, panelPreedit) }) {
+                ranking.recoverReading(entries, key, frame)
+            }
+        }
         if (slots != null) entries.restoreSelections(slots.first, slots.visible, texts, nativeIndices, HiddenCandidates::isHidden)
         // The literal-syllable and stable passes can move a semantic emoji
         // behind every Han character. Retain the original commit ticket.
@@ -1967,6 +1968,8 @@ class HorizontalCandidateComponent :
             if (index > slot) entries.promote(index, slot)
         }
         // Late spelling, personal and stable-strip promotions can introduce new words.
+        if (!englishMode && !doublePinyin && !t9EnglishActive() && local.isEmpty())
+            entries.removeSpills(panelPreedit)
         entries.removeHidden()
         if (NineKeyScript.isTraditional && !englishMode && !t9EnglishActive() && local.isEmpty()) {
             entries.dedupeMixedScript(::candidateText)

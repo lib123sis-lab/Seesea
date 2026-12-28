@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.lexicon
 
+/** Only the umlaut omitted in standard spelling, never n/l + ü. */
+internal fun canonicalPinyin(code: String): String {
+    if ('v' !in code) return code
+    return buildString(code.length) {
+        for ((i, c) in code.withIndex())
+            append(if (c == 'v' && i > 0 && code[i - 1] in "jqxy") 'u' else c)
+    }
+}
+
 /** Full, initial and mixed pinyin lookup. No per-key dictionary IO. */
 internal class MixedReadingIndex(rows: Sequence<String>) {
     private class Phrase(val word: String, val parts: List<String>) {
@@ -44,8 +53,16 @@ internal class MixedReadingIndex(rows: Sequence<String>) {
 
     data class Hit(val word: String, val typo: Boolean)
 
+    fun exact(key: String): String? {
+        if (key.length !in 3..40) return null
+        return onset[pair(key[0], key[1])]?.firstOrNull { it.full == key }?.word
+    }
+
     fun lookup(code: String, correct: Boolean): List<Hit> {
         if (code.length !in 3..40 || code.any { it !in 'a'..'z' }) return emptyList()
+        // ü after j/q/x/y is written u. Try the literal spelling before any typo search.
+        val folded = canonicalPinyin(code)
+        if (folded != code) lookup(folded, false).takeIf { it.isNotEmpty() }?.let { return it }
         val bucket = buckets[code.first()] ?: return emptyList()
         val prefix = onset[pair(code[0], code[1])].orEmpty()
         val hits = ArrayList<Hit>(3)

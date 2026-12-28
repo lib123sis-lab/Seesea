@@ -3,31 +3,17 @@ package org.fcitx.fcitx5.android.data.ranking
 
 import org.fcitx.fcitx5.android.data.ranking.LearnedWordIndex.Key
 import org.fcitx.fcitx5.android.data.ranking.LearnedWordIndex.Row
-import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.min
-import kotlin.math.pow
 
 /** Frequency affects ranking across related codes. Only direct taps reserve exact-code slots. */
 internal object LearnedCandidateScoring {
-    private const val HOUR_MS = 3_600_000.0
-    private const val DAY_MS = 24 * HOUR_MS
     private const val TIER_STEPS = 4.0
 
-    // Writes retain exact counts on the first day. Ranking decays continuously from the last use.
-    fun effectiveCount(row: Row, now: Long): Double = decayedCount(row, now, keepFirstDay = true)
-
-    private fun decayedCount(row: Row, now: Long, keepFirstDay: Boolean): Double {
-        val days = (now - row.lastUsedMs).coerceAtLeast(0L) / DAY_MS
-        if (keepFirstDay && days < 1.0) return row.count
-        return row.count * 0.5.pow(days / UserCandidateRanker.DECAY_HALF_LIFE_DAYS)
-    }
-
-    class Batch(private val candidates: List<String>, private val now: Long) {
+    class Batch(private val candidates: List<String>) {
         private class Usage {
             var count = 0.0
-            var lastUsed = Long.MIN_VALUE
         }
 
         private val usage = HashMap<String, Usage>(candidates.size * 2).apply {
@@ -41,8 +27,7 @@ internal object LearnedCandidateScoring {
                 for (key in keys) {
                     val item = usage[key.word] ?: continue
                     val row = index.rows[key] ?: continue
-                    item.count += decayedCount(row, now, keepFirstDay = false)
-                    item.lastUsed = maxOf(item.lastUsed, row.lastUsedMs)
+                    item.count += row.count
                 }
             }
         }
@@ -50,10 +35,8 @@ internal object LearnedCandidateScoring {
         fun boosts() = DoubleArray(candidates.size) { i ->
             val item = usage.getValue(candidates[i])
             if (item.count <= 0.0) return@DoubleArray 0.0
-            val last = if (item.lastUsed == Long.MIN_VALUE) now else item.lastUsed
-            val ageHours = (now - last).coerceAtLeast(0L) / HOUR_MS
-            var score = 1.2 * ln(1.0 + item.count) +
-                0.6 * exp(-ageHours / UserCandidateRanker.RECENCY_HALF_LIFE_HOURS)
+            // Preserve the original fresh score regardless of time since selection.
+            var score = 1.2 * ln(1.0 + item.count) + 0.6
             if (item.count <= 1.0) score = min(score, UserCandidateRanker.SINGLE_USE_MAX_BOOST)
             score.coerceIn(0.0, UserCandidateRanker.MAX_BOOST)
         }
@@ -95,7 +78,7 @@ internal object LearnedCandidateScoring {
         var visibleTime = Long.MIN_VALUE
         for (key in keys) {
             val row = rows[key] ?: continue
-            val taps = row.recentTaps(now)
+            val taps = row.taps
             if (taps <= 0 || !eligible(key.word)) continue
             if (taps >= 2 && row.lastTapMs >= firstTime) {
                 firstTime = row.lastTapMs

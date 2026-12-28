@@ -134,7 +134,7 @@ internal class TranslationClient(
             power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE)
     }
 
-    fun request(from: Int, to: Int, text: String, styleOverride: Int? = null) {
+    fun request(from: Int, to: Int, text: String, styleOverride: Int? = null, dictation: Boolean = false) {
         cancel()
         if (text.length > HyPrompt.DOCUMENT_LIMIT) return done(null,R.string.hy_too_long)
         busy = true
@@ -158,7 +158,9 @@ internal class TranslationClient(
                     if (part.literal || (!rewrite && HyDocument.alreadyTarget(part.text, tag, HyPrompt.languages.getOrNull(from)))) { out.append(part.text); continue }
                     val prompt = withContext(Dispatchers.IO) {
                         val matches = if (rewrite) emptyList() else terms(part.text)
-                        HyPrompt.build(from,to,part.text,matches,documentStyle)
+                        if (dictation && matches.isEmpty() && part.text.length <= 160)
+                            HyPrompt.dictation(from, to, part.text)
+                        else HyPrompt.build(from,to,part.text,matches,documentStyle)
                     }
                     val value = cache[prompt] ?: run {
                         if (out.isNotEmpty() && conserving()) delay(240)

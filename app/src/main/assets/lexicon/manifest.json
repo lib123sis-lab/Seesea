@@ -6,18 +6,18 @@
     "personal-vocabulary": 1004,
     "common-readings": 3393,
     "hotwords": 454,
-    "verified-vocabulary": 2987,
+    "verified-vocabulary": 2988,
     "music-vocabulary": 5466
   },
   "overlayTiers": {
     "A": 286,
-    "B": 3171,
+    "B": 3172,
     "C": 303,
     "D": 7774,
     "E": 2332
   },
   "overlayDuplicates": 156,
-  "uniqueOverlay": 13866,
+  "uniqueOverlay": 13867,
   "aliases": [
     [
       "233354",
@@ -49,12 +49,12 @@
     ]
   ],
   "rejected": [],
-  "compactRows": 9612,
+  "compactRows": 9613,
   "originalRows": 219379,
   "originalUnique": 219375,
-  "keys": 149486,
-  "fullRows": 222669,
-  "bytes": 5112325,
+  "keys": 149487,
+  "fullRows": 222670,
+  "bytes": 5112352,
   "inputs": {
     "usr/share/fcitx5/pinyin/t9-full.txt": "e96dd918c6b5bfa92ebf8d1c34d4250e95ee5ca1bce1a71f582b4158a3fbd2ec",
     "ranking/jieba-pos.tsv": "a7954c568a5b3df3a3115f8a20b287db18b1e6dcfbcffcac68c24427e54854ba",
@@ -62,11 +62,11 @@
     "dictionaries/personal-vocabulary.tsv": "dda6a326c7ef29f8f7dd2664c3b63ba19651ea2eb69dba35b75e49bc22f3d210",
     "dictionaries/common-readings.tsv": "470ef61dbcacaf53d544f2a80e2f467bee9e21badadc2d60fb515e400ac58c86",
     "dictionaries/hotwords.tsv": "418f40ad55568f2bd3a777ab0871cc02a8e1a742f091ea167a311acbbfdc98a7",
-    "dictionaries/verified-vocabulary.tsv": "b22bcb6794f154ac9c65b0cd0f557a1723c5b3e2b93f30324025b895b03f998a",
+    "dictionaries/verified-vocabulary.tsv": "6c1c2a0c93364a24c80cdb056638af84b8283d3eac258daa687932645e4e565d",
     "dictionaries/music-vocabulary.tsv": "34b607834762109b38637fb1b090df3b57302db87d8a5f855ae28187c44e024c"
   },
   "outputs": {
-    "full.slx": "8b59fd312c1758a2d67442f694bf083ab2e7edad729a74c2c64fa090b06bc195",
-    "readings.tsv": "c19894f2407fa8d9456fb83bdbbfaf8c2ee8e8e32ff42f89c5c3b6ee7044c4a5"
+    "full.slx": "514e6e1edcff2e7d7b74fbc6ded1f15939cde0aa276e1c3e1261eeb1dbe28791",
+    "readings.tsv": "3ef1f1cc1093af22cd1764acb664b7048fc8fb59abbe82b93f695da85d5e1655"
   }
 }

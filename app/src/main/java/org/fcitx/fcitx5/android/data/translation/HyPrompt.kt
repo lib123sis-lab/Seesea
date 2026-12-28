@@ -45,6 +45,12 @@ internal object HyPrompt {
         else -> 0
     }
 
+    fun dictation(from: Int, to: Int, text: String): String {
+        require((from == 0 && to == 1 || from == 1 && to == 0) && text.length in 1..LIMIT)
+        val instruction = if (to == 1) "只译成英文：" else "只译成自然简洁的中文："
+        return "<｜hy_begin▁of▁sentence｜><｜hy_User｜>$instruction\n${literal(text)}<｜hy_Assistant｜>"
+    }
+
     fun build(source: Int, target: Int, text: String, terms: List<Pair<String, String>>,
               style: Int? = null, plain: Boolean = false): String {
         val rewrite = source == target

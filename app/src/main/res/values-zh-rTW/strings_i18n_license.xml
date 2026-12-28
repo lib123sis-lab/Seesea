@@ -47,4 +47,13 @@
     <string name="i18n_license_rime_note">輸入詞庫由 iDvel/rime-ice 的 base 與 ext 詞表合併，詞頻校準使用 jieba（MIT）。對應原始碼可從上文網址取得，GPL-3.0 全文如下。</string>
 
 
+    <string name="i18n_license_dictation_title">Qwen3-0.6B Dictation Polish</string>
+    <string name="i18n_license_dictation_summary">離線語音整理</string>
+    <string name="i18n_license_dictation_note">liangyue36 · v8b，校準量化為 Q4_K_M</string>
+    <string name="i18n_license_youmo_title">youmo-ime</string>
+    <string name="i18n_license_youmo_summary">手寫聯合辨識</string>
+    <string name="i18n_license_youmo_note">Sraw · 字形與筆跡雙模型，2026-12-14</string>
+    <string name="i18n_license_inkplanes_title">scikit-image</string>
+    <string name="i18n_license_inkplanes_summary">筆跡圖像特徵</string>
+    <string name="i18n_license_inkplanes_note">筆跡細化</string>
 </resources>

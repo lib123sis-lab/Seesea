@@ -1,0 +1,37 @@
+youmo-ime handwriting models, 2026-12-14
+
+Recognizers for all 8,105 characters of the 通用规范汉字表 (Unihan kTGH), the 292 other characters
+handwriting-models-20261015b read (traditional forms and parts), and its 100 letters, digits and
+punctuation marks: 8,497 classes. Trained by this fork on synthetic data only; no real handwriting was
+trained on. CASIA was used to evaluate and to pick the path recognizer's checkpoint, never to train.
+
+  char_image.ort   one character, its image planes (9 x 64 x 64) -> 8497 logits
+                   (VGG-style CNN, synth v3 strokes + 16 fonts at 0.75, 40 epochs of 593,100)
+  char_path.ort    one character, its pen path (1 x T x 7)       -> 8497 logits
+                   (conv + 3-layer bidirectional LSTM 256, synth v4, fonts 0.5, drop 0.2, epoch 20 of 40)
+  chars.txt        the classes, in order
+  prior.data       each class's log frequency, float32 little-endian: 20261015b's for its classes; for the
+                   others the share of the pinyin engine's unigram mass on the character (-17 where none:
+                   844 of the 1,334 new, put first only where the ink is clear)
+
+Stroke data: Make Me a Hanzi's medians (Arphic Public License), and AnimCJK's (graphicsZhHans.txt,
+graphicsZhHant.txt at 5bcfadee, Arphic Public License) for 304 + 9 characters Make Me a Hanzi lacks; the
+rest (935 of the 8,105) only as fonts' glyphs traced into strokes. Fonts: the 16 OFL handwriting fonts of
+20261015b; for a character fewer than 6 of them have, also TW-Kai 98_1 (Ministry of Digital Affairs,
+CNS11643; OFL 1.1), LXGW ZhenKai Slab GB 0.828 and Zhuque Fangsong 0.212 (both OFL 1.1).
+
+Made as 20261015b was: PyTorch -> ONNX -> onnxruntime 1.30.0's ORT (Fixed, arm) -> saved back to ONNX
+unoptimized -> quantize.py (attached: Gemm as MatMul, dynamic int8 per channel on MatMul and LSTM,
+convolutions float32) -> onnxruntime 1.30.0's convert_onnx_models_to_ort (--optimization_style Fixed
+--target_platform arm). Desktop (Apple M6), one thread: image 4.96 ms (20261015b 4.54), path 2.65 ms (2.56).
+
+CASIA, the 51 writers never used to pick a checkpoint (67,599 characters of their test sentences, the
+characters 20261015b reads): read as sentences with the pinyin engine's word model (ime-eval handwriting,
+ink weight 1.0) 91.00% final (20261015b 91.43%), 84.67% as each character is written (85.14%), the
+last in the first ten 95.64% (95.70%); ink alone 73.99% first (74.65%). The 1,334 characters new here, in
+synthetic ink (Make Me a Hanzi / AnimCJK medians, or AR PL UKai's glyphs traced, a font not trained on):
+99.50% and 97.70% first.
+643539dd12f94472bf4d21b7da8e388c9e50c4dc88c1f046ac8da18a9539d4bd  char_image.ort
+de7f487e8cfdad6a8b94083b2a7c8332830f419b3937dd7824994c753d10e813  char_path.ort
+bb331554815a0d75d43ff2e0fe6056ea0f27d60d5e538aed1e01770cf2d52b17  chars.txt
+81c21e14dabd4d63f42d818023b656ad853012382ca3b45f9e14853da10bf50c  prior.data

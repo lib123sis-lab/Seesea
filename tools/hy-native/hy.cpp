@@ -43,7 +43,11 @@ struct Engine {
         mp.progress_callback = progress;
         if (fd >= 0) {
             struct stat st{};
+#ifdef VOICE_EDIT_BYTES
+            constexpr int64_t size = VOICE_EDIT_BYTES;
+#else
             constexpr int64_t size = 398068896;
+#endif
             if (offset < 0 || offset % 4 || fstat(fd, &st) || st.st_size < size || offset > st.st_size - size)
                 throw std::runtime_error("Invalid model range");
             const int copy = dup(fd);
@@ -150,7 +154,11 @@ int main(int argc, char** argv) {
 }
 #else
 #include <jni.h>
+#ifdef VOICE_EDIT_BYTES
+#define JNI_METHOD(fn) Java_org_fcitx_fcitx5_android_input_voice_SpeechEditNative_##fn
+#else
 #define JNI_METHOD(fn) Java_org_fcitx_fcitx5_android_data_translation_HyNative_##fn
+#endif
 static std::string bytes(JNIEnv* env, jbyteArray data) {
     std::string s(env->GetArrayLength(data), 0);
     env->GetByteArrayRegion(data, 0, s.size(), reinterpret_cast<jbyte *>(s.data()));

@@ -18,7 +18,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.fcitx.fcitx5.android.data.ranking.LearnedCandidateScoring.SelectionSlots
-import org.fcitx.fcitx5.android.data.ranking.LearnedCandidateScoring.effectiveCount
 
 /**
  * R1: per-user candidate boosting core.
@@ -33,7 +32,7 @@ import org.fcitx.fcitx5.android.data.ranking.LearnedCandidateScoring.effectiveCo
  * - The in-memory map is the source of truth. Mutations happen on the caller thread (normally the
  *   main thread); disk writes are serialized on a single-thread executor and atomically replace
  *   the file via a temporary file + rename.
- * - Recency and frequency are combined with a 30-day half-life, and a single selection is capped
+ * - Frequency is retained across sessions, and a single selection is capped
  *   so it can never jump a candidate by more than [SINGLE_USE_MAX_BOOST] (0.6).
  */
 class UserCandidateRanker(
@@ -205,7 +204,7 @@ class UserCandidateRanker(
             applyRecordLocked(primary, kind, now)
             if (kind == Kind.SELECT && normalizedWord.all { it in '一'..'鿿' }) {
                 rows[primary]?.let { row ->
-                    row.taps = minOf(255, row.recentTaps(now) + 1)
+                    row.taps = minOf(255, row.taps + 1)
                     row.lastTapMs = now
                     index.rememberTap(normalizedWord, row)
                 }
@@ -287,7 +286,7 @@ class UserCandidateRanker(
                 Kind.UNDO -> mem.penalize(pkg, word, 1.0, now)
 
                 // FORGET halved the ranker row; mirror as a half-strength penalty so the memory
-                // layer decays at the same rhythm instead of being wiped.
+                // layer retains its count until the user changes it.
                 Kind.FORGET -> mem.penalize(pkg, word, 0.5, now)
             }
         }
@@ -299,7 +298,7 @@ class UserCandidateRanker(
             Kind.SELECT -> {
                 if (row == null) index.addRowLocked(key, Row(1.0, now))
                 else {
-                    row.count = effectiveCount(row, now) + 1.0
+                    row.count = row.count + 1.0
                     row.lastUsedMs = now
                 }
             }
@@ -307,7 +306,7 @@ class UserCandidateRanker(
             Kind.AUTO_COMMIT -> {
                 if (row == null) index.addRowLocked(key, Row(0.5, now))
                 else {
-                    row.count = effectiveCount(row, now) + 0.5
+                    row.count = row.count + 0.5
                     row.lastUsedMs = now
                 }
             }
@@ -606,7 +605,7 @@ class UserCandidateRanker(
     }
 
     private fun boostsFor(candidates: List<String>, code: String, now: Long): DoubleArray {
-        val batch = LearnedCandidateScoring.Batch(candidates, now)
+        val batch = LearnedCandidateScoring.Batch(candidates)
         synchronized(lock) { batch.collect(index, code) }
         return batch.boosts()
     }
@@ -632,7 +631,7 @@ class UserCandidateRanker(
                 val row = rows[key] ?: return 0.0
                 if (row.count < 2.0) return 0.0
                 val ignored = activeSkips(skips[key], now)
-                return effectiveCount(row, now).coerceAtMost(24.0) / (1.0 + ignored * 0.25)
+                return row.count.coerceAtMost(24.0) / (1.0 + ignored * 0.25)
             }
             for ((word, full) in readings) {
                 if (word in excluded) continue
@@ -677,8 +676,8 @@ class UserCandidateRanker(
                 val row = rows[key] ?: continue
                 // Aggregate usage also contains imports, joined fragments and aliases.
                 // Only real repeated choices may lock out full readings.
-                if (row.recentTaps(now) < 2 || key.word !in candidates) continue
-                val score = effectiveCount(row, now) / (1.0 + activeSkips(skips[key], now) * 0.25)
+                if (row.taps < 2 || key.word !in candidates) continue
+                val score = row.count / (1.0 + activeSkips(skips[key], now) * 0.25)
                 if (score < 1.5 || score < count) continue
                 if (score > count || row.lastUsedMs > latest) {
                     best = key.word
@@ -701,7 +700,7 @@ class UserCandidateRanker(
             keys.asSequence()
                 .mapNotNull { key ->
                     val row = rows[key] ?: return@mapNotNull null
-                    val score = effectiveCount(row, now)
+                    val score = row.count
                     if (score < 0.05) null else Triple(key.word, score, row.lastUsedMs)
                 }
                 .sortedWith(compareByDescending<Triple<String, Double, Long>> { it.second }
@@ -1044,12 +1043,6 @@ class UserCandidateRanker(
 
         /** 257: hard cap of records per file write, bounding the unsaved window on busy devices. */
         const val WRITE_BATCH_SIZE = 20
-
-        /** A stored count loses half its weight every this many days. */
-        const val DECAY_HALF_LIFE_DAYS = 30.0
-
-        /** Bonus for a very recent selection decays with this half-life. */
-        const val RECENCY_HALF_LIFE_HOURS = 72.0
 
         /** A single selection may never boost more than this. */
         const val SINGLE_USE_MAX_BOOST = 0.6

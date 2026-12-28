@@ -48,4 +48,13 @@
     <string name="i18n_license_rime_note">The input lexicon merges the base and ext tables from iDvel/rime-ice; word frequencies are calibrated with jieba (MIT). The corresponding source is available at the URL above; the GPL-3.0 text follows.</string>
 
 
+    <string name="i18n_license_dictation_title">Qwen3-0.6B Dictation Polish</string>
+    <string name="i18n_license_dictation_summary">Offline dictation editing</string>
+    <string name="i18n_license_dictation_note">liangyue36 · v8b, calibrated Q4_K_M</string>
+    <string name="i18n_license_youmo_title">youmo-ime</string>
+    <string name="i18n_license_youmo_summary">Handwriting ensemble</string>
+    <string name="i18n_license_youmo_note">Sraw · Image and stroke models, 2026-12-14</string>
+    <string name="i18n_license_inkplanes_title">scikit-image</string>
+    <string name="i18n_license_inkplanes_summary">Raster features</string>
+    <string name="i18n_license_inkplanes_note">Skeleton thinning</string>
 </resources>

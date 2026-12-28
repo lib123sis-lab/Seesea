@@ -121,4 +121,3 @@ build('B','b',12,1152,set())
 if (work / 'c').exists():
     build('D','c',11,880,set())
     build('C','c',11,880,drop)
-

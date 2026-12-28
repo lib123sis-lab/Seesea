@@ -32,7 +32,7 @@ internal object VoiceRulePunctuator {
 
     private val terminal = "。！？!?…；;，,、：:\n"
     private val questionEndings = listOf(
-        "吗", "呢", "吧", "么", "嘛", "没有", "是不是", "对不对", "好不好", "行不行",
+        "吗", "呢", "对吧", "是吧", "好吧", "了吧", "么", "嘛", "没有", "是不是", "对不对", "好不好", "行不行",
         "可不可以", "能不能", "会不会", "要不要", "有没有", "为什么", "怎么样", "怎么办",
     )
     private val questionStarts = listOf(
@@ -45,6 +45,22 @@ internal object VoiceRulePunctuator {
         return if (language == "en") english(normalized) else chinese(normalized)
     }
 
+    private val affirmativeQuestion = Regex("(?:能不能|可不可以|要不要|有没有|是不是|行不行|会不会|需不需要|方便不方便|好不好)")
+    private val indirect = Regex("^(?:我|我们|他|她)?(?:也|还)?(?:想知道|知道|不知道|不清楚|不确定|没说|不管|无论|告诉|说明|记得|问过|说过)")
+    private val inquiry = Regex("^(?:请问|麻烦问一下|我想请问|能否|可否)|(?:几点|多久|多少钱|哪儿|哪里|怎么办|怎么样|多少人|几号|几岁|谁)(?:了|呀|啊)?$")
+
+    private fun isQuestion(value: String): Boolean {
+        val tail = value.substring(value.indexOfLast { it in "。！？!?；;\n" } + 1).trim()
+        if (tail.endsWith("吗") || tail.endsWith("呢")) return true
+        if (tail.startsWith("请问") || tail.startsWith("能否")) return true
+        if (indirect.containsMatchIn(tail)) return false
+        if (tail.endsWith("没有") && (tail == "没有" || tail.endsWith("都没有") ||
+                tail.endsWith("也没有") || tail.endsWith("并没有") || tail.endsWith("还没有"))) return false
+        if (tail.startsWith("什么都") || tail.startsWith("谁都") || tail.startsWith("怎么也")) return false
+        return questionEndings.any { tail.endsWith(it) } || questionStarts.any { tail.startsWith(it) } ||
+            inquiry.containsMatchIn(tail) || affirmativeQuestion.containsMatchIn(tail)
+    }
+
     private fun chinese(text: String): String {
         var value = applySpoken(text).trimEnd { it != '\n' && it.isWhitespace() }
         value = insertDiscourseCommas(value)
@@ -52,8 +68,7 @@ internal object VoiceRulePunctuator {
         val last = value.last()
         if (last in terminal || last == '”' || last == '’' || last == '）' || last == '】' ||
             last == '》' || last == '」' || last == '』') return value
-        val question = questionEndings.any { value.endsWith(it) } ||
-            questionStarts.any { value.startsWith(it) }
+        val question = isQuestion(value)
         return value + if (question) "？" else "。"
     }
 
@@ -110,6 +125,8 @@ internal object VoiceRulePunctuator {
         val before = text.getOrNull(at - 1) ?: return false
         val after = text.getOrNull(at + word.length)
         if (before in "句问感叹逗顿分冒省略") return false
+        if (text.startsWith("怎么", at + word.length) || text.startsWith("的用法", at + word.length) ||
+            text.startsWith("是什么", at + word.length) || text.startsWith("按钮", at + word.length)) return false
         if (after != null && after in "键号符字") return false
         if (before.isWhitespace() || before.isLetterOrDigit() || before in '\u4e00'..'\u9fff' || before in "，。！？；：、,.!?;:") return after == null ||
             after.isWhitespace() || after.isLetterOrDigit() || after in '\u4e00'..'\u9fff' ||

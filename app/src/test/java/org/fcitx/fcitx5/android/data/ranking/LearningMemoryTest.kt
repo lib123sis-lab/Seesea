@@ -9,7 +9,7 @@ import java.io.File
 import java.nio.file.Files
 
 /**
- * 二.2 三层记忆：衰减、跨包隔离、personal.tsv round-trip、与 usage.tsv 的兼容。
+ * 二.2 三层记忆：长期保留、跨包隔离、personal.tsv round-trip、与 usage.tsv 的兼容。
  */
 class LearningMemoryTest {
 
@@ -30,37 +30,18 @@ class LearningMemoryTest {
     private fun memory(storage: LearningMemory.Storage? = null): LearningMemory =
         LearningMemory(storage, clock = { now })
 
-    @Test fun nextUseDoesNotRestoreTheOriginalUndecayedCount() {
+    @Test fun elapsedTimeNeverReducesLearnedWeights() {
         val memory = memory()
         repeat(8) { memory.record(wechat, "早", now) }
-        val later = now + 90 * day
+        val score = memory.boost(wechat, "早", now)
+        for (days in listOf(30L, 90L, 3650L)) {
+            assertEquals(score, memory.boost(wechat, "早", now + days * day), 0.0)
+        }
+        val later = now + 3650L * day
         memory.record(wechat, "早", later)
         val layers = memory.layers(wechat, "早", later)
-        assertEquals(2.0, layers.packageLayer, 1e-9)
-        assertEquals(1.0, layers.session, 1e-9)
-    }
-
-    @Test
-    fun packageCountHalvesEveryHalfLife() {
-        val memory = memory()
-        memory.record(wechat, "在吗", now)
-
-        assertEquals(1.0, memory.layers(wechat, "在吗", now).packageLayer, 1e-9)
-        assertEquals(0.5, memory.layers(wechat, "在吗", now + 30 * day).packageLayer, 1e-9)
-        assertEquals(0.25, memory.layers(wechat, "在吗", now + 60 * day).packageLayer, 1e-9)
-        assertTrue(memory.boost(wechat, "在吗", now + 60 * day) < memory.boost(wechat, "在吗", now))
-    }
-
-    @Test
-    fun thirtyDaysUnusedFallsBackTowardsDefault() {
-        val memory = memory()
-        memory.record(wechat, "收到", now)
-        val fresh = memory.boost(wechat, "收到", now)
-        val monthLater = memory.boost(wechat, "收到", now + 30 * day)
-        assertTrue("30 天后应该明显掉下来", monthLater < fresh * 0.75)
-
-        // 一年之后基本回到默认（加分接近 0）。
-        assertTrue(memory.boost(wechat, "收到", now + 365 * day) < 0.05)
+        assertEquals(9.0, layers.packageLayer, 0.0)
+        assertEquals(9.0, layers.session, 0.0)
     }
 
     @Test
@@ -182,7 +163,7 @@ class LearningMemoryTest {
     }
 
     @Test
-    fun topWordsFollowsDecayedWeight() {
+    fun topWordsFollowsRetainedWeight() {
         val memory = memory()
         repeat(3) { memory.record(wechat, "在吗", now) }
         memory.record(wechat, "收到", now)

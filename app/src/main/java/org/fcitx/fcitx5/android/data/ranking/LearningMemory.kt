@@ -6,20 +6,15 @@ import android.system.Os
 import java.io.File
 import java.io.IOException
 import kotlin.math.ln
-import kotlin.math.pow
 
 /**
  * 二.2 三层记忆：会话层 / 应用层 / 长期层。
  *
  * ```
- * session  本次输入会话内刚用过的词     半衰 6 小时，切走应用或收起键盘即清空
- * package  当前应用包内的偏好           半衰 decayHalfLifeDays（默认 30 天）
- * longTerm 所有应用加起来的长期偏好     半衰 decayHalfLifeDays
- * ```
+ * session  本次会话使用，切走应用或收起键盘即清空
+ * package  当前应用内的偏好
+ * longTerm 跨应用的长期偏好
  *
- * 三层都按 `count * 0.5^(age / halfLife)` 衰减，再加权成 [boost]：
- *
- * ```
  * 0.25*ln(1+session) + 0.45*ln(1+package) + 0.20*ln(1+longTerm)   封顶 [MAX_BOOST]
  * ```
  *
@@ -38,10 +33,6 @@ import kotlin.math.pow
 class LearningMemory(
     private val storage: Storage? = null,
     private val clock: () -> Long = System::currentTimeMillis,
-    /** 应用层与长期层的半衰期（天）。30 天 = 一个月没用就掉回一半权重。 */
-    val decayHalfLifeDays: Double = DEFAULT_HALF_LIFE_DAYS,
-    /** 会话层的半衰期（小时）。 */
-    val sessionHalfLifeHours: Double = DEFAULT_SESSION_HALF_LIFE_HOURS,
     private val maxRows: Int = MAX_ROWS,
 ) {
 
@@ -92,7 +83,7 @@ class LearningMemory(
         val lastUsedMs: Long,
     )
 
-    /** 三层各自的衰减后计数，加上最终分数。导出、调参和单测都靠它。 */
+    /** 三层各自的累计计数，加上最终分数。导出、调参和单测都靠它。 */
     data class Layers(
         val session: Double,
         val packageLayer: Double,
@@ -125,7 +116,7 @@ class LearningMemory(
     /**
      * 记录一次正向使用（上屏、自动上屏、点选都算）。
      *
-     * [ts] 是事件发生时间，默认取 [clock]；测试可以传入固定的过去时间构造衰减场景。
+     * [ts] 是事件发生时间，默认取 [clock]；测试可以传入固定的过去时间模拟选词时间。
      */
     fun record(pkg: String, word: String, ts: Long = clock(), weight: Double = 1.0) {
         val normalizedPkg = cleanPackage(pkg) ?: return
@@ -203,7 +194,7 @@ class LearningMemory(
 
     // ---------------------------------------------------------------- 查询
 
-    /** 三层衰减后的计数与最终分数。 */
+    /** 三层累计的计数与最终分数。 */
     fun layers(pkg: String, word: String, now: Long = clock()): Layers {
         val normalizedPkg = cleanPackage(pkg)
         val normalizedWord = cleanWord(word)
@@ -211,23 +202,13 @@ class LearningMemory(
         ensureLoaded()
         synchronized(lock) {
             val sessionCell = session[key(normalizedPkg, normalizedWord)]
-            val sessionValue = decayed(
-                sessionCell?.count ?: 0.0,
-                sessionCell?.lastUsedMs ?: 0L,
-                now,
-                sessionHalfLifeHours / HOURS_PER_DAY,
-            )
+            val sessionValue = sessionCell?.count ?: 0.0
             val packageCell = buckets[normalizedPkg]?.get(normalizedWord)
-            val packageValue = decayed(
-                packageCell?.count ?: 0.0,
-                packageCell?.lastUsedMs ?: 0L,
-                now,
-                decayHalfLifeDays,
-            )
+            val packageValue = packageCell?.count ?: 0.0
             var longTerm = 0.0
             for (cells in buckets.values) {
                 val cell = cells[normalizedWord] ?: continue
-                longTerm += decayed(cell.count, cell.lastUsedMs, now, decayHalfLifeDays)
+                longTerm += cell.count
             }
             val total = SESSION_WEIGHT * soft(sessionValue) +
                 PACKAGE_WEIGHT * soft(packageValue) +
@@ -243,7 +224,7 @@ class LearningMemory(
      */
     fun boost(pkg: String, word: String, now: Long = clock()): Double = layers(pkg, word, now).total
 
-    /** 当前应用包内按衰减后权重排序的词，供候选来源（三.3）查询。 */
+    /** 当前应用包内按累计权重排序的词，供候选来源（三.3）查询。 */
     fun topWords(pkg: String, limit: Int = 20, now: Long = clock()): List<String> {
         if (limit <= 0) return emptyList()
         val normalizedPkg = cleanPackage(pkg) ?: return emptyList()
@@ -251,7 +232,7 @@ class LearningMemory(
         val scored = synchronized(lock) {
             val cells = buckets[normalizedPkg] ?: return@synchronized emptyList<Pair<String, Double>>()
             cells.map { (word, cell) ->
-                word to decayed(cell.count, cell.lastUsedMs, now, decayHalfLifeDays)
+                word to cell.count
             }
         }
         return scored.asSequence()
@@ -467,8 +448,7 @@ class LearningMemory(
             if (weight > 0.0) cells[word] = Cell(weight.coerceAtMost(MAX_COUNT), ts)
             return
         }
-        val previous = if (ts - existing.lastUsedMs < MILLIS_PER_DAY) existing.count
-            else decayed(existing.count, existing.lastUsedMs, ts, decayHalfLifeDays)
+        val previous = existing.count
         val next = (previous + weight).coerceAtMost(MAX_COUNT)
         if (next <= 0.0) {
             cells.remove(word)
@@ -486,8 +466,7 @@ class LearningMemory(
             if (weight > 0.0) session[k] = Cell(weight.coerceAtMost(MAX_COUNT), ts)
             return
         }
-        val previous = if (ts - cell.lastUsedMs < MILLIS_PER_DAY / 24) cell.count
-            else decayed(cell.count, cell.lastUsedMs, ts, sessionHalfLifeHours / HOURS_PER_DAY)
+        val previous = cell.count
         val next = (previous + weight).coerceAtMost(MAX_COUNT)
         if (next <= 0.0) session.remove(k) else {
             cell.count = next
@@ -495,12 +474,6 @@ class LearningMemory(
         }
     }
 
-    private fun decayed(count: Double, lastUsedMs: Long, now: Long, halfLifeDays: Double): Double {
-        if (count <= 0.0 || !count.isFinite()) return 0.0
-        if (halfLifeDays <= 0.0 || lastUsedMs <= 0L) return count
-        val ageDays = (now - lastUsedMs).coerceAtLeast(0L) / MILLIS_PER_DAY.toDouble()
-        return count * 0.5.pow(ageDays / halfLifeDays)
-    }
 
     private fun soft(value: Double): Double = if (value <= 0.0) 0.0 else ln(1.0 + value)
 
@@ -524,8 +497,6 @@ class LearningMemory(
         /** 拿不到当前应用包名时用的桶名。 */
         const val DEFAULT_PACKAGE = "default"
 
-        const val DEFAULT_HALF_LIFE_DAYS = 30.0
-        const val DEFAULT_SESSION_HALF_LIFE_HOURS = 6.0
 
         const val SESSION_WEIGHT = 0.25
         const val PACKAGE_WEIGHT = 0.45
@@ -550,8 +521,6 @@ class LearningMemory(
         /** 切走输入法/键盘：一次扣 1.0。 */
         const val SWITCHED_WEIGHT = 1.0
 
-        private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
-        private const val HOURS_PER_DAY = 24.0
 
         /** `filesDir/user-ranking/personal.tsv`。 */
         fun fileFor(context: Context): File =

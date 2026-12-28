@@ -64,6 +64,27 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
             "https://huggingface.co/Qwen/Qwen3-ASR-0.6B"
         ),
         Entry(
+            R.string.i18n_license_dictation_title,
+            R.string.i18n_license_dictation_summary,
+            "licenses/APACHE-2.0.txt",
+            R.string.i18n_license_dictation_note,
+            "https://huggingface.co/liangyue36/qwen3-0.6b-dictation-polish-GGUF"
+        ),
+        Entry(
+            R.string.i18n_license_youmo_title,
+            R.string.i18n_license_youmo_summary,
+            "handwriting/youmo/manifest.txt",
+            R.string.i18n_license_youmo_note,
+            "https://github.com/Sraw/youmo-ime/releases/tag/handwriting-models-20261214"
+        ),
+        Entry(
+            R.string.i18n_license_inkplanes_title,
+            R.string.i18n_license_inkplanes_summary,
+            "handwriting/youmo/LICENSE-scikit-image.txt",
+            R.string.i18n_license_inkplanes_note,
+            "https://github.com/scikit-image/scikit-image"
+        ),
+        Entry(
             R.string.i18n_license_silero_title,
             R.string.i18n_license_silero_summary,
             "licenses/MIT-silero-vad.txt",

@@ -298,7 +298,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                 pinnedIndices = pinnedIndices,
                 chineseComposition = chineseComposition,
                 singleCharOnly = singleCharOnly,
-                liveReading = liveReading,
+                liveReading = if (rankLive) qualityReading else liveReading,
                 rejectComposition = if (rankLive) horizontalCandidate.qualityFor(qualityReading) else null,
                 deferComposition = if (rankLive) horizontalCandidate.deferFor(qualityReading) else null,
                 focusedChoices = focusedChoices,

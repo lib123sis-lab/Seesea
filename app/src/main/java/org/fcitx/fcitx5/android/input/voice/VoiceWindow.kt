@@ -57,6 +57,7 @@ import org.fcitx.fcitx5.android.data.theme.CharacterScenePolicy
 import org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes
 import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
 import org.fcitx.fcitx5.android.core.runtime.ModelResidency
+import org.fcitx.fcitx5.android.data.translation.HyRewrite
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.theme
@@ -78,7 +79,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
 
     /** Bundled Silero VAD for auto-endpointing; built on the recorder worker thread. */
     private fun voiceVadFactory(): (() -> VoiceVad?)? =
-        if (VoiceVadSettings.enabled(service)) ({ VoiceVad(service) }) else null
+        if (!VoiceEngineReport.usesArmTranslation() && VoiceVadSettings.enabled(service)) ({ VoiceVad(service) }) else null
     private val theme by manager.theme()
     private val materialContext by lazy { materialThemedContext(context, theme) }
     private val modes: InputModeController by manager.must()
@@ -160,6 +161,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
     private var finalizing = false
 
     private fun releaseOutput() {
+        dismissChoices?.invoke()
         live?.let {
             service.releaseVoiceOutput(it)
             it.rollback()
@@ -623,6 +625,70 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         exitVoice()
     }
 
+    private var dismissChoices: (() -> Unit)? = null
+
+    private fun reviewOrInsert(original: String, revised: String, prefix: String) {
+        val source = displayTranscript(original)
+        val suggestion = displayTranscript(revised)
+        if (!SpeechEditor.needsChoice(source, suggestion)) {
+            insertTranscript()
+            return
+        }
+        val token = generation
+        val parent = statusScroll.parent as LinearLayout
+        val previous = (0 until parent.childCount).map { parent.getChildAt(it) to parent.getChildAt(it).visibility }
+        var roundTrip: String? = null
+        val panel = DictationChoices(materialContext, source, suggestion) { selected ->
+            dismissChoices?.invoke()
+            if (token == generation && current() && !recording && finalizing) {
+                completed = when (selected) {
+                    source -> original
+                    suggestion -> revised
+                    else -> roundTrip ?: return@DictationChoices
+                }
+                transcript.text = selected
+                insertTranscript()
+            }
+        }
+        theme.bind(panel) { row, palette ->
+            row.colors(palette.keyTextColor, palette.accentKeyBackgroundColor,
+                palette.accentKeyTextColor, palette.keyBackgroundColor)
+        }
+        popup.dismissAll()
+        previous.forEach { it.first.visibility = View.GONE }
+        val oldHeight = statusViewportHeightPx
+        if (inline) statusViewportHeightPx = dp(212)
+        parent.addView(panel, LinearLayout.LayoutParams(-1, if (inline) statusViewportHeightPx else -1))
+        val tail = revised.removePrefix(prefix)
+        val translator = if (VoiceLanguagePolicy.supportsChineseTerms(language) &&
+            tail.any { it in '一'..'鿿' }) DictationRoundTrip(context.applicationContext) else null
+        dismissChoices = {
+            dismissChoices = null
+            panel.retry = null
+            translator?.close()
+            parent.removeView(panel)
+            previous.forEach { it.first.visibility = it.second }
+            statusViewportHeightPx = oldHeight
+            if (inline) windows.onAdditionalHeightChanged?.invoke()
+        }
+        translator?.let { client ->
+            panel.retry = {
+                panel.pending()
+                client.start(tail) { value ->
+                    if (token == generation && current() && finalizing && panel.parent === parent) {
+                        roundTrip = value?.let { prefix + it }
+                        if (value != null && HyRewrite.checked(tail, value) != value) {
+                            panel.flagMeaningChange()
+                        }
+                        panel.finish(roundTrip?.let(::displayTranscript))
+                    }
+                }
+            }
+            panel.retry?.invoke()
+        }
+        if (inline) windows.onAdditionalHeightChanged?.invoke()
+    }
+
     private fun insertTranscript() {
         if(recording) { status.text=context.getString(R.string.i18n_input_voice_stop_before_confirm);return }
         if(!current() || transcript.text.isBlank())return
@@ -664,7 +730,9 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                         }
                     }
                 }
-                if(current() && token==generation && !recording && transcript.text.isBlank()) exitVoice()
+                if (current() && token == generation && !recording && transcript.text.isBlank()) {
+                    exitVoice()
+                }
             } catch(e:kotlinx.coroutines.TimeoutCancellationException) {
                 if(current() && token == generation) {
                     status.text=context.getString(R.string.i18n_input_voice_engine_busy)
@@ -808,6 +876,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         if (VoiceLanguagePolicy.supportsChineseTerms(chosenLanguage)) {
             vocabularyJob = service.lifecycleScope.launch {
                 val terms = withContext(Dispatchers.IO) {
+                    runCatching { SpeechEditor.prepare() }
                     runCatching { org.fcitx.fcitx5.android.data.pinyin.PinyinDictManager.voiceVocabularyForCorrection() }
                         .getOrDefault(emptyList())
                 }
@@ -1042,10 +1111,19 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     // InputConnection mid-dictation, and dropping the callback that way used to
                     // leave the window stuck on "converting" forever.
                     if (token != generation) return
+                    var untouched = ""
+                    var originalTail = ""
+                    var editable = false
                     if (valid()) {
                         finalizing = true
                         append(hypothesis.orEmpty())
-                        draft.finish { VoiceFinalText.punctuate(context, language, it, hotwords) }
+                        untouched = completed
+                        draft.finish {
+                            originalTail = it
+                            editable = VoiceLanguagePolicy.supportsChineseTerms(language) &&
+                                !VoiceRulePunctuator.hasSpokenCommands(it)
+                            VoiceFinalText.punctuate(context, language, it, hotwords)
+                        }
                         transcript.text = displayTranscript(completed)
                     }
                     reportDroppedFrames()
@@ -1065,7 +1143,32 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     characterRecognitionResult(token, recognized)
                     status.text = if (!recognized) context.getString(R.string.i18n_input_voice_no_speech)
                         else context.getString(R.string.i18n_input_voice_ending_commit)
-                    if (recognized && completed.isNotBlank()) insertTranscript() else releaseOutput()
+                    if (!recognized || completed.isBlank()) {
+                        releaseOutput()
+                    } else if (!editable || originalTail.isBlank()) {
+                        insertTranscript()
+                    } else {
+                        val baseline = completed
+                        val displayed = transcript.text.toString()
+                        val local = runCatching {
+                            SpeechEditor.draft(originalTail, VoiceQualityPreferences.autoPunctuation(context))
+                        }.getOrDefault(originalTail)
+                        SpeechEditor.review(service.lifecycleScope, context.applicationContext, local) { revised ->
+                            if (!valid() || recording || !finalizing || completed != baseline ||
+                                transcript.text.toString() != displayed) return@review
+                            if (revised == originalTail) {
+                                insertTranscript()
+                                return@review
+                            }
+                            val suggestion = runCatching {
+                                    val formatted = if ('\n' in revised) {
+                                        VoiceHotwordNormalizer.normalize(revised, hotwords)
+                                    } else VoiceFinalText.punctuate(context, language, revised, hotwords)
+                                    untouched.dropLast(originalTail.length) + formatted
+                            }.getOrDefault(baseline)
+                            reviewOrInsert(baseline, suggestion, untouched.dropLast(originalTail.length))
+                        }
+                    }
                   } catch (t: Throwable) {
                     // Whatever failed, leave the window usable and show the failure instead of
                     // dying inside the native callback thread.

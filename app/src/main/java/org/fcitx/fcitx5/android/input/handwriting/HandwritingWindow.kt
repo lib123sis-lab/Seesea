@@ -440,7 +440,8 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                 val refined = HandwritingFusion.refine(
                     ranked, imageCandidates, chinese && HandwritingFusion.connected(snapshot), suspect,
                 )
-                val fused = HandwritingFusion.corroborate(refined, tracks, images, result.additional, suspect)
+                val confirmed = HandwritingFusion.corroborate(refined, tracks, images, result.additional, suspect)
+                val fused = HandwritingFusion.includeRetry(confirmed, result)
                 if (fused.isEmpty() && phaseButtons.isEmpty()) {
                     message(if (manual) strings.getString(R.string.i18n_input_hw_not_confirmed_rewrite) else strings.getString(R.string.i18n_input_hw_not_confirmed_continue))
                     recognitionNeeded = true
@@ -455,7 +456,8 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                     val extra = result.additional.map { HandwritingFusion.Fused(it, 0f, 0f, 0f, 0f) }
                     val supplemented = HandwritingFusion.supplement(fused, extra) { it.text }
                     val extended = HandwritingFusion.withDirections(supplemented, result.directional, images)
-                    renderFinal(HandwritingFusion.withCommon(extended, result.common), uncertain)
+                    val ordered = HandwritingFusion.withCommon(extended, result.common)
+                    renderFinal(HandwritingFusion.confirmedOrder(ordered, result.corroboratedGlyph), uncertain)
                     if (image != null) {
                         AdaptiveInputPolicy.recordRecognitionCost(image.processingMillis())
                     }

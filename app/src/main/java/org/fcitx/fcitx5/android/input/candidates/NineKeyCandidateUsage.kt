@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates
 
-import org.fcitx.fcitx5.android.input.correction.UserFrequencyDecay
 
 /**
  * Recently used / most used words per digit run (F1 + F7).
@@ -10,8 +9,8 @@ import org.fcitx.fcitx5.android.input.correction.UserFrequencyDecay
  * local word the user picks again and again still sits wherever the table put it. This keeps a
  * tiny process-wide memory keyed by the digit run that was being typed when a local candidate was
  * accepted, and [NineKeyCandidateRules.candidatesFor] reorders the offered words with
- * [ranking]. Order is `count desc, lastUsed desc`: a word just picked leads even if an older one
- * has a higher count, matching the "recent first" tie-break of modern IMEs.
+ * [ranking]. Order is `count desc, lastUsed desc`: the latest pick leads when another word
+ * has the same count, matching the "recent first" tie-break of modern IMEs.
  *
  * Bounded on purpose: at most [MAX_RUNS] digit runs (LRU) and [MAX_WORDS_PER_RUN] words per run,
  * so the memory is a few KB and cannot grow with typing history. Only local-candidate commits are
@@ -24,7 +23,7 @@ internal class NineKeyUsageHistory(
     private class Run(val words: MutableMap<String, Word> = LinkedHashMap(8))
 
     /** One accepted word: how often and when it was last picked (monotonic [clock]). */
-    private class Word(var count: Int, var lastUsed: Long, var lastUsedWall: Long)
+    private class Word(var count: Int, var lastUsed: Long)
 
     private val runs = object : LinkedHashMap<String, Run>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Run>): Boolean =
@@ -37,15 +36,13 @@ internal class NineKeyUsageHistory(
         if (digits.isEmpty() || word.isEmpty()) return
         val run = runs.getOrPut(digits) { Run() }
         val stamp = ++clock
-        val wall = System.currentTimeMillis()
         val known = run.words[word]
         if (known != null) {
             known.count++
             known.lastUsed = stamp
-            known.lastUsedWall = wall
         } else {
             if (run.words.size >= maxWordsPerRun) evictWeakest(run)
-            run.words[word] = Word(1, stamp, wall)
+            run.words[word] = Word(1, stamp)
         }
     }
 
@@ -53,19 +50,9 @@ internal class NineKeyUsageHistory(
     fun ranking(digits: String): List<String> {
         val run = runs[digits] ?: return emptyList()
         if (run.words.isEmpty()) return emptyList()
-        val now = System.currentTimeMillis()
         return run.words.entries
             .sortedWith(
-                compareByDescending<Map.Entry<String, Word>> {
-                    // P9: decayed personal frequency so an old one-off cannot outrank a word the
-                    // user keeps picking; the monotonic clock still breaks exact ties.
-                    UserFrequencyDecay.effective(
-                        it.value.count.toDouble(),
-                        it.value.lastUsedWall,
-                        now
-                    )
-                }
-                    .thenByDescending { it.value.count }
+                compareByDescending<Map.Entry<String, Word>> { it.value.count }
                     .thenByDescending { it.value.lastUsed }
             )
             .map { it.key }

@@ -4,6 +4,8 @@
  */
 
 package org.fcitx.fcitx5.android.input.candidates.horizontal
+
+import org.fcitx.fcitx5.android.input.candidates.PinyinSpill
 import org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions
 import org.fcitx.fcitx5.android.data.theme.*
 import org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker
@@ -118,6 +120,24 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         else -> Layer.PREFIX
     }
 
+    fun recoverReading(entries: StripEntries, key: String, frame: Frame) {
+        val exact = PinyinAbbrevIndex.exactPhrase(key)
+        val pos = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
+        val choices = (listOfNotNull(exact) + frame.lookups.words(key))
+            .distinct().filterNot { HiddenCandidates.isHidden(it) }
+            .sortedByDescending { if (it == exact) Int.MAX_VALUE else pos.frequency(it) }.take(3)
+        var ticket = host.auxIndexBase
+        for (phrase in choices.asReversed()) {
+            val at = entries.words.indexOf(phrase)
+            if (at > 0) entries.promote(at, 0)
+            if (at < 0) {
+                while (ticket in auxChipTypes || ticket in entries.ids) ticket--
+                auxChipTypes[ticket] = CandidateChipType.ABBREV
+                entries.insert(0, phrase, ticket--)
+            }
+        }
+    }
+
     /**
      * m02501 A: the code used for the phrase table. [lastCode] is written after layering (it is a
      * ranking key), so the phrase lookup must read the live 26-key preedit instead; nine-key
@@ -214,7 +234,7 @@ internal class StripCandidateRanking(private val host: Host, private val queries
             for (i in texts.indices) {
                 val text = texts[i]
                 if (CandidateTextFilter.isPureNumber(text)) continue
-                if (isLatinText(text)) continue
+                if (isLatinText(text) || PinyinSpill.matches(text, host.panelPreedit)) continue
                 keptTexts.add(text)
                 keptIndices.add(indices[i])
             }

@@ -4,20 +4,9 @@
  */
 package org.fcitx.fcitx5.android.data.ranking
 
-/**
- * 表情 / 符号的「使用强度」，与文字候选的记忆衰减共用同一套参数。
- *
- * 文字候选由 [UserCandidateRanker.boost] 处理：`count * 0.5^(ageDays / DECAY_HALF_LIFE_DAYS)`，
- * 最近一次使用再加一项更快的 recency。表情和符号没有读音、没有 code，也不需要那项 recency
- * （「最近用过的符号」在原逻辑里另有专门槽位），所以这里只保留计数衰减，半衰期直接复用
- * [UserCandidateRanker.DECAY_HALF_LIFE_DAYS]，保证三处调参不会漂移。
- *
- * 纯 JVM：没有 Context、没有 prefs，调用方负责把 `(次数, 上次使用时间)` 取出来。
- */
+/** Recent emoji and symbols have their own ordering, independent of typed candidates. */
 internal object UsageDecay {
-
-    /** 与文字候选完全一致：30 天掉一半。 */
-    const val HALF_LIFE_DAYS: Double = UserCandidateRanker.DECAY_HALF_LIFE_DAYS
+    const val HALF_LIFE_DAYS: Double = 30.0
 
     private const val DAY_MS = 86_400_000.0
 

@@ -3,6 +3,8 @@
  */
 package org.fcitx.fcitx5.android.input.candidates.expanded
 
+import org.fcitx.fcitx5.android.input.candidates.PinyinSpill
+
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
@@ -54,11 +56,19 @@ class UnboundedCandidatesPagingSource(
     // The live native page bypasses the strip snapshot when editing a syllable.
     // Reject only known double mismatches, keeping native indices and polyphonic hits.
     private val readings = org.fcitx.fcitx5.android.input.candidates.CommonReadings.current
-    private val exact = readings.exactWords(liveReading).filter { it.length == 2 }
+    private val normalized = org.fcitx.fcitx5.android.data.lexicon.canonicalPinyin(liveReading)
+    private val fullMatches = readings.exactWords(normalized)
+    private val exact = fullMatches.filter { it.length == 2 }
+    private val firstSyllable by lazy {
+        fullMatches.mapNotNull { readings.readingOf(it, normalized)?.substringBefore(' ') }
+            .distinct().singleOrNull()?.takeIf { it.length in 2 until normalized.length }
+            ?.let { org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars.exactCharactersIfReady(it) }
+            .orEmpty().toSet()
+    }
     private val literal = if (liveReading.length in 2..6 && liveReading.all { it in 'a'..'z' })
         org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars.exactCharactersIfReady(liveReading).orEmpty()
         else emptyList()
-    private val split = exact.firstOrNull()?.let { readings.readingOf(it, liveReading) }
+    private val split = exact.firstOrNull()?.let { readings.readingOf(it, normalized) }
     private val firstChars = split?.let {
         org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars.exactCharactersIfReady(it.substringBefore(' '))
     }.orEmpty()
@@ -67,10 +77,17 @@ class UnboundedCandidatesPagingSource(
     }.orEmpty()
 
     private fun mismatchedReading(word: String): Boolean {
+        if (PinyinSpill.matches(word, liveReading)) return true
         if (literal.isNotEmpty() && word.isNotEmpty() && word.all { it in '㐀'..'鿿' }) {
             if (word.length == 1) return word !in literal
             return word !in exact && org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon.current()
                 ?.full?.pinyinOf(word)?.replace("'", "") != liveReading
+        }
+        if (chineseComposition && !singleCharOnly && focusedChoices.isEmpty() && rejectComposition != null &&
+            literal.isEmpty() && word.length == 1 && word[0] in '㐀'..'鿿' && firstSyllable.isNotEmpty() &&
+            word !in firstSyllable && fullMatches.none { it.startsWith(word) }) {
+            val known = org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars.primarySyllables(word)
+            if (known != null && !normalized.startsWith(known)) return true
         }
         if (word.length != 2 || firstChars.isEmpty() || lastChars.isEmpty() ||
             word.any { it !in '一'..'鿿' } || word in exact ||
@@ -261,8 +278,18 @@ class UnboundedCandidatesPagingSource(
     }
 
     private fun balance(rows: List<CandidateEntry>): List<CandidateEntry> {
-        val balanced = if (singleCharOnly || rows.none { ExpandedDedup.hasCjk(it.text) }) rows
-            else ExpandedDedup.balance(rows) { it.text }
+        val ordered = if (!chineseComposition || singleCharOnly || focusedChoices.isNotEmpty() ||
+            preeditOverride != null || normalized.length < 4 || fullMatches.isEmpty()) rows
+        else rows.sortedBy {
+            when {
+                it.text in fullMatches -> 0
+                it.text.length > 1 -> 1
+                it.text in firstSyllable -> 2
+                else -> 3
+            }
+        }
+        val balanced = if (singleCharOnly || ordered.none { ExpandedDedup.hasCjk(it.text) }) ordered
+            else ExpandedDedup.balance(ordered) { it.text }
         val target = continuation ?: return balanced
         val at = balanced.indexOfFirst { it.text == target }
         return if (at <= 0) balanced else balanced.toMutableList().apply { add(0, removeAt(at)) }
@@ -270,7 +297,7 @@ class UnboundedCandidatesPagingSource(
 
     private fun pinnedEntries(): List<CandidateEntry> =
         pinnedTexts.mapIndexedNotNull { index, text ->
-            if (text.isBlank() || text in shownTexts || HiddenCandidates.isHidden(text) ||
+            if (text.isBlank() || PinyinSpill.matches(text, liveReading) || text in shownTexts || HiddenCandidates.isHidden(text) ||
                 (pinnedIndices.getOrNull(index)?.let { it >= 0 } == true && rejectComposition?.invoke(text) == true) ||
                 (singleCharOnly && !ExpandedSingleCharFilter.isSingleChar(text))
             ) {

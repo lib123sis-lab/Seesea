@@ -11,6 +11,11 @@ import kotlin.math.exp
  * to every candidate (the other path still ranks the list) and never breaks the UI.
  */
 internal object HandwritingFusion {
+    @JvmStatic fun bestCluster(result: NeuralModel.Fused): String? =
+        keyboardWords(result).firstOrNull()?.takeIf {
+            it.codePointCount(0, it.length) == 1 && Character.isIdeographic(it.codePointAt(0))
+        }
+
     fun <T> supplement(base: List<T>, extra: List<T>, label: (T) -> String): List<T> {
         if (extra.isEmpty() || base.isEmpty()) return base
         val known = base.mapTo(hashSetOf(), label)
@@ -271,6 +276,26 @@ internal object HandwritingFusion {
         return ordered.map { word -> byText[word] ?: Fused(word, 0f, 0f, 0f, 0f) }
     }
 
+    /** Keep existing scores, manual-only alternatives, phrases and rejected traces intact. */
+    fun confirmedOrder(words: List<Fused>, glyph: String?): List<Fused> {
+        if (glyph.isNullOrEmpty() || words.size < 2 || words.first().text.length != 1) return words
+        val pos = words.indexOfFirst { it.text == glyph }
+        if (pos <= 0) return words
+        return words.toMutableList().apply { add(0, removeAt(pos)) }
+    }
+
+    fun includeRetry(base: List<Fused>, result: NeuralModel.Fused): List<Fused> {
+        if (result.lineWords.isNotEmpty()) {
+            val lines = result.lineWords.filterNot { word -> base.any { it.text == word } }
+                .map { Fused(it, 0f, 0f, 0f, 0f) }
+            val preserve = base.firstOrNull()?.text?.length?.let { it > 1 } == true
+            return if (preserve) base.take(1) + lines + base.drop(1) else lines + base
+        }
+        val text = result.repairedGlyph ?: return base
+        if (base.any { it.text == text }) return base
+        return base.toMutableList().apply { add(minOf(1, size), Fused(text,0f,0f,0f,0f)) }
+    }
+
     fun keyboardWords(result: NeuralModel.Fused, connected: Boolean = false, rank: (List<Fused>) -> List<Fused> = { it }): List<String> {
         val raster = result.image
         val images = image(raster?.candidates.orEmpty())
@@ -286,7 +311,8 @@ internal object HandwritingFusion {
         val ranked = refine(rank(fused), raster?.candidates.orEmpty(), connected, raster?.suspectTrace == true)
         val confirmed = corroborate(ranked, tracks, images, result.additional, raster?.suspectTrace == true)
         val ordered = withCommon(withDirections(confirmed, result.directional, images), result.common)
-        return scrollableWords(ordered, raster?.uncertainCandidates.orEmpty(), raster?.suspectTrace == true)
+        val recovered = includeRetry(confirmedOrder(ordered, result.corroboratedGlyph), result)
+        return scrollableWords(recovered, raster?.uncertainCandidates.orEmpty(), raster?.suspectTrace == true)
     }
 
     // A glyph missing from the stroke alphabet can only come from raster recognition.

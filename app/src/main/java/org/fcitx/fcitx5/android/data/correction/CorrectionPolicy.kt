@@ -113,8 +113,8 @@ internal data class CorrectionPolicy(
         }
 
         fun reset(edit: SharedPreferences.Editor) {
-            disableAll(edit)
-            edit.putInt(CUSTOM, 0)
+            edit.putBoolean(NEAR, true).putBoolean(SPELL, true).putInt(MODE, 1)
+            edit.putInt(CUSTOM, ALL)
         }
 
         // Preserve the user's custom pair mask when migrating a disabled legacy switch.

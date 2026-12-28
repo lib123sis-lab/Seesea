@@ -5,7 +5,6 @@ import org.fcitx.fcitx5.android.data.ranking.LearnedWordIndex.Key
 import org.fcitx.fcitx5.android.data.ranking.LearnedWordIndex.Row
 import org.junit.Assert.*
 import org.junit.Test
-import kotlin.math.ln
 
 class LearnedCandidateScoringTest {
     private val day = 86_400_000L
@@ -19,17 +18,22 @@ class LearnedCandidateScoringTest {
         index.addRowLocked(Key("xi", "A"), Row(100.0, now))
         index.addRowLocked(Key("ni", "B"), Row(1.0, now))
         index.addRowLocked(Key("ni", "C"), Row(100.0, now))
-        val batch = LearnedCandidateScoring.Batch(listOf("A", "B", "A", "C", "D"), now)
+        val batch = LearnedCandidateScoring.Batch(listOf("A", "B", "A", "C", "D"))
         batch.collect(index, "ni")
         row.count = 25.0
-        val expected = 1.2 * ln(3.0) + 0.6
+        val expected = 2.0
         assertArrayEquals(doubleArrayOf(expected, 0.6, expected, 2.0, 0.0), batch.boosts(), 1e-12)
     }
 
-    @Test fun activeDayAndDecayBoundaryArePreserved() {
-        assertEquals(6.0, LearnedCandidateScoring.effectiveCount(Row(6.0, now - day + 1), now), 0.0)
-        assertEquals(3.0, LearnedCandidateScoring.effectiveCount(Row(6.0, now - 30 * day), now), 0.0)
-        assertEquals(6.0, LearnedCandidateScoring.effectiveCount(Row(6.0, now + day), now), 0.0)
+    @Test fun directSelectionsRemainAvailableAfterYearsAndClockChanges() {
+        index.addRowLocked(Key("ni", "你"), Row(2.0, now, 2).apply { lastTapMs = now })
+        index.addRowLocked(Key("ni", "拟"), Row(1.0, now, 1).apply { lastTapMs = now })
+        for (time in listOf(now - day, now, now + 31 * day, now + 3650 * day)) {
+            val slots = requireNotNull(LearnedCandidateScoring.selectionSlots(
+                index.keysFor("ni")!!, index.rows, time
+            ) { true })
+            assertEquals(listOf("你", "拟", "尼"), slots.order(listOf("尼", "拟", "你")))
+        }
     }
 
     @Test fun tiesKeepEngineOrderAndInvalidBaseScoresUseTiers() {
@@ -46,7 +50,7 @@ class LearnedCandidateScoringTest {
         tap("visible", 1)
         tap("leader", 2)
         tap("excluded", 3)
-        tap("expired", 2, now - 31 * day)
+        tap("older", 2, now - 31 * day)
         tap("automatic", 0)
         val slots = requireNotNull(LearnedCandidateScoring.selectionSlots(
             index.keysFor("ni")!!, index.rows, now

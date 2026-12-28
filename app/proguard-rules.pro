@@ -71,3 +71,17 @@
 
 # Static JNI symbols in libseesea_ink.
 -keep class org.fcitx.fcitx5.android.input.handwriting.offline.HandwrittenModel { native <methods>; }
+
+# Retain offline model entry points for signed APK instrumentation.
+-keep class org.fcitx.fcitx5.android.input.voice.SpeechEditor { *; }
+-keep class org.fcitx.fcitx5.android.input.handwriting.offline.InkConsensus { *; }
+-keep class org.fcitx.fcitx5.android.input.handwriting.offline.NeuralModel { public *; }
+-keep class org.fcitx.fcitx5.android.input.handwriting.offline.NeuralModel$Fused { public *; }
+-keep class org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingFusion { public *; }
+-keep class org.fcitx.fcitx5.android.input.voice.DictationChoices { *; }
+
+# Signed instrumentation exercises the production capture and commit chain.
+-keep class org.fcitx.fcitx5.android.input.voice.VoiceWindow { private void start(...); private boolean current(); }
+-keep class org.fcitx.fcitx5.android.input.voice.PendingVoiceDecoder { *; }
+-keep class org.fcitx.fcitx5.android.input.voice.QwenVoiceDecoder { *; }
+-keep interface org.fcitx.fcitx5.android.input.voice.OfflineVoiceDecoder { *; }

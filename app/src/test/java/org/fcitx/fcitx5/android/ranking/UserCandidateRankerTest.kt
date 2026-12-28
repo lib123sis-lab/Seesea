@@ -44,20 +44,19 @@ class UserCandidateRankerTest {
         assertEquals(2 to 1, restored.sharedMove(list))
     }
 
-    @Test fun oneOffChoiceExpiresBeforeRepeatedChoices() {
+    @Test fun oneTapRemainsVisibleAndSecondTapLeadsAfterYears() {
         var now = 1000L
         val ranker = UserCandidateRanker(MemoryStorage(), clock = { now })
         val list = listOf("周三", "早上", "舟山")
         ranker.record("舟山", "zs", Kind.SELECT)
-        now += 8L * 86400000
-        assertEquals(null, ranker.sharedMove(list))
+        now += 3650L * 86400000
+        assertEquals(2 to 1, ranker.sharedMove(list))
         ranker.record("舟山", "zs", Kind.SELECT)
-        ranker.record("舟山", "zhoushan", Kind.SELECT)
-        now += 8L * 86400000
+        now += 3650L * 86400000
         assertEquals(2 to 0, ranker.sharedMove(list))
     }
 
-    @Test fun automaticCommitDoesNotRefreshExpiredChoiceAfterReload() {
+    @Test fun automaticCommitPreservesButDoesNotDoubleTheTapAfterReload() {
         val storage = MemoryStorage()
         val taps = MemoryStorage()
         var now = 1000L
@@ -69,9 +68,9 @@ class UserCandidateRankerTest {
         ranker.flush()
         val restored = UserCandidateRanker(storage, clock = { now }, selectionStorage = taps)
         restored.entries()
-        assertEquals(null, restored.sharedMove(list))
-        restored.record("舟山", "zs", Kind.SELECT)
         assertEquals(2 to 1, restored.sharedMove(list))
+        restored.record("舟山", "zs", Kind.SELECT)
+        assertEquals(2 to 0, restored.sharedMove(list))
     }
 
     @Test fun undoCountsOnlyTheOriginalTapAcrossBothLayouts() {
@@ -262,7 +261,7 @@ class UserCandidateRankerTest {
     }
 
     @Test
-    fun thirtyDayHalfLifeDecaysFrequency() {
+    fun frequencySurvivesYearsWithoutUse() {
         val storage = MemoryStorage()
         val ranker = UserCandidateRanker(storage, clock = { 0L })
         repeat(4) { ranker.record("你", "ni", Kind.SELECT) }
@@ -270,9 +269,7 @@ class UserCandidateRankerTest {
         assertEquals(2.0, ranker.boost("你", "ni", 0L), 1e-9)
 
         val thirtyDays = 30L * 24L * 60L * 60L * 1000L
-        val decayed = ranker.boost("你", "ni", thirtyDays)
-        assertEquals(1.2 * Math.log(3.0), decayed, 0.01)
-        assertTrue(decayed < 2.0)
+        assertEquals(2.0, ranker.boost("你", "ni", thirtyDays * 120), 1e-9)
     }
 
     @Test

@@ -1,0 +1,9 @@
+<resources>
+    <string name="voice_choice_original">Original</string>
+    <string name="voice_choice_revision">Rewrite</string>
+    <string name="voice_choice_roundtrip">Round trip</string>
+    <string name="voice_roundtrip_pending">Translating via English…</string>
+    <string name="voice_roundtrip_failure">Translation failed. Tap Retry to try again.</string>
+    <string name="voice_roundtrip_retry">Retry</string>
+    <string name="voice_roundtrip_check">Round trip · Check the meaning</string>
+</resources>

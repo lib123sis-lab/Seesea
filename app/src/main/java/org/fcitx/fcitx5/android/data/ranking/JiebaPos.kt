@@ -20,7 +20,8 @@ internal class JiebaPos private constructor(
 
     fun posOf(word: String): String? = posByWord[word]
 
-    fun characterFrequency(word: String): Int = characterCounts[word] ?: 0
+    fun characterFrequency(word: String): Int = if (word.length == 1) frequency(word) else 0
+    fun frequency(word: String): Int = characterCounts[word] ?: 0
 
     fun has(word: String): Boolean = posByWord.containsKey(word)
 
@@ -62,7 +63,9 @@ internal class JiebaPos private constructor(
                 val pos = line.substring(tab + 1).substringBefore('\t').trim()
                 if (word.isEmpty() || pos.isEmpty()) return@forEach
                 map[word] = pos
-                if (word.length == 1) line.substringAfterLast('\t').toIntOrNull()?.let { counts[word] = it }
+                line.substringAfterLast('\t').toIntOrNull()?.let {
+                    if (word.length == 1 || it >= 100) counts[word] = it
+                }
             }
             return if (map.isEmpty()) EMPTY else JiebaPos(map, counts)
         }

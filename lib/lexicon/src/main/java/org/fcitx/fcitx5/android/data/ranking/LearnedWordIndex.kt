@@ -10,7 +10,6 @@ class LearnedWordIndex {
     class Row(var count: Double, var lastUsedMs: Long, var taps: Int = 0) {
         // Alias writes and automatic commits change usage time, not explicit choice recency.
         var lastTapMs: Long = 0L
-        fun recentTaps(now: Long) = if (now - lastTapMs in 0L..30L * 86400000L) taps else 0
     }
     private val selectedByWord = HashMap<String, MutableSet<Row>>()
     private val table = LinkedHashMap<Key, Row>()
@@ -43,7 +42,7 @@ class LearnedWordIndex {
     fun repeatedAcrossSpellings(word: String, now: Long): Boolean {
         var taps = 0
         for (row in selectedByWord[word] ?: return false) {
-            taps += row.recentTaps(now)
+            taps += row.taps
             if (taps >= 2) return true
         }
         return false
@@ -58,17 +57,17 @@ class LearnedWordIndex {
             var count = 0
             var time = Long.MIN_VALUE
             for (row in matches) {
-                val recent = row.recentTaps(now)
+                val recent = row.taps
                 if (recent == 0) continue
                 count += recent
                 time = maxOf(time, row.lastTapMs)
             }
-            if (count == 0 || (count == 1 && now - time > 7L * 86400000L)) continue
+            if (count == 0) continue
             // A learned prefix is not evidence for the rest of a longer phrase.
             // Only deliberate taps under this exact spelling can displace the
             // complete phrase. Keep cross-layout learning for actual peers.
             val prefix = code.isNotBlank() && index > 0 && words.first().startsWith(words[index])
-            val taps = if (prefix) rows[Key(code, words[index])]?.recentTaps(now) ?: 0 else count
+            val taps = if (prefix) rows[Key(code, words[index])]?.taps ?: 0 else count
             val slot = if (taps >= 2) 0 else 1
             if (slot < target || (slot == target && time > bestTime)) {
                 best = index

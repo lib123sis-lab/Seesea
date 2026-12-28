@@ -19,7 +19,7 @@ package org.fcitx.fcitx5.android.input.candidates
  * 九键「读写双轨」的读侧接线。
  *
  * 提交路径一直是写 [org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker]（`usage.tsv`，
- * 30 天半衰期、包内/全局分层），但九键排序从来不看它——只在自己进程内的
+ * 按应用和全局分层，保留累计次数），但九键排序从来不看它——只在自己进程内的
  * `NineKeyUsageHistory` LRU 里找痕迹，重启即丢。结果就是「用过的词还是排不出来」。
  *
  * 本对象把 26 键早就在用的同一个加成（`UserCandidateRanker.boost(word, code)`，0..2.0 加性、

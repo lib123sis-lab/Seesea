@@ -9,8 +9,8 @@ LANGUAGES = {
     'ko': '한국어', 'fr': 'Français', 'de': 'Deutsch', 'ru': 'Русский',
 }
 FILM = 'Seesea-overview'
-TAG = 'v0.81'
-BUILD = '1742'
+TAG = 'v0.81-1752'
+BUILD = '1752'
 MESSAGES = ('copied', 'copyFail', 'copy', 'fast', 'fastAPK', 'speed')
 
 

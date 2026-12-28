@@ -1,0 +1,9 @@
+<resources>
+    <string name="voice_choice_original">原句</string>
+    <string name="voice_choice_revision">改写句</string>
+    <string name="voice_choice_roundtrip">回译句</string>
+    <string name="voice_roundtrip_pending">正在通过英文回译…</string>
+    <string name="voice_roundtrip_failure">回译未完成，点下方重试。</string>
+    <string name="voice_roundtrip_retry">重试</string>
+    <string name="voice_roundtrip_check">回译句 · 请核对原意</string>
+</resources>

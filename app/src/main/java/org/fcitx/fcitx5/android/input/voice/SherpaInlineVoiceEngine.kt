@@ -5,9 +5,10 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import org.json.JSONObject
 
 /** Qwen3-ASR re-decodes a bounded utterance. Only the endpoint commits text. */
-internal class QwenVoiceDecoder(private val recognizer: OfflineRecognizer) : OfflineVoiceDecoder {
+internal class QwenVoiceDecoder(decode: (FloatArray) -> String) : OfflineVoiceDecoder {
     var skipPreview = false
-    private val audio = QwenAudioWindow { samples ->
+    private val audio = QwenAudioWindow(decode)
+    constructor(recognizer: OfflineRecognizer) : this({ samples ->
         val stream = recognizer.createStream()
         try {
             stream.acceptWaveform(samples, 16000)
@@ -16,7 +17,7 @@ internal class QwenVoiceDecoder(private val recognizer: OfflineRecognizer) : Off
         } finally {
             stream.release()
         }
-    }
+    })
     override fun acceptWaveForm(samples: ShortArray, count: Int) = audio.append(samples, count, !skipPreview)
     override val result get() = JSONObject().put("text", audio.committed).toString()
     override val partialResult get() = JSONObject().put("partial", audio.preview).toString()

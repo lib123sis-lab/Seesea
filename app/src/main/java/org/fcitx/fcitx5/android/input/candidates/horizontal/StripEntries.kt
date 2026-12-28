@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
+import org.fcitx.fcitx5.android.input.candidates.PinyinSpill
+
 /** One render's text and selection indices. A displayed word must always move with its own
  * engine index or action ID. Never mutate arrays borrowed from the engine or the adapter. */
 internal class StripEntries(words: Array<String>, ids: IntArray) {
@@ -14,6 +16,12 @@ internal class StripEntries(words: Array<String>, ids: IntArray) {
     fun replace(values: Array<String>, tickets: IntArray) {
         words = values
         ids = tickets
+    }
+
+    fun removeSpills(code: String) {
+        if (code.length < 2 || words.none { PinyinSpill.matches(it, code) }) return
+        val keep = words.indices.filterNot { PinyinSpill.matches(words[it], code) }
+        select(keep)
     }
 
     fun detach() = replace(words.copyOf(), ids.copyOf())

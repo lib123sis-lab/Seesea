@@ -10,18 +10,27 @@ import org.junit.Test
 class CorrectionDefaultsTest {
     private val off = Policy(false, false, 0, false)
 
-    @Test fun freshInstallStaysOffAcrossUpgradeAndReset() {
-        val prefs = MemoryPreferences().shared
-        Policy.initialize(prefs) { true }
-        assertEquals(off, Policy.resolve(prefs))
-        assertEquals(0, prefs.getInt(Policy.CUSTOM, -1))
-        Policy.initialize(prefs) { error("defaults are installed once") }
-        assertEquals(off, Policy.resolve(prefs))
-        prefs.edit().putBoolean(Policy.NEAR, true).apply()
-        Policy.initialize(prefs) { true }
-        assertEquals(off.copy(near = true), Policy.resolve(prefs))
-        prefs.edit().also(Policy::reset).apply()
-        assertEquals(off, Policy.resolve(prefs))
+    @Test fun freshInstallUsesSmartModeAndResetRestoresIt() {
+        val p = MemoryPreferences().shared
+        Policy.initialize(p) { true }
+        assertEquals(Policy(), Policy.resolve(p))
+        assertEquals(1, p.getInt(Policy.MODE, -1))
+        assertEquals(Policy.ALL, p.getInt(Policy.CUSTOM, -1))
+        p.edit().putBoolean(Policy.NEAR, false).apply()
+        Policy.initialize(p) { error("defaults are installed once") }
+        assertEquals(Policy(near = false), Policy.resolve(p))
+        p.edit().also(Policy::reset).apply()
+        assertEquals(Policy(), Policy.resolve(p))
+    }
+
+    @Test fun installedDefaultsAndManualChoicesSurvive() {
+        for (mode in 0..2) {
+            val p = MemoryPreferences("correction_defaults_v2" to true, Policy.MODE to mode,
+                Policy.NEAR to false, Policy.SPELL to (mode == 2), Policy.CUSTOM to 7).shared
+            val before = p.all.toMap()
+            Policy.initialize(p) { error("existing installation") }
+            assertEquals(before, p.all)
+        }
     }
 
     @Test fun upgradeKeepsImplicitDefaultsAndNineKeyOverride() {
@@ -48,12 +57,15 @@ class CorrectionDefaultsTest {
         }
     }
 
-    @Test fun nativeCorrectionsAreOffBeforeFirstInputAndCanBeEnabledLater() {
+    @Test fun nativeCorrectionsFollowSmartThenOffThenSmart() {
         val p = MemoryPreferences().shared
         Policy.initialize(p) { true }
         val fuzzy = RawConfig("Fuzzy", arrayOf(RawConfig("Z_ZH", true), RawConfig("L_N", false),
             RawConfig("NG_GN", true), RawConfig("Correction", "QWERTY"), RawConfig("Inner", true)))
         val cfg = RawConfig(arrayOf(fuzzy))
+        assertFalse(Policy.configure(p,cfg))
+        assertTrue(Policy.resolve(p).automatic)
+        p.edit().putInt(Policy.MODE, 0).putBoolean(Policy.NEAR, false).putBoolean(Policy.SPELL, false).apply()
         assertTrue(Policy.configure(p, cfg))
         assertEquals("False", fuzzy["Z_ZH"].value)
         assertEquals("False", fuzzy["NG_GN"].value)
