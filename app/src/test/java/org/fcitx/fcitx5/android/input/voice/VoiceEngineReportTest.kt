@@ -16,19 +16,14 @@ class VoiceEngineReportTest {
 
     private fun snapshot(
         jni: String = "ok",
-        sherpa: String? = VoiceEngineReport.SHERPA_VERSION,
-        classes: String? = VoiceEngineReport.CLASSES_VERSION,
-        ort: String? = VoiceEngineReport.ORT_VERSION,
-        ortPresent: Boolean = true,
+        sherpa: String? = VoiceEngineReport.CLASSES_VERSION,
+        qwen: Boolean = true,
         qnn: Boolean = true,
     ) = VoiceEngineReport.Snapshot(
         jniResult = jni,
         sherpaVersion = sherpa,
-        classesVersion = classes,
-        ortVersion = ort,
-        ortLibrary = VoiceEngineReport.ORT_LIBRARY,
-        ortLibraryPresent = ortPresent,
         qnnConfigPresent = qnn,
+        qwenConfigPresent = qwen,
     )
 
     @Test
@@ -40,18 +35,18 @@ class VoiceEngineReportTest {
 
     @Test
     fun jniFailureKeepsTheLinkerText() {
-        val report = snapshot(jni = "UnsatisfiedLinkError: dlopen failed: cannot locate symbol OrtGetApiBase")
+        val report = snapshot(jni = "UnsatisfiedLinkError: dlopen failed: cannot locate symbol getVersionStr2")
         assertFalse(report.ok)
-        assertTrue(report.reason().contains("OrtGetApiBase"))
+        assertTrue(report.reason().contains("getVersionStr2"))
         assertTrue(report.summary.contains("jni=UnsatisfiedLinkError"))
     }
 
     @Test
-    fun missingOrtLibraryNamesTheSideLoadedSo() {
-        val report = snapshot(ortPresent = false)
+    fun missingQwenConfigRejectsAnOlderClassesJar() {
+        val report = snapshot(qwen = false)
         assertFalse(report.ok)
-        assertTrue(report.reason().contains(VoiceEngineReport.ORT_LIBRARY))
-        assertTrue(report.summary.contains("(missing)"))
+        assertTrue(report.reason().contains("OfflineQwen3AsrModelConfig"))
+        assertTrue(report.summary.contains("qwen=false"))
     }
 
     @Test
@@ -69,24 +64,23 @@ class VoiceEngineReportTest {
         assertFalse(report.ok)
         assertTrue(report.summary.contains("sherpa=1.12.10"))
         assertTrue(report.reason().contains("expected"))
-        assertTrue(report.reason().contains(VoiceEngineReport.SHERPA_VERSION))
+        assertTrue(report.reason().contains(VoiceEngineReport.CLASSES_VERSION))
     }
 
     @Test
     fun missingVersionFieldsDoNotCrashTheSummary() {
-        val report = snapshot(sherpa = null, classes = null, ort = null)
+        val report = snapshot(sherpa = null)
         assertFalse(report.ok)
         assertTrue(report.summary.contains("sherpa=?"))
-        assertTrue(report.summary.contains("classes=?"))
-        assertTrue(report.summary.contains("ort=?"))
+        assertTrue(report.reason().contains("version mismatch"))
     }
 
     @Test
     fun severalProblemsAreJoinedIntoOneReason() {
-        val report = snapshot(jni = "UnsatisfiedLinkError: libonnxrt117xx.so not found", ortPresent = false, qnn = false)
+        val report = snapshot(jni = "UnsatisfiedLinkError: libsherpa-onnx-jni.so not found", sherpa = null, qnn = false)
         val reason = report.reason()
-        assertTrue(reason.contains("libonnxrt117xx.so not found"))
-        assertTrue(reason.contains("missing from the native library directory"))
+        assertTrue(reason.contains("libsherpa-onnx-jni.so not found"))
+        assertFalse(reason.contains("version mismatch"))
         assertTrue(reason.contains("QnnConfig"))
     }
 }

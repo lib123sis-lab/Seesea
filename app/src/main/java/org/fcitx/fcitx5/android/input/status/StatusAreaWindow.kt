@@ -10,7 +10,6 @@ import android.os.Build
 import android.content.SharedPreferences
 import org.fcitx.fcitx5.android.input.clipboard.ClipboardWindow
 import android.view.View
-import android.view.Gravity
 import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.core.text.buildSpannedString
@@ -24,6 +23,7 @@ import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
+import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.fcitx
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
@@ -46,9 +46,7 @@ import org.fcitx.fcitx5.android.utils.DeviceUtil
 import org.fcitx.fcitx5.android.utils.alpha
 import org.fcitx.fcitx5.android.utils.localizedDisplayName
 import org.mechdancer.dependency.manager.must
-import splitties.dimensions.dp
 import splitties.resources.styledColor
-import splitties.views.dsl.core.horizontalLayout
 import splitties.views.dsl.recyclerview.recyclerView
 import splitties.views.recyclerview.gridLayoutManager
 
@@ -59,6 +57,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
     private val fcitx: FcitxConnection by manager.fcitx()
     private val theme by manager.theme()
     private val windowManager: InputWindowManager by manager.must()
+    private val bar: KawaiiBarComponent by manager.must()
 
     private val modes: InputModeController by manager.must()
 
@@ -83,8 +82,10 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
             StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_calculator), R.drawable.ic_calculator, StatusAreaEntry.Android.Type.Calculator),
             StatusAreaEntry.Android(context.getString(R.string.toolbar_day_night),
                 LiftTools.icon(ToolbarLayout.NIGHT_ID), StatusAreaEntry.Android.Type.DayNight),
-            StatusAreaEntry.Android(context.getString(R.string.toolbar_system_settings),
-                LiftTools.icon(ToolbarLayout.SYSTEM_SETTINGS_ID), StatusAreaEntry.Android.Type.SystemSettings),
+            StatusAreaEntry.Android(context.getString(R.string.keymap_action_settings),
+                LiftTools.icon(ToolbarLayout.IME_SETTINGS_ID), StatusAreaEntry.Android.Type.ImeSettings),
+            StatusAreaEntry.Android(context.getString(R.string.compact_keyboard),
+                LiftTools.icon(ToolbarLayout.COMPACT_ID), StatusAreaEntry.Android.Type.CompactKeyboard),
             StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_voice), R.drawable.ic_baseline_keyboard_voice_24, StatusAreaEntry.Android.Type.Voice)
         )
     }
@@ -99,9 +100,9 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
     var popupMenu: PopupMenu? = null
 
     private val adapter: StatusAreaAdapter by lazy {
-        object : StatusAreaAdapter() {
+        object : StatusAreaAdapter(bar.controls) {
             override fun onToolHold(id: String): Boolean {
-                if (id != ToolbarLayout.NIGHT_ID) return common.holdButton(id) { AppUtil.launchMainToThemeList(context) }
+                if (id != ToolbarLayout.NIGHT_ID) return common.holdButton(id)
                 ToolbarActions.chooseAppearance(context, service) { if (visible) refreshEntries() }
                 return true
             }
@@ -168,7 +169,10 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                         }
                         Keyboard -> AppUtil.launchMainToKeyboard(context)
                         ThemeList -> AppUtil.launchMainToThemeList(context)
-                        ToolbarManager -> ToolbarPreferences.showDialog(context, availableEntries.associate { it.stableId to it.label }) { service.showDialog(it) }
+                        ToolbarManager -> ToolbarPreferences.showDialog(context,
+                            availableEntries.associate { it.stableId to it.label }, bar::compactKeyboard) {
+                            service.showDialog(it)
+                        }
                         StatusAreaEntry.Android.Type.Clipboard -> windowManager.attachWindow(ClipboardWindow())
                         StatusAreaEntry.Android.Type.Handwriting -> {
                             windowManager.attachWindow(KeyboardWindow)
@@ -183,8 +187,12 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                             modes.toggleLayout()
                         }
                         StatusAreaEntry.Android.Type.Calculator -> modes.calculator()
-                        StatusAreaEntry.Android.Type.DayNight -> ToolbarActions.toggleAppearance()
-                        StatusAreaEntry.Android.Type.SystemSettings -> ToolbarActions.openSystemSettings(service)
+                        StatusAreaEntry.Android.Type.DayNight -> {
+                            ToolbarActions.toggleAppearance()
+                            if (visible) refreshEntries()
+                        }
+                        StatusAreaEntry.Android.Type.ImeSettings -> ToolbarActions.openImeSettings(service)
+                        StatusAreaEntry.Android.Type.CompactKeyboard -> bar.compactKeyboard(hold = false)
                         StatusAreaEntry.Android.Type.Voice -> modes.voice()
                     }
                 }
@@ -196,12 +204,6 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     internal fun setSafeBottom(px: Int) {
         if (view.paddingBottom != px) view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, px)
-    }
-
-    private val blurControl: ToolbarBlurControl by lazy {
-        ToolbarBlurControl(context) { level ->
-            (view.background as? ToolbarBackdrop)?.setBlur(level)
-        }
     }
 
     private var backdropJob: kotlinx.coroutines.Job? = null
@@ -219,10 +221,8 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
         backdropJob?.cancel()
         val changedTheme = backdropSource !== source
         backdropSource = null
-        blurControl.tint(palette)
         if (shared || width <= 0 || height <= 0) {
             view.background = null
-            blurControl.visibility = View.INVISIBLE
             return
         }
         // Wait for the measured aspect ratio. Keep the current frame during a resize.
@@ -235,8 +235,6 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                 ToolbarBackdrop.load(context, source, width, height)
             }
             if (!visible) return@launch
-            blurControl.visibility = if (frosted == null) View.INVISIBLE else View.VISIBLE
-            frosted?.setBlur(blurControl.percent)
             if (frosted != null) view.background = frosted
             else view.setBackgroundColor(source.barColor.panelFill())
         }
@@ -287,7 +285,8 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                         val ink = org.fcitx.fcitx5.android.input.InputToolPreferences.handwritingOnKeyboard(context)
                         StatusAreaEntry.Android(
                             context.getString(if (ink) R.string.ink_mode_pad else R.string.ink_mode_keyboard),
-                            entry.icon, StatusAreaEntry.Android.Type.Handwriting)
+                            entry.icon, StatusAreaEntry.Android.Type.Handwriting,
+                            active = ink && (theme as? Theme.Runtime)?.accent != null)
                     }
                     else -> entry
                 }
@@ -306,14 +305,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     override fun onCreateView() = view
 
-    private val barExtension by lazy {
-        context.horizontalLayout {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            addView(blurControl, android.widget.LinearLayout.LayoutParams(0, dp(48), 1f))
-        }
-    }
-
-    override fun onCreateBarExtension() = barExtension
+    override val title by lazy { context.getString(R.string.i18n_m2_toolbar_more) }
 
     override fun onAttached() {
         visible = true

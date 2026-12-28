@@ -14,8 +14,9 @@ object KeyCustomStore {
     private const val PREFS = "key_customizations"
     private const val KEY_TABLE = "entries"
 
-    // Changing a drag handle also changes the layout and its touch target.
-    internal fun requiresNewKeys(key: String?) = key == null || key == KEY_TABLE || key in HandleMode.keys
+    // Rebuild the touch targets as well as the visible key surfaces.
+    internal fun requiresNewKeys(key: String?) =
+        key == null || key == KEY_TABLE || key == KeyModes.PREF || key in HandleMode.keys
 
     internal fun preferences(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

@@ -4,12 +4,31 @@ package org.fcitx.fcitx5.android.input.adaptive
 /** Codec for atomic SharedPreferences snapshots. The caller supplies a known window mode;
  * an IME must not infer the host application's window mode from screen dimensions. */
 internal object FloatingLayoutProfiles {
+    const val PREFS = "tablet-ime-layout"
+    const val MIN_WIDTH_DP = 220
+    const val MIN_HEIGHT_DP = 120
+
+    // A 280dp floor left a 320dp phone with no inward travel at its default width.
+    // Retain the tablet floor and shrink only as the usable window narrows.
+    fun minimumWidthPx(viewport: Int, dp: (Int) -> Int): Int =
+        (viewport / 2).coerceIn(dp(MIN_WIDTH_DP), dp(280)).coerceAtMost(viewport.coerceAtLeast(1))
     enum class Mode { FLOATING, FLOATING_WINDOWED }
     enum class Orientation { PORTRAIT, LANDSCAPE, UNDEFINED }
     data class Scope(val mode: Mode, val orientation: Orientation)
     data class Snapshot(val x: Float = .5f, val y: Float = 1f, val widthDp: Int = 0, val keysHeightDp: Int = 0)
 
+    /** A temporarily constrained host can reduce the rendered size but may never
+     * replace dimensions that the user already chose in this orientation. */
+    fun lockMeasuredSize(saved: Snapshot, widthDp: Int, keysDp: Int): Snapshot {
+        if (widthDp < MIN_WIDTH_DP || keysDp < MIN_HEIGHT_DP) return saved
+        return saved.copy(
+            widthDp = saved.widthDp.takeIf { it > 0 } ?: widthDp,
+            keysHeightDp = saved.keysHeightDp.takeIf { it > 0 } ?: keysDp
+        )
+    }
+
     fun prefix(scope: Scope): String = "profile-v1/${scope.mode.name.lowercase()}/${scope.orientation.name.lowercase()}/"
+    fun handPrefix(orientation: Orientation) = "one-hand-v1/${orientation.name}/"
 
     /** Read-only fallback preserves old users' unscoped settings until this scope is saved. */
     fun load(values: Map<String, *>, scope: Scope): Snapshot {

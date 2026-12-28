@@ -39,9 +39,7 @@ class DictionaryGlassFragmentTest {
             host.navController.navigate(SettingsRoute.PinyinDict())
             manager.executePendingTransactions()
             val page = manager.fragments.filterIsInstance<PinyinDictionaryFragment>().single()
-            val glass = ThemeManager.prefs.glassEnabled
-            val preferenceWasPresent = glass.sharedPreferences.contains(glass.key)
-            val originalValue = glass.getValue()
+            val glass = ThemeGlassFixture(activity)
             try {
                 val first = page.requireView() as SettingsBlurRoot
                 val target = (0 until first.childCount).map(first::getChildAt).filterIsInstance<BlurTarget>().single()
@@ -49,10 +47,10 @@ class DictionaryGlassFragmentTest {
                 assertEquals("Only the backdrop is sampled", 1, target.childCount)
                 assertSame("Dictionary controls remain outside the sampled target", first, content.parent)
                 assertNull("Glass must reveal the sampled backdrop", content.background)
-                glass.setValue(false)
+                glass.set(false)
                 page.refreshGlassSurface()
                 assertNotNull("Turning glass off restores the list's original background", content.background)
-                glass.setValue(true)
+                glass.set(true)
                 page.refreshGlassSurface()
                 assertNull("Turning glass on reveals the sampled backdrop again", content.background)
                 val list = (0 until content.childCount).map(content::getChildAt).filterIsInstance<RecyclerView>().single()
@@ -72,8 +70,7 @@ class DictionaryGlassFragmentTest {
                 assertSame(list, (0 until content.childCount).map(content::getChildAt).filterIsInstance<RecyclerView>().single())
                 assertEquals("Re-entry must not stack glass decorations", decorationCount, list.itemDecorationCount)
             } finally {
-                if (preferenceWasPresent) glass.setValue(originalValue)
-                else glass.sharedPreferences.edit().remove(glass.key).apply()
+                glass.close()
                 host.navController.popBackStack()
                 manager.executePendingTransactions()
             }

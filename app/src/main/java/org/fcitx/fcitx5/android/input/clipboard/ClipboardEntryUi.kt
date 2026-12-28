@@ -35,11 +35,20 @@ import splitties.views.imageDrawable
 import splitties.views.setPaddingDp
 
 internal fun CustomGestureView.styleClipboardCard(theme: Theme, radius: Float) {
-    theme.bind(this) { view, palette -> view.foreground = RippleDrawable(
-        ColorStateList.valueOf(palette.keyPressHighlightColor), null,
-        GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
-    ) }
     theme.bind(this) { view, palette ->
+        // Keep the selection above thumbnails and glass without tinting the contents.
+        val outline = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(Color.TRANSPARENT)
+            setStroke(view.dp(2), ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+                intArrayOf(palette.genericActiveBackgroundColor, Color.TRANSPARENT)
+            ))
+        }
+        view.foreground = RippleDrawable(
+            ColorStateList.valueOf(palette.keyPressHighlightColor), outline,
+            GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
+        )
         val density = view.resources.displayMetrics.density
         val card = ClipboardCardDrawable(palette, radius, density)
         view.background = if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive)

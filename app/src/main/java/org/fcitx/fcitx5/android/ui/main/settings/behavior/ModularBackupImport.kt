@@ -54,7 +54,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
 
     }
 
-    private enum class RestoreAction { PINS, IMAGES, FILES, TOOLBAR, CUSTOM_KEYS, KEYBOARD, LEARNING, LEARNING_RECORDS, TELEMETRY, DICTIONARY, PACKS, APPEARANCE, CLIPBOARD }
+    private enum class RestoreAction { PINS, IMAGES, FILES, TOOLBAR, CUSTOM_KEYS, KEYBOARD, LEARNING, LEARNING_RECORDS, TELEMETRY, DICTIONARY, PACKS, APPEARANCE, CLIPBOARD, APPLICATION }
 
     /** Which archive the user picked; the learning ZIP merged into user data must stay importable. */
     private enum class ArchiveShape { MODULAR, LEGACY_LEARNING, UNKNOWN }
@@ -252,6 +252,9 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                         admitted?.let { runCatching { AndroidKeyboardSettingsRestore.plan(it, AndroidKeyboardSettingsRestore.Group.INPUT) }.getOrNull() }
                     )
                 }
+                val application = AndroidKeyboardSettingsRestore.Group.APPLICATION
+                val hasNativeSettings = withContext(Dispatchers.IO) { AndroidPersonalFileRestore.hasNativeSettings(inspection) }
+                val appPlan = admitted?.let { runCatching { AndroidKeyboardSettingsRestore.plan(it, application) }.getOrNull() }
                 val learningPlan = withContext(Dispatchers.IO) {
                     runCatching { AndroidLearningDataRestore.plan(inspection, admitted) }.getOrNull()
                 }
@@ -270,7 +273,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                 }
                 val actions = selectRestoreActions(rows, hasAppearance || themes.isNotEmpty() || stylePlan != null,
                     clipboardPlan != null, canRestoreFiles, toolbarPlan != null, customKeys != null, inputPlan != null,
-                    learningPlan != null, telemetryPlan != null)
+                    learningPlan != null, telemetryPlan != null, appPlan != null || hasNativeSettings)
                 // Known now: split the remainder of the budget evenly over the prompts still to come.
                 val nowMs = android.os.SystemClock.uptimeMillis()
                 val leftMs = (promptDeadline - nowMs).coerceAtLeast(0L)
@@ -347,7 +350,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                     }
                     if (themes.isNotEmpty()) org.fcitx.fcitx5.android.data.theme.ThemeManager.refreshThemes()
                     stylePlan?.let { AndroidKeyboardSettingsRestore.apply(context, it, appearance) }
-                    style?.let(AndroidPortableBackup::applyFont)
+                    style?.let { AndroidPortableBackup.applyAppearance(it) }
                 }
                 val dictionary = RestoreAction.DICTIONARY in actions
                 val packs = RestoreAction.PACKS in actions
@@ -355,11 +358,17 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                     AndroidPortableBackup.restoreWords(context, session.reinspect(), dictionary, packs)
                     UserShortcutIndex.reload()
                 }
-                if (RestoreAction.FILES in actions) {
+                val restoreNative = hasNativeSettings && RestoreAction.APPLICATION in actions
+                if (RestoreAction.FILES in actions || restoreNative) {
                     coroutine.ensureActive()
                     showProgress(R.string.i18n_models_backup_files_progress, false)
-                    val restored = AndroidPersonalFileRestore.restore(context, session)
+                    val restored = AndroidPersonalFileRestore.restore(context, session,
+                        includeUserFiles = RestoreAction.FILES in actions, includeNativeSettings = restoreNative)
                     if (restored.cacheCleanupPending) failures.add(labels.getString(R.string.i18n_models_backup_files_cleanup_pending))
+                }
+                // Applying the interface language may recreate the host Activity. Commit this group last.
+                if (RestoreAction.APPLICATION in actions && appPlan != null) {
+                    AndroidKeyboardSettingsRestore.apply(context, appPlan, application)
                 }
                 completed = actions.isNotEmpty()
             } catch (e: CancellationException) {
@@ -423,7 +432,8 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                                            hasClipboard: Boolean, canRestoreFiles: Boolean,
                                            canRestoreToolbar: Boolean, canRestoreCustom: Boolean, canRestoreKeyboard: Boolean,
                                            canRestoreLearningRecords: Boolean,
-                                           canRestoreTelemetry: Boolean): Set<RestoreAction> = suspendCancellableCoroutine { continuation ->
+                                           canRestoreTelemetry: Boolean,
+                                           canRestoreApplication: Boolean): Set<RestoreAction> = suspendCancellableCoroutine { continuation ->
         val choices = buildList {
             if (rows.any { it.root == BackupRoot.MY_DICTIONARY })
                 add(labels.getString(R.string.backup_personal_dictionary) to RestoreAction.DICTIONARY)
@@ -440,6 +450,7 @@ internal class ModularBackupImport(private val fragment: Fragment) {
             if (canRestoreKeyboard) add(labels.getString(R.string.i18n_models_backup_choice_keyboard) to RestoreAction.KEYBOARD)
             if (canRestoreCustom) add(labels.getString(R.string.key_custom_title) to RestoreAction.CUSTOM_KEYS)
             if (canRestoreToolbar) add(labels.getString(R.string.i18n_models_backup_choice_toolbar) to RestoreAction.TOOLBAR)
+            if (canRestoreApplication) add(labels.getString(R.string.backup_application_settings) to RestoreAction.APPLICATION)
         }
         val checked = BooleanArray(choices.size) { true }
         lateinit var choice: AlertDialog

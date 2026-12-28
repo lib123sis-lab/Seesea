@@ -23,6 +23,7 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.bind
 import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
+import org.fcitx.fcitx5.android.input.bar.ui.toolbarCharacter
 import org.fcitx.fcitx5.android.design.DesignTokens
 import org.fcitx.fcitx5.android.utils.borderlessRippleDrawable
 import org.fcitx.fcitx5.android.utils.circlePressHighlightDrawable
@@ -53,12 +54,7 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         root.addView(it, FlexboxLayout.LayoutParams(size, size))
     }
 
-    val themeButton = org.fcitx.fcitx5.android.data.theme.MascotArtworkView(ctx).also {
-        it.pose = org.fcitx.fcitx5.android.data.theme.MascotArtworkView.Pose.Typing
-        it.animateScene = true
-        it.requiresInputSession = true
-        it.lifeScenesEnabled = true
-        it.useSharedScene = true
+    val themeButton = toolbarCharacter(ctx).also {
         it.isClickable = true
         it.isFocusable = true
         val size = ctx.dp(DesignTokens.Size.touchTarget)
@@ -81,8 +77,12 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         contentDescription = ctx.getString(R.string.i18n_m2_toolbar_calculator)
     }
 
-    val systemSettingsButton = toolButton(LiftTools.icon(ToolbarLayout.SYSTEM_SETTINGS_ID)).apply {
-        contentDescription = ctx.getString(R.string.toolbar_system_settings)
+    val imeSettingsButton = toolButton(LiftTools.icon(ToolbarLayout.IME_SETTINGS_ID)).apply {
+        contentDescription = ctx.getString(R.string.keymap_action_settings)
+    }
+
+    val compactButton = toolButton(LiftTools.icon(ToolbarLayout.COMPACT_ID)).apply {
+        contentDescription = ctx.getString(R.string.compact_keyboard)
     }
 
     val nightButton = toolButton(LiftTools.icon(ToolbarLayout.NIGHT_ID))
@@ -174,7 +174,8 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         refreshAppearance()
         val views = mapOf("penguin" to themeButton, "layout" to layoutButton, "clipboard" to clipboardButton, "link" to linkButton,
             "translation" to translationButton, "calculator" to calculatorButton,
-            ToolbarLayout.NIGHT_ID to nightButton, ToolbarLayout.SYSTEM_SETTINGS_ID to systemSettingsButton,
+            ToolbarLayout.NIGHT_ID to nightButton, ToolbarLayout.IME_SETTINGS_ID to imeSettingsButton,
+            ToolbarLayout.COMPACT_ID to compactButton,
             "ink-mode" to inkModeButton, "voice" to voiceButton, "more" to moreButton)
         val visible = ToolbarPreferences.visibleMain(ctx).toMutableList().apply {
             if (!ThemeManager.isCharacter(theme)) remove("penguin")

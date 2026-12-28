@@ -5,7 +5,6 @@
 package org.fcitx.fcitx5.android.input.bar
 
 import org.fcitx.fcitx5.android.data.contacts.ContactCandidateIndex
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,22 +46,6 @@ class CandidateChipTypesTest {
         // Emoji/English chips are recognizable by their own text.
         assertEquals("😀", CandidateChipTypes.decorate("😀", CandidateChipType.EMOJI))
         assertEquals("hello", CandidateChipTypes.decorate("hello", CandidateChipType.ENGLISH))
-    }
-
-    @Test
-    fun densityReadsThePersistedPreferenceAndToggles() {
-        assertEquals(CandidateChipDensity.COMFORTABLE, CandidateChipDensity.fromRaw(null))
-        assertEquals(CandidateChipDensity.COMFORTABLE, CandidateChipDensity.fromRaw("comfortable"))
-        assertEquals(CandidateChipDensity.COMPACT, CandidateChipDensity.fromRaw("compact"))
-        assertEquals(CandidateChipDensity.COMFORTABLE, CandidateChipDensity.fromRaw("garbage"))
-        assertEquals(CandidateChipDensity.COMPACT, CandidateChipDensity.toggled(CandidateChipDensity.COMFORTABLE))
-        assertEquals(CandidateChipDensity.COMFORTABLE, CandidateChipDensity.toggled(CandidateChipDensity.COMPACT))
-        // Round-tripping the persisted value must not drift the enum's stored string.
-        CandidateChipDensity.values().forEach {
-            assertEquals(it, CandidateChipDensity.fromRaw(it.prefValue))
-        }
-        assertEquals("candidate_enhancements", CandidateChipDensity.PREF_FILE)
-        assertEquals("chip_density", CandidateChipDensity.PREF_KEY)
     }
 
     @Test

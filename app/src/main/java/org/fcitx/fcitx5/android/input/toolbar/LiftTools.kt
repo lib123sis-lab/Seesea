@@ -4,7 +4,9 @@ package org.fcitx.fcitx5.android.input.toolbar
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.RectF
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
@@ -26,6 +28,7 @@ import androidx.core.graphics.ColorUtils
 import org.fcitx.fcitx5.android.data.theme.FloatingContrast
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs
+import org.fcitx.fcitx5.android.data.theme.accentInkOn
 import org.fcitx.fcitx5.android.data.theme.barInk
 import org.fcitx.fcitx5.android.data.theme.glassKeySurface
 import org.fcitx.fcitx5.android.ui.common.ImeDialogColors
@@ -68,6 +71,36 @@ internal object LiftTools {
             ?.takeIf { it in options } ?: fallback
     }
 
+    // The same portrait as the gallery. Share the sampled source, never a drawable with a view callback.
+    private var portrait: android.graphics.Bitmap? = null
+
+    fun characterIcon(context: Context, ink: Int): Drawable? {
+        val bitmap = portrait ?: BitmapFactory.decodeResource(context.resources, R.drawable.setup_nan_kanhai,
+            BitmapFactory.Options().apply { inSampleSize = 4 })?.also { portrait = it }
+            ?: return AppCompatResources.getDrawable(context, icon("penguin"))?.mutate()?.apply { setTint(ink) }
+        val side = context.dp(32)
+        return ShapeDrawable(object : Shape() {
+            private val clip = android.graphics.Path()
+            private val target = RectF()
+            override fun onResize(width: Float, height: Float) {
+                clip.rewind()
+                clip.addOval(0f, 0f, width, height, android.graphics.Path.Direction.CW)
+                target.set(-.6f * width, 0f, 1.6f * width, 2.2f * width * bitmap.height / bitmap.width)
+            }
+            override fun draw(canvas: Canvas, paint: Paint) {
+                val save = canvas.save()
+                canvas.clipPath(clip)
+                canvas.drawColor(0xffbde4ec.toInt())
+                canvas.drawBitmap(bitmap, null, target, paint)
+                canvas.restoreToCount(save)
+            }
+        }).apply {
+            intrinsicWidth = side
+            intrinsicHeight = side
+            paint.isFilterBitmap = true
+        }
+    }
+
     fun icon(id: String) = when (id.removePrefix("lift:")) {
         KeyCommands.PASTE -> R.drawable.ic_baseline_content_paste_24
         KeyCommands.SELECT_ALL -> R.drawable.ic_key_select_all
@@ -79,6 +112,7 @@ internal object LiftTools {
         KeyCommands.DONE_NEXT -> R.drawable.ic_baseline_done_24
         "penguin" -> R.drawable.ic_baseline_palette_24
         "layout" -> R.drawable.ic_baseline_keyboard_24
+        ToolbarLayout.COMPACT_ID -> R.drawable.ic_toolbar_compact_keyboard
         "clipboard" -> R.drawable.ic_clipboard
         "translation" -> R.drawable.ic_hy_translation
         "calculator" -> R.drawable.ic_calculator
@@ -86,7 +120,7 @@ internal object LiftTools {
         "ink-mode" -> R.drawable.ic_baseline_edit_24
         "voice" -> R.drawable.ic_baseline_keyboard_voice_24
         ToolbarLayout.MORE_ID -> R.drawable.ic_seesea_tools_grid
-        ToolbarLayout.SYSTEM_SETTINGS_ID -> R.drawable.ic_toolbar_system_settings
+        ToolbarLayout.IME_SETTINGS_ID, "settings", KeyCommands.SETTINGS -> R.drawable.ic_toolbar_ime_settings
         ToolbarLayout.NIGHT_ID -> when (ThemeManager.appearanceMode) {
             ThemePrefs.PenguinAppearance.Auto -> R.drawable.ic_theme_follow_system_24
             ThemePrefs.PenguinAppearance.Light -> R.drawable.ic_baseline_light_mode_24
@@ -126,16 +160,27 @@ internal object LiftTools {
         }
     }
 
-    fun shortcutInk(theme: Theme) = if (theme.isDark) Color.WHITE
-        else FloatingContrast.readableOn(theme, theme.barInk)
+    fun shortcutInk(theme: Theme, selected: Boolean = false): Int {
+        val normal = if (theme.isDark) Color.WHITE else FloatingContrast.readableOn(theme, theme.barInk)
+        return if (selected) theme.accentInkOn(theme.backgroundColor, normal) else normal
+    }
 
-    data class Shortcut(val icon: Drawable?, val description: CharSequence?)
+    data class Shortcut(val icon: Drawable?, val description: CharSequence?, val inkToggle: Boolean)
+
+    /** A remapped tap can replace the tool without changing the saved lift slot. */
+    internal fun isInkToggle(id: String, tap: KeyBinding?): Boolean = when (tap) {
+        null -> id == ToolbarLayout.INK_ID
+        is KeyBinding.Original -> tap.gesture == KeyGesture.TAP && id == ToolbarLayout.INK_ID
+        is KeyBinding.Tool -> tap.id.removePrefix("lift:") == ToolbarLayout.INK_ID
+        else -> false
+    }
 
     fun shortcut(context: Context, key: KeyRef, id: String, labels: Map<String, String>): Shortcut {
         val rules = KeyBindings.forKey(context, key)
         val tool = rules[KeyGesture.TAP] as? KeyBinding.Tool
         val name = if (tool == null) labels[id] else KeyCatalog.label(context, key)
-        return Shortcut(drawable(context, tool?.id ?: id), KeyDescriptions.describe(context, key, name, rules))
+        return Shortcut(drawable(context, tool?.id ?: id), KeyDescriptions.describe(context, key, name, rules),
+            isInkToggle(id, rules[KeyGesture.TAP]))
     }
 
     private const val INK_CENTER = "ink-center"
@@ -145,7 +190,7 @@ internal object LiftTools {
 
     fun configure(context: Context, startLeft: Boolean?, onSelected: (() -> Unit)? = null, show: (Dialog) -> Unit) {
         val ctx = materialThemedContext(context, ThemeManager.activeTheme)
-        val options = labels(context)
+        val options = labels(context).apply { remove(ToolbarLayout.IME_SETTINGS_ID) }
         val current = if (startLeft == null) inkShortcut(context, options.keys)
             else selected(context, startLeft, options.keys)
         val palette = ImeDialogColors.current()
@@ -209,7 +254,7 @@ internal object LiftTools {
                     row.addView(android.widget.Space(ctx), params)
                     return@repeat
                 }
-                val checked = id == current
+                val checked = id == current || (id == "settings" && current == ToolbarLayout.IME_SETTINGS_ID)
                 val ink = if (checked) palette.onAccent else palette.ink
                 val tile = android.widget.FrameLayout(ctx).apply {
                     minimumHeight = dp(76)
@@ -219,7 +264,7 @@ internal object LiftTools {
                     val radius = dp(17).toFloat()
                     val base = GradientDrawable().apply {
                         cornerRadius = radius
-                        setColor(if (checked) palette.accent else palette.soft)
+                        setColor(if (checked) palette.selectedFill else palette.soft)
                         if (glass && !checked) alpha = 145
                     }
                     val face = if (glass) theme.glassKeySurface(base, radius, dp(1)) else base

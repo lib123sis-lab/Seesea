@@ -139,6 +139,29 @@ class LocalSendServerGuardTest {
         }
     }
 
+    @Test fun checkpointAllowsRoundedWritesButStillExpiresAfter24Hours() {
+        val root = temporary.newFolder("rounded-write")
+        val sender = LocalSendFingerprint.generate()
+        val receiver = LocalSendFingerprint.generate()
+        val entry = LocalSendProtocol.FileEntry("f", "example.bin", LocalSendCheckpoint.MIN_BYTES,
+            sha256 = LocalSendFingerprint.generate(), resumeKey = LocalSendFingerprint.generate())
+        val stage = requireNotNull(LocalSendCheckpoint.path(root, receiver, sender, entry))
+        stage.writeBytes(byteArrayOf(42))
+        val written = stage.lastModified()
+        // Advance the reference clock, never rely on the host volume's timestamp precision.
+        LocalSendCheckpoint.prune(root, written - 2_000L)
+        assertTrue(stage.exists())
+        val deadline = written + 86_400_000L
+        LocalSendCheckpoint.prune(root, deadline)
+        assertTrue(stage.exists())
+        LocalSendCheckpoint.prune(root, deadline + 1)
+        assertFalse(stage.exists())
+
+        stage.writeBytes(byteArrayOf(42))
+        LocalSendCheckpoint.prune(root, stage.lastModified() - 2_001L)
+        assertFalse(stage.exists())
+    }
+
     @Test
     fun restartRequiresNewApprovalAndMatchesIdentityContentAndPrefix() {
         val identity = SelfSignedCertificate.generate("restart")
@@ -314,6 +337,35 @@ class LocalSendServerGuardTest {
         } finally {
             server.stop()
         }
+    }
+
+    @Test fun failedUploadHasNoStagedFileWhenTheFirstResponseBytesAreWritten() {
+        val identity = SelfSignedCertificate.generate("rejected-upload")
+        val root = temporary.newFolder("no-partial")
+        val host = InetAddress.getByName("127.0.0.1")
+        val device = LocalSendProtocol.Device("fixture", LocalSendProtocol.PROTOCOL_VERSION, "synthetic", "tablet",
+            identity.fingerprint, 53317, "https", host = host.hostAddress.orEmpty())
+        val server = LocalSendServer(identity, { device }, root, confirm = { true })
+        fun post(path: String, body: String, reply: ByteArrayOutputStream): String {
+            val head = "POST ${LocalSendProtocol.API_PREFIX}/$path HTTP/1.1\r\nHost: fixture\r\n" +
+                "Content-Length: ${body.toByteArray().size}\r\n\r\n"
+            server.handleConnection(FakeSocket(ByteArrayInputStream((head + body).toByteArray()), reply, host))
+            return reply.toString("UTF-8")
+        }
+        val entry = LocalSendProtocol.FileEntry("f", "proof.txt", 3L, sha256 = "0".repeat(64))
+        val request = LocalSendProtocol.PrepareUploadRequest(device, mapOf("f" to entry))
+        val prepared = post("prepare-upload", request.json(), ByteArrayOutputStream())
+        val approved = requireNotNull(LocalSendProtocol.PrepareUploadResponse.parse(prepared.substringAfter("\r\n\r\n")))
+        var atReply: List<String>? = null
+        val output = object : ByteArrayOutputStream() {
+            override fun write(bytes: ByteArray, off: Int, len: Int) {
+                if (atReply == null) atReply = root.list()?.toList()
+                super.write(bytes, off, len)
+            }
+        }
+        val path = "upload?sessionId=${approved.sessionId}&fileId=f&token=${approved.fileTokens.getValue("f")}"
+        assertTrue(post(path, "abc", output).startsWith("HTTP/1.1 400"))
+        assertEquals(emptyList<String>(), atReply)
     }
 
     @Test fun desktopApprovalTimeoutIsTerminalForTextAndOneWholeBatch() {

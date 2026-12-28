@@ -11,6 +11,19 @@ class FloatingLayoutProfilesTest {
     private val windowed = FloatingLayoutProfiles.Scope(FloatingLayoutProfiles.Mode.FLOATING_WINDOWED, FloatingLayoutProfiles.Orientation.PORTRAIT)
     private val legacy = mapOf("position-x" to .25f, "position-y" to .8f, "width-dp" to 540, "keys-height-dp" to 300)
 
+    @Test fun lockingPopulatesOnlyMissingDimensionsAndKeepsPosition() {
+        val initial = FloatingLayoutProfiles.Snapshot(.1f, .7f)
+        val locked = FloatingLayoutProfiles.lockMeasuredSize(initial, 320, 217)
+        assertEquals(initial.copy(widthDp = 320, keysHeightDp = 217), locked)
+        assertEquals(locked, FloatingLayoutProfiles.lockMeasuredSize(locked, 280, 132))
+        assertEquals(locked, FloatingLayoutProfiles.lockMeasuredSize(locked.copy(widthDp = 0), 320, 180))
+        assertEquals(locked, FloatingLayoutProfiles.lockMeasuredSize(locked.copy(keysHeightDp = 0), 288, 217))
+        assertEquals(initial, FloatingLayoutProfiles.lockMeasuredSize(initial, 180, 90))
+        val saved = FloatingLayoutProfiles.updates(portrait, locked)
+        assertEquals(locked, FloatingLayoutProfiles.load(saved, portrait))
+        assertEquals(FloatingLayoutProfiles.Snapshot(), FloatingLayoutProfiles.load(saved, landscape))
+    }
+
     @Test fun oldSettingsRemainReadableWithoutBeingModified() {
         val snapshot = FloatingLayoutProfiles.load(legacy, portrait)
         assertEquals(FloatingLayoutProfiles.Snapshot(.25f, .8f, 540, 300), snapshot)

@@ -10,7 +10,8 @@ class BackupDataCatalog(externalFiles: File, private val includeUserDictionaries
     private val external = externalFiles.canonicalFile
 
     internal companion object {
-        val configNames = listOf("config", "profile", "conf/pinyin.conf")
+        val configNames = listOf("config", "profile") + NativePreferenceFiles.addons.map { "conf/$it" } +
+            NativePreferenceFiles.maps.map { "punctuation/$it" }
         val pinyinConfigNames = listOf("sp.dat", "symbols")
         fun isThemeFile(name: String) = '/' !in name && (name.endsWith(".json") || name.endsWith("-src") || name.endsWith("-src.png") || name.endsWith("-cropped.png"))
     }
@@ -60,8 +61,10 @@ class BackupDataCatalog(externalFiles: File, private val includeUserDictionaries
         }
         if (BackupModule.SETTINGS in modules) {
             // Deliberately explicit: unknown plugin configuration may contain credentials.
-            for (name in configNames)
-                addFile(BackupRoot.CONFIG, "config", name)
+            for (name in configNames) {
+                val prefix = if (name.startsWith("punctuation/")) "data" else "config"
+                addFile(BackupRoot.CONFIG, prefix, name)
+            }
             for (name in pinyinConfigNames)
                 addFile(BackupRoot.PINYIN_CONFIG, "data/pinyin", name)
             // Matches ThemeFilesManager's immediate-file storage; no recursive arbitrary payloads.

@@ -99,16 +99,12 @@ class VoiceModelStatusTest {
 
     private fun engineReport(
         jni: String = "ok",
-        ortPresent: Boolean = true,
         qnn: Boolean = true,
     ) = VoiceEngineReport.Snapshot(
         jniResult = jni,
-        sherpaVersion = VoiceEngineReport.SHERPA_VERSION,
-        classesVersion = VoiceEngineReport.CLASSES_VERSION,
-        ortVersion = VoiceEngineReport.ORT_VERSION,
-        ortLibrary = VoiceEngineReport.ORT_LIBRARY,
-        ortLibraryPresent = ortPresent,
+        sherpaVersion = VoiceEngineReport.CLASSES_VERSION,
         qnnConfigPresent = qnn,
+        qwenConfigPresent = true,
     )
 
     @Test

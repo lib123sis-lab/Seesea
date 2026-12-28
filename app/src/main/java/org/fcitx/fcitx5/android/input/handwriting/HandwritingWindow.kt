@@ -28,6 +28,10 @@ import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
 import org.fcitx.fcitx5.android.core.runtime.ModelResidency
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
+import org.fcitx.fcitx5.android.input.bar.ui.CandidateUi
+import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
+import org.fcitx.fcitx5.android.input.candidates.CandidateLabel
+import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingFusion
@@ -39,7 +43,6 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.ui.common.materialThemedContext
 import org.fcitx.fcitx5.android.input.modes.InputModeController
 import org.fcitx.fcitx5.android.input.wm.InputWindow
-import org.fcitx.fcitx5.android.ui.common.candidateSurfaceDrawable
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.fcitx.fcitx5.android.utils.localizedResources
 import org.mechdancer.dependency.manager.must
@@ -83,6 +86,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
     private lateinit var candidateScroll: HorizontalScrollView
     private lateinit var expandedRow: FlexboxLayout
     private lateinit var expandedScroll: ScrollView
+    private lateinit var expandButton: ToolButton
     private var expanded = false
     private val bar: KawaiiBarComponent by manager.must()
     private lateinit var board: LinearLayout
@@ -120,7 +124,9 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         }
         refresh()
         key.setOnLongClickListener {
-            LiftTools.configure(context, null, ::refresh) { service.showDialog(it) }
+            if (org.fcitx.fcitx5.android.data.keycustom.KeyBindings.opensCompactPicker(context, ref))
+                bar.compactKeyboard(hold = true)
+            else LiftTools.configure(context, null, ::refresh) { service.showDialog(it) }
             true
         }
         bar.controls.bind(key, ref)
@@ -128,14 +134,15 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
     }
 
     private var recognitionNeeded = false
-    private var candidateFactories: List<() -> Button> = emptyList()
+    private var candidateWords = emptyList<String>()
+    private var uncertainWords = false
     private val draft = HandwritingDraft()
     private val choices = InkSessionChoices()
     private var firstSegment: String? = null
     private var recognitionToken = 0L
     private var recognitionConnection: android.view.inputmethod.InputConnection? = null
     private var recognitionSession = -1L
-    private var phaseButtons = mutableListOf<Button>()
+    private val phaseButtons = mutableListOf<CandidateLabel>()
     private val autoRecognize = Runnable { if (active && pad.hasInk()) recognize() }
     /** Overlay writing keeps collecting ink; recognition starts only after a detected boundary. */
     private val overlayRecognize = Runnable {
@@ -150,7 +157,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         setPadding(dp(6), 0, dp(6), 0)
         theme.bind(this) { view, palette ->
             view.backgroundTintList = ColorStateList.valueOf(palette.altKeyBackgroundColor)
-            view.setTextColor(palette.altKeyTextColor)
+            view.setTextColor(ThemeManager.prefs.fontInk(palette.altKeyTextColor))
             view.rippleColor = ColorStateList.valueOf(palette.keyPressHighlightColor)
         }
         isHapticFeedbackEnabled = false
@@ -159,47 +166,39 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         maxLines = 2
         setOnClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this); action() }
     }
-    /** Handwriting candidates share the ordinary candidate strip: bare text, no filled chip. */
-    private fun candidateButton(label: CharSequence, description: String, action: () -> Unit): MaterialButton =
-        object : MaterialButton(materialContext) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                // A reused single-glyph slot can arrive with an exact, stale 48 dp spec.
-                // The horizontal scroller accepts the measured content width.
-                val spec = View.MeasureSpec.makeMeasureSpec(handwritingWidthPx(), View.MeasureSpec.EXACTLY)
-                super.onMeasure(spec, heightMeasureSpec)
-            }
-        }.apply {
-        text = label; contentDescription = description; isAllCaps = false
-        minWidth = 0; minimumWidth = 0; minHeight = dp(48); minimumHeight = dp(48)
-        setPadding(dp(12), 0, dp(12), 0)
-        includeFontPadding = false
-        insetTop = 0; insetBottom = 0
-        isSingleLine = false; maxLines = 2
-        setLineSpacing(0f, 1f)
-        gravity = android.view.Gravity.CENTER
-        org.fcitx.fcitx5.android.input.keyboard.KeyboardTypeface.apply(this)
-        theme.bind(this) { view, palette ->
-            view.background = candidateSurfaceDrawable(palette, false)
-            // The strip now sits on the writing surface, not the separate candidate photo.
-            view.setTextColor(ThemeManager.prefs.fontInk(palette.keyTextColor))
-            view.rippleColor = ColorStateList.valueOf(palette.keyPressHighlightColor)
-        }
-        isHapticFeedbackEnabled = false
-        setOnClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this); action() }
-    }
     private fun control(label: String, description: String, action: () -> Unit) =
         button(label, description, action).also { HandwritingControlStyle.apply(it, theme) }
+
     private fun setExpanded(value: Boolean) {
-        expanded = value
-        if (value && expandedRow.childCount == 0) candidateFactories.forEach {
-            val chip = it()
-            expandedRow.addView(chip, FlexboxLayout.LayoutParams(chip.handwritingWidthPx(), dp(48)).apply {
-                flexShrink = 0f
-            })
+        val open = value && candidateWords.isNotEmpty()
+        expandButton.visibility = if (candidateWords.isEmpty()) View.GONE else View.VISIBLE
+        if (expanded != open) {
+            expanded = open
+            expandButton.contentDescription = strings.getString(
+                if (open) R.string.hide_candidates_list else R.string.expand_candidates_list
+            )
+            expandButton.setIcon(if (open) R.drawable.ic_baseline_expand_less_24 else R.drawable.ic_baseline_expand_more_24)
+            pad.visibility = if (open) View.INVISIBLE else View.VISIBLE
+            expandedScroll.visibility = if (open) View.VISIBLE else View.GONE
+        } else if (!open) return
+        if (!expanded) {
+            expandedRow.removeAllViews()
+            expandedScroll.scrollTo(0, 0)
+            return
         }
-        pad.visibility = if (value) View.GONE else View.VISIBLE
-        expandedScroll.visibility = if (value) View.VISIBLE else View.GONE
+        // A late recognition pass can append choices without moving the ones under a finger.
+        for (index in expandedRow.childCount until candidateWords.size) {
+            val label = handwritingCandidate(context, theme)
+            bindCandidate(label, candidateWords[index], uncertainWords)
+            val cell = HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                isFocusable = false
+                addView(label, FrameLayout.LayoutParams(-2, -1))
+            }
+            expandedRow.addView(cell, FlexboxLayout.LayoutParams(-2, dp(48)).apply { flexShrink = 0f })
+        }
     }
+
     private fun invalidateResults() {
         SharedCharacterScenes.toolActivity(characterOwner, CharacterScenePolicy.Activity.NONE)
         recognitionNeeded = false
@@ -209,17 +208,22 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
             pad.removeCallbacks(autoRecognize)
             pad.removeCallbacks(overlayRecognize)
         }
-        if (::candidateRow.isInitialized) candidateRow.removeAllViews()
-        if (::expandedRow.isInitialized) expandedRow.removeAllViews()
-        candidateFactories = emptyList()
-        firstSegment = null
-        if (::pad.isInitialized && ::expandedRow.isInitialized) setExpanded(false)
+        if (::candidateRow.isInitialized) clearCandidates()
     }
+
+    private fun clearCandidates() {
+        candidateRow.removeAllViews()
+        phaseButtons.clear()
+        candidateWords = emptyList()
+        firstSegment = null
+        setExpanded(false)
+    }
+
     private fun message(text: String) {
         if (!::candidateRow.isInitialized) return
-        candidateRow.removeAllViews()
+        clearCandidates()
         candidateRow.addView(TextView(context).apply {
-            themeText(theme) { it.keyTextColor }
+            themeText(theme) { ThemeManager.prefs.fontInk(it.keyTextColor) }
             this.text = text; textSize = 12f; gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(6), 0, dp(6), 0)
         }, LinearLayout.LayoutParams(-2, -1))
@@ -301,7 +305,14 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         }
     }
     private fun candidateStrip(): View {
-        candidateRow = LinearLayout(context)
+        candidateRow = LinearLayout(context).apply { isBaselineAligned = false }
+        expandButton = ToolButton(context, R.drawable.ic_baseline_expand_more_24, theme).apply {
+            contentDescription = strings.getString(R.string.expand_candidates_list)
+            visibility = View.GONE
+            setOnClickListener {
+                if (recognizedCurrent() && candidateWords.isNotEmpty()) setExpanded(!expanded)
+            }
+        }
         candidateScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             contentDescription = strings.getString(R.string.i18n_input_hw_candidates_desc)
@@ -316,11 +327,14 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                 hideWhenOriginal = true
             }, LinearLayout.LayoutParams(dp(32), dp(40)))
             addView(candidateScroll, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(expandButton, LinearLayout.LayoutParams(dp(CandidateUi.EXPAND_DP), -1))
         }.also { message(strings.getString(R.string.i18n_input_hw_empty_hint)) }
     }
 
     private fun draftMessage() {
-        message(if (draft.text().isEmpty()) strings.getString(R.string.i18n_input_hw_empty_hint) else strings.getString(R.string.i18n_input_hw_draft_prefix, draft.text().takeLast(16)))
+        val display = NineKeyScript.output(context, draft.text())
+        message(if (display.isEmpty()) strings.getString(R.string.i18n_input_hw_empty_hint)
+            else strings.getString(R.string.i18n_input_hw_draft_prefix, display.takeLast(16)))
     }
     private fun stage(segment: String) {
         try { draft.stage(segment); pad.clear(); draftMessage() }
@@ -371,7 +385,6 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         recognitionToken = token
         recognitionConnection = connection
         recognitionSession = session
-        phaseButtons = mutableListOf()
         candidateScroll.scrollTo(0, 0)
         val weights = fusionWeights()
         val previous = draft.text().takeLast(1).ifEmpty {
@@ -589,19 +602,37 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         return order.mapNotNull { byText[it] }.ifEmpty { fused }
     }
 
-    private fun makeFusedCandidate(text: String, uncertain: Boolean) = candidateButton(
-        handwritingLabel(draft.text() + text),
-        if (uncertain) strings.getString(R.string.i18n_input_hw_uncertain_candidate, text)
-        else strings.getString(R.string.i18n_input_hw_tap_candidate, text),
-    ) { if (recognizedCurrent()) commitCandidate(text) }.apply {
-        fitHandwritingLabel()
-        setOnLongClickListener { if (recognizedCurrent()) stage(text); true }
+    internal fun onScriptChanged() {
+        if (!active) return
+        candidateWords.forEachIndexed { index, word ->
+            phaseButtons.getOrNull(index)?.let { bindCandidate(it, word, uncertainWords) }
+        }
+        if (expanded) {
+            expandedRow.removeAllViews()
+            setExpanded(true)
+        } else if (candidateWords.isEmpty() && draft.text().isNotEmpty() && !pad.hasInk()) draftMessage()
+    }
+
+    private fun bindCandidate(label: CandidateLabel, word: String, uncertain: Boolean) {
+        val displayed = NineKeyScript.output(context, draft.text() + word)
+        label.text = displayed
+        label.contentDescription = strings.getString(
+            if (uncertain) R.string.i18n_input_hw_uncertain_candidate else R.string.i18n_input_hw_tap_candidate,
+            displayed
+        )
+        label.setOnClickListener {
+            if (recognizedCurrent()) {
+                org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(it)
+                commitCandidate(word)
+            }
+        }
+        label.setOnLongClickListener { if (recognizedCurrent()) stage(word); true }
     }
 
     private fun commitCandidate(text: String) {
         try {
             val leader = firstSegment.takeIf { draft.text().isEmpty() }
-            service.commitText(draft.with(text))
+            service.commitText(NineKeyScript.output(context, draft.with(text)))
             choices.selected(service.inputSessionId, service.directEditGeneration,
                 chinese && PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), leader, text)
             draft.clear()
@@ -617,62 +648,39 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
     }
 
     private fun renderFast(fused: List<HandwritingFusion.Fused>) {
-        candidateRow.removeAllViews()
-        phaseButtons = mutableListOf()
-        fused.forEach { candidate ->
-            val created = makeFusedCandidate(candidate.text, uncertain = false)
-            candidateRow.addView(created, LinearLayout.LayoutParams(created.handwritingWidthPx(), -1))
-            phaseButtons.add(created)
-        }
-        candidateFactories = fused.map { candidate -> { makeFusedCandidate(candidate.text, uncertain = false) } }
-        recognitionNeeded = false
-        firstSegment = fused.firstOrNull()?.text
+        showCandidates(fused.map { it.text }, uncertain = false)
         candidateScroll.scrollTo(0, 0)
     }
 
     private fun renderFinal(ranked: List<HandwritingFusion.Fused>, uncertain: Boolean) {
-        // Preserve the hit target already under a finger. The fast pass remains usable
-        // until the next stroke instead of changing what ACTION_UP would commit.
+        // Keep an in-progress tap bound to the word shown when the finger went down.
         if (phaseButtons.any { it.isPressed }) return
         val fused = if (uncertain) ranked else choices.order(service.inputSessionId,
             chinese && PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), ranked) { it.text }
         val texts = fused.map { it.text }
         companionArt?.showPhase(if (uncertain || texts.isEmpty()) ToolPhase.REVIEW else ToolPhase.READING)
-        if (texts.isEmpty()) return
-        // Rebuild single-character slots when the second pass returns phrases.
-        // Keep the fast buttons for the common case of a same-length rerank.
-        if (texts.indices.any { index ->
-                val old = phaseButtons.getOrNull(index)?.text?.toString()?.substringAfterLast('\n')
-                old != null && old.length != draft.text().length + texts[index].length
-            }) {
-            candidateRow.removeAllViews()
-            phaseButtons.clear()
-        }
+        if (texts.isNotEmpty()) showCandidates(texts, uncertain)
+    }
+
+    private fun showCandidates(words: List<String>, uncertain: Boolean) {
         if (phaseButtons.isEmpty() && !uncertain) candidateRow.removeAllViews()
-        while (phaseButtons.size < texts.size) {
-            val created = makeFusedCandidate(texts[phaseButtons.size], uncertain)
-            candidateRow.addView(created, LinearLayout.LayoutParams(created.handwritingWidthPx(), -1))
-            phaseButtons.add(created)
-        }
-        texts.forEachIndexed { index, text ->
-            phaseButtons[index].apply {
-                this.text = handwritingLabel(draft.text() + text)
-                contentDescription = if (uncertain) strings.getString(R.string.i18n_input_hw_uncertain_candidate, text)
-                else strings.getString(R.string.i18n_input_hw_tap_candidate, text)
-                setOnClickListener {
-                    if (recognizedCurrent()) {
-                        org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this)
-                        commitCandidate(text)
-                    }
-                }
-                setOnLongClickListener { if (recognizedCurrent()) stage(text); true }
-                visibility = View.VISIBLE
+        val visible = if (expanded) (candidateWords + words).distinct() else words
+        visible.forEachIndexed { index, word ->
+            if (expanded && index < candidateWords.size) return@forEachIndexed
+            val label = phaseButtons.getOrNull(index) ?: handwritingCandidate(context, theme).also {
+                // Remeasure each word, including same-length replacements in the raster pass.
+                candidateRow.addView(it, LinearLayout.LayoutParams(-2, -1))
+                phaseButtons.add(it)
             }
+            bindCandidate(label, word, uncertain)
+            label.visibility = View.VISIBLE
         }
-        for (index in texts.size until phaseButtons.size) phaseButtons[index].visibility = View.GONE
-        candidateFactories = fused.map { candidate -> { makeFusedCandidate(candidate.text, uncertain) } }
+        for (index in visible.size until phaseButtons.size) phaseButtons[index].visibility = View.GONE
+        candidateWords = visible
+        uncertainWords = uncertain
+        firstSegment = if (uncertain) null else visible.firstOrNull()
+        setExpanded(expanded)
         recognitionNeeded = false
-        firstSegment = if (uncertain) null else texts.firstOrNull()
     }
 
     override fun onAttached() {

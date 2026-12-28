@@ -5,6 +5,7 @@
 package org.fcitx.fcitx5.android.input.bar
 
 import org.fcitx.fcitx5.android.core.candidates.CandidateKind
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 
 /**
  * Single source of truth for candidate-strip visibility.
@@ -50,11 +51,13 @@ internal object CandidateStripPolicy {
         nineKeyLocalActive: Boolean,
         localExpandedCount: Int,
         engineTotal: Int,
-        stripCount: Int
+        stripCount: Int,
+        wordMode: HandleMode = HandleMode.ENABLED
     ): Boolean = if (nineKeyLocalActive) {
-        localExpandedCount > 1
+        // Even a single choice needs an accessible route when the strip is not painted.
+        localExpandedCount > (if (wordMode == HandleMode.ENABLED) 1 else 0)
     } else {
-        showExpandButton(engineTotal, stripCount)
+        showExpandButton(engineTotal, if (wordMode == HandleMode.ENABLED) stripCount else 0)
     }
 
     /**

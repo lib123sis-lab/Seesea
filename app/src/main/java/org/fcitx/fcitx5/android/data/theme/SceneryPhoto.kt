@@ -14,7 +14,7 @@ import kotlin.math.*
 /** Camera and shore stay fixed. Reflections and tidal foam move in photo coordinates. */
 internal class SceneryPhoto(
     base: Drawable, private val scene: String, private val asset: String,
-    style: KeycapStyle, private val animate: Boolean
+    style: KeycapStyle, private val animate: Boolean, poster: Bitmap? = null
 ) : DrawableWrapper(base) {
     companion object {
         fun supported(theme: Theme) = theme is Theme.Builtin && theme.backgroundAsset != null &&
@@ -44,7 +44,7 @@ internal class SceneryPhoto(
     private var liveJob: Job? = null
     private var shoreBlend: Paint? = null
     private var foreground: RiverForeground? = null
-    private var bitmap: Bitmap? = null
+    private var bitmap: Bitmap? = poster
     private var loading: Job? = null
     private var crop: GalleryCrop? = null
     private val photo = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -189,7 +189,16 @@ internal class SceneryPhoto(
         crop = null
     }
 
-    override fun draw(canvas: Canvas) {
+    /** Called by the decode worker before handing a new thumbnail to the UI thread. */
+    internal fun prepareGallery() {
+        if (animate && !livePhoto && flow == null) flow = RiverCurrent(scene, water, sceneWidth, sceneHeight)
+    }
+
+    override fun draw(canvas: Canvas) = drawPhoto(canvas, null)
+
+    internal fun drawGallery(canvas: Canvas, seconds: Double) = drawPhoto(canvas, seconds)
+
+    private fun drawPhoto(canvas: Canvas, gallerySeconds: Double?) {
         val image = bitmap
         if (image == null) {
             super.draw(canvas)
@@ -223,7 +232,8 @@ internal class SceneryPhoto(
             drawClip(canvas, image)
         } else if (animate && flow != null) {
             canvas.scale(image.width / sceneWidth, image.height / sceneHeight)
-            drawWater(canvas, image)
+            if (gallerySeconds == null) drawWater(canvas, image)
+            else drawCurrent(canvas, image, gallerySeconds)
         }
         canvas.restoreToCount(save)
         drawTone(canvas)

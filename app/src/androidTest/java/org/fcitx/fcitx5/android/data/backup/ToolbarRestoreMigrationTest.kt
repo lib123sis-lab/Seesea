@@ -5,8 +5,11 @@ import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import org.fcitx.fcitx5.android.data.theme.IsolatedCandidateTestContext
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
 import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
+import org.fcitx.fcitx5.android.data.keycustom.KeySlot
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
 import org.junit.Assert.assertEquals
@@ -89,15 +92,27 @@ class ToolbarRestoreMigrationTest {
                     context, AndroidToolbarSettingsRestore.Plan(mapOf("input-toolbar" to values))
                 )
                 assertEquals(values.size, count)
-                assertEquals(listOf("voice", "clipboard", "layout"), ToolbarPreferences.mainOrder(context))
-                assertEquals(listOf("penguin", "calculator", "link", "manager"), ToolbarPreferences.gridOrder(context))
+                val main = listOf("voice", "clipboard", "layout", ToolbarLayout.INK_ID)
+                assertEquals(main, ToolbarPreferences.mainOrder(context))
+                assertEquals(listOf("penguin", "calculator", "link", "night", "system-settings",
+                    "compact-keyboard", "manager"), ToolbarPreferences.gridOrder(context))
                 assertEquals(setOf("voice"), ToolbarPreferences.hidden(context))
                 assertEquals(setOf("calculator"), ToolbarPreferences.gridHidden(context))
                 assertFalse(ToolbarPreferences.autoAfterCommit(context))
                 assertTrue(prefs.getBoolean("layout-v2", false))
                 assertTrue(prefs.getBoolean("hy-tool", false))
                 assertTrue("translation" in ToolbarPreferences.visibleGrid(context, listOf("translation")))
-                assertEquals(listOf("voice", "clipboard", "layout"), ToolbarPreferences.mainOrder(context))
+                assertEquals(main, ToolbarPreferences.mainOrder(context))
+                val compact = ToolbarLayout.COMPACT_ID
+                assertTrue(compact in ToolbarPreferences.visibleGrid(context, listOf(compact)))
+                ToolbarPreferences.moveTool(context, compact, "order", 0)
+                assertEquals(compact, ToolbarPreferences.visibleMain(context).first())
+                assertFalse(compact in ToolbarPreferences.visibleGrid(context, listOf(compact)))
+                ToolbarPreferences.moveTool(context, compact, "grid-order", 0)
+                ToolbarPreferences.setVisible(context, compact, false)
+                assertFalse(compact in ToolbarPreferences.visibleGrid(context, listOf(compact)))
+                ToolbarPreferences.setVisible(context, compact, true)
+                assertEquals(1, ToolbarPreferences.visibleGrid(context, listOf(compact)).count { it == compact })
             }
         } finally {
             context.close()
@@ -114,12 +129,39 @@ class ToolbarRestoreMigrationTest {
                 assertEquals(1, AndroidToolbarSettingsRestore.apply(context,
                     AndroidToolbarSettingsRestore.Plan(mapOf("input-toolbar" to mapOf("autoAfterCommit" to false)))))
                 assertFalse(prefs.contains("layout-v2"))
-                assertEquals(ToolbarLayout.MAIN_DEFAULT, ToolbarPreferences.mainOrder(context))
+                assertEquals(ToolbarLayout.MAIN_DEFAULT + ToolbarLayout.INK_ID, ToolbarPreferences.mainOrder(context))
                 assertFalse(ToolbarPreferences.autoAfterCommit(context))
             }
         } finally {
             context.close()
         }
+    }
+
+    @Test fun legacyAndCustomBottomShortcutsUseTheSamePickerAndCanBeReset() {
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val context = IsolatedCandidateTestContext(instrument.targetContext)
+        try {
+            instrument.runOnMainSync {
+                val id = ToolbarLayout.COMPACT_ID
+                val prefs = ToolbarPreferences.preferences(context)
+                val left = KeyRef("bar", "liftL")
+                val right = KeyRef("bar", "liftR")
+                val center = KeyRef("handwriting", "center")
+                prefs.edit().putString("lift-left", id).putString("ink-center", id).apply()
+                assertTrue(KeyBindings.opensCompactPicker(context, left))
+                assertTrue(KeyBindings.opensCompactPicker(context, center))
+                assertFalse(KeyBindings.opensCompactPicker(context, right))
+                val rules = KeyBindings.load(context) + mapOf(
+                    KeySlot(right, KeyGesture.TAP) to KeyBinding.Tool(id),
+                    KeySlot(right, KeyGesture.HOLD) to KeyBinding.Text("custom")
+                )
+                assertTrue(KeyBindings.save(context, rules))
+                assertTrue(KeyBindings.opensCompactPicker(context, right))
+                assertEquals(KeyBinding.Text("custom"), KeyBindings.forKey(context, right)[KeyGesture.HOLD])
+                assertTrue(KeyBindings.save(context, emptyMap()))
+                for (key in listOf(left, right, center)) assertFalse(KeyBindings.opensCompactPicker(context, key))
+            }
+        } finally { context.close() }
     }
 
     @Test fun restoringLegacyVisibilityDoesNotAlterCurrentToolbarOrFillMissingKeys() {

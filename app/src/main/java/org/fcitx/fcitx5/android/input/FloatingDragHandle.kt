@@ -6,7 +6,6 @@ import android.view.View
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.adaptive.FloatingKeyboardPlacement
-import splitties.views.dsl.core.view
 
 internal class FloatingDragHandle(
     private val service: FcitxInputMethodService,
@@ -37,7 +36,7 @@ internal class FloatingDragHandle(
             }
             setOnLongClickListener {
                 lastTap = 0L
-                service.setTabletSmallKeyboardMode(false)
+                service.restoreFullKeyboard()
                 true
             }
             val longPress = Runnable {
@@ -74,14 +73,22 @@ internal class FloatingDragHandle(
                         val clicked = v.isPressed
                         v.removeCallbacks(longPress)
                         v.isPressed=false;v.parent.requestDisallowInterceptTouchEvent(false)
-                        if(moved) saveFloatingProfile()
+                        if(moved) {
+                            saveFloatingProfile()
+                            // Translation alone need not schedule a new IME touch-region pass.
+                            v.requestLayout()
+                        }
                         else if (clicked) v.performClick()
                     }
                     android.view.MotionEvent.ACTION_CANCEL, android.view.MotionEvent.ACTION_POINTER_DOWN -> {
                         active=false
                         v.removeCallbacks(longPress)
                         v.isPressed=false;v.parent.requestDisallowInterceptTouchEvent(false)
-                        moved=false;move(originalPosition)
+                        if (moved) {
+                            move(originalPosition)
+                            v.requestLayout()
+                        }
+                        moved=false
                     }
                 }
                 true

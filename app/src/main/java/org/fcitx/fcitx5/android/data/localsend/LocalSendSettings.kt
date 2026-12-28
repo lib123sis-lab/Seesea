@@ -30,11 +30,13 @@ object LocalSendSettings {
         val app = context.applicationContext
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_ALLOWED, allowed).apply()
-        if (!allowed) {
-            visible = false
-            LocalSendService.disable()
-            app.stopService(android.content.Intent(app, NearbyReceiverService::class.java))
-        }
+        if (!allowed) stop(app)
+    }
+
+    internal fun stop(app: Context) {
+        visible = false
+        LocalSendService.disable()
+        app.stopService(android.content.Intent(app, NearbyReceiverService::class.java))
     }
 
     /** Old builds used an in-process scheduled executor owned by a sticky service. */

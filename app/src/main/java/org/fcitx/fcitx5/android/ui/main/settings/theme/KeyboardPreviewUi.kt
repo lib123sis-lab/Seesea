@@ -5,7 +5,6 @@
 
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
-import org.fcitx.fcitx5.android.data.theme.barInk
 import org.fcitx.fcitx5.android.data.theme.barWash
 import org.fcitx.fcitx5.android.data.theme.KeycapStyle
 import org.fcitx.fcitx5.android.data.theme.SceneryPhoto
@@ -14,16 +13,15 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.Drawable
 import android.view.View
-import android.view.Gravity
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.TextView
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.updateLayoutParams
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardSizing
+import org.fcitx.fcitx5.android.input.adaptive.KeyboardViewportSizing
+import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragHandle
+import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragPolicy
 import org.fcitx.fcitx5.android.data.theme.keyboardBackdrop
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -40,10 +38,8 @@ import splitties.views.dsl.core.Ui
 import splitties.views.dsl.core.add
 import splitties.views.dsl.core.horizontalMargin
 import splitties.views.dsl.core.lParams
-import splitties.views.dsl.core.view
-import splitties.views.imageDrawable
 
-class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
+class KeyboardPreviewUi(override val ctx: Context, val theme: Theme, initialBackdrop: Drawable? = null) : Ui {
 
     var intrinsicWidth: Int = -1
         private set
@@ -69,26 +65,38 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
      * values that will be applied to the real keyboard after leaving the editor.
      */
     private val livePreviewListener = ManagedPreference.OnChangeListener<Any> { _, _ ->
-        if (previewAttached) setTheme(currentTheme, currentBackground)
+        if (previewAttached) {
+            val draft = backdropDraft
+            setTheme(currentTheme, currentBackground)
+            draft?.let { previewKeycaps(it) }
+        }
     }
 
     private var currentTheme: Theme = theme
+    private lateinit var palette: Theme.Runtime
+    private var previewGlass = ThemeManager.glassFor(KeycapStyle.read(ctx, theme.name))
     private var currentBackground: Drawable? = null
     // Reuse the decoded photo while dragging sliders. Each frame gets its own mutable filter.
     private var previewPhoto: Drawable.ConstantState? = null
     private var previewAttached = false
 
-    private val bkg = KeyboardBackdropView(ctx, preview = true).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
+    private val bkg = KeyboardBackdropView(ctx, preview = true)
+
+    internal companion object {
+        private fun stripHeightPx(ctx: Context, glass: Boolean) =
+            KeyboardHeightDragPolicy.stripHeightPx(glass, ctx.dp(KeyboardHeightDragPolicy.TOUCH_HEIGHT_DP))
+
+        fun backdropTopPx(ctx: Context, glass: Boolean = ThemeManager.glassActive): Int =
+            if (glass) 0 else ctx.dp(KawaiiBarComponent.HEIGHT) + stripHeightPx(ctx, glass)
+
+        fun heightPx(ctx: Context, size: KeyboardViewportSizing.Size, glass: Boolean = ThemeManager.glassActive): Int =
+            ctx.dp(KawaiiBarComponent.HEIGHT) + stripHeightPx(ctx, glass) + size.keyboardHeightPx +
+                size.bottomPaddingPx.coerceIn(ctx.dp(4), ctx.dp(12))
     }
 
-    private val barHeight = ctx.dp(40)
-    private val stripHeight get() = if (ThemeManager.glassActive) 0 else ctx.dp(KeyboardHeightDragHandle.STRIP_HEIGHT_DP)
-    private val fakeKawaiiBar = view(::TextView) {
-        text = ctx.getString(R.string.theme_color_preview_candidates)
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(ctx.dp(8), 0, ctx.dp(8), 0)
-    }
+    private val barHeight = ctx.dp(KawaiiBarComponent.HEIGHT)
+    private val stripHeight get() = stripHeightPx(ctx, previewGlass)
+    private val fakeKawaiiBar = FrameLayout(ctx).apply { id = View.generateViewId() }
 
     private var keyboardSize = KeyboardSizing.preview(ctx)
     private lateinit var fakeKeyboardWindow: TextKeyboard
@@ -97,7 +105,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
         add(bkg, lParams {
             centerInParent()
         })
-        add(fakeKawaiiBar, lParams(height = dp(40)) {
+        add(fakeKawaiiBar, lParams(height = barHeight) {
             centerHorizontally()
         })
     }
@@ -135,7 +143,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
     var onSizeMeasured: ((Int, Int) -> Unit)? = null
 
     init {
-        setTheme(theme)
+        setTheme(theme, initialBackdrop)
     }
 
     fun recalculateSize() {
@@ -147,8 +155,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
         }
         intrinsicWidth = ctx.resources.displayMetrics.widthPixels
         // This card has no system navigation area. Limit only its decorative bottom band.
-        intrinsicHeight = barHeight + stripHeight + keyboardSize.keyboardHeightPx +
-            keyboardSize.bottomPaddingPx.coerceIn(ctx.dp(4), ctx.dp(12))
+        intrinsicHeight = heightPx(ctx, keyboardSize, previewGlass)
         fakeInputView.updateLayoutParams<FrameLayout.LayoutParams> {
             width = intrinsicWidth
             height = intrinsicHeight
@@ -165,6 +172,15 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
     }
 
     internal fun previewKeycaps(style: KeycapStyle) {
+        val old = backdropDraft
+        val glass = ThemeManager.glassFor(style)
+        val colorChanged = palette.accent?.color != style.primaryColor
+        if (glass != previewGlass) {
+            previewGlass = glass
+            applyBarAppearance(palette)
+            recalculateSize()
+            onSizeMeasured?.invoke(intrinsicWidth, intrinsicHeight)
+        }
         fun applyTo(view: android.view.View) {
             if (view is org.fcitx.fcitx5.android.input.keyboard.KeyView) view.previewKeycaps(style)
             else if (view is android.view.ViewGroup) {
@@ -172,15 +188,23 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
             }
         }
         applyTo(fakeKeyboardWindow)
+        palette.update(currentTheme, style.primaryColor)
+        if (colorChanged) paintBar(palette)
+        if (colorChanged || old == null || old.glass != style.glass || old.brightness != style.brightness ||
+            old.tone != style.tone) {
+            bkg.applyGlassOverlay(palette, style)
+        }
         if (currentBackground == null || currentTheme is Theme.Custom) {
             // Keep an active clip and its decoder when only key appearance changes.
             val previous = backdropDraft
             backdropDraft = style
-            if (previous != null && previous.brightness == style.brightness &&
+            // Built-in scenes are dimmed by the host view. Keep their animation and decoded artwork.
+            val photo = (currentTheme as? Theme.Custom)?.backgroundImage
+            if (previous != null && (photo == null || previous.brightness == style.brightness) &&
                 previous.photoBlur == style.photoBlur && previous.photoMotion == style.photoMotion &&
-                previous.sceneryPhoto == style.sceneryPhoto && previous.waterMotion == style.waterMotion &&
+                previous.waterMotion == style.waterMotion && previous.gradientMotion == style.gradientMotion &&
                 previous.celestialMotion == style.celestialMotion) {
-                if (previous.tone == style.tone) return
+                if (previous.tone == style.tone || bkg.drawable is org.fcitx.fcitx5.android.data.theme.CelestialBackdrop) return
                 val scene = bkg.drawable as? SceneryPhoto
                 if (scene != null && currentTheme !is Theme.Custom) {
                     scene.tone = style.tone
@@ -193,31 +217,41 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
     }
 
     fun setBackground(drawable: Drawable) {
-        bkg.drawable?.takeIf { it !== drawable }?.setVisible(false, false)
         bkg.imageDrawable = drawable
+    }
+
+    private fun applyBarAppearance(theme: Theme) {
+        bkg.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            topMargin = backdropTopPx(ctx, previewGlass)
+        }
+        paintBar(theme)
+    }
+
+    private fun paintBar(theme: Theme) {
+        fakeKawaiiBar.backgroundColor = if (previewGlass) android.graphics.Color.TRANSPARENT else
+            androidx.core.graphics.ColorUtils.compositeColors(theme.barWash(1f), theme.barColor)
     }
 
     fun setTheme(theme: Theme, background: Drawable? = null) {
         backdropDraft = null
         currentTheme = theme
         currentBackground = background
-        val glass = ThemeManager.glassActive
-        bkg.applyGlassOverlay(theme)
-        bkg.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            topMargin = if (glass) 0 else barHeight + stripHeight
-        }
+        val style = KeycapStyle.read(ctx, theme.name)
+        palette = Theme.Runtime(theme).apply { update(theme, style.primaryColor) }
+        previewGlass = ThemeManager.glassFor(style)
+        applyBarAppearance(palette)
         val photo = if (background == null && theme is Theme.Custom) theme.backgroundImage?.toDrawable() else null
         previewPhoto = photo?.constantState
-        setBackground(background ?: theme.keyboardBackdrop(ctx, keyBorder, photo = photo, allowMotion = true))
+        bkg.renderBackdrop(palette, keyBorder, style, photo, artwork = background)
         if (this::fakeKeyboardWindow.isInitialized) {
             fakeInputView.removeView(fakeKeyboardWindow)
         }
-        fakeKawaiiBar.backgroundColor = if (glass) android.graphics.Color.TRANSPARENT else androidx.core.graphics.ColorUtils.compositeColors(
-            theme.barWash(1f), theme.barColor
-        )
-        fakeKawaiiBar.setTextColor(theme.barInk)
-        fakeKeyboardWindow = TextKeyboard(ctx, theme).also {
+        fakeKawaiiBar.removeAllViews()
+        val examples = ctx.getString(R.string.theme_color_preview_candidates).split(' ').filter { it.isNotBlank() }
+        fakeKawaiiBar.addView(candidatePreviewRow(ctx, palette, examples), -1, -1)
+        fakeKeyboardWindow = TextKeyboard(ctx, palette).also {
             it.onAttach()
+            it.showPendingPinyin()
         }
         fakeInputView.apply {
             add(fakeKeyboardWindow, lParams(matchConstraints, keyboardSize.keyboardHeightPx) {

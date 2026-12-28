@@ -172,7 +172,7 @@ class InputWindowManager : UniqueViewComponent<InputWindowManager, FrameLayout>(
         val directInput = window is org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow ||
             window is org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow ||
             window is VoiceWindow
-        // The more panel manages its own zero-to-full photo backdrop, including theme changes.
+        // The more panel manages its own photo backdrop, including theme changes.
         if (window !is org.fcitx.fcitx5.android.input.status.StatusAreaWindow)
             org.fcitx.fcitx5.android.data.theme.GlassSurface.bind(newView, theme, directInput)
         if (currentWindow != null) {

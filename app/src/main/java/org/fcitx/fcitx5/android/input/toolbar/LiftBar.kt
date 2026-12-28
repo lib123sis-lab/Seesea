@@ -14,10 +14,13 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.input.bar.ControlGestures
 import org.fcitx.fcitx5.android.data.theme.*
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
+import org.fcitx.fcitx5.android.input.InputToolPreferences
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboardPicker
 import splitties.dimensions.dp
 
 internal object LiftGesture {
@@ -30,16 +33,19 @@ internal object LiftGesture {
 
 internal class LiftBar(
     private val service: FcitxInputMethodService,
-    theme: Theme,
+    private val theme: Theme,
     private val resize: () -> Unit,
     private val runTool: (String) -> Unit,
     private val controls: ControlGestures
 ) : FrameLayout(service) {
     private val store = ToolbarPreferences.preferences(context)
+    private val inputTools = InputToolPreferences.preferences(context)
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key.startsWith("lift-")) {
             refresh()
             resize()
+        } else if (key == InputToolPreferences.HANDWRITING_ON_KEYBOARD) {
+            refresh()
         }
     }
     private val gripKey = KeyRef("bar", "liftHandle")
@@ -152,17 +158,18 @@ internal class LiftBar(
         scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         setPadding(dp(8), dp(3), dp(8), dp(3))
         theme.bind(this) { view, palette ->
-            view.imageTintList = ColorStateList.valueOf(LiftTools.shortcutInk(palette))
             // The full-height view is a hit target only. Never stretch a key face with the lift.
             view.background = android.graphics.drawable.RippleDrawable(
                 ColorStateList.valueOf(palette.keyPressHighlightColor), null, null
             ).apply { radius = view.dp(22) }
         }
+        val key = if (edge == Gravity.LEFT) leftKey else rightKey
         setOnLongClickListener {
-            LiftTools.configure(context, edge == Gravity.LEFT) { service.showDialog(it) }
+            if (KeyBindings.opensCompactPicker(context, key)) CompactKeyboardPicker.show(service)
+            else LiftTools.configure(context, edge == Gravity.LEFT) { service.showDialog(it) }
             true
         }
-        controls.bind(this, if (edge == Gravity.LEFT) leftKey else rightKey)
+        controls.bind(this, key)
         this@LiftBar.addView(this, LayoutParams(dp(54), LayoutParams.MATCH_PARENT, edge or Gravity.CENTER_VERTICAL).apply {
             leftMargin = dp(12)
             rightMargin = dp(12)
@@ -179,12 +186,14 @@ internal class LiftBar(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         store.registerOnSharedPreferenceChangeListener(listener)
+        inputTools.registerOnSharedPreferenceChangeListener(listener)
         refreshHandle()
         refresh()
     }
 
     override fun onDetachedFromWindow() {
         store.unregisterOnSharedPreferenceChangeListener(listener)
+        inputTools.unregisterOnSharedPreferenceChangeListener(listener)
         super.onDetachedFromWindow()
     }
 
@@ -206,10 +215,14 @@ internal class LiftBar(
         right.visibility = left.visibility
         if (!active) return
         val options = LiftTools.labels(context)
+        val inkOn = (theme as? Theme.Runtime)?.accent != null &&
+            inputTools.getBoolean(InputToolPreferences.HANDWRITING_ON_KEYBOARD, false)
         for (button in listOf(left, right)) {
             val id = LiftTools.selected(context, button === left, options.keys)
             val ref = if (button === left) leftKey else rightKey
             val shortcut = LiftTools.shortcut(context, ref, id, options)
+            button.isSelected = shortcut.inkToggle && inkOn
+            button.imageTintList = ColorStateList.valueOf(LiftTools.shortcutInk(theme, button.isSelected))
             button.contentDescription = shortcut.description
             button.setImageDrawable(shortcut.icon)
             button.setOnClickListener {

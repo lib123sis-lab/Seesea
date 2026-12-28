@@ -18,6 +18,7 @@ import org.fcitx.fcitx5.android.input.modes.SeeseaKeyboard
 import org.fcitx.fcitx5.android.input.picker.PickerData
 import org.fcitx.fcitx5.android.input.popup.PopupPreset
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
 
 /** Editor and defaults index use the very same key identities as the input surfaces. */
@@ -48,6 +49,23 @@ object KeyCatalog {
     }
     private val symbolBottom = listOf("abc", "comma", "numbers", "face", "space", "dot", "back", "enter")
 
+    private val pad = listOf("world", "center", "back")
+    private val strip = listOf("dots", "words", "expand")
+    private val lift = listOf("liftL", "liftR")
+
+    /** All bindable keys including layouts, number rows and tools currently hidden in settings.
+     *  The two handles keep their original, independent preference names. */
+    internal val modeKeys: Set<KeyRef> by lazy {
+        buildSet {
+            addAll(indexed.keys)
+            add(KeyRef("pinyin_9", "side"))
+            pad.forEach { add(KeyRef("handwriting", it)) }
+            (strip + lift).forEach { add(KeyRef("bar", it)) }
+            (ToolbarLayout.TOOLS + ToolbarLayout.MORE_ID).forEach { add(KeyRef("bar", "t-$it")) }
+            (symbols + symbolBottom).forEach { add(KeyRef("symbols", it)) }
+        }
+    }
+
     internal fun previewRows(layout: String): List<List<KeyDef>> {
         val body = definitions(layout)
         return if (layout !in setOf("numbers", "pinyin_9", "symbols", "handwriting") &&
@@ -59,11 +77,11 @@ object KeyCatalog {
     ): List<List<KeyRef>> {
         fun row(ids: List<String>) = ids.map { KeyRef(layout, it) }
         return when (layout) {
-            "handwriting" -> listOf(row(listOf("world", "center", "back")))
+            "handwriting" -> listOf(row(pad))
             "bar" -> listOf(
-                row(listOf("dots", "words", "expand")),
+                row(strip),
                 row((tools ?: KeyBindings.tools(context).keys).map { "t-" + it }),
-                row(listOf("liftL", "liftR")),
+                row(lift),
                 row(listOf("heightHandle", "liftHandle"))
             )
             "symbols" -> symbols.chunked(8).map(::row) + listOf(row(symbolBottom))
@@ -116,7 +134,8 @@ object KeyCatalog {
         "clipboard" to R.string.keymap_clip, "calculator" to R.string.keymap_calculator,
         "translation" to R.string.keymap_translation, "voice" to R.string.keymap_voice,
         "link" to R.string.keymap_link,
-        "system-settings" to R.string.toolbar_system_settings, "night" to R.string.toolbar_day_night
+        ToolbarLayout.IME_SETTINGS_ID to R.string.keymap_action_settings, "night" to R.string.toolbar_day_night,
+        ToolbarLayout.COMPACT_ID to R.string.compact_keyboard
     )
     private fun digitRow(key: KeyRef) = key.id.length == 4 && key.id.startsWith("num") && key.id.last().isDigit()
 
@@ -193,6 +212,7 @@ object KeyCatalog {
         val ink = key.layout == "handwriting"
         val nine = key.layout == "pinyin_9"
         val mini = key.layout == "numbers" || key.layout == "symbols"
+        if (g == HOLD && KeyBindings.opensCompactPicker(context, key)) return str(R.string.compact_keyboard)
         if (g == HOLD) symbols(key).takeIf { it.isNotEmpty() }?.let { return it.joinToString("  ") }
         val action = when (g) {
             TAP -> when (id) {
@@ -232,7 +252,6 @@ object KeyCatalog {
                 "words" -> R.string.keymap_word_menu
                 "t-layout" -> R.string.keymap_pair
                 "t-ink-mode" -> R.string.keymap_typing
-                "t-penguin" -> R.string.keymap_character
                 "t-night" -> R.string.keymap_choose_appearance
                 else -> null
             }

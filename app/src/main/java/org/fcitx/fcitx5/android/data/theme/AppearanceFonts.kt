@@ -69,6 +69,13 @@ object AppearanceFonts {
         importedTypeface = face
     }
 
+    /** An unselected font in a restored library must not inherit the destination's cached face. */
+    @Synchronized
+    internal fun clearSelection(context: Context) {
+        check(prefs(context).edit().remove(ACTIVE).commit())
+        importedTypeface = null
+    }
+
     @Synchronized
     internal fun remove(context: Context, id: String): Boolean {
         val active = id == selected(context)

@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.data.theme
 
 import android.content.Context
 import splitties.dimensions.dp
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
@@ -26,17 +27,13 @@ internal class VideoPoster(still: Drawable, val clip: Theme.Custom.CustomBackgro
 /** The video surface lives below the keys. Ordinary themes never create a decoder or texture. */
 internal class KeyboardBackdropView(context: Context, preview: Boolean = false) : FrameLayout(context) {
     private val image = KeyboardBackdropImage(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        directInputActive = true
         if (preview) sessionActive = true
     }
     private var video: ThemeVideoSurface? = null
     init { addView(image, -1, -1) }
 
-    var scaleType: ImageView.ScaleType
-        get() = image.scaleType
-        set(value) { image.scaleType = value }
-    var directInputActive: Boolean
-        get() = image.directInputActive
-        set(value) { image.directInputActive = value }
     var sessionActive: Boolean
         get() = image.sessionActive
         set(value) {
@@ -44,8 +41,45 @@ internal class KeyboardBackdropView(context: Context, preview: Boolean = false) 
             video?.active = value
         }
 
-    fun applyGlassOverlay(palette: Theme) {
-        foreground = if (!ThemeManager.glassActive) null else
+    private var glassDark: Boolean? = null
+    private var tint = Color.TRANSPARENT
+    private var backdropDim = Color.TRANSPARENT
+
+    /** Use one style snapshot for the scene and glass in both the IME and the theme preview. */
+    fun renderBackdrop(
+        palette: Theme, keyBorder: Boolean, style: KeycapStyle? = null,
+        photo: Drawable? = null, artwork: Drawable? = null
+    ) {
+        val appearance = KeyboardAppearance.capture(context, palette, keyBorder, style)
+        imageDrawable = artwork ?: appearance.backdrop(context, photo, allowMotion = true)
+        applyGlassOverlay(palette, appearance.style)
+    }
+
+    fun applyGlassOverlay(palette: Theme, style: KeycapStyle = KeycapStyle.read(context, palette.name)) {
+        val glass = ThemeManager.glassFor(style)
+        val source = if (palette is Theme.Runtime) palette.source else palette
+        // Custom images already include dimming. Apply the shared lift below glass, keys and labels.
+        val dim = when {
+            style.backdropLiftAlpha > 0 -> Color.argb(style.backdropLiftAlpha, 255, 255, 255)
+            source is Theme.Custom && source.backgroundImage != null -> Color.TRANSPARENT
+            else -> Color.argb(style.backdropDimAlpha, 0, 0, 0)
+        }
+        // Wash the existing image, never replace it or restart a video when the user drags.
+        val primary = if (palette is Theme.Runtime) palette.accent?.color else style.primaryColor
+        val tintAlpha = if (source is Theme.Custom && source.backgroundImage != null)
+            32 * style.brightness.coerceAtMost(100) * source.backgroundImage.brightness / 10000 else 32
+        val next = if (primary == null) Color.TRANSPARENT else (tintAlpha shl 24) or (primary and 0xffffff)
+        if (backdropDim != dim || tint != next) {
+            tint = next
+            backdropDim = dim
+            invalidate()
+        }
+        val celestial = CelestialBackdrop.isUniverse(source)
+        image.finish = BackdropFinish.forScene(style, celestial)
+        val dark = palette.isDark.takeIf { glass }
+        if (dark == glassDark) return
+        glassDark = dark
+        foreground = if (!glass) null else
             android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                 if (palette.isDark) intArrayOf(0x54536985, 0x88252b39.toInt(), 0x65484e68, 0x88456372.toInt())
@@ -56,9 +90,20 @@ internal class KeyboardBackdropView(context: Context, preview: Boolean = false) 
             }
     }
 
+    override fun dispatchDraw(canvas: Canvas) {
+        val finish = image.finish
+        if (finish == null || (Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated)) {
+            super.dispatchDraw(canvas)
+        } else {
+            finish.draw(canvas, width, height) { super.dispatchDraw(it) }
+        }
+        if (tint != Color.TRANSPARENT) canvas.drawColor(tint)
+        if (backdropDim != Color.TRANSPARENT) canvas.drawColor(backdropDim)
+    }
+
     fun noteTap() {
         video?.noteTap()
-        if (image.drawable is SceneryPhoto || image.drawable is CelestialBackdrop) {
+        if (image.drawable is SceneryPhoto || image.drawable is CelestialBackdrop || image.drawable is GradientBackdrop) {
             image.typingBudget.tap(android.os.SystemClock.uptimeMillis())
         }
     }
@@ -67,8 +112,10 @@ internal class KeyboardBackdropView(context: Context, preview: Boolean = false) 
     var imageDrawable: Drawable?
         get() = image.drawable
         set(value) {
+            image.drawable?.takeIf { it !== value }?.setVisible(false, false)
             image.setImageDrawable(value)
             if (value !is VideoPoster) {
+                image.videoLayer = null
                 video?.let { it.active = false; removeView(it) }
                 video = null
                 return
@@ -76,6 +123,7 @@ internal class KeyboardBackdropView(context: Context, preview: Boolean = false) 
             val surface = video ?: ThemeVideoSurface(context).also {
                 video = it
                 addView(it, -1, -1)
+                image.videoLayer = it
             }
             surface.bind(value)
             surface.active = sessionActive
@@ -146,8 +194,9 @@ private class ThemeVideoSurface(context: Context) : FrameLayout(context), Textur
     fun bind(poster: VideoPoster) {
         val style = poster.style
         val mix = abs(style.tone) * .007f
-        val opacity = (1f - style.brightness.coerceIn(0, 100) / 100f * (1f - mix)).coerceIn(0f, 1f)
-        val channel = if (style.tone > 0 && opacity > 0f) (255f * mix / opacity).toInt().coerceIn(0,255) else 0
+        val level = style.brightness.coerceIn(0, 100) / 100f
+        val opacity = (1f - level * (1f - mix)).coerceIn(0f, 1f)
+        val channel = if (style.tone > 0 && opacity > 0f) (255f * mix * level / opacity).toInt().coerceIn(0,255) else 0
         baseTint = Color.argb((opacity * 255).toInt(), channel, channel, channel)
         lightInk = androidx.core.graphics.ColorUtils.calculateLuminance(poster.ink) > .45
         tint.setBackgroundColor(baseTint)

@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.input.bar
 
 import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.keycustom.TapSequence
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +12,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BarGesturePolicyTest {
+    @Test fun feedbackFollowsTheTouchedToolbarOrLiftControl() {
+        for (id in listOf("liftL", "liftR", "dots", "expand", "t-more", "t-voice", "t-layout")) {
+            assertTrue(BarGesturePolicy.isToolKey(KeyRef("bar", id)))
+        }
+        for (id in listOf("words", "liftHandle", "heightHandle")) {
+            assertFalse(BarGesturePolicy.isToolKey(KeyRef("bar", id)))
+        }
+        assertFalse(BarGesturePolicy.isToolKey(KeyRef("handwriting", "center")))
+        assertFalse(BarGesturePolicy.isToolKey(KeyRef("nine", "side")))
+    }
+
     @Test fun unconfiguredAndDisabledMultiTapsDoNotDelayControls() {
         assertFalse(BarGesturePolicy.multiTapEnabled(emptyMap()))
         assertFalse(BarGesturePolicy.multiTapEnabled(mapOf(KeyGesture.TAP to KeyBinding.Text("一"),

@@ -78,7 +78,7 @@ open class SimpleThemeListAdapter<T : Theme>(private val entries: List<T>) :
         holder.ui.apply {
             val theme = entries[position]
             setTheme(theme)
-            holder.label?.text = theme.name.substringBefore('·')
+            holder.label?.text = ThemeLabels.of(ctx, theme)
             editButton.visibility = View.GONE
             setChecked(position == selected)
             root.setOnClickListener {

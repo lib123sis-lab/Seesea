@@ -9,12 +9,18 @@ package org.fcitx.fcitx5.android.data.keycustom
 internal class TapSequence(bindings: Map<KeyGesture, KeyBinding>, nativeDouble: Boolean = false) {
     companion object {
         const val INTERVAL_MS = 260L
+
+        private fun isMultiTap(gesture: KeyGesture, binding: KeyBinding) =
+            gesture.tapCount > 1 && binding != KeyBinding.Off
+
+        fun hasBinding(bindings: Map<KeyGesture, KeyBinding>) =
+            bindings.any { (gesture, binding) -> isMultiTap(gesture, binding) }
     }
 
     private val lengths = buildSet {
         if (nativeDouble && KeyGesture.DOUBLE !in bindings) add(2)
         for ((gesture, binding) in bindings) {
-            if (gesture.tapCount > 1 && binding != KeyBinding.Off) add(gesture.tapCount)
+            if (isMultiTap(gesture, binding)) add(gesture.tapCount)
         }
     }.sortedDescending()
     private var count = 0

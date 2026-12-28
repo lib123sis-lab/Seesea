@@ -6,7 +6,6 @@ package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import android.net.Uri
 import android.widget.TextView
-import android.widget.LinearLayout
 import org.fcitx.fcitx5.android.ui.main.CropImageActivity
 import org.fcitx.fcitx5.android.data.theme.CandidateBarBackgroundStore
 import org.fcitx.fcitx5.android.ui.common.ErrorPresenter
@@ -34,6 +33,7 @@ import org.fcitx.fcitx5.android.data.theme.PenguinTheme
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeFilesManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.hasGradient
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.ui.common.withLoadingDialog
 import org.fcitx.fcitx5.android.ui.main.settings.GlassDynamicListFragment
@@ -139,28 +139,6 @@ class ThemeListFragment : GlassDynamicListFragment() {
                 refreshBackgroundSummary()
             }
         }
-    }
-
-    private fun LinearLayout.candidateImageControls() {
-        if (Build.VERSION.SDK_INT >= 31) {
-            val glass = ThemeManager.prefs.glassEnabled
-            val toggle = androidx.appcompat.widget.SwitchCompat(context).apply {
-                id = R.id.keyboard_glass_switch
-                val inset = (16 * resources.displayMetrics.density).toInt()
-                minimumHeight = inset * 3
-                setPadding(inset, 0, inset, 0)
-                setText(R.string.glass_enabled)
-                setTextColor(context.getColor(R.color.settings_text))
-                textSize = 16f
-                isChecked = glass.getValue()
-                setOnCheckedChangeListener { _, checked ->
-                    glass.setValue(checked)
-                    post { if (isAttachedToWindow) themeListAdapter.notifyDataSetChanged() }
-                }
-            }
-            addView(toggle, LinearLayout.LayoutParams(-1, 0, 1f))
-        }
-        refreshBackgroundSummary()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -273,6 +251,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
             override fun onSelectCharacter(light: Theme, dark: Theme) =
                 previewTheme(characterVariant(light, dark))
             override fun onEditTheme(theme: Theme.Custom) = editTheme(theme)
+            override fun onRenameTheme(theme: Theme.Custom) = ThemeNameDialog.show(this@ThemeListFragment, theme)
             override fun onExportTheme(theme: Theme.Custom) = exportTheme(theme)
             override fun onLongPressTheme(theme: Theme) = showThemeActions(theme)
         }
@@ -340,7 +319,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
                     if (custom.isNotEmpty()) {
                         header(R.string.theme_group_my_themes)
                         custom.forEachIndexed { index, theme ->
-                            add(ThemeListAdapter.Item.Card(theme, getString(R.string.theme_custom_name, index + 1)))
+                            add(ThemeListAdapter.Item.Card(theme, ThemeLabels.custom(requireContext(), theme, index)))
                         }
                     }
                 }
@@ -381,8 +360,8 @@ class ThemeListFragment : GlassDynamicListFragment() {
         if (section == null) {
             val root = overview ?: return
             root.populate(::chooseAppearance, { navigateWithAnim(SettingsRoute.FontLibrary) },
-                ::chooseCandidateImage, { imageLabel = it }, { candidateImageControls() },
-                ::openSection)
+                ::chooseCandidateImage, { imageLabel = it }, ::openSection)
+            refreshBackgroundSummary()
             return
         }
         val active = activeTheme ?: ThemeManager.activeTheme
@@ -403,11 +382,10 @@ class ThemeListFragment : GlassDynamicListFragment() {
      * action calls [applyTheme] (M-53).
      */
     private fun previewTheme(theme: Theme) {
-        // Personal themes are stored under a stable id (a UUID or Monet#hex), never a display
-        // name. Use the same numbered label as the gallery card so the preview does not leak it.
-        val label = (theme as? Theme.Custom)?.let { ThemeLabels.custom(requireContext(), it) }
-        ThemePreviewDialog.show(this, theme, label)
+        ThemePreviewDialog.show(this, theme)
     }
+
+    internal fun refreshCustomLabels() = updateSelectedThemes()
 
     /**
      * Persists the theme chosen in the preview dialog. This is the only place the gallery writes
@@ -479,7 +457,10 @@ class ThemeListFragment : GlassDynamicListFragment() {
 
     private fun exportTheme(theme: Theme.Custom) {
         beingExported = theme
-        exportLauncher.launch(ThemeLabels.custom(requireContext(), theme) + ".zip")
+        val filename = ThemeLabels.custom(requireContext(), theme)
+            .map { if (it.isISOControl() || it in "\\/:*?\"<>|") '_' else it }
+            .joinToString("").trim(' ', '.').ifEmpty { getString(R.string.theme_gallery_custom) }
+        exportLauncher.launch("$filename.zip")
     }
 
     private fun showThemeActions(theme: Theme) {
@@ -520,8 +501,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
                 return
             }
         }
-        val hasArtwork = theme is Theme.Builtin && (theme.gradientColors?.size ?: 0) >= 2
-        if (!hasArtwork) {
+        if (!theme.hasGradient) {
             imageLauncher.launch(copy)
             return
         }

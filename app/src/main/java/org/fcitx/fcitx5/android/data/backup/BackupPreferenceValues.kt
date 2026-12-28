@@ -71,7 +71,8 @@ object BackupPreferenceValues {
         for (entry in document.entries) {
             if (skipUnknown && (entry.key !in allowed[entry.store].orEmpty() ||
                     (entry.store to entry.key) in duplicates || entry.value.length > 65536)) continue
-            require(entry.store.length in 1..128 && entry.key.length in 1..128) { "偏好条目不属于允许迁移的设置" }
+            // Rollback snapshots also include app:<package> keys for the floating keyboard.
+            require(entry.store.length in 1..128 && entry.key.length in 1..260) { "偏好条目不属于允许迁移的设置" }
             require(entry.key in allowed[entry.store].orEmpty()) { "偏好条目不属于允许迁移的设置" }
             require(entry.value.length <= 65536) { "单项偏好过大" }
             val value = try { unpack(entry) } catch (error: IllegalArgumentException) {

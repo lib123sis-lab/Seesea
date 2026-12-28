@@ -23,22 +23,23 @@ import org.fcitx.fcitx5.android.input.candidates.CandidateStripCapacity
  */
 internal object CandidateChipBudget {
 
-    /** Shared by the live strip and its read-only settings sample, after side controls. */
+    /** Compact spacing is shared by the keyboard and theme previews. */
+    const val COMPACT_SPANS = 6
+
     fun visibleCount(
         widthPx: Int,
         pixelsPerDp: Float,
-        compact: Boolean,
         firstWord: String,
         count: Int,
         sourceCount: Int = count
     ): Int {
         if (count <= 0) return 0
-        val widthDp = if (compact) 48 else CandidateStripCapacity.MIN_CHIP_WIDTH_DP
+        val widthDp = CandidateStripCapacity.MIN_CHIP_WIDTH_DP
         val base = CandidateStripCapacity.capacity(
             widthPx, (widthDp * pixelsPerDp).roundToInt(), sourceCount,
             (CandidateStripCapacity.TRAILING_RESERVE_DP * pixelsPerDp).roundToInt()
         )
-        return pageCapacity(base, minChipCountOf(firstWord) + if (compact) 1 else 0, count)
+        return pageCapacity(base, minChipCountOf(firstWord) + 1, count)
     }
 
     /** 单字候选一页下限。用户写的是「4–5 个」，取上限 5。 */

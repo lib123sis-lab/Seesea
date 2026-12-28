@@ -14,7 +14,7 @@ import org.fcitx.fcitx5.android.R
 
 /** Per-app language choice: follow the system or pin one of the bundled locales. */
 object AppLanguage {
-    private const val KEY = "app_language"
+    internal const val KEY = "app_language"
     // Only the bundled UI languages are offered; translation targets stay untouched.
     val tags = listOf("", "zh-CN", "zh-TW", "en")
 
@@ -41,11 +41,17 @@ object AppLanguage {
         // Selecting the current language must not recreate the activity or restart the engine.
         if (tag == current(context)) return
         PreferenceManager.getDefaultSharedPreferences(context).edit().putString(KEY, tag).apply()
-        setLocales(context, tag)
+        setLocales(tag)
     }
 
-    /** Re-applies the stored choice on every launch so a stale per-app locale cannot override it. */
-    private fun setLocales(context: Context, tag: String) {
+    /** Before Android 13 the preference is already committed, so compare the active locale instead. */
+    internal fun applyRestored(context: Context, tag: String) {
+        val active = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) current(context)
+            else AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore(',')
+        if (active != tag) setLocales(tag)
+    }
+
+    private fun setLocales(tag: String) {
         val compat = if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList()
         else LocaleListCompat.forLanguageTags(tag)
         // AppCompat already forwards the per-app locale to the framework on Android 13+; setting

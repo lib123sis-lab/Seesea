@@ -15,28 +15,103 @@ import androidx.annotation.RequiresApi
 /** Each saved theme name has independent surface settings. Text and touch bounds stay intact. */
 internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val roundness: Int = 0,
     val brightness: Int = 100, val photoBlur: Int = 0, val tone: Int = 0, val celestialMotion: Boolean = false,
-    val sceneryPhoto: Boolean = celestialMotion, val waterMotion: Boolean = false, val photoMotion: Boolean = false) {
+    val waterMotion: Boolean = false, val photoMotion: Boolean = false,
+    val tints: List<ThemeTint> = emptyList(), val glass: Boolean = true,
+    val primaryColorIndex: Int = -1, val gradientMotion: Boolean = true) {
+    private val hasTints = tints.any { it.shade != 0 || it.rich != 0 }
+
     companion object {
-        const val MIN_OPACITY = 35
+        const val MIN_OPACITY = 0
+        const val MIN_BRIGHTNESS = 0
+        const val MAX_BRIGHTNESS = 150
+        private const val MAX_TINTS = 4
+        private const val STATE_HEADER = 12
+        // Slot 10 used to hold a nonnegative blur value. Legacy drafts keep motion on.
+        private const val GRADIENT_STILL = -2
         private const val MAX_BLUR_DP = 3f
         private fun prefs(context: Context) = context.getSharedPreferences("keycap-style", Context.MODE_PRIVATE)
 
+        // A non-opaque colour is the end marker. No separate count or allocations for untouched themes.
+        private inline fun readTints(value: (Int, Int) -> Int): List<ThemeTint> {
+            if (value(0, 0) !in -16777216..-1) return emptyList()
+            return buildList {
+                for (i in 0 until MAX_TINTS) {
+                    val color = value(i, 0)
+                    if (color !in -16777216..-1) break
+                    add(ThemeTint(color, value(i, 1).coerceIn(-100, 100), value(i, 2).coerceIn(-100, 100)))
+                }
+            }
+        }
+
+        fun fromState(values: IntArray): KeycapStyle {
+            val palette = readTints { index, field ->
+                val offset = STATE_HEADER + index * 3
+                if (offset + 2 < values.size) values[offset + field] else 0
+            }
+            // Previous drafts ended after the last (color, shade, rich) triple.
+            val primary = values.getOrNull(STATE_HEADER + palette.size * 3)
+            return KeycapStyle(
+                (values.getOrNull(0) ?: 0).coerceIn(0, 100),
+                (values.getOrNull(1) ?: 100).coerceIn(MIN_OPACITY, 100),
+                (values.getOrNull(2) ?: 0).coerceIn(0, 100),
+                (values.getOrNull(3) ?: 100).coerceIn(MIN_BRIGHTNESS, MAX_BRIGHTNESS),
+                (values.getOrNull(4) ?: 0).coerceIn(0, 100),
+                (values.getOrNull(5) ?: 0).coerceIn(-100, 100),
+                values.getOrNull(6) == 1,
+                values.getOrNull(8) == 1, values.getOrNull(9) == 1,
+                palette,
+                (values.getOrNull(11) ?: 1) == 1,
+                primary?.takeIf { it in palette.indices } ?: -1,
+                values.getOrNull(10) != GRADIENT_STILL,
+            )
+        }
+
         fun read(context: Context, name: String): KeycapStyle {
             val store = prefs(context)
+            val palette = readTints { index, field ->
+                val prefix = when (field) { 0 -> "tintColor"; 1 -> "tintShade"; else -> "tintRich" }
+                store.getInt("$prefix$index:$name", 0)
+            }
             return KeycapStyle(
                 store.getInt("blur:$name", 0).coerceIn(0, 100),
                 store.getInt("opacity:$name", 100).coerceIn(MIN_OPACITY, 100),
                 store.getInt("roundness:$name", 0).coerceIn(0, 100),
-                store.getInt("brightness:$name", 100).coerceIn(40, 100),
+                store.getInt("brightness:$name", 100).coerceIn(MIN_BRIGHTNESS, MAX_BRIGHTNESS),
                 store.getInt("photoBlur:$name", 0).coerceIn(0, 100),
                 store.getInt("tone:$name", 0).coerceIn(-100, 100),
                 store.getInt("celestialMotion:$name", 0) == 1,
-                // Older universe presets only stored the motion flag.
-                store.getInt("sceneryPhoto:$name", store.getInt("celestialMotion:$name", 0)) == 1,
                 store.getInt("waterMotion:$name", 0) == 1,
                 store.getInt("photoMotion:$name", 0) == 1,
+                palette,
+                when (store.getInt("glass:$name", -1)) {
+                    0 -> false
+                    1 -> true
+                    else -> ThemeManager.prefs.glassEnabled.getValue()
+                },
+                store.getInt("primaryColorIndex:$name", -1).takeIf { it in palette.indices } ?: -1,
+                store.getInt("gradientMotion:$name", 1) != 0,
             )
         }
+    }
+
+    private val savedBrightness get() = brightness.coerceIn(MIN_BRIGHTNESS, MAX_BRIGHTNESS)
+
+    fun toState(): IntArray {
+        val count = tints.size.coerceAtMost(MAX_TINTS)
+        // Reserve slot 7 (old background selector) so old drafts keep their offsets.
+        val values = intArrayOf(blur, opacity, roundness, savedBrightness, photoBlur, tone,
+            if (celestialMotion) 1 else 0, 0, if (waterMotion) 1 else 0,
+            if (photoMotion) 1 else 0, if (gradientMotion) 0 else GRADIENT_STILL,
+            if (glass) 1 else 0).copyOf(STATE_HEADER + count * 3 + 1)
+        for (index in 0 until count) {
+            val offset = STATE_HEADER + index * 3
+            val tint = tints[index]
+            values[offset] = tint.color
+            values[offset + 1] = tint.shade
+            values[offset + 2] = tint.rich
+        }
+        values[values.lastIndex] = primaryColorIndex.takeIf { it in 0 until count } ?: -1
+        return values
     }
 
     fun save(context: Context, name: String) {
@@ -44,15 +119,41 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
         if (blur == 0) editor.remove("blur:$name") else editor.putInt("blur:$name", blur)
         if (opacity == 100) editor.remove("opacity:$name") else editor.putInt("opacity:$name", opacity)
         if (roundness == 0) editor.remove("roundness:$name") else editor.putInt("roundness:$name", roundness)
-        if (brightness == 100) editor.remove("brightness:$name") else editor.putInt("brightness:$name", brightness)
+        if (savedBrightness == 100) editor.remove("brightness:$name") else editor.putInt("brightness:$name", savedBrightness)
         if (photoBlur == 0) editor.remove("photoBlur:$name") else editor.putInt("photoBlur:$name", photoBlur)
         if (tone == 0) editor.remove("tone:$name") else editor.putInt("tone:$name", tone)
         if (celestialMotion) editor.putInt("celestialMotion:$name", 1) else editor.remove("celestialMotion:$name")
-        if (sceneryPhoto) editor.putInt("sceneryPhoto:$name", 1) else editor.remove("sceneryPhoto:$name")
+        editor.remove("sceneryPhoto:$name")
         if (waterMotion) editor.putInt("waterMotion:$name", 1) else editor.remove("waterMotion:$name")
         if (photoMotion) editor.putInt("photoMotion:$name", 1) else editor.remove("photoMotion:$name")
+        if (gradientMotion) editor.remove("gradientMotion:$name") else editor.putInt("gradientMotion:$name", 0)
+        editor.putInt("glass:$name", if (glass) 1 else 0)
+        editor.remove("glassBlur:$name")
+        val hasPrimary = primaryColorIndex in 0 until minOf(MAX_TINTS, tints.size)
+        if (hasPrimary) editor.putInt("primaryColorIndex:$name", primaryColorIndex)
+        else editor.remove("primaryColorIndex:$name")
+        for (index in 0 until MAX_TINTS) {
+            val tint = if (hasTints || hasPrimary) tints.getOrNull(index) else null
+            if (tint == null) {
+                editor.remove("tintColor$index:$name").remove("tintShade$index:$name").remove("tintRich$index:$name")
+            } else {
+                editor.putInt("tintColor$index:$name", tint.color or (0xff shl 24))
+                editor.putInt("tintShade$index:$name", tint.shade.coerceIn(-100, 100))
+                editor.putInt("tintRich$index:$name", tint.rich.coerceIn(-100, 100))
+            }
+        }
         editor.apply()
     }
+
+    // Only one backdrop pass per frame. Above 100, compress highlights toward white to avoid clipping.
+    val backdropDimAlpha: Int
+        get() = ((100 - brightness.coerceIn(MIN_BRIGHTNESS, 100)) * 255 + 50) / 100
+
+    val backdropLiftAlpha: Int
+        get() {
+            val level = brightness.coerceIn(100, MAX_BRIGHTNESS)
+            return ((level - 100) * 255 + level / 2) / level
+        }
 
     // Shift the canvas toward either end of the same hue. Key labels stay untouched.
     fun toned(surface: Drawable): Drawable {
@@ -65,19 +166,41 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
         }
     }
 
-    fun readableInk(ink: Int, key: Int, deck: Int): Int {
-        if (tone == 0) return ink
-        val target = if (tone > 0) android.graphics.Color.WHITE else android.graphics.Color.BLACK
-        val backdrop = ColorUtils.setAlphaComponent(
-            ColorUtils.blendARGB(deck, target, kotlin.math.abs(tone) * .007f), 255)
-        val effective = ColorUtils.setAlphaComponent(key, android.graphics.Color.alpha(key) * opacity / 100)
-        val background = ColorUtils.compositeColors(effective, backdrop)
+    val primaryColor = tints.getOrNull(primaryColorIndex)?.adjustedColor()
+
+    // Contrast is measured on the final opaque surface, not on the drawable itself.
+    // Float interpolation of two opaque alphas can truncate to 254 (e.g. 70% brightness).
+    internal fun visibleSurface(key: Int, deck: Int, dimDeck: Boolean): Int {
+        val alpha = (key ushr 24) * opacity / 100
+        if (alpha == 255) return key
+        val backdrop = if (tone == 0) deck else ColorUtils.blendARGB(
+            deck, if (tone > 0) android.graphics.Color.WHITE else android.graphics.Color.BLACK,
+            kotlin.math.abs(tone) * .007f)
+        val light = if (dimDeck) 255 - backdropDimAlpha else 255
+        val lift = if (dimDeck) backdropLiftAlpha else 0
+        if (alpha == 0 && light == 255 && lift == 0) return backdrop or -0x1000000
+        // Apply brightness to the deck only, then composite the key on top.
+        fun channel(shift: Int): Int {
+            val dimmed = (backdrop ushr shift and 255) * light / 255
+            val base = dimmed + (255 - dimmed) * lift / 255
+            val cap = key ushr shift and 255
+            return (base * (255 - alpha) + cap * alpha) / 255
+        }
+        return -0x1000000 or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    fun readableInk(ink: Int, key: Int, deck: Int, accent: Boolean = false, dimDeck: Boolean = false): Int {
+        if ((!dimDeck || brightness == 100) && tone == 0 && (!accent || (primaryColor == null && opacity == 100))) return ink
+        val background = visibleSurface(key, deck, dimDeck)
         if (ColorUtils.calculateContrast(ink, background) >= 4.5) return ink
         return if (ColorUtils.calculateLuminance(background) > .179)
             android.graphics.Color.BLACK else android.graphics.Color.WHITE
     }
 
-    fun keyColor(base: Int, ink: Int): Int {
+    fun keyColor(base: Int, ink: Int, accent: Boolean = false): Int {
+        if (accent && primaryColor != null) {
+            return base.withAccent(primaryColor)
+        }
         if (tone == 0) return base
         val target = if (tone > 0) android.graphics.Color.WHITE else android.graphics.Color.BLACK
         val opaque = ColorUtils.setAlphaComponent(base, 255)
@@ -98,8 +221,9 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
         // Compose the historical photo brightness with the common tone in one filter.
         // Replacing one with the other would make old photos flash when leaving zero.
         val mix = kotlin.math.abs(tone) * .007f
-        val scale = (brightness.coerceIn(0, 100) / 100f) * (1f - mix)
-        val offset = if (tone > 0) 255f * mix else 0f
+        val level = brightness.coerceIn(0, 100) / 100f
+        val scale = level * (1f - mix)
+        val offset = if (tone > 0) 255f * mix * level else 0f
         if (scale == 1f) surface.mutate().clearColorFilter()
         else surface.mutate().colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(
             scale, 0f, 0f, 0f, offset,
@@ -111,9 +235,15 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
         return SoftSurface(surface, context.resources.displayMetrics.density * photoBlur * .16f, Shader.TileMode.CLAMP)
     }
 
-    fun decorate(context: Context, surface: Drawable): Drawable {
+    /** Apply opacity only to the cap. Its text, icon and hit area belong to the parent key. */
+    fun decorate(context: Context, surface: Drawable, glassFill: Int? = null): Drawable {
+        if (opacity == 0) return android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
         if (opacity < 100) surface.alpha = opacity * 255 / 100
-        if (blur == 0 || Build.VERSION.SDK_INT < 31) return surface
+        // LayerDrawable.setAlpha also resets the base. Keep the glass tint continuous up to 100%.
+        if (glassFill != null && surface is android.graphics.drawable.LayerDrawable) {
+            surface.getDrawable(0).alpha = glassFill * opacity / 100
+        }
+        if (!glass || blur == 0 || Build.VERSION.SDK_INT < 31) return surface
         val radius = (context.resources.displayMetrics.density * MAX_BLUR_DP * blur / 100f).coerceAtLeast(.1f)
         return SoftSurface(surface, radius)
     }

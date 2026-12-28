@@ -46,6 +46,10 @@ internal object HiddenCandidateRules {
 
     class Visible(val texts: Array<String>, val nativeIndices: IntArray)
 
+    /** The same word policy applies to local nine-key lists and indexed native pages. */
+    fun excluded(word: String, hidden: Set<String>, offensive: Boolean, suggestEmoji: Boolean) =
+        word in hidden || OffensiveWords.blocks(word, offensive) || (!suggestEmoji && isFaceSuggestion(word))
+
     fun isFaceSuggestion(text: String): Boolean {
         if (KaomojiSuggestions.isFace(text)) return true
         if (text.isEmpty()) return false
@@ -78,14 +82,13 @@ internal object HiddenCandidateRules {
     ): Visible {
         require(candidates.size == indices.size) { "candidates and indices must be aligned" }
         val texts = ArrayList<String>(candidates.size)
-        val native = ArrayList<Int>(candidates.size)
+        val native = IntArray(candidates.size)
         candidates.forEachIndexed { position, text ->
-            if (text.isEmpty() || text in hidden || OffensiveWords.blocks(text, offensive) ||
-                (!suggestEmoji && isFaceSuggestion(text))) return@forEachIndexed
+            if (text.isEmpty() || excluded(text, hidden, offensive, suggestEmoji)) return@forEachIndexed
+            native[texts.size] = indices[position]
             texts.add(text)
-            native.add(indices[position])
         }
-        return Visible(texts.toTypedArray(), native.toIntArray())
+        return Visible(texts.toTypedArray(), if (texts.size == native.size) native else native.copyOf(texts.size))
     }
 }
 
@@ -150,8 +153,7 @@ object HiddenCandidates {
         val enabled = filterEnabled
         val emoji = suggestEmoji
         if (!enabled && manual.isEmpty() && emoji) return words
-        fun exclude(word: String) = word in manual || OffensiveWords.blocks(word, enabled) ||
-            (!emoji && HiddenCandidateRules.isFaceSuggestion(word))
+        fun exclude(word: String) = HiddenCandidateRules.excluded(word, manual, enabled, emoji)
         val index = words.indexOfFirst { exclude(it) }
         if (index < 0) return words
         return buildList {
@@ -164,8 +166,7 @@ object HiddenCandidates {
     }
 
     fun isHidden(word: String): Boolean =
-        word.isNotEmpty() && (current().contains(word) || OffensiveWords.blocks(word, filterEnabled) ||
-            (!suggestEmoji && HiddenCandidateRules.isFaceSuggestion(word)))
+        word.isNotEmpty() && HiddenCandidateRules.excluded(word, current(), filterEnabled, suggestEmoji)
 
     /** @return true when the word was not hidden before. */
     fun hide(word: String): Boolean {

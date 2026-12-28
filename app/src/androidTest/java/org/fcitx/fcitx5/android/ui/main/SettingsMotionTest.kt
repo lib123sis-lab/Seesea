@@ -3,6 +3,8 @@ package org.fcitx.fcitx5.android.ui.main
 
 import android.animation.AnimatorInflater
 import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.view.View
 import android.view.animation.AnimationUtils
 import androidx.test.platform.app.InstrumentationRegistry
 import org.fcitx.fcitx5.android.R
@@ -12,20 +14,6 @@ import org.junit.Assert.assertSame
 import androidx.preference.Preference
 
 class SettingsMotionTest {
-    @Test fun homeEntryAddsHalfASecondWithoutDelayingTheTap() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val normal = AnimatorInflater.loadAnimator(context, R.animator.settings_enter) as AnimatorSet
-        val home = AnimatorInflater.loadAnimator(context, R.animator.settings_home_enter) as AnimatorSet
-        assertEquals(2, home.childAnimations.size)
-        for (anim in home.childAnimations) {
-            assertEquals(0L, anim.startDelay)
-            assertEquals(normal.childAnimations.first().duration + 500L, anim.duration)
-            val curve = requireNotNull(anim.interpolator)
-            org.junit.Assert.assertTrue(curve.getInterpolation(.1f) < .1f)
-            org.junit.Assert.assertTrue(curve.getInterpolation(.8f) > .94f)
-        }
-    }
-
     @Test fun repeatedTapsOnOutgoingViewPushOnlyOneDestination() {
         val runner = InstrumentationRegistry.getInstrumentation()
         val activity = runner.startActivitySync(android.content.Intent(runner.targetContext,
@@ -53,6 +41,34 @@ class SettingsMotionTest {
             }
         } finally {
             runner.runOnMainSync { activity.finish() }
+        }
+    }
+
+    @Test fun sectionEntryIsReadableFromTheFirstFrameAndSettlesGently() {
+        val runner = InstrumentationRegistry.getInstrumentation()
+        runner.runOnMainSync {
+            val context = runner.targetContext
+            val page = View(context)
+            val entry = AnimatorInflater.loadAnimator(context, R.animator.settings_home_enter) as AnimatorSet
+            val channels = entry.childAnimations.filterIsInstance<ObjectAnimator>().associateBy { it.propertyName }
+            val move = channels.getValue("translationY")
+            val fade = channels.getValue("alpha")
+            assertEquals(450L, move.duration)
+            assertEquals(225L, fade.duration)
+            entry.setTarget(page)
+            fun sample(ms: Long) {
+                move.currentPlayTime = ms
+                fade.currentPlayTime = ms.coerceAtMost(fade.duration)
+            }
+            sample(0L)
+            val offset = 9f * context.resources.displayMetrics.density
+            assertEquals(offset, page.translationY, .1f)
+            assertEquals(.90f, page.alpha, .001f)
+            sample(225L)
+            assertEquals(1f, page.alpha, .001f)
+            org.junit.Assert.assertTrue(page.translationY > 0f && page.translationY < offset / 2)
+            sample(450L)
+            assertEquals(0f, page.translationY, .001f)
         }
     }
 

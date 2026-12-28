@@ -17,9 +17,12 @@ public final class ToolbarLayout {
     }
  public static final String INK_ID="ink-mode";
  public static final String NIGHT_ID="night";
- public static final String SYSTEM_SETTINGS_ID="system-settings";
+ public static final String COMPACT_ID="compact-keyboard";
+ public static final String COMPACT_KEY="t-"+COMPACT_ID;
+ // Keep the persisted ID so saved order, visibility and key bindings survive upgrades.
+ public static final String IME_SETTINGS_ID="system-settings";
  public static final List<String> TOOLS=Collections.unmodifiableList(Arrays.asList(
-   "penguin","layout","clipboard","translation","voice","calculator","link",INK_ID,NIGHT_ID,SYSTEM_SETTINGS_ID));
+   "penguin","layout","clipboard","translation","voice","calculator","link",INK_ID,NIGHT_ID,IME_SETTINGS_ID,COMPACT_ID));
  public static final List<String> LIFT_TOOLS;
  static {
   List<String> ids=new ArrayList<>(TOOLS);
@@ -33,7 +36,7 @@ public final class ToolbarLayout {
    "penguin","clipboard","translation","layout"));
  /** 更多面板默认顺序：主工具栏没占用的工具 + 工具栏管理。 */
  public static final List<String> GRID_DEFAULT=Collections.unmodifiableList(Arrays.asList(
-   "calculator","link","voice",NIGHT_ID,SYSTEM_SETTINGS_ID,MANAGER_ID));
+   "calculator","link","voice",NIGHT_ID,IME_SETTINGS_ID,COMPACT_ID,MANAGER_ID));
  // A filtered editor must never erase a tool belonging to another theme or mode.
  public static List<String> keepUnavailable(List<String> previous,List<String> visible,
                                             java.util.function.Predicate<String> unavailable) {
@@ -97,9 +100,9 @@ public final class ToolbarLayout {
   }
   if(out.isEmpty())for(String id:GRID_DEFAULT)if(!main.contains(id))out.add(id);
   out.remove(MANAGER_ID);
-  // Older saved layouts predate both tools. Preserve their order and main toolbar.
-  if(!main.contains(NIGHT_ID)&&!out.contains(NIGHT_ID))out.add(NIGHT_ID);
-  if(!main.contains(SYSTEM_SETTINGS_ID)&&!out.contains(SYSTEM_SETTINGS_ID))out.add(SYSTEM_SETTINGS_ID);
+  // Preserve both panels' saved order. Only append newer tools neither panel owns.
+  for(String id:Arrays.asList(NIGHT_ID,IME_SETTINGS_ID,COMPACT_ID))
+   if(!main.contains(id)&&!out.contains(id))out.add(id);
   out.add(MANAGER_ID);
   return out;
  }

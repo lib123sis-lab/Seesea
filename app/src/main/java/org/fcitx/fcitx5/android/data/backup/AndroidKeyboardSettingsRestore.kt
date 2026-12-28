@@ -13,7 +13,7 @@ import org.fcitx.fcitx5.android.data.prefs.LegacyInputModeRestore
 import java.io.File
 
 object AndroidKeyboardSettingsRestore {
-    enum class Group { INPUT, APPEARANCE, CLIPBOARD }
+    enum class Group { INPUT, APPEARANCE, CLIPBOARD, APPLICATION }
 
     fun plan(backup: InspectedBackup, group: Group = Group.INPUT,
              themeNames: Set<String> = emptySet()): KeyboardSettingsRestore.Plan {
@@ -25,25 +25,31 @@ object AndroidKeyboardSettingsRestore {
         plan(AndroidBackupRestoreRules.decode(bytes, themeNames), group)
 
     internal fun plan(admitted: Map<String, Map<String, Any>>, group: Group): KeyboardSettingsRestore.Plan {
-        val keys = AndroidBackupPreferences.uiProviders(group).flatMap { it.managedPreferences.keys }.toSet()
+        val keys = AndroidBackupPreferences.portablePreferences(AndroidBackupPreferences.uiProviders(group))
+            .mapTo(linkedSetOf()) { it.key }
         val controlRules = when (group) {
             Group.INPUT -> BackupTypingControls.inputRules
             Group.CLIPBOARD -> BackupTypingControls.clipboardRules
-            Group.APPEARANCE -> emptyMap()
+            Group.APPEARANCE, Group.APPLICATION -> emptyMap()
         }
         val selected = buildMap {
             put("default", admitted["default"].orEmpty())
+            put(PortablePreferences.RESETS, admitted[PortablePreferences.RESETS].orEmpty())
             if (group == Group.INPUT) put(LegacyInputModeRestore.INPUT_TOOLS,
                 admitted[LegacyInputModeRestore.INPUT_TOOLS].orEmpty())
             put(BackupTypingControls.STORE, admitted[BackupTypingControls.STORE].orEmpty().filterKeys { it in controlRules })
         }
-        return KeyboardSettingsRestore.plan(selected, keys)
+        val portable = PortablePreferences.packs[group]?.let { PortablePreferences.selected(it, admitted) }.orEmpty()
+        return KeyboardSettingsRestore.plan(selected, keys, portable)
     }
 
     fun apply(context: Context, plan: KeyboardSettingsRestore.Plan, group: Group = Group.INPUT): Int {
         check(Looper.myLooper() == Looper.getMainLooper())
         val defaults = PreferenceManager.getDefaultSharedPreferences(FcitxApplication.getInstance().directBootAwareContext)
-        val writes = BackupTypingControls.inputWrites(plan.controls)
+        val pack = PortablePreferences.packs[group]
+        val portableWrites = if (plan.portable.isEmpty()) emptyMap() else requireNotNull(pack).writes(context, plan.portable)
+        val controls = BackupTypingControls.inputWrites(plan.controls)
+        val writes = PortablePreferences.merge(listOf(controls, portableWrites))
         val input = LegacyInputModeRestore.INPUT_TOOLS
         val mode = plan.legacyMode
         val modeKeys = if (mode == null) emptyMap() else mapOf(
@@ -51,10 +57,13 @@ object AndroidKeyboardSettingsRestore {
             KeyboardModeStore.PREFS to setOf(KeyboardModeStore.KEY_CURRENT, KeyboardModeStore.KEY_ENABLED,
                 KeyboardModeStore.KEY_ORDER, KeyboardModeStore.KEY_LEGACY_MAPPED)
         )
-        require(group == Group.INPUT || (writes.isEmpty() && mode == null))
+        require(group == Group.INPUT || (controls.isEmpty() && mode == null))
         val prefs = (writes.keys + modeKeys.keys - "default").associateWith { name ->
-            if (name == CorrectionPolicy.PREFS) CorrectionPolicy.prefs(context)
-            else context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            when {
+                name in portableWrites -> requireNotNull(pack).store(context, name)
+                name == CorrectionPolicy.PREFS -> CorrectionPolicy.prefs(context)
+                else -> context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            }
         }
         val count = KeyboardSettingsRestore.apply(plan, Store(context, defaults),
             prefs.mapValues { Store(context, it.value) }, writes, modeKeys) {
@@ -63,6 +72,7 @@ object AndroidKeyboardSettingsRestore {
             LegacyInputModeRestore.apply(prefs.getValue(KeyboardModeStore.PREFS), prefs.getValue(input), requireNotNull(mode))
         }
         if (group == Group.CLIPBOARD) BackupTypingControls.applyClipboard(plan.controls)
+        if (plan.portable.isNotEmpty()) requireNotNull(pack).applied(context, plan.portable)
         return count
     }
 
@@ -87,6 +97,8 @@ object AndroidKeyboardSettingsRestore {
                 null -> edit.remove(key)
                 is Boolean -> edit.putBoolean(key, value)
                 is Int -> edit.putInt(key, value)
+                is Long -> edit.putLong(key, value)
+                is Set<*> -> edit.putStringSet(key, value.map { it as String }.toSet())
                 is Float -> edit.putFloat(key, value)
                 is String -> edit.putString(key, value)
                 else -> error("输入设置类型不支持")

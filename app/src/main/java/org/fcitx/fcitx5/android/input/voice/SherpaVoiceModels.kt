@@ -115,7 +115,7 @@ internal object SherpaVoiceModels {
         // Never enter the JNI static initializer on a build whose native stack is broken: a
         // failed class initialization is sticky for the whole process, so one unlucky probe would
         // poison every later attempt until the IME restarts.
-        val engine = VoiceEngineReport.snapshot(context)
+        val engine = VoiceEngineReport.snapshot()
         if (!engine.ok) {
             throw VoiceEngineLoadException("语音引擎不可用：" + engine.reason())
         }

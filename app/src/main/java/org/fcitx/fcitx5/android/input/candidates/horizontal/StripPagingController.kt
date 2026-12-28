@@ -101,6 +101,17 @@ internal class StripPagingController(private val host: Host) {
      */
     var stripPageItems = 0
 
+    /** A resized strip starts at the front. A shrinking result stays on its last usable page. */
+    fun preparePage(capacity: Int): IntRange {
+        if (capacity != stripPageCapacity) stripPage = 0
+        stripPageCapacity = capacity
+        stripPage = stripPage.coerceIn(0, CandidateStripPaging.pageCount(stripPageItems, capacity) - 1)
+        if (!deepActive || emailPageChips.isNotEmpty())
+            return StripPageSlice.slice(stripPageItems, capacity, stripPage)
+        deepPage = deepPage.coerceIn(0, CandidateStripPaging.pageCount(deepTexts.size, capacity) - 1)
+        return StripPageSlice.slice(deepTexts.size, capacity, deepPage)
+    }
+
     // v0.5.8：`@` 后缀行不是引擎候选，没有 offsetCandidatePage 可翻；这一行由候选条自己
     // 按可见容量切片并在本行内翻页。emailPageChips 保留完整 8 个，供展开窗与翻页共用。
     var emailPage = 0

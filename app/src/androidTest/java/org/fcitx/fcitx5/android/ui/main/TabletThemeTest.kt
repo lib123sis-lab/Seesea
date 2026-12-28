@@ -15,7 +15,6 @@ import org.fcitx.fcitx5.android.data.backup.AutoExportPrefs
 import org.fcitx.fcitx5.android.data.backup.AndroidKeyboardSettingsRestore
 import org.fcitx.fcitx5.android.data.backup.KeyboardSettingsRestore
 import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.NavDestination.Companion.hasRoute
 import org.fcitx.fcitx5.android.R
@@ -59,7 +58,7 @@ class TabletThemeTest {
                 ConfigDescriptor.ConfigList("Items", ConfigType.TyList(ConfigType.TyString)))
         )
         val children = listOf(SettingsRoute.FontLibrary, SettingsRoute.Dictionary, SettingsRoute.Components,
-            SettingsRoute.VoiceModels, SettingsRoute.Corrections,
+            SettingsRoute.VoiceModels,
             SettingsRoute.FuzzySounds, SettingsRoute.GlobalConfig, SettingsRoute.InputMethodList,
             SettingsRoute.ComponentLink, SettingsRoute.Calculator, SettingsRoute.KeyboardLayout,
             SettingsRoute.PinnedCorrections, SettingsRoute.AppLicenses, SettingsRoute.TableInputMethods,
@@ -135,6 +134,11 @@ class TabletThemeTest {
                             assertTrue(host.navController.currentDestination?.hasRoute(route::class) == true)
                             val page = host.childFragmentManager.primaryNavigationFragment?.view
                             assertTrue(theme.name, page != null && page.isShown && page.width > 0 && page.height > 0)
+                            if (route == SettingsRoute.Suggestions) {
+                                val fragment = host.childFragmentManager.primaryNavigationFragment as PreferenceFragmentCompat
+                                assertEquals(4, fragment.preferenceScreen.preferenceCount)
+                                assertEquals(4, fragment.listView.adapter?.itemCount)
+                            }
                             val surface = activity.getColor(R.color.settings_header)
                             for (text in listOf(R.color.settings_text, R.color.settings_secondary)) {
                                 assertTrue(theme.name, ColorUtils.calculateContrast(activity.getColor(text), surface) >= 4.5)
@@ -181,11 +185,8 @@ class TabletThemeTest {
                                     Log.i("TabletThemeTest", "sheet ${theme.name} $route $id")
                                 }
                             }
-                            val keys = when (route) {
-                                SettingsRoute.Suggestions -> listOf(CandidateChipDensity.PREF_KEY)
-                                SettingsRoute.BackupRestore -> listOf("auto_export_period", "auto_export_retention")
-                                else -> emptyList()
-                            }
+                            val keys = if (route == SettingsRoute.BackupRestore)
+                                listOf("auto_export_period", "auto_export_retention") else emptyList()
                             for (key in keys) {
                                 lateinit var page: PreferenceFragmentCompat
                                 checkUi {

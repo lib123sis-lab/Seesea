@@ -11,7 +11,6 @@ import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Parcelable
 import android.util.LruCache
 import android.view.Gravity
@@ -84,35 +83,40 @@ sealed class Theme : Parcelable {
             bindings.getOrPut(target) { mutableListOf() }.add { v,t -> apply(v as T,t) }
             apply(target,this)
         }
-        fun update(value:Theme) {
-            if(source==value) return
-            source=value
+        @kotlinx.parcelize.IgnoredOnParcel
+        internal var accent: KeyboardAccent? = null
+            private set
+
+        fun update(value: Theme, primary: Int? = null) {
+            if (source == value && primary == accent?.color) return
+            source = value
+            accent = primary?.let { KeyboardAccent(value, it) }
             bindings.entries.map { it.key to it.value.toList() }.forEach { (target,list) -> list.forEach { it(target,this) } }
         }
         override fun backgroundDrawable(keyBorder:Boolean):Drawable=source.backgroundDrawable(keyBorder)
         override val name get()=source.name
         override val isDark get()=source.isDark
-        override val backgroundColor get()=source.backgroundColor
-        override val barColor get()=source.barColor
-        override val keyboardColor get()=source.keyboardColor
-        override val keyBackgroundColor get()=source.keyBackgroundColor
+        override val backgroundColor get() = accent?.deck ?: source.backgroundColor
+        override val barColor get() = accent?.bar ?: source.barColor
+        override val keyboardColor get() = accent?.keyboard ?: source.keyboardColor
+        override val keyBackgroundColor get() = accent?.letter ?: source.keyBackgroundColor
         override val keyTextColor get()=source.keyTextColor
         override val candidateTextColor get()=source.candidateTextColor
         override val candidateLabelColor get()=source.candidateLabelColor
         override val candidateCommentColor get()=source.candidateCommentColor
-        override val altKeyBackgroundColor get()=source.altKeyBackgroundColor
+        override val altKeyBackgroundColor get() = accent?.function ?: source.altKeyBackgroundColor
         override val altKeyTextColor get()=source.altKeyTextColor
-        override val accentKeyBackgroundColor get()=source.accentKeyBackgroundColor
-        override val accentKeyTextColor get()=source.accentKeyTextColor
-        override val keyPressHighlightColor get()=source.keyPressHighlightColor
+        override val accentKeyBackgroundColor get() = accent?.action ?: source.accentKeyBackgroundColor
+        override val accentKeyTextColor get() = accent?.actionInk ?: source.accentKeyTextColor
+        override val keyPressHighlightColor get() = accent?.highlight ?: source.keyPressHighlightColor
         override val keyShadowColor get()=source.keyShadowColor
-        override val popupBackgroundColor get()=source.popupBackgroundColor
+        override val popupBackgroundColor get() = accent?.popup ?: source.popupBackgroundColor
         override val popupTextColor get()=source.popupTextColor
-        override val spaceBarColor get()=source.spaceBarColor
+        override val spaceBarColor get() = accent?.space ?: source.spaceBarColor
         override val dividerColor get()=source.dividerColor
-        override val clipboardEntryColor get()=source.clipboardEntryColor
-        override val genericActiveBackgroundColor get()=source.genericActiveBackgroundColor
-        override val genericActiveForegroundColor get()=source.genericActiveForegroundColor
+        override val clipboardEntryColor get() = accent?.clipboard ?: source.clipboardEntryColor
+        override val genericActiveBackgroundColor get() = accent?.selection ?: source.genericActiveBackgroundColor
+        override val genericActiveForegroundColor get() = accent?.selectionInk ?: source.genericActiveForegroundColor
     }
 
     @Serializable
@@ -144,7 +148,9 @@ sealed class Theme : Parcelable {
         override val dividerColor: Int,
         override val clipboardEntryColor: Int,
         override val genericActiveBackgroundColor: Int,
-        override val genericActiveForegroundColor: Int
+        override val genericActiveForegroundColor: Int,
+        // The stable name above continues to identify the theme, its files and all preferences.
+        val displayName: String? = null
     ) : Theme() {
         @Parcelize
         @Serializable
@@ -201,10 +207,7 @@ sealed class Theme : Parcelable {
         override val genericActiveBackgroundColor: Int,
         override val genericActiveForegroundColor: Int,
         /**
-         * Window background gradient colours, painted top-to-bottom (PDF §17).
-         *
-         * `null` is the default and keeps the historical solid `ColorDrawable` behaviour word for
-         * word; only a list of two or more ARGB colours switches the window to a `GradientDrawable`.
+         * Two or more ARGB stops select the shared gradient background.
          */
         val gradientColors: List<Int>? = null,
         /** Index into `GradientDrawable.Orientation.values()` when [gradientColors] is set. */
@@ -343,11 +346,8 @@ sealed class Theme : Parcelable {
         )
 
         override fun backgroundDrawable(keyBorder: Boolean): Drawable {
-            val colors = gradientColors
-            if (colors == null || colors.size < 2) return super.backgroundDrawable(keyBorder)
-            val orientations = GradientDrawable.Orientation.values()
-            val orientation = orientations[gradientOrientation.coerceIn(0, orientations.size - 1)]
-            return GradientDrawable(orientation, colors.toIntArray())
+            return if (hasGradient) GradientBackdrop(this, allowMotion = false)
+                else super.backgroundDrawable(keyBorder)
         }
     }
 
@@ -447,8 +447,15 @@ sealed class Theme : Parcelable {
 internal val Theme.separateDeck: Boolean
     get() = when (this) {
         is Theme.Runtime -> source.separateDeck
-        is Theme.Builtin -> backgroundAsset != null
+        is Theme.Builtin -> backgroundAsset != null || hasGradient
         is Theme.Custom -> backgroundImage != null
+        else -> false
+    }
+
+internal val Theme.hasGradient: Boolean
+    get() = when (this) {
+        is Theme.Runtime -> source.hasGradient
+        is Theme.Builtin -> (gradientColors?.size ?: 0) >= 2
         else -> false
     }
 

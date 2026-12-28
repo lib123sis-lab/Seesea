@@ -33,7 +33,7 @@ class ClipboardListAdapter(
     private val text: ClipboardAdapter,
     private val entryRadius: Float,
     private val onImagePaste: (SyncImages.Cached) -> Unit,
-    private val onImageActions: (View, SyncImages.Cached, Boolean) -> Unit,
+    private val onImageActions: (View, ImageRow) -> Unit,
     private val onImageSwiped: (SyncImages.Cached, Boolean) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -51,7 +51,9 @@ class ClipboardListAdapter(
         override val time: Long,
     ) : Row
 
-    private class ImageHolder(val card: CustomGestureView) : RecyclerView.ViewHolder(card)
+    private class ImageHolder(val card: CustomGestureView) : RecyclerView.ViewHolder(card) {
+        var bound: ImageRow? = null
+    }
 
     private val rows = ArrayList<Row>()
 
@@ -116,11 +118,20 @@ class ClipboardListAdapter(
             text.onBindViewHolder(holder as ClipboardAdapter.ViewHolder, row.index)
             return
         }
-        bindImage(holder, row as ImageRow)
+        bindImage(holder as ImageHolder, row as ImageRow)
     }
 
-    private fun bindImage(holder: RecyclerView.ViewHolder, row: ImageRow) {
-        val card = (holder as ImageHolder).card
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        holder.itemView.isSelected = false
+        if (holder is ImageHolder) holder.bound = null
+        if (holder is ClipboardAdapter.ViewHolder) holder.bound = null
+        super.onViewRecycled(holder)
+    }
+
+    private fun bindImage(holder: ImageHolder, row: ImageRow) {
+        val card = holder.card
+        if (holder.bound !== row) card.isSelected = false
+        holder.bound = row
         card.removeAllViews()
         card.swipeEnabled = true
         card.addView(ImageView(context).apply {
@@ -151,7 +162,8 @@ class ClipboardListAdapter(
             if (!card.isAttachedToWindow) return@setOnLongClickListener true
             card.post {
                 if (!card.isAttachedToWindow || !card.isShown) return@post
-                onImageActions(card, row.image, row.pinned)
+                if (holder.bound !== row || imageRow(holder.bindingAdapterPosition) !== row) return@post
+                onImageActions(card, row)
             }
             true
         }

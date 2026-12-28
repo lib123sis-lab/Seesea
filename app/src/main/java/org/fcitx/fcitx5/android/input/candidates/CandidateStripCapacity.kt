@@ -13,12 +13,7 @@ package org.fcitx.fcitx5.android.input.candidates
  */
 internal object CandidateStripCapacity {
 
-    /**
-     * Item 121 raised the chip's minimum width to 48dp; add the normal ~8dp horizontal padding on
-     * each side. Font scale >=1.3 or a narrow screen changes the padding slightly, so this stays a
-     * conservative average rather than a per-chip measurement.
-     */
-    const val MIN_CHIP_WIDTH_DP = 64
+    const val MIN_CHIP_WIDTH_DP = 48
 
     /**
      * v0.5.8：`@` 后缀 chip 的实测占位。AutoFillWidth 会把 chip 撑开，按 64dp 估算会在

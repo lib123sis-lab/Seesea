@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input
 
 import android.view.View
+import kotlin.math.roundToInt
 
 internal object KeyboardRegions {
     fun strip(strip: View, keyboardView: View): android.graphics.Region? {
@@ -26,9 +27,10 @@ internal object KeyboardRegions {
 
     fun floating(keyboardView: View, strip: View): android.graphics.Region {
         val region=android.graphics.Region()
-        for(v in listOf(keyboardView,strip)) if(v.visibility==View.VISIBLE && v.width>0 && v.height>0) {
+        for(v in listOf(keyboardView,strip)) if(v.visibility==View.VISIBLE && v.alpha > 0.01f && v.width>0 && v.height>0) {
             val location=IntArray(2);v.getLocationInWindow(location)
-            region.op(location[0],location[1],location[0]+v.width,location[1]+v.height,android.graphics.Region.Op.UNION)
+            region.op(location[0], location[1], location[0] + (v.width * v.scaleX).roundToInt(),
+                location[1] + (v.height * v.scaleY).roundToInt(), android.graphics.Region.Op.UNION)
         }
         return region
     }

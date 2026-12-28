@@ -8,9 +8,12 @@ import androidx.core.view.allViews
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.ActivityTestRule
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.theme.KeycapStyle
+import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.ui.main.MainActivity
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeListFragment
+import org.fcitx.fcitx5.android.ui.main.settings.theme.ThemePreviewDialog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -20,11 +23,11 @@ import org.junit.Test
 class CandidateLiveBackdropSettingsTest {
     @get:Rule val activityRule = ActivityTestRule(MainActivity::class.java)
 
-    @Test fun themeOffersOneSupportedGlassControl() {
+    @Test fun glassBelongsToThemeDetailsAndCancelDoesNotApplyIt() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         fun host() = activityRule.activity.supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
         instrumentation.runOnMainSync { host().navController.navigate(SettingsRoute.Theme) }
-        // Gallery rows are bound asynchronously after the first RecyclerView layout.
+        // Wait for the overview to replace the home screen.
         val deadline = android.os.SystemClock.uptimeMillis() + 8000
         var ready = false
         while (!ready && android.os.SystemClock.uptimeMillis() < deadline) {
@@ -39,11 +42,25 @@ class CandidateLiveBackdropSettingsTest {
                 val page = host.childFragmentManager.fragments.filterIsInstance<ThemeListFragment>().single()
                 val entries = page.requireView().allViews.toList()
                 assertEquals(1, entries.count { it.id == R.id.candidate_bar_background })
-                val toggles = entries.filterIsInstance<SwitchCompat>().filter { it.id == R.id.keyboard_glass_switch }
-                assertEquals(if (Build.VERSION.SDK_INT >= 31) 1 else 0, toggles.size)
-                toggles.singleOrNull()?.let {
-                    assertEquals(org.fcitx.fcitx5.android.data.theme.ThemeManager.prefs.glassEnabled.getValue(), it.isChecked)
+                assertFalse(entries.any { it.id == R.id.keyboard_glass_switch })
+                val theme = ThemePreset.PixelDark
+                val saved = KeycapStyle.read(page.requireContext(), theme.name)
+                ThemePreviewDialog.show(page, theme)
+                page.childFragmentManager.executePendingTransactions()
+                val preview = page.childFragmentManager.fragments.filterIsInstance<ThemePreviewDialog>().single()
+                try {
+                    val switches = preview.requireView().allViews.filterIsInstance<SwitchCompat>()
+                        .filter { it.id == R.id.keyboard_glass_switch && it.isShown }.toList()
+                    assertEquals(if (Build.VERSION.SDK_INT >= 31) 1 else 0, switches.size)
+                    switches.singleOrNull()?.let {
+                        assertEquals(saved.glass, it.isChecked)
+                        it.performClick()
+                        assertEquals(!saved.glass, it.isChecked)
+                    }
+                } finally {
+                    preview.dismissNow()
                 }
+                assertEquals(saved, KeycapStyle.read(page.requireContext(), theme.name))
             } finally {
                 host.navController.popBackStack()
                 host.childFragmentManager.executePendingTransactions()

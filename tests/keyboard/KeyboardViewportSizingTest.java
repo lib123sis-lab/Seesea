@@ -43,7 +43,7 @@ public final class KeyboardViewportSizingTest {
             throw new AssertionError("Tablet compact width not bounded: " + compact);
         checked++;
         int narrow = KeyboardViewportSizing.compactWidthPx(600, 2f);
-        if (narrow != 600) throw new AssertionError("Compact width exceeds narrow viewport");
+        if (narrow != 560) throw new AssertionError("Compact width should leave 20dp of horizontal travel");
         checked++;
         int large = KeyboardViewportSizing.compactWidthPx(3000, 2f);
         if (large != 1120) throw new AssertionError("Large tablet compact key width should cap at 560dp");

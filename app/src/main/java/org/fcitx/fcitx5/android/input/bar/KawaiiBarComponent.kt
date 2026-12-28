@@ -34,6 +34,7 @@ import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboardPicker
 import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.State.ClickToAttachWindow
 import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.State.ClickToDetachWindow
 import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.State.Hidden
@@ -274,7 +275,6 @@ class KawaiiBarComponent internal constructor(
             evalIdleUiState()
         }
     }
-    internal fun markSmallKeyboard(enabled: Boolean) = idleUi.markSmallKeyboard(enabled)
     private fun evalIdleUiState() {
         val connection = service.currentInputConnection
         val keepEmoji = idleUi.currentState == IdleUi.State.Emoji && connection != null &&
@@ -335,6 +335,10 @@ class KawaiiBarComponent internal constructor(
 
     private val idleUi: IdleUi by lazy {
         IdleUi(context, theme, popup, commonKeyActionListener).apply {
+            ControlGestures.bindPlainTool(speaker)
+            ControlGestures.bindPlainTool(emojiSuggestionButton)
+            ControlGestures.bindPlainTool(clipboardUi.fillCodeButton)
+            ControlGestures.bindPlainTool(clipboardUi.sendCodeButton)
             emojiSuggestionButton.setOnClickListener {
                 val connection = service.currentInputConnection
                 val valid = connection != null && preeditEmptyState.isEmpty && !isPasswordInput &&
@@ -349,14 +353,6 @@ class KawaiiBarComponent internal constructor(
                     service.commitText(org.fcitx.fcitx5.android.input.popup.EmojiModifier.getPreferredTone(offer.emoji))
                 }
             }
-            smallKeyboardButton.apply {
-                markSmallKeyboard(service.tabletSmallKeyboardMode())
-                setOnClickListener {
-                    val enable = !service.tabletSmallKeyboardMode()
-                    service.setTabletSmallKeyboardMode(enable)
-                    markSmallKeyboard(enable)
-                }
-            }
             hideKeyboardButton.apply {
                 setOnClickListener(hideKeyboardCallback)
                 swipeEnabled = true
@@ -364,7 +360,7 @@ class KawaiiBarComponent internal constructor(
                 onGestureListener = swipeDownHideKeyboardCallback
             }
             buttonsUi.apply {
-                themeButton.contentDescription = context.getString(R.string.i18n_m2_bar_character_desc)
+                themeButton.contentDescription = context.getString(R.string.theme_character_interaction)
                 val characterKey = KeyRef("bar", "t-penguin")
                 var lastCharacterTap = 0L
                 themeButton.setOnClickListener {
@@ -378,29 +374,11 @@ class KawaiiBarComponent internal constructor(
                         org.fcitx.fcitx5.android.data.theme.CharacterCoordinator.Feedback.HEADPHONES
                     else org.fcitx.fcitx5.android.data.theme.CharacterCoordinator.Feedback.WAVE)
                 }
-                themeButton.setOnLongClickListener {
-                    commonKeyActionListener.holdButton("penguin") {
-                        lastCharacterTap = 0L
-                        val session = service.inputSessionId
-                        val connection = service.currentInputConnection
-                        fun current() = session == service.inputSessionId && connection === service.currentInputConnection
-                        try {
-                            val dialog = org.fcitx.fcitx5.android.input.dialog.PenguinThemeDialog.build(context, ::current) {
-                                org.fcitx.fcitx5.android.utils.AppUtil.launchMainToThemeList(context)
-                            }
-                            service.showDialog(dialog)
-                        } catch (e: Exception) {
-                            android.util.Log.e("PenguinTheme", "Theme picker could not open", e)
-                            if (current()) android.widget.Toast.makeText(context, context.getString(R.string.i18n_m2_bar_theme_failed), android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
                 clipboardButton.setOnClickListener {
                     windowManager.attachWindow(ClipboardWindow())
                 }
                 refreshLayoutLabel(modes.currentChineseLayout())
-                layoutButton.setOnClickListener { button ->
-                    org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(button)
+                layoutButton.setOnClickListener {
                     modes.toggleLayout()
                     refreshLayoutLabel(modes.currentChineseLayout())
                 }
@@ -411,13 +389,15 @@ class KawaiiBarComponent internal constructor(
                 inkModeButton.setOnClickListener { modes.toggleHandwritingSurface() }
                 calculatorButton.setOnClickListener { modes.calculator() }
                 nightButton.setOnClickListener { runLiftTool(ToolbarLayout.NIGHT_ID) }
-                systemSettingsButton.setOnClickListener { runLiftTool(ToolbarLayout.SYSTEM_SETTINGS_ID) }
+                imeSettingsButton.setOnClickListener { runLiftTool(ToolbarLayout.IME_SETTINGS_ID) }
+                compactButton.setOnClickListener { runLiftTool(ToolbarLayout.COMPACT_ID) }
                 voiceButton.setOnClickListener { showVoicePanel() }
                 moreButton.setOnClickListener { windowManager.attachWindow(StatusAreaWindow()) }
                 for ((id, button) in mapOf(
                     "more" to moreButton, "layout" to layoutButton, "translation" to translationButton,
                     "clipboard" to clipboardButton, "calculator" to calculatorButton, "voice" to voiceButton,
-                    ToolbarLayout.NIGHT_ID to nightButton, ToolbarLayout.SYSTEM_SETTINGS_ID to systemSettingsButton,
+                    ToolbarLayout.NIGHT_ID to nightButton, ToolbarLayout.IME_SETTINGS_ID to imeSettingsButton,
+                    ToolbarLayout.COMPACT_ID to compactButton,
                     "link" to linkButton, "ink-mode" to inkModeButton
                 )) {
                     button.setOnLongClickListener { commonKeyActionListener.holdButton(id) }
@@ -426,7 +406,6 @@ class KawaiiBarComponent internal constructor(
                 controls.bind(themeButton, characterKey, original = { gesture ->
                     when (gesture) {
                         KeyGesture.TAP -> themeButton.performClick()
-                        KeyGesture.HOLD -> themeButton.performLongClick()
                         KeyGesture.DOUBLE -> org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.inputFeedback(
                             org.fcitx.fcitx5.android.data.theme.CharacterCoordinator.Feedback.HEADPHONES)
                         else -> Unit
@@ -470,14 +449,15 @@ class KawaiiBarComponent internal constructor(
 
     private val candidateUi by lazy {
         CandidateUi(context, theme, horizontalCandidate.view).apply {
+            ControlGestures.bindPlainTool(speaker)
             val tools = CandidateToolRow(
                 this, { translating }, controls,
                 layoutName = { idleUi.buttonsUi.layoutButton.text.toString() },
+                inkSelected = { idleUi.buttonsUi.inkModeButton.isSelected },
                 activate = { id, gesture ->
                     when (gesture) {
                         KeyGesture.TAP -> if (id == "penguin") runCustomCharacter() else runLiftTool(id)
-                        KeyGesture.HOLD -> if (id == "penguin") idleUi.buttonsUi.themeButton.performLongClick()
-                            else commonKeyActionListener.holdButton(id)
+                        KeyGesture.HOLD -> commonKeyActionListener.holdButton(id)
                         KeyGesture.DOUBLE -> if (id == "penguin") org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.inputFeedback(
                             org.fcitx.fcitx5.android.data.theme.CharacterCoordinator.Feedback.HEADPHONES)
                         else -> Unit
@@ -842,7 +822,6 @@ class KawaiiBarComponent internal constructor(
         // 「隐藏工具栏-显示语音输入按钮」: the navigation key becomes the voice input key when the
         // preference is on, so the toolbar can stay hidden and dictation is still one tap away.
         applyVoiceInputButton()
-        idleUi.markSmallKeyboard(service.tabletSmallKeyboardMode())
         evalIdleUiState()
     }
 
@@ -965,6 +944,11 @@ class KawaiiBarComponent internal constructor(
         ToolbarActions.chooseAppearance(context, service) { idleUi.buttonsUi.refreshAppearance() }
     }
 
+    internal fun compactKeyboard(hold: Boolean) {
+        if (windowManager.currentInputWindow is StatusAreaWindow) windowManager.attachWindow(KeyboardWindow)
+        if (hold) CompactKeyboardPicker.show(service) else CompactKeyboardPicker.next(service)
+    }
+
     internal fun runLiftTool(id: String) {
         val buttons = idleUi.buttonsUi
         when (id) {
@@ -975,15 +959,18 @@ class KawaiiBarComponent internal constructor(
             "calculator" -> buttons.calculatorButton.performClick()
             "link" -> buttons.linkButton.performClick()
             "voice" -> buttons.voiceButton.performClick()
-            "settings" -> {
-                service.requestResumeAfterExternalActivity()
-                AppUtil.launchSettingsHome(context)
-            }
             "more" -> buttons.moreButton.performClick()
             "ink-mode" -> if (modes.handwritingAdded()) buttons.inkModeButton.performClick()
-            ToolbarLayout.NIGHT_ID -> ToolbarActions.toggleAppearance()
-            ToolbarLayout.SYSTEM_SETTINGS_ID -> ToolbarActions.openSystemSettings(service)
-            "manager" -> org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences.showDialog(context) {
+            ToolbarLayout.NIGHT_ID -> {
+                ToolbarActions.toggleAppearance()
+                // Following the system can keep the same palette while changing the mode.
+                buttons.refreshAppearance()
+            }
+            ToolbarLayout.COMPACT_ID -> compactKeyboard(hold = false)
+            "settings", ToolbarLayout.IME_SETTINGS_ID -> ToolbarActions.openImeSettings(service)
+            "manager" -> org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences.showDialog(
+                context, compactKeyboard = ::compactKeyboard
+            ) {
                 service.showDialog(it)
             }
         }

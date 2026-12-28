@@ -13,6 +13,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LOCK = json.loads((HERE / "lock.json").read_text(encoding="utf-8"))
 ABI = "arm64-v8a"
+RETIRED = {"libjnidispatch.so", "libonnxrt117xx.so"}
+ANDROID_LIBS = {"libandroid.so", "libc.so", "libdl.so", "libjnigraphics.so", "liblog.so", "libm.so"}
 
 
 def require(condition, message):
@@ -55,6 +57,17 @@ def verify_jni_symbols(nm, inputs):
     print("JNI dictionary converters and C++ close provider verified")
 
 
+def verify_links(readelf, inputs):
+    for name, path in inputs.items():
+        dynamic = subprocess.check_output([readelf, "-dW", path], text=True)
+        needed = set(re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", dynamic))
+        missing = needed - inputs.keys() - ANDROID_LIBS
+        require(not missing, f"{name} unresolved shared libraries: {sorted(missing)}")
+        if name == "libonnxruntime4j_jni.so":
+            require("libonnxruntime.so" in needed, "ONNX JNI missing its runtime dependency")
+    print(f"ELF dependencies verified for {len(inputs)} ARM64 libraries")
+
+
 def restore(base, item):
     path = base / item["path"]
     sha = item["commit"]
@@ -86,12 +99,9 @@ def main():
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--restore", type=Path, help="Separate empty destination outside this repository")
     parser.add_argument("--all-plugins", action="store_true")
-    parser.add_argument("--rebuilt", type=Path, help="Require 31 independently reconstructed ARM64 .so files")
+    parser.add_argument("--rebuilt", type=Path, help="Require all locked ARM64 .so files independently rebuilt")
     parser.add_argument("--llvm", type=Path, help="NDK r28 host prebuilt directory")
-    parser.add_argument("--jna", type=Path, help="JNA 5.18.1 Android AAR")
     args = parser.parse_args()
-    if args.jna and not args.llvm:
-        parser.error("--jna needs --llvm")
 
     config = configparser.ConfigParser()
     config.read(ROOT / ".gitmodules", encoding="utf-8")
@@ -110,7 +120,10 @@ def main():
 
     verify_jni_inputs("sources", ROOT / "app/src/main/cpp")
     expected = LOCK["arm64"]
-    require(len(expected) == 31, "Unexpected ARM64 inventory")
+    require(RETIRED.isdisjoint(expected), "Retired native library in current lock")
+    require(len(expected) == 29, "Unexpected ARM64 inventory")
+    require({"libonnxruntime.so", "libonnxruntime4j_jni.so", "libsherpa-onnx-jni.so"} <= expected.keys(),
+            "Missing inference library in current lock")
     inputs = {}
     for source in ("app/src/main", "tools/full-voice"):
         for path in (ROOT / source / "jniLibs" / ABI).glob("*.so"):
@@ -120,17 +133,18 @@ def main():
     if args.llvm:
         strip = args.llvm / "bin" / ("llvm-strip.exe" if (args.llvm / "bin/llvm-strip.exe").exists() else "llvm-strip")
         verify_jni_symbols(strip.with_name("llvm-nm" + strip.suffix), inputs)
+        verify_links(strip.with_name("llvm-readelf" + strip.suffix), inputs)
         with tempfile.TemporaryDirectory() as tmp:
-            artifacts = {"libc++_shared.so": args.llvm / "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"}
-            if args.jna:
-                with zipfile.ZipFile(args.jna) as aar:
-                    artifacts["libjnidispatch.so"] = Path(aar.extract(f"jni/{ABI}/libjnidispatch.so", tmp))
-            for name, source in artifacts.items():
-                subprocess.run([strip, "--strip-unneeded", "-o", Path(tmp) / name, source], check=True)
-            verify_files({n: Path(tmp) / n for n in artifacts}, {n: expected[n] for n in artifacts}, "NDK strip")
+            name = "libc++_shared.so"
+            source = args.llvm / "sysroot/usr/lib/aarch64-linux-android" / name
+            output = Path(tmp) / name
+            subprocess.run([strip, "--strip-unneeded", "-o", output, source], check=True)
+            verify_files({name: output}, {name: expected[name]}, "NDK strip")
     if args.apk:
         with zipfile.ZipFile(args.apk) as apk:
-            names = [n for n in apk.namelist() if n.startswith("lib/") and n.endswith(".so")]
+            names = [n for n in apk.namelist() if n.endswith(".so")]
+            require(RETIRED.isdisjoint(Path(n).name for n in names), "Retired native library in APK")
+            names = [n for n in names if n.startswith("lib/")]
             require(sorted(names) == sorted(f"lib/{ABI}/{n}" for n in expected), "APK library inventory mismatch")
             for name in names:
                 with apk.open(name) as src:

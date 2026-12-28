@@ -8,8 +8,9 @@ LANGUAGES = {
     'zh-CN': '简体中文', 'zh-TW': '繁體中文', 'en': 'English', 'ja': '日本語',
     'ko': '한국어', 'fr': 'Français', 'de': 'Deutsch', 'ru': 'Русский',
 }
-FILM = 'Seesea-0.80'
-TAG = 'v0.80-1722'
+FILM = 'Seesea-overview'
+TAG = 'v0.81'
+BUILD = '1742'
 MESSAGES = ('copied', 'copyFail', 'copy', 'fast', 'fastAPK', 'speed')
 
 
@@ -54,8 +55,8 @@ def menu(page, selected, label):
 
 
 def current_heading(text):
-    version, build = TAG.removeprefix('v').split('-')
-    return re.search(rf'(?<![\d.]){re.escape(version)}(?![\d.]).*?(?<!\d){build}(?!\d)', text)
+    version = TAG.removeprefix('v').split('-', 1)[0]
+    return re.search(rf'(?<![\d.]){re.escape(version)}(?![\d.]).*?(?<!\d){BUILD}(?!\d)', text)
 
 
 def check_readme(md, name, files):

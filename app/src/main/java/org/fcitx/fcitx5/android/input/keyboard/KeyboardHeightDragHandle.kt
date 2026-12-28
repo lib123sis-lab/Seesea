@@ -19,9 +19,8 @@ import kotlin.math.roundToInt
 /**
  * G26: the grab strip that resizes the keyboard by dragging its top edge.
  *
- * It is a band below the candidate bar and above the keys, inset [EDGE_GUARD_DP] from both window
- * edges. The band owns its own touch region, so taps on candidate chips continue to reach the
- * candidate bar.
+ * On glass only the centre of the seam acts as a grip. Separate surfaces reserve
+ * a transparent strip inset [EDGE_GUARD_DP] from both window edges.
  *
  * A gesture that never crosses the slop is a click and changes nothing; a gesture that does cross
  * it resizes the keyboard and reports the final multiplier once, so the caller persists one value
@@ -43,12 +42,6 @@ class KeyboardHeightDragHandle(
 ) : View(context) {
 
     companion object {
-        /**
-         * Height of the grab band. The bar itself is only 48 dp tall and its chips fill it, so the
-         * band stays a fraction of the bar instead of eating a whole chip row.
-         */
-        const val STRIP_HEIGHT_DP = 10
-
         private const val PILL_WIDTH_DP = 44
 
         /** Extra width while dragging, so the pill reads as "grabbed" without a bounce animation. */
@@ -63,7 +56,6 @@ class KeyboardHeightDragHandle(
 
         /** §13 M-39：12dp 死区——短于它的手势是点按，不改高度。 */
         const val DEADZONE_DP = 12
-        private const val PILL_HEIGHT_DP = 3
         private const val IDLE_ALPHA = 0.35f
         private const val DRAG_ALPHA = 0.75f
 
@@ -116,7 +108,7 @@ class KeyboardHeightDragHandle(
         super.onDraw(canvas)
         if (!showPill || !isEnabled) return
         val pillWidth = dp(if (dragging) DRAG_PILL_WIDTH_DP else PILL_WIDTH_DP).toFloat()
-        val pillHeight = dp(PILL_HEIGHT_DP).toFloat()
+        val pillHeight = dp(KeyboardHeightDragPolicy.PILL_HEIGHT_DP).toFloat()
         val centerX = width / 2f
         val centerY = height / 2f
         paint.color = colorProvider()
@@ -166,34 +158,18 @@ class KeyboardHeightDragHandle(
                     if (lockedHorizontal) return true
                     // Re-anchor on the crossing point so the edge does not jump down by the slop
                     // distance the moment the gesture is recognised.
-                    dragging = true
-                    dragBaselineHeightPx = baselineHeightPx()
-                    anchorY = event.rawY
-                    anchorRatio = KeyboardHeightDragPolicy.sanitize(currentRatio())
-                    lastEmittedRatio = anchorRatio
-                    invalidate()
+                    beginDrag(event.rawY)
                     return true
                 }
                 if (lockedHorizontal) return true
-                val ratio = KeyboardHeightDragPolicy.ratioAfterDrag(
-                    anchorRatio, event.rawY - anchorY, dragBaselineHeightPx
-                )
-                emit(ratio, force = false)
+                dragTo(event.rawY)
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 isPressed = false
                 if (dragging) {
-                    val ratio = KeyboardHeightDragPolicy.ratioAfterDrag(
-                        anchorRatio, event.rawY - anchorY, dragBaselineHeightPx
-                    )
-                    // The throttled move stream may have dropped the final pixels, so the release
-                    // always emits the exact value the finger ended on.
-                    // v5.1 A2: persist a whole-percent step, never the raw pixel ratio.
-                    val committed = KeyboardHeightDragPolicy.quantizeForCommit(ratio)
-                    emit(committed, force = true)
-                    onRatioCommitted(committed)
+                    dragTo(event.rawY, commit = true)
                 } else {
                     // §13 M-39：没越过死区（或已锁向）的手势只算点按。
                     timber.log.Timber.d(
@@ -201,20 +177,45 @@ class KeyboardHeightDragHandle(
                     )
                     performClick()
                 }
-                dragging = false
-                invalidate()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 isPressed = false
-                if (dragging) onRatioCancelled()
-                dragging = false
-                invalidate()
+                cancelDrag()
                 return true
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    // The strip and the outer edge use the same baseline, frame throttle and saved ratio.
+    internal fun beginDrag(rawY: Float) {
+        dragging = true
+        dragBaselineHeightPx = baselineHeightPx()
+        anchorY = rawY
+        anchorRatio = KeyboardHeightDragPolicy.sanitize(currentRatio())
+        lastEmittedRatio = anchorRatio
+        lastEmitAt = 0L
+        invalidate()
+    }
+
+    internal fun dragTo(rawY: Float, commit: Boolean = false) {
+        val ratio = KeyboardHeightDragPolicy.ratioAfterDrag(
+            anchorRatio, rawY - anchorY, dragBaselineHeightPx
+        )
+        if (!commit) return emit(ratio)
+        dragging = false
+        // The last MOVE may have been throttled. Apply the final position on release.
+        onRatioCommitted(KeyboardHeightDragPolicy.quantizeForCommit(ratio))
+        invalidate()
+    }
+
+    internal fun cancelDrag() {
+        if (!dragging) return
+        dragging = false
+        onRatioCancelled()
+        invalidate()
     }
 
     /** Tapping the strip does nothing but must stay a valid click for accessibility services. */
@@ -242,17 +243,10 @@ class KeyboardHeightDragHandle(
         return true
     }
 
-    private fun emit(ratio: Float, force: Boolean) {
-        if (!force) {
-            // One layout per frame: the keyboard height is a layout param, and requesting it more
-            // often than the frame rate only queues work the layout pass has to coalesce anyway.
-            val now = SystemClock.uptimeMillis()
-            if (now - lastEmitAt < EMIT_INTERVAL) return
-            if (ratio == lastEmittedRatio) return
-            lastEmitAt = now
-        } else {
-            lastEmitAt = SystemClock.uptimeMillis()
-        }
+    private fun emit(ratio: Float) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastEmitAt < EMIT_INTERVAL || ratio == lastEmittedRatio) return
+        lastEmitAt = now
         lastEmittedRatio = ratio
         onRatioChanged(ratio)
     }

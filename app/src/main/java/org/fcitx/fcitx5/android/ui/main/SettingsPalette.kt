@@ -9,18 +9,29 @@ import com.google.android.material.color.ColorResourcesOverride
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.R.attr as MaterialAttr
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.theme.KeycapStyle
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.design.IcePalette
+import org.fcitx.fcitx5.android.ui.common.ContrastCheck
+import org.fcitx.fcitx5.android.utils.appContext
 
 /** Override only settings and dialog resources. Never tint the host app. */
-internal data class SettingsPalette(val name: String, val accent: Int, val surface: Int, val soft: Int) {
+internal data class SettingsPalette(
+    val name: String,
+    val accent: Int,
+    val surface: Int,
+    val soft: Int,
+    // Keep the exact swatch for fills and equality, even when two tints yield the same readable ink.
+    val primaryColor: Int?
+) {
     companion object {
-        fun menuAccent(context: android.content.Context): Int {
-            val theme = org.fcitx.fcitx5.android.data.theme.ThemeManager.activeTheme
+        fun menuAccent(context: Context): Int {
+            val theme = ThemeManager.activeTheme
             val night = context.resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            val palette = resolve(theme, night, isTablet(context))
-            val primary = if (android.os.Build.VERSION.SDK_INT >= 30)
+            val palette = resolve(theme, night, isTablet(context), ThemeManager.primaryColor(context, theme))
+            val primary = if (palette.primaryColor == null && android.os.Build.VERSION.SDK_INT >= 30)
                 MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimary, palette.accent)
             else palette.accent
             return palette.menuTone(primary, context.getColor(R.color.settings_header))
@@ -30,34 +41,37 @@ internal data class SettingsPalette(val name: String, val accent: Int, val surfa
             it.screenWidthDp >= 600 && it.screenHeightDp >= 540
         }
 
-        fun resolve(theme: Theme, dark: Boolean, tablet: Boolean = false): SettingsPalette {
+        // Activity recreation must never follow the unsaved preview in a theme dialog.
+        fun saved(context: Context, theme: Theme, dark: Boolean): SettingsPalette =
+            resolve(theme, dark, isTablet(context), KeycapStyle.read(context, theme.name).primaryColor)
+
+        fun resolve(
+            theme: Theme, dark: Boolean, tablet: Boolean = false,
+            primaryColor: Int? = ThemeManager.primaryColor(appContext, theme)
+        ): SettingsPalette {
             val base = if (dark) IcePalette.dark else IcePalette.light
-            val seed = ColorUtils.setAlphaComponent(theme.accentKeyBackgroundColor, 255)
-            val tone = if (tablet) ColorUtils.blendARGB(
-                ColorUtils.setAlphaComponent(theme.backgroundColor, 255), seed, .40f) else seed
+            val seed = (primaryColor ?: theme.accentKeyBackgroundColor) or Color.BLACK
+            val tone = if (tablet) blendOpaque(theme.backgroundColor, seed, .40f) else seed
             val surface = if (tablet && theme.name == "AMOLEDBlack" && dark) Color.BLACK else
-                ColorUtils.setAlphaComponent(ColorUtils.blendARGB(base.base, tone,
-                    if (tablet) (if (dark) .19f else .125f) else if (dark) .09f else .055f), 255)
-            val ink = if (dark) Color.WHITE else Color.BLACK
-            // Keep labels legible even for pastel or custom photographic themes.
-            var accent = seed
-            for (step in 1..20) {
-                if (ColorUtils.calculateContrast(accent, surface) >= 4.5) break
-                accent = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(seed, ink, step / 20f), 255)
+                blendOpaque(base.base, tone, if (tablet) (if (dark) .19f else .125f) else if (dark) .09f else .055f)
+            val accent = ContrastCheck.readableTint(seed, surface)
+            return SettingsPalette(theme.name, accent, surface, blendOpaque(surface, accent, .16f), primaryColor)
+        }
+
+        // Match ColorUtils.blendARGB's channel interpolation without rounding an opaque alpha to 254.
+        private fun blendOpaque(base: Int, tint: Int, ratio: Float): Int {
+            fun channel(shift: Int): Int {
+                val from = base ushr shift and 255
+                val to = tint ushr shift and 255
+                return (from * (1f - ratio) + to * ratio).toInt()
             }
-            return SettingsPalette(theme.name, accent, surface, ColorUtils.blendARGB(surface, accent, .16f))
+            return Color.BLACK or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
         }
     }
 
     /** One accent for every menu icon, including themes with pale accent keys. */
-    internal fun menuTone(primary: Int, card: Int): Int {
-        val ink = if (ColorUtils.calculateLuminance(card) > .179) Color.BLACK else Color.WHITE
-        for (step in 0..20) {
-            val color = ColorUtils.blendARGB(primary, ink, step / 20f)
-            if (ColorUtils.calculateContrast(color, card) >= 4.5) return color
-        }
-        return ink
-    }
+    internal fun menuTone(primary: Int, card: Int): Int =
+        ContrastCheck.readableTint(primary, card)
 
     private fun resourceColors(context: Context, characterStyle: Int): Map<Int, Int> {
         // Character styles already define matched day/night colors. Mirror those exact values
@@ -71,7 +85,8 @@ internal data class SettingsPalette(val name: String, val accent: Int, val surfa
             ColorUtils.blendARGB(cardBase, surface, if (tablet) .30f else .18f))
         // A light card and page need not have the same luminance. A color
         // passing on the page may still fail on the actual preference row.
-        val primary = role(androidx.appcompat.R.attr.colorPrimary, menuTone(accent, card))
+        val readable = menuTone(accent, card)
+        val primary = if (primaryColor != null) readable else role(androidx.appcompat.R.attr.colorPrimary, readable)
         fun text(attr: Int, res: Int, strength: Float): Int {
             val original = role(attr, context.getColor(res))
             val candidate = if (characterStyle != 0) original else
@@ -84,7 +99,8 @@ internal data class SettingsPalette(val name: String, val accent: Int, val surfa
             R.color.settings_background to page,
             R.color.settings_header to card,
             R.color.settings_accent to primary,
-            R.color.settings_accent_soft to role(MaterialAttr.colorPrimaryContainer, soft),
+            R.color.settings_accent_soft to if (primaryColor != null) blendOpaque(page, primary, .16f)
+                else role(MaterialAttr.colorPrimaryContainer, soft),
             R.color.settings_text to text(MaterialAttr.colorOnSurface, R.color.settings_text, .12f),
             R.color.settings_secondary to text(MaterialAttr.colorOnSurfaceVariant, R.color.settings_secondary, .18f),
             R.color.settings_outline to role(MaterialAttr.colorOutlineVariant,
@@ -95,7 +111,9 @@ internal data class SettingsPalette(val name: String, val accent: Int, val surfa
     private fun restoreBindings(context: Context, characterStyle: Int = 0) {
         context.theme.applyStyle(R.style.Theme_FcitxSettingsTheme, true)
         context.theme.applyStyle(R.style.ThemeOverlay_Fcitx_SettingsPalette, true)
-        if (characterStyle != 0) context.theme.applyStyle(characterStyle, true)
+        // The fixed character style also hardcodes colorPrimary. Its surfaces and text are
+        // already in resourceColors, so leave the palette bindings on top for a custom swatch.
+        if (characterStyle != 0 && primaryColor == null) context.theme.applyStyle(characterStyle, true)
     }
 
     @Suppress("RestrictedApi")

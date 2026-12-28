@@ -16,6 +16,7 @@ import androidx.core.view.updateLayoutParams
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.core.KeySym
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.keycustom.KeyDescriptions
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
@@ -106,6 +107,7 @@ class PickerPageUi(
         if (density != Density.High) return
         view.typingOrder = symbolOrder
         val key = KeyRef("symbols", id)
+        view.applyKeyMode(KeyBindings.handleMode(ctx, key))
         val changes = KeyBindings.forKey(ctx, key)
         if (changes.isEmpty()) return
         view.contentDescription = KeyDescriptions.describe(ctx, key, view.contentDescription, changes)
@@ -325,7 +327,8 @@ class PickerPageUi(
         keyViews.forEachIndexed { i, keyView ->
             val sticker = stickerViews[i]
             keyView.apply {
-                // Recycled pages must not inherit the previous page's shortcut or double tap.
+                // Recycled pages must not inherit the previous symbol's mode or gestures.
+                if (density == Density.High) applyKeyMode(HandleMode.ENABLED)
                 if (bindings != null) {
                     bindings = null
                     orderedTap = false

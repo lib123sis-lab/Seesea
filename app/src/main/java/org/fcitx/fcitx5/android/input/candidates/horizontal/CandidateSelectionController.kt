@@ -45,6 +45,7 @@ internal class CandidateSelectionController(private val host: Host,
     private val clearEmojiExpiry: () -> Unit,
     private val paging: StripPagingController) {
     interface Host {
+        fun candidateText(index: Int, raw: String): String
         val context: Context
         val view: RecyclerView
         val adapter: HorizontalCandidateViewAdapter
@@ -202,7 +203,7 @@ internal class CandidateSelectionController(private val host: Host,
         ic.deleteSurroundingText(count, 0)
     }
 
-    private fun commitAuxiliary(text: String, wholeReading: Boolean = false, literal: Boolean = false): Boolean {
+    private fun commitAuxiliary(index: Int, text: String, wholeReading: Boolean = false, literal: Boolean = false): Boolean {
         if (text.isEmpty()) return false
         // G50：纠错 chip 的显示文本是「→X」，真正要上屏的是箭头后的 X（没有前导符号的
         // chip 原样提交）。这里只改「上屏的是什么」，不碰已上屏内容，也不改输入的 preedit。
@@ -216,7 +217,7 @@ internal class CandidateSelectionController(private val host: Host,
             runCatching { deleteTypedLocalPart() }
         }
         val outgoing = EnglishHabit.applyIfPermitted(
-            text = word,
+            text = host.candidateText(index, word),
             inputType = host.service.currentInputEditorInfo?.inputType,
             englishKeyboard = host.englishMode,
             enabled = host.englishMode && runCatching { EnglishHabit.enabled(host.context) }.getOrDefault(false),
@@ -270,7 +271,11 @@ internal class CandidateSelectionController(private val host: Host,
     fun rewritingSegment() =
         (host.windowManager.currentInputWindow as? BaseExpandedCandidateWindow<*>)?.segmentRewriteInFlight == true
 
-    /** Bind strip and expanded cells to the same immutable word/session ticket. */
+    /** The keyboard resolves known labels itself. Extra T9 rows are committed literally. */
+    internal fun nineKeySelection(index: Int, raw: String): String =
+        if (!NineKeyScript.isTraditional || raw in NineKeyLocalCandidates.expandedTexts()) raw
+        else host.candidateText(index, raw)
+
     /** Space must follow a reranked local head just like a tap, without sending a second space. */
     internal fun selectLocalPinyinHead(): Boolean {
         if (host.englishMode || host.t9EnglishActive() || host.preeditHadCommittedPart ||
@@ -355,7 +360,7 @@ internal class CandidateSelectionController(private val host: Host,
                     recordTelemetry(index, text, TelemetryLayer.OTHER)
                     val hit = queries.hitFor(code, text)
                     val learn = hit != null && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
-                    val committed = commitAuxiliary(text, wholeReading = true, literal = initialFallback || index <= PERSONAL_INDEX_BASE)
+                    val committed = commitAuxiliary(index, text, wholeReading = true, literal = initialFallback || index <= PERSONAL_INDEX_BASE)
                     if (learn && committed && session == host.service.inputSessionId)
                         AdaptiveCorrection.learn(host.service, code, requireNotNull(hit))
                 } else host.requestRender()
@@ -373,7 +378,7 @@ internal class CandidateSelectionController(private val host: Host,
                     !HiddenCandidates.isHidden(text)
                 ) {
                     recordTelemetry(index, text, TelemetryLayer.OTHER)
-                    commitAuxiliary(text)
+                    commitAuxiliary(index, text)
                 } else host.requestRender()
             }
         }
@@ -434,7 +439,7 @@ internal class CandidateSelectionController(private val host: Host,
                         host.latinPanelVisible(), PreeditLifecycle.currentGeneration
                     )) {
                     recordTelemetry(index, text, TelemetryLayer.OTHER)
-                    commitAuxiliary(text)
+                    commitAuxiliary(index, text)
                 } else host.requestRender()
             }
         }
@@ -453,7 +458,7 @@ internal class CandidateSelectionController(private val host: Host,
                 if (valid && EmojiRecommendation.consumePending() != null) {
                     clearEmojiExpiry()
                     recordTelemetry(index, text, TelemetryLayer.EMOJI)
-                    commitAuxiliary(text)
+                    commitAuxiliary(index, text)
                 } else host.requestRender()
             }
         }
@@ -473,9 +478,10 @@ internal class CandidateSelectionController(private val host: Host,
                 // 本地会话/预编辑；没有键盘 handler（纯 26 键）时才走候选条自己的提交流程。
                 val nineKeyLocal = NineKeyLocalCandidates.preedit() != null ||
                     NineKeyLocalCandidates.hasLocalChips()
-                val handled = nineKeyLocal &&
-                    runCatching { NineKeyLocalCandidates.commit(word) }.getOrDefault(false)
-                if (!handled) commitAuxiliary(word)
+                val handled = nineKeyLocal && runCatching {
+                    NineKeyLocalCandidates.commit(nineKeySelection(index, word))
+                }.getOrDefault(false)
+                if (!handled) commitAuxiliary(index, word)
             }
         }
         // Negative indexes are keyboard-local chips; the nine-key keyboard owns their commit.
@@ -486,7 +492,7 @@ internal class CandidateSelectionController(private val host: Host,
                 // own commit handler, which consumes only the tapped segment's digits and
                 // republishes the remaining run. It falls back to the literal commit below when
                 // no keyboard handler is installed (engine-only 26-key composition).
-                val handled = NineKeyLocalCandidates.commit(text)
+                val handled = NineKeyLocalCandidates.commit(nineKeySelection(index, text))
                 if (!handled) commitNineKeyTap(text)
             }
         }

@@ -15,8 +15,6 @@
     <string name="i18n_m2_bar_send_code_desc">Choose a device to receive the verification code</string>
     <string name="i18n_m2_bar_fill_code">Fill\ncode</string>
     <string name="i18n_m2_bar_fill_code_desc">Fill verification code in the current field</string>
-    <string name="i18n_m2_bar_character_desc">Character: tap or double-tap to interact, long-press to change theme</string>
-    <string name="i18n_m2_bar_theme_failed">Could not open theme options. Adjust them in input method settings.</string>
     <string name="i18n_m2_bar_send_failed">Unable to share the clipboard. Copy the item and try again.</string>
     <string name="i18n_m2_mode_handwriting_disabled">Handwriting recognition is off. Enable it in Language and input.</string>
     <string name="i18n_m2_mode_engine_unavailable">Input engine unavailable: %1$s</string>
@@ -34,7 +32,7 @@
     <string name="i18n_m2_toolbar_calculator">Calculator</string>
     <string name="i18n_m2_toolbar_more">More</string>
     <string name="i18n_m2_toolbar_voice">Voice</string>
-    <string name="i18n_m2_toolbar_layout">Keyboard layout</string>
+    <string name="i18n_m2_toolbar_layout">Switch Chinese keyboards</string>
     <string name="i18n_m2_toolbar_handwriting">Handwriting</string>
     <string name="i18n_m2_toolbar_manager">Toolbar manager</string>
     <string name="i18n_m2_toolbar_main_toolbar">Main toolbar</string>

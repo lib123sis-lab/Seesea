@@ -6,6 +6,8 @@ import android.widget.LinearLayout
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
 import org.fcitx.fcitx5.android.input.candidates.CandidateTypography
+import org.fcitx.fcitx5.android.input.candidates.CandidateItemUi
+import org.fcitx.fcitx5.android.data.theme.Theme
 import com.google.android.material.button.MaterialButton
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
@@ -22,6 +24,7 @@ internal class VoiceCandidateRow(
     private val current: () -> Boolean,
     private val clearCandidates: () -> Unit,
     private val setCandidateRowVisible: (Boolean) -> Unit,
+    private val theme: Theme,
     private val button: (String, () -> Unit) -> MaterialButton,
 ) {
     private val candidateRow get() = row()
@@ -58,7 +61,12 @@ internal class VoiceCandidateRow(
     private fun renderCandidates(token: Long, values: Array<String>, offset: Int, total: Int, expectedClient: String, expectedPanel: String) {
         values.forEachIndexed { localIndex, value ->
             val index = offset + localIndex
-            candidateRow.addView(button(value, {
+            val item = CandidateItemUi(context, theme)
+            item.text.text = value
+            item.root.setPadding(dp(8), 0, dp(8), 0)
+            item.root.contentDescription = context.getString(R.string.i18n_input_voice_pinyin_candidate, value)
+            item.root.setOnClickListener {
+                org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(it)
                 if (current() && !insertionGuard.busy() && pinyinCandidates.accepts(token, index, value)) {
                     service.postFcitxJob {
                         // Native keys may already be queued ahead of this tap. Verify against
@@ -73,10 +81,8 @@ internal class VoiceCandidateRow(
                             selectCandidateIfMatches(index, value, expectedClient, expectedPanel)
                     }
                 }
-            }).apply {
-                CandidateTypography.apply(this)
-                contentDescription = context.getString(R.string.i18n_input_voice_pinyin_candidate, value)
-            }, LinearLayout.LayoutParams(-2, dp(48)))
+            }
+            candidateRow.addView(item.root, LinearLayout.LayoutParams(-2, dp(48)))
         }
         setCandidateRowVisible(candidateRow.childCount > 0)
         val next = offset + values.size

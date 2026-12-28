@@ -145,11 +145,6 @@ class LayoutSpecConsistencyTest {
         assertEquals("$where $name", expected, encodeAction(actual!!))
     }
 
-    private fun assertKeySpecEquals(where: String, expected: KeySpec, actual: KeySpec) {
-        assertEquals(where, expected.copy(width = 0f), actual.copy(width = 0f))
-        assertEquals("$where width", expected.width, actual.width, 1e-6f)
-    }
-
     private fun encodeAction(action: KeyAction): String = when (action) {
         is KeyAction.FcitxKeyAction -> "FcitxKeyAction:${action.act}"
         is KeyAction.SymAction -> "SymAction:${symName(action.sym.sym)}"
@@ -191,9 +186,5 @@ class LayoutSpecConsistencyTest {
         throw AssertionError(
             "cannot find tools/contracts/layouts/$name from ${System.getProperty("user.dir")}"
         )
-    }
-
-    private companion object {
-        const val ONE_THIRD_WIDTH = 0.33333334f
     }
 }

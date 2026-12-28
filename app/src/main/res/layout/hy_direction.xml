@@ -24,7 +24,8 @@
         android:gravity="center_vertical" android:orientation="horizontal">
         <EditText android:id="@+id/hy_inline_input" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="wrap_content" android:minHeight="52dp" android:maxLines="5"
-            android:hint="@string/hy_write" android:inputType="textMultiLine|textCapSentences"
+            android:hint="@string/hy_write" android:textColorHint="@color/settings_secondary"
+            android:inputType="textMultiLine|textCapSentences"
             android:saveEnabled="false" android:importantForAutofill="no" android:background="@null"
             android:textSize="16sp" android:textColor="@color/settings_text"/>
         <org.fcitx.fcitx5.android.data.theme.MascotArtworkView

@@ -13,9 +13,9 @@
     <string name="v2_strong">強</string>
     <string name="v2_off">關閉</string>
     <string name="v2_system">跟隨系統</string>
-    <string name="v2_long_press">長按時間</string>
     <string name="v2_sound">聲音</string>
     <string name="v2_numbers">數字列</string>
+    <string name="v2_candidate_pinyin">逐字注音</string>
     <string name="v2_typo">拼音糾錯</string>
     <string name="library_emoji">表情與符號</string>
     <string name="library_font">字型、大小與顏色</string>
@@ -23,8 +23,5 @@
     <string name="library_confirm">刪除「%1$s」？</string>
     <string name="library_failed">無法刪除字型</string>
     <string name="library_delete">刪除字型</string>
-    <string name="keys_fast">短</string>
-    <string name="keys_standard">標準</string>
-    <string name="keys_slow">長</string>
     <string name="font_scale_title">字型大小</string>
 </resources>

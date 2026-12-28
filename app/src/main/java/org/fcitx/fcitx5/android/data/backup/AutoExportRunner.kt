@@ -67,14 +67,11 @@ object AutoExportRunner {
         return File(external, "backups/auto")
     }
 
-    /**
-     * Runs one automatic export unless the last one is recent. Re-downloadable dictionary packs are
-     * excluded: their catalogue is already recorded in the app state, so copying tens of megabytes
-     * of dictionary binaries into every archive only wastes storage.
-     */
+    /** The schedule controls when to export. AndroidBackupCatalog owns the shared payload. */
     @Synchronized
     fun run(context: Context) {
         val app = context.applicationContext
+        if (!AutoExportPrefs.enabled(app)) return
         val dir = autoExportDirectory(app).apply {
             check(isDirectory || mkdirs()) { "无法创建自动导出目录" }
         }
@@ -113,11 +110,7 @@ object AutoExportRunner {
             BackupPrevious(chain.last(), manifest)
         }.getOrNull() else null
         fun prepare(prior: BackupPrevious?) = runBlocking {
-            AndroidBackupCatalog.prepare(
-                app, setOf(BackupModule.USER_CONTENT, BackupModule.SETTINGS), {},
-                AndroidBackupCatalog.sealedSyncSecrets(app),
-                includeUserDictionaries = false, previous = prior
-            )
+            AndroidBackupCatalog.prepare(app, previous = prior)
         }
         var prepared = prepare(previous)
         try {

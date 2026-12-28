@@ -60,10 +60,9 @@ class PickerTabsUi(override val ctx: Context, val theme: Theme) : Ui {
             add(icon, lParams {
                 gravity = gravityCenter
             })
-            if (keyRipple) {
-                theme.bind(this) { view, palette -> view.background = rippleDrawable(palette.keyPressHighlightColor) }
-            } else {
-                theme.bind(this) { view, palette -> view.foreground = pressHighlightDrawable(palette.keyPressHighlightColor) }
+            theme.bind(this) { view, palette ->
+                view.foreground = if (keyRipple) rippleDrawable(palette.keyPressHighlightColor)
+                    else pressHighlightDrawable(palette.keyPressHighlightColor)
             }
             setOnClickListener {
                 onTabClick(this@TabUi)
@@ -79,17 +78,32 @@ class PickerTabsUi(override val ctx: Context, val theme: Theme) : Ui {
 
         fun setIcon(@DrawableRes src: Int) {
             icon.imageDrawable = ctx.drawable(src)!!.apply {
-                setTint(theme.keyTextColor.alpha(if (active) 1f else 0.5f))
+                setTint(tabInk())
             }
             label.isVisible = false
             icon.isVisible = true
         }
 
+        private fun selectedFace(fill: Int): android.graphics.drawable.Drawable {
+            val density = ctx.resources.displayMetrics.density
+            val face = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 10f * density
+                setColor(fill)
+            }
+            return android.graphics.drawable.InsetDrawable(face, (3f * density).toInt())
+        }
+
+        private fun tabInk() = if (active) (theme as? Theme.Runtime)?.accent?.selectionInk ?: theme.keyTextColor
+            else theme.keyTextColor.alpha(.5f)
+
         private var active = false
         init { theme.bind(this) { ui, _ -> ui.setActive(ui.active) } }
         fun setActive(active: Boolean) {
             this.active = active
-            val color = theme.keyTextColor.alpha(if (active) 1f else 0.5f)
+            root.isSelected = active
+            val fill = (theme as? Theme.Runtime)?.accent?.selection?.takeIf { active }
+            root.background = fill?.let { selectedFace(it) }
+            val color = tabInk()
             label.setTextColor(color)
             icon.imageDrawable?.setTint(color)
         }

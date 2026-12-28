@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 class PickerPaginationUi(override val ctx: Context, val theme: Theme) : Ui {
 
     private val highlight = view(::View) {
-        themeBackground(theme) { it.keyTextColor }
+        themeBackground(theme) { (it as? Theme.Runtime)?.accent?.selection ?: it.keyTextColor }
     }
 
     override val root = constraintLayout {

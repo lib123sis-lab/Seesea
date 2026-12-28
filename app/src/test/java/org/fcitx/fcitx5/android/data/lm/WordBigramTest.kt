@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 /**
  * The shipping `assets/ranking/word-bigram.bin` and the degradation paths.
@@ -110,34 +109,36 @@ class WordBigramTest {
 
     @Test
     fun missingFileDegradesToZero() {
-        val missing = File(Files.createTempDirectory("word-bigram").toFile(), "absent.bin")
-        val table = WordBigram.load(missing)
-        assertFalse(table.isLoaded)
-        assertEquals(0, table.vocabSize)
-        assertEquals(0f, table.unigram("的"), 0f)
-        assertEquals(0f, table.bigram("的", "是"), 0f)
-        assertTrue(table.successors("的").isEmpty())
-        table.clear()
+        withRankingTestDirectory("word-bigram") { dir ->
+            WordBigram.load(File(dir, "absent.bin")).use { table ->
+                assertFalse(table.isLoaded)
+                assertEquals(0, table.vocabSize)
+                assertEquals(0f, table.unigram("的"), 0f)
+                assertEquals(0f, table.bigram("的", "是"), 0f)
+                assertTrue(table.successors("的").isEmpty())
+            }
+        }
     }
 
     @Test
     fun corruptFileDegradesToZero() {
-        val dir = Files.createTempDirectory("word-bigram").toFile()
-        val garbage = File(dir, "garbage.bin")
-        garbage.writeBytes(ByteArray(256) { 0x7f.toByte() })
-        val table = WordBigram.load(garbage)
-        assertFalse(table.isLoaded)
-        assertEquals(0f, table.unigram("的"), 0f)
-        table.clear()
+        withRankingTestDirectory("word-bigram") { dir ->
+            val garbage = File(dir, "garbage.bin")
+            garbage.writeBytes(ByteArray(256) { 0x7f.toByte() })
+            WordBigram.load(garbage).use { table ->
+                assertFalse(table.isLoaded)
+                assertEquals(0f, table.unigram("的"), 0f)
+            }
 
-        // A valid header with a truncated body must be rejected too.
-        val bytes = assetFile().readBytes()
-        val truncated = File(dir, "truncated.bin")
-        truncated.writeBytes(bytes.copyOfRange(0, 200))
-        val broken = WordBigram.load(truncated)
-        assertFalse(broken.isLoaded)
-        assertTrue(broken.successors("的").isEmpty())
-        broken.clear()
+            // A valid header with a truncated body must be rejected too.
+            val bytes = assetFile().readBytes()
+            val truncated = File(dir, "truncated.bin")
+            truncated.writeBytes(bytes.copyOfRange(0, 200))
+            WordBigram.load(truncated).use { broken ->
+                assertFalse(broken.isLoaded)
+                assertTrue(broken.successors("的").isEmpty())
+            }
+        }
     }
 
     @Test

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_sound_title">按鍵音色</string>
+    <string name="tone_system">系統鍵音</string>
+    <string name="tone_adelie">阿德利企鵝</string>
+    <string name="tone_spring">軟彈</string>
+    <string name="tone_touch">輕觸</string>
+    <string name="tone_wood">木叩</string>
+    <string name="tone_click">脆鍵</string>
+    <string name="tone_chime">瓷點</string>
+    <string name="tone_drum">低鼓</string>
+    <string name="tone_drop">水滴</string>
+    <string name="tone_beads">雙珠</string>
+</resources>

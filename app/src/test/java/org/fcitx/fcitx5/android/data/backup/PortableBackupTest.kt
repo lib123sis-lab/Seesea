@@ -16,7 +16,8 @@ class PortableBackupTest {
     private val state = PortableAppearance(KeyboardFontFamily.Default, 115,
         mapOf("photoMotion:夏日" to 1, "waterMotion:Guilin" to 1, "waterMotion:Erhai" to 1, "waterMotion:Seine" to 1,
             "waterMotion:Thames" to 1, "celestialMotion:Earth" to 1, "celestialMotion:Halley" to 1, "celestialMotion:Aquarius" to 1, "tone:夏日" to -100, "tone:山" to 100, "blur:山" to 42, "opacity:海" to 35,
-            "roundness:雪" to 0, "photoBlur:雪" to 99, "brightness:海" to 40), true, true, emptyMap())
+            "roundness:雪" to 0, "photoBlur:雪" to 99, "brightness:海" to 0, "brightness:雪" to 39,
+            "brightness:Moon" to 100, "brightness:Sun" to 150), true, true, emptyMap())
 
     @Test fun libraryAcceptsLargeAndNumerousSegments() {
         val mib = 1024L * 1024
@@ -78,11 +79,7 @@ class PortableBackupTest {
         val font = files.newFile().apply { writeText("OTTO") }
         val hash = BackupArchive.hash(font, 128).second
         val background = files.newFile().apply { writeBytes(byteArrayOf(1, 2, 3)) }
-        assertEquals(60, state.toolbarBlur)
-        for (invalid in listOf(-1, 101)) {
-            assertThrows(IllegalArgumentException::class.java) { state.copy(toolbarBlur = invalid).checked() }
-        }
-        val appearance = state.copy(toolbarBlur = 37, family = KeyboardFontFamily.Imported, fonts = mapOf(hash to "测试"), selected = hash)
+        val appearance = state.copy(family = KeyboardFontFamily.Imported, fonts = mapOf(hash to "测试"), selected = hash)
         val assets = listOf(BackupSource(BackupRoot.APPEARANCE, "$hash.font", font),
             BackupSource(BackupRoot.APPEARANCE, PortableAppearance.BACKGROUND, background))
         val cache = files.newFolder()
@@ -102,8 +99,9 @@ class PortableBackupTest {
     }
 
     @Test fun invalidSettingsBatchReferencesAndLocksAreRejected() {
-        for ((key, value) in listOf("tone:a" to -101, "tone:a" to 101, "opacity:a" to 34, "blur:" to 0,
-            "photoMotion:夏日" to 2, "celestialMotion:Moon" to 2, "celestialMotion:Sanxia" to 1, "background:a" to 1, "brightness:a" to 39)) {
+        for ((key, value) in listOf("tone:a" to -101, "tone:a" to 101, "opacity:a" to -1, "blur:" to 0,
+            "photoMotion:夏日" to 2, "celestialMotion:Moon" to 2, "celestialMotion:Sanxia" to 1, "background:a" to 1,
+            "brightness:a" to -1, "brightness:a" to 151, "opacity:a" to 101)) {
             assertThrows(IllegalArgumentException::class.java) { state.copy(styles = mapOf(key to value)).checked() }
         }
         val orphan = """{"batches":[{"id":"00000000-0000-0000-0000-000000000000","name":"A","createdAt":0,"keys":[{"word":"海","code":"hai"}]}]}"""

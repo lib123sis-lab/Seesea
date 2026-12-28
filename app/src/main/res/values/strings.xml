@@ -61,7 +61,6 @@
     <string name="virtual_keyboard">Virtual Keyboard</string>
     <string name="clipboard_suggestion_timeout">Clipboard suggestion timeout</string>
     <string name="version">Version</string>
-    <string name="build_git_hash">Build Git hash</string>
     <string name="licenses_of_third_party_libraries">Licenses of third-party libraries</string>
     <string name="github_repo">GitHub repository</string>
     <string name="expanded_candidate_grid_span_count">Number of expanded candidate spans in grid style</string>
@@ -75,7 +74,6 @@
     <string name="added_x">Added %1$s</string>
     <string name="edited_x">Edited %1$s</string>
     <string name="invalid_value">Invalid value</string>
-    <string name="keyboard_long_press_delay">Key long press delay</string>
     <string name="reset">Reset</string>
     <string name="theme">Theme</string>
     <string name="key_ripple_effect">Enable key ripple effect</string>
@@ -301,9 +299,6 @@
     <string name="candidate_type_email">Email</string>
     <string name="candidate_type_format">Format</string>
     <string name="candidate_type_correction">Context correction</string>
-    <string name="candidate_density">Chip density</string>
-    <string name="candidate_density_comfortable">Comfortable</string>
-    <string name="candidate_density_compact">Compact</string>
     <!-- 三.1/二.1: settings entry for the candidate strip -->
 
     <string name="english_habits_title">English sentence habits</string>
@@ -331,8 +326,6 @@
     <string name="theme_preset_deep_blue">Deep blue</string>
     <string name="theme_preset_monokai">Monokai</string>
     <string name="theme_preset_amoled_black">AMOLED black</string>
-    <string name="theme_deck_color">Theme color</string>
-    <string name="theme_deck_photo">Photo</string>
     <string name="theme_water_motion">Water motion</string>
     <string name="theme_photo_motion">Animate background</string>
     <string name="theme_media_new">Photo or video</string>
@@ -373,27 +366,34 @@
     <string name="theme_scenery_nantaihang">South Taihang</string>
     <string name="theme_scenery_hutiaoxia">Tiger Leaping Gorge</string>
     <string name="theme_group_follow_system_short">Follow system</string>
-    <string name="theme_preview_hint">Preview only — the theme is saved after you tap Apply.</string>
     <string name="theme_preview_apply">Apply</string>
     <string name="theme_preview_cancel">Cancel</string>
     <string name="theme_customize">Customize this theme</string>
     <string name="theme_custom_name">Custom theme %1$d</string>
+    <string name="theme_display_name">Theme name</string>
+    <string name="theme_name_save_error">Could not save the theme name</string>
     <string name="theme_customize_backdrop_warning">This theme\'s gradient or photo backdrop is not carried into a personal theme; keycaps and colors are copied.</string>
     <string name="settings_tool_calculator">Calculator</string>
     <string name="settings_tool_kaomoji">Kaomoji</string>
     <string name="voice_toolbar_toggle">Show voice button in the keyboard toolbar</string>
-    <string name="cap_blur">Keycap blur</string>
     <string name="cap_opacity">Opacity</string>
     <string name="cap_reset">Restore defaults</string>
     <string name="nearby_confirm_wait">Confirm the request on the receiving device to start the transfer.</string>
     <string name="nearby_confirm_timeout">Request expired. Keep the receiving window open and send again.</string>
     <string name="nearby_confirm_busy">The receiver is handling another request. Try again shortly.</string>
     <string name="nearby_confirm_declined">The receiver did not approve the transfer.</string>
-    <string name="deck_blur">Background blur</string>
     <string name="cap_roundness">Roundness</string>
+    <string name="keyboard_brightness">Keyboard brightness</string>
     <string name="cap_auto">Auto</string>
     <string name="emoji_size_sample" translatable="false">"😂  😘  😍  ❤️  😎  🔥  🥺  %1$s"</string>
-    <string name="theme_tone">Theme tone · Dark to light</string>
+    <string name="theme_main_colors">Primary color</string>
+    <string name="theme_reset_color">Reset color</string>
+    <string name="theme_swatch_index">Primary color %1$d</string>
+    <string name="theme_lighter">Lighten</string>
+    <string name="theme_darker">Darken</string>
+    <string name="theme_richer">Increase saturation</string>
+    <string name="theme_paler">Reduce saturation</string>
+    <string name="theme_tint_value">Lightness %1$d%%, saturation %2$d%%</string>
     <string name="keyboard_space_label">Space</string>
     <string name="i18n_ninekey_clear">Clear</string>
     <string name="suggestions_emoji_faces">Emoji and kaomoji suggestions</string>

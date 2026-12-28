@@ -11,6 +11,19 @@ import org.junit.Test
  * keyboard instead of letting it use the full display height and get clipped by the host window.
  */
 class KeyboardViewportSizingTest {
+    @Test fun narrowPanelsFitPhonesWithoutChangingTabletFloatingWidth() {
+        assertEquals(280, KeyboardViewportSizing.compactWidthPx(320, 1f))
+        assertEquals(288, KeyboardViewportSizing.compactWidthPx(360, 1f))
+        assertEquals(864, KeyboardViewportSizing.compactWidthPx(1080, 3f))
+        assertEquals(928, KeyboardViewportSizing.compactWidthPx(1600, 2f))
+        assertEquals(1120, KeyboardViewportSizing.compactWidthPx(3000, 2f))
+        for (density in listOf(1f, 2.75f, 3.5f, 0f, Float.NaN)) {
+            for (width in listOf(1, 150, 360, 800, 1216, 2600, Int.MAX_VALUE)) {
+                assertTrue(KeyboardViewportSizing.compactWidthPx(width, density) in 1..width)
+            }
+        }
+    }
+
     @Test
     fun dockedToolReusesLiftAndKeepsExtraPanelHeight() {
         val base = 720
@@ -23,6 +36,37 @@ class KeyboardViewportSizingTest {
         }
     }
 
+
+    @Test
+    fun dictationKeepsTheBottomShortcutsOutsideItsEmbeddedKeyboard() {
+        val viewport = 820
+        val inset = 24
+        val keys = 250
+        for (saved in listOf(0, 20, 28, 48, 80)) {
+            // Recording, candidates, recovery, recovery with candidates, back to recording.
+            for (controls in listOf(76, 124, 126, 174, 76)) {
+                val lift = KeyboardViewportSizing.voiceLiftPx(saved, viewport, inset, controls, 120)
+                val embedded = KeyboardViewportSizing.dockedKeysHeightPx(
+                    viewport, inset + lift, 0, 0, controls, keys
+                )
+                assertEquals(saved, lift)
+                assertEquals(keys, embedded)
+                assertEquals(keys + controls, KeyboardViewportSizing.panelHeightPx(
+                    embedded + controls, lift, false
+                ))
+            }
+        }
+    }
+
+    @Test
+    fun compactDictationReservesLiftOnceAndReleasesOnlyTheShortfall() {
+        for ((viewport, expectedLift) in listOf(362 to 48, 350 to 36, 310 to 0)) {
+            val lift = KeyboardViewportSizing.voiceLiftPx(48, viewport, 20, 174, 120)
+            val keys = KeyboardViewportSizing.dockedKeysHeightPx(viewport, 20 + lift, 0, 0, 174, 172)
+            assertEquals(expectedLift, lift)
+            assertEquals(viewport, keys + lift + 174 + 20)
+        }
+    }
 
     @Test
     fun fullscreenKeepsUserHeightPercent() {

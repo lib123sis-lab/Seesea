@@ -137,11 +137,12 @@ class CommonKeyActionListener :
      */
     private fun highlightedLocalCandidate(): String? {
         if (NineKeyLocalCandidates.preedit() == null) return null
-        horizontalCandidate.flushNineKeyForSpace()
+        horizontalCandidate.flushStripForSpace()
         val adapter = horizontalCandidate.adapter
         val index = adapter.nativeIndices.getOrNull(0) ?: return null
         if (index >= 0 || index == NineKeyLocalCandidates.PLACEHOLDER_INDEX) return null
         return adapter.candidates.getOrNull(0)?.takeIf { it.isNotBlank() }
+            ?.let { horizontalCandidate.nineKeySelection(index, it) }
     }
 
     /** Native engine index of the first strip chip, or null when it is a local/placeholder chip. */
@@ -211,14 +212,17 @@ class CommonKeyActionListener :
         return action != null || binding is org.fcitx.fcitx5.android.data.keycustom.KeyBinding.Off
     }
 
-    internal fun holdButton(id: String, characterMenu: (() -> Unit)? = null): Boolean {
+    internal fun holdButton(id: String): Boolean {
+        if (id == ToolbarLayout.COMPACT_ID) {
+            bar.compactKeyboard(hold = true)
+            return true
+        }
         if (id == ToolbarLayout.NIGHT_ID) {
             bar.chooseAppearance()
             return true
         }
         val action = org.fcitx.fcitx5.android.data.keycustom.BarBindings.default(id)
-        if (action == "character") characterMenu?.invoke()
-        else KeyCustomizer.actionFor(action)?.let { listener.onKeyAction(it, KeyActionListener.Source.Keyboard) }
+        KeyCustomizer.actionFor(action)?.let { listener.onKeyAction(it, KeyActionListener.Source.Keyboard) }
         return true
     }
 
@@ -349,7 +353,8 @@ class CommonKeyActionListener :
                 is KeyAction.ToolAction -> when (KeyCommands.target(action.id)) {
                     KeyCommands.SETTINGS -> bar.runLiftTool("settings")
                     "penguin" -> bar.runCustomCharacter()
-                    ToolbarLayout.NIGHT_ID, ToolbarLayout.SYSTEM_SETTINGS_ID -> bar.runLiftTool(action.id)
+                    ToolbarLayout.NIGHT_ID, ToolbarLayout.IME_SETTINGS_ID, ToolbarLayout.COMPACT_ID ->
+                        bar.runLiftTool(action.id)
                     KeyCommands.SCRIPT -> service.postFcitxJob {
                         statusArea().firstOrNull { it.icon.startsWith("fcitx-chttrans") }?.let { activateAction(it.id) }
                     }

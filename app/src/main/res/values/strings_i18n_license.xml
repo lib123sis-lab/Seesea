@@ -7,6 +7,7 @@
     <string name="i18n_license_qwen_asr_summary">Apache-2.0 · Bundled offline speech recognition model</string>
     <string name="i18n_license_qwen_asr_note">INT8 model from Qwen, running locally with sherpa-onnx.</string>
     <string name="i18n_license_silero_title">Silero VAD</string>
+    <string name="key_sound_license" translatable="false">MIT · CC BY-SA 4.0</string>
     <string name="i18n_license_silero_summary">MIT · Voice activity detection</string>
     <string name="i18n_license_silero_note">Detects speech boundaries locally.</string>
     <string name="i18n_license_hy_mt_title">Hy-MT2-1.8B</string>

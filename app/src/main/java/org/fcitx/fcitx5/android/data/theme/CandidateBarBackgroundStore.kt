@@ -20,13 +20,6 @@ object CandidateBarBackgroundStore {
     private fun file(context: Context) = AtomicFile(File(context.filesDir, "candidate-bar-background.png"))
 
     fun revision(context: Context): String = preferences(context).getString("revision", "") ?: ""
-    private fun scoped(key: String) = key + ":" + ThemeManager.activeTheme.name
-    fun toolbarBlur(context: Context): Int = with(preferences(context)) {
-        getInt(scoped("toolbar-blur"), getInt("toolbar-blur", 60)).coerceIn(0, 100)
-    }
-    fun setToolbarBlur(context: Context, value: Int) {
-        preferences(context).edit().putInt(scoped("toolbar-blur"), value.coerceIn(0, 100)).apply()
-    }
     fun hasImage(context: Context): Boolean = file(context).baseFile.isFile
 
     /** Call as soon as the user begins choosing an image. */

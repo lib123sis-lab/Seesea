@@ -17,11 +17,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.exp
-import kotlin.math.floor
-import kotlin.math.ln
-import kotlin.math.min
-import kotlin.math.pow
+import org.fcitx.fcitx5.android.data.ranking.LearnedCandidateScoring.SelectionSlots
+import org.fcitx.fcitx5.android.data.ranking.LearnedCandidateScoring.effectiveCount
 
 /**
  * R1: per-user candidate boosting core.
@@ -294,13 +291,6 @@ class UserCandidateRanker(
                 Kind.FORGET -> mem.penalize(pkg, word, 0.5, now)
             }
         }
-    }
-
-    // Retain exact counts during an active day. Returning months later must not
-    // reset the timestamp on the full historical count and revive past mistakes.
-    private fun effectiveCount(row: Row, now: Long): Double {
-        val days = (now - row.lastUsedMs).coerceAtLeast(0L) / DAY_MS
-        return if (days < 1.0) row.count else row.count * 0.5.pow(days / DECAY_HALF_LIFE_DAYS)
     }
 
     private fun applyRecordLocked(key: Key, kind: Kind, now: Long, alias: Boolean = false) {
@@ -612,55 +602,13 @@ class UserCandidateRanker(
                 boosts[index] = withMemoryBoost(candidates[index], boosts[index], now)
             }
         }
-        return if (baseScores != null && baseScores.size == candidates.size) {
-            val finals = candidates.indices.map { baseScores[it] + boosts[it] }
-            candidates.indices
-                .sortedWith(compareByDescending<Int> { finals[it] }.thenBy { it })
-                .map { candidates[it] }
-        } else {
-            val tiers = boosts.map { floor(it * TIER_STEPS) / TIER_STEPS }
-            candidates.indices
-                .sortedWith(compareByDescending<Int> { tiers[it] }.thenBy { it })
-                .map { candidates[it] }
-        }
+        return LearnedCandidateScoring.order(candidates, boosts, baseScores)
     }
 
-    /**
-     * Computes every candidate's boost in one pass over the stored rows instead of calling
-     * [boost] per candidate (which was rows × candidates on the main thread).
-     */
     private fun boostsFor(candidates: List<String>, code: String, now: Long): DoubleArray {
-        val wanted = HashSet<String>(candidates.size * 2)
-        candidates.forEach { wanted.add(it) }
-        val sums = HashMap<String, Double>(candidates.size * 2)
-        val lastUsed = HashMap<String, Long>(candidates.size * 2)
-        synchronized(lock) {
-            // 258: only walk the code's prefix family through the inverted index instead of
-            // scanning every stored row.
-            for (relatedCode in index.relatedCodesLocked(code)) {
-                val keys = index.keysFor(relatedCode) ?: continue
-                for (key in keys) {
-                    if (key.word !in wanted) continue
-                    val row = rows[key] ?: continue
-                    val ageDays = (now - row.lastUsedMs).coerceAtLeast(0L).toDouble() / DAY_MS
-                    sums[key.word] = (sums[key.word] ?: 0.0) +
-                         row.count * 0.5.pow(ageDays / DECAY_HALF_LIFE_DAYS)
-                    if (row.lastUsedMs > (lastUsed[key.word] ?: Long.MIN_VALUE)) {
-                        lastUsed[key.word] = row.lastUsedMs
-                    }
-                }
-            }
-        }
-        return DoubleArray(candidates.size) { index ->
-            val word = candidates[index]
-            val sum = sums[word] ?: 0.0
-            if (sum <= 0.0) 0.0 else {
-                val ageHours = (now - (lastUsed[word] ?: now)).coerceAtLeast(0L).toDouble() / HOUR_MS
-                var result = 1.2 * ln(1.0 + sum) + 0.6 * exp(-ageHours / RECENCY_HALF_LIFE_HOURS)
-                if (sum <= 1.0) result = min(result, SINGLE_USE_MAX_BOOST)
-                result.coerceIn(0.0, MAX_BOOST)
-            }
-        }
+        val batch = LearnedCandidateScoring.Batch(candidates, now)
+        synchronized(lock) { batch.collect(index, code) }
+        return batch.boosts()
     }
 
     /** Normalizes an input code: trims and lower-cases it. Callers pass the result back in. */
@@ -701,45 +649,11 @@ class UserCandidateRanker(
         return scored.keys.sortedWith(compareByDescending<String> { scored[it] }.thenBy { it }).take(8)
     }
 
-    /** Direct taps on this exact code own the first two slots, independently of frequency scores. */
-    internal data class SelectionSlots(val first: String?, val visible: String?) {
-        fun order(current: List<String>, recalled: List<String> = current): List<String> {
-            var words = current
-            if (first != null && first !in words && first in recalled) words = words + first
-            if (visible != null && visible !in words && visible in recalled) words = words + visible
-            val leader = first?.takeIf { it in words }
-            val second = visible?.takeIf { it in words }
-            if ((leader == null || words.firstOrNull() == leader) &&
-                (second == null || words.indexOf(second) <= 1)) return words
-            return words.toMutableList().apply {
-                if (leader != null) { remove(leader); add(0, leader) }
-                if (second != null && indexOf(second) > 1) { remove(second); add(1, second) }
-            }
-        }
-    }
-
     internal fun selectionSlots(code: String, eligible: (String) -> Boolean = { true }): SelectionSlots? {
         if (!ready || code.isBlank()) return null
         return synchronized(lock) {
             val keys = index.keysFor(codeOf(code)) ?: return@synchronized null
-            val now = clock()
-            var first: String? = null
-            var visible: String? = null
-            var firstTime = Long.MIN_VALUE
-            var visibleTime = Long.MIN_VALUE
-            for (key in keys) {
-                val row = rows[key] ?: continue
-                val taps = row.recentTaps(now)
-                if (taps <= 0 || !eligible(key.word)) continue
-                if (taps >= 2 && row.lastTapMs >= firstTime) {
-                    firstTime = row.lastTapMs
-                    first = key.word
-                } else if (taps == 1 && row.lastTapMs >= visibleTime) {
-                    visibleTime = row.lastTapMs
-                    visible = key.word
-                }
-            }
-            if (first == null && visible == null) null else SelectionSlots(first, visible)
+            LearnedCandidateScoring.selectionSlots(keys, rows, clock(), eligible)
         }
     }
 
@@ -1142,10 +1056,6 @@ class UserCandidateRanker(
 
         /** Absolute boost cap. */
         const val MAX_BOOST = 2.0
-
-        private const val DAY_MS = 86_400_000.0
-        private const val HOUR_MS = 3_600_000.0
-        private const val TIER_STEPS = 4.0
 
         @Volatile
         private var shared: UserCandidateRanker? = null

@@ -38,8 +38,6 @@ import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.InputToolPreferences
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
-import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
-import org.fcitx.fcitx5.android.utils.navigateWithAnim
 
 /** Keep the entry where users expect it, in Keys & feedback. */
 internal class KeyCustomEditor(private val ctx: Context, private val screen: PreferenceScreen) {
@@ -59,9 +57,7 @@ class KeyCustomizationFragment : Fragment() {
     private var refreshOnResume = false
 
     override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View {
-        val editor = KeyEditorPage(requireContext(), session, viewLifecycleOwner.lifecycleScope) { route ->
-            if (isResumed) navigateWithAnim(route)
-        }
+        val editor = KeyEditorPage(requireContext(), session, viewLifecycleOwner.lifecycleScope)
         page = editor
         refreshOnResume = false
         editor.refresh()
@@ -106,15 +102,23 @@ class KeyCustomizationFragment : Fragment() {
 
 /** The view owner is short-lived. Only key IDs and committed edits survive a configuration change. */
 internal class KeyEditorPage(
-    val ctx: Context, val session: KeyEditSession, private val scope: CoroutineScope, navigate: (SettingsRoute) -> Unit
+    val ctx: Context, val session: KeyEditSession, private val scope: CoroutineScope
 ) {
     val ui = KeyEditorViews(ctx)
     val legend = KeyLegend(this)
     // Choose the pane arrangement before the first frame, including split-screen windows.
     val root: LinearLayout = object : LinearLayout(ctx) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val split = MeasureSpec.getSize(widthMeasureSpec) >= ui.dp(680)
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val split = width >= ui.dp(680)
             if (split != wide) arrange(split)
+            // The host may already be the narrow half of a tablet settings window.
+            val pane = if (split) (width / (1f + PREVIEW_WEIGHT)).toInt() else width
+            val columns = if (resources.configuration.fontScale > 1.2f || pane < ui.dp(365)) 2 else 3
+            if (columns != actionColumns) {
+                actionColumns = columns
+                if (session.editing && layouts.isNotEmpty()) updateInspector()
+            }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
     }.apply {
@@ -151,7 +155,6 @@ internal class KeyEditorPage(
     private val dialogs = KeyEditDialogs(this)
     private val sample = KeyPreviewText()
     private var characterPose: MascotArtworkView.Pose? = null
-    private val previewActions = KeyPreviewActions(this, dialogs, navigate, ::insertSample)
     private var undoNotice: Snackbar? = null
     private var counter: TextView? = null
     private val probe = KeyTrial(
@@ -160,7 +163,10 @@ internal class KeyEditorPage(
         onTap = ::showTap,
         onFinish = ::finishGesture
     )
+    private companion object { const val PREVIEW_WEIGHT = 1.15f }
     private var wide = false
+    private var actionColumns = 2
+    private var firstAction: View? = null
     private var symbolsPage
         get() = session.symbolsPage
         set(value) { session.symbolsPage = value }
@@ -195,7 +201,7 @@ internal class KeyEditorPage(
         if (split) {
             primary.addView(preview, -1, -2)
             secondary.addView(inspector, -1, -2)
-            root.addView(primary, LinearLayout.LayoutParams(0, -1, 1.15f))
+            root.addView(primary, LinearLayout.LayoutParams(0, -1, PREVIEW_WEIGHT))
             root.addView(secondary, LinearLayout.LayoutParams(0, -1, 1f))
         } else {
             val combined = ui.stack()
@@ -350,7 +356,8 @@ internal class KeyEditorPage(
     private var staged: KeySlot? = null
 
     private fun showTap(item: KeySlot, bindings: Set<KeyGesture>): PreviewTap {
-        val route = PreviewTap.route(item, bindings, session.editing && key == item.key, sample.text.isNotEmpty())
+        val route = if (KeyBindings.handleMode(ctx, item.key) == HandleMode.OFF) PreviewTap.SELECT
+            else PreviewTap.route(item, bindings, session.editing && key == item.key, sample.text.isNotEmpty(), rules[item])
         if (route == PreviewTap.SELECT) {
             staged = item
             characterPose = null
@@ -369,9 +376,22 @@ internal class KeyEditorPage(
         if (selected) inspector.post(revealSelection) else previewGesture(item)
     }
 
+    // These keys lead to other editable surfaces. A disabled shortcut must not lock them out.
+    private fun canBrowse(ref: KeyRef) = when (ref.id) {
+        "world", "numbers", "symbols", "abc", "dots" -> true
+        else -> false
+    }
+
     fun previewGesture(item: KeySlot) {
         if (disposed) return
         characterPose = null
+        if (KeyBindings.handleMode(ctx, item.key) == HandleMode.OFF) {
+            if (item.gesture == KeyGesture.HOLD && canBrowse(item.key)) {
+                if (item.key.id == "world") previewNative(item)
+                else if (session.navigatePreview(item.copy(gesture = KeyGesture.TAP), enabled)) render()
+            } else choose(item)
+            return
+        }
         val binding = active(item)
         if (binding != null) {
             previewBinding(item, binding)
@@ -457,42 +477,31 @@ internal class KeyEditorPage(
             is KeyBinding.Original -> previewNative(item.copy(gesture = binding.gesture))
             KeyBinding.Off -> choose(item)
             is KeyBinding.Tool -> {
-                val id = KeyCommands.target(binding.id).removePrefix("lift:")
-                when {
-                    id.startsWith(KeyCommands.MODE_PREFIX) -> {
-                        if (session.previewMode(item, id.removePrefix(KeyCommands.MODE_PREFIX), enabled)) render()
+                when (PreviewTool.resolve(binding.id)) {
+                    PreviewTool.CONFIGURE -> choose(item)
+                    PreviewTool.MODE -> {
+                        if (session.previewMode(item, binding.id.removePrefix(KeyCommands.MODE_PREFIX), enabled)) render()
                         else toast(R.string.custom_pair_disabled)
                     }
-                    id == "layout" -> previewPair(item)
-                    id == "penguin" -> previewCharacter(item)
-                    id == ToolbarLayout.INK_ID -> previewInk(item)
-                    id == KeyCommands.SCRIPT || id == "script" -> {
+                    PreviewTool.PAIR -> previewPair(item)
+                    PreviewTool.CHARACTER -> previewCharacter(item)
+                    PreviewTool.INK -> previewInk(item)
+                    PreviewTool.SCRIPT -> {
                         session.previewTraditional = !session.previewTraditional
                         session.toolbar = false
                         render()
                     }
-                    id == ToolbarLayout.MORE_ID -> {
+                    PreviewTool.MORE -> {
                         session.toolbar = !session.toolbar
                         render()
                     }
-                    id == KeyCommands.PASTE -> {
-                        val value = try {
-                            ctx.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
-                                ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
-                        } catch (_: SecurityException) { null }
-                        if (value.isNullOrEmpty()) toast(R.string.i18n_input_clip_empty) else insertSample(value.toString())
-                    }
-                    id == KeyCommands.SELECT_ALL -> { sample.selectAll(); render() }
-                    id == KeyCommands.UNDO -> { sample.undo(); render() }
-                    id == KeyCommands.CLEAR -> { sample.clear(); render() }
-                    id == KeyCommands.NEWLINE -> insertSample("\n")
-                    KeyCommands.isEdit(id) -> {
+                    PreviewTool.SELECT_ALL -> { sample.selectAll(); render() }
+                    PreviewTool.UNDO -> { sample.undo(); render() }
+                    PreviewTool.CLEAR -> { sample.clear(); render() }
+                    PreviewTool.NEWLINE -> insertSample("\n")
+                    PreviewTool.EDIT_HINT -> {
                         render()
-                        Toast.makeText(ctx, ctx.getString(R.string.keymap_preview_edit, commands[id]), Toast.LENGTH_SHORT).show()
-                    }
-                    else -> {
-                        render()
-                        if (!previewActions.run(id)) toast(R.string.keymap_paused)
+                        Toast.makeText(ctx, ctx.getString(R.string.keymap_preview_edit, commands[binding.id]), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -530,11 +539,15 @@ internal class KeyEditorPage(
     private val revealSelection = Runnable {
         if (disposed || !session.editing) return@Runnable
         if (wide) {
-            if (secondary.scrollY > 0) secondary.smoothScrollTo(0, 0)
+            if (secondary.scrollY > 0) secondary.scrollTo(0, 0)
         } else {
             // Leave the preview in place if the heading, tabs and first action row fit.
-            val needed = inspector.top + minOf(inspector.height, ui.dp(212)) - primary.height
-            if (needed > primary.scrollY) primary.smoothScrollTo(0, needed.coerceAtMost(inspector.top))
+            val end = firstAction?.let { (it.parent as View).top + it.bottom + ui.dp(2) } ?: inspector.height
+            val needed = inspector.top + end - primary.height
+            // A flinging ScrollView intercepts the next DOWN before the key can claim it.
+            if (needed > primary.scrollY || primary.scrollY > inspector.top) {
+                primary.scrollTo(0, needed.coerceIn(0, inspector.top))
+            }
         }
     }
 
@@ -578,6 +591,7 @@ internal class KeyEditorPage(
             updateInspector()
             return@with
         }
+        firstAction = null
         inspector.removeAllViews()
         val visible = visibleRows.flatten().toMutableSet()
         if (session.layout != "handwriting") bar.forEach { visible.addAll(it) }
@@ -614,8 +628,7 @@ internal class KeyEditorPage(
         val ripple = android.util.TypedValue()
         ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
         for (note in session.notes(visible, "handwriting" in enabled)) {
-            if (note.isHeightDrag() || HandleMode.isHandle(note.key) && KeyBindings.handleMode(ctx, note.key) == HandleMode.OFF)
-                continue
+            if (note.isHeightDrag() || KeyBindings.handleMode(ctx, note.key) == HandleMode.OFF) continue
             val action = "   →   " + describe(note)
             val title = legend.label(note, suffix = action)
             add(info, button(title) {
@@ -631,33 +644,38 @@ internal class KeyEditorPage(
         }
     }
 
-    private fun handleSelector(choices: LinearLayout): HandleMode = with(ui) {
+    private fun keyModeSelector(choices: LinearLayout): HandleMode = with(ui) {
         val state = KeyBindings.handleMode(ctx, key)
         val segment = row()
         for (mode in HandleMode.entries) {
-            val name = when (mode) {
-                HandleMode.ENABLED -> R.string.key_ext_handle_enabled
-                HandleMode.HIDDEN -> R.string.key_ext_handle_hidden
-                HandleMode.OFF -> R.string.key_ext_handle_off
-            }
-            share(segment, button(str(name), state == mode) {
+            share(segment, button(str(mode.labelRes), state == mode) {
                 if (mode != state) {
                     if (KeyBindings.setHandleMode(ctx, key, mode)) {
                         boards.evictAll()
-                        visibleKeyboard = null
-                        render()
+                        if (HandleMode.isHandle(key)) {
+                            visibleKeyboard = null
+                            render()
+                        } else {
+                            visibleKeyboard?.updateMode(key, mode)
+                            updateInspector()
+                        }
                     } else toast(R.string.key_ext_failed)
                 }
-            })
+            }.apply { fit(this, 14, 2, 11) })
         }
         add(choices, segment, 4)
-        val detail = when (state) {
-            HandleMode.ENABLED -> if (key.id == "heightHandle") R.string.key_ext_handle_height_hint
-                else R.string.key_ext_handle_lift_hint
-            HandleMode.HIDDEN -> R.string.key_ext_handle_hidden_hint
-            HandleMode.OFF -> R.string.key_ext_handle_off_hint
+        val detail = when {
+            HandleMode.isHandle(key) -> when (state) {
+                HandleMode.ENABLED -> if (key.id == "heightHandle") R.string.key_ext_handle_height_hint
+                    else R.string.key_ext_handle_lift_hint
+                HandleMode.HIDDEN -> R.string.key_ext_handle_hidden_hint
+                HandleMode.OFF -> R.string.key_ext_handle_off_hint
+            }
+            state == HandleMode.OFF && canBrowse(key) -> R.string.key_ext_navigation_off_hint
+            state == HandleMode.OFF -> R.string.key_ext_key_off_hint
+            else -> null
         }
-        add(choices, text(str(detail), 13f, muted), 3)
+        if (detail != null) add(choices, text(str(detail), 13f, muted), 3)
         state
     }
 
@@ -674,28 +692,37 @@ internal class KeyEditorPage(
     private fun buildInspector(): Unit = with(ui) {
         val choices = stack(10, true)
         add(inspector, choices)
-        val handle = HandleMode.isHandle(key)
         val titleText = if (slot.isHeightDrag()) KeyCatalog.label(ctx, key) else legend.label(slot)
-        add(choices, text(titleText, 17f, ink, true).apply {
+        firstAction = null
+        // Reserve the same two-line allowance for every key. A long saved assignment
+        // or a change of action category must not push the controls under the finger.
+        val controlHeight = maxOf(48, (38 * ctx.resources.configuration.fontScale).toInt() + 10)
+        val heading = row()
+        add(choices, heading)
+        share(heading, text(titleText, 17f, ink, true).apply {
             if (!slot.isHeightDrag()) contentDescription = legend.spoken(slot)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        })
+            fit(this, 17, 2, 12)
+        }, height = controlHeight, gap = 0)
+        val keyMode = keyModeSelector(choices)
+        if (keyMode == HandleMode.OFF || slot.isHeightDrag()) return@with
         val binding = active(slot)
-        if (handle && (handleSelector(choices) == HandleMode.OFF || slot.isHeightDrag())) return@with
         val defaultAction = KeyCatalog.default(ctx, key, slot.gesture)
         val original = defaultAction.ifEmpty { str(R.string.key_ext_empty) }
         val basic = row()
         share(basic, button(str(R.string.key_ext_default_diff, original), binding == null) {
             if (slot in rules) applyEdit(rules - slot) else back()
-        }, 2.4f)
-        if (binding != KeyBinding.Off && (slot in rules || defaultAction.isNotEmpty())) {
-            share(basic, button(str(R.string.delete)) {
-                applyEdit(session.withoutAction(defaultAction.isNotEmpty()))
-            })
-        }
+        }.apply { fit(this, 14, 2, 11) }, 2.4f, height = controlHeight)
+        val deletable = binding != KeyBinding.Off && (slot in rules || defaultAction.isNotEmpty())
+        share(basic, button(str(R.string.delete), active = deletable) {
+            if (deletable) applyEdit(session.withoutAction(defaultAction.isNotEmpty()))
+        }.apply { fit(this, 14, 2, 11) }, height = controlHeight)
         add(choices, basic)
         if (slot in rules && binding != KeyBinding.Off && session.actionGroup != KeyActionGroup.KEYBOARD) {
-            add(choices, text(str(R.string.key_ext_current_diff, describe(slot)), 14f, accent, true))
+            share(heading, text(str(R.string.key_ext_current_diff, describe(slot)), 14f, accent, true).apply {
+                gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+                fit(this, 14, 2, 11)
+            }, height = controlHeight, gap = 0)
         }
         val groups = row()
         for (group in KeyActionGroup.entries) {
@@ -710,13 +737,13 @@ internal class KeyEditorPage(
                     session.actionGroup = group
                     updateInspector()
                 }
-            }.apply { fit(this, 14, 2, 11) })
+            }.apply { fit(this, 14, 2, 11) }, height = controlHeight)
         }
         add(choices, groups, 4)
-        val config = ctx.resources.configuration
-        val columns = if (config.fontScale > 1.2f || config.screenWidthDp < 365) 2 else 3
+        val columns = actionColumns
+        val firstIndex = choices.childCount
         val visible = tools.filterKeys {
-            it != ToolbarLayout.MORE_ID && it != ToolbarLayout.MANAGER_ID &&
+            it != ToolbarLayout.MORE_ID && it != ToolbarLayout.MANAGER_ID && it != ToolbarLayout.IME_SETTINGS_ID &&
                 KeyActionGroup.forTool(it) == session.actionGroup
         }
         val actions = commands.filterKeys {
@@ -734,11 +761,20 @@ internal class KeyEditorPage(
                 actionGrid(choices, items, KeyActionGroup.keyboardColumns(items.size, columns), binding)
             }
             KeyActionGroup.TEXT -> {
-                add(choices, button(str(R.string.keymap_action_text), binding is KeyBinding.Text) { dialogs.textAction() })
-                if (slot.gesture == KeyGesture.HOLD) {
-                    add(choices, button(str(R.string.key_ext_symbols), binding is KeyBinding.Symbols) { dialogs.symbols() }, 4)
+                fun textAction(label: Int, selected: Boolean, action: () -> Unit) {
+                    val band = row()
+                    share(band, button(str(label), selected, action = action))
+                    add(choices, band)
                 }
+                textAction(R.string.keymap_action_text, binding is KeyBinding.Text, dialogs::textAction)
+                if (slot.gesture == KeyGesture.HOLD)
+                    textAction(R.string.key_ext_symbols, binding is KeyBinding.Symbols, dialogs::symbols)
             }
+        }
+        firstAction = choices.getChildAt(firstIndex)
+        // An optional hint must never move the default, delete or action buttons.
+        if (keyMode == HandleMode.HIDDEN && !HandleMode.isHandle(key)) {
+            add(choices, text(str(R.string.key_ext_key_hidden_hint), 13f, muted), 3)
         }
     }
 
@@ -776,7 +812,7 @@ internal class KeyEditorPage(
     }
 
     private fun TextView.actionFace(drawable: Int) {
-        minimumHeight = ui.dp(56)
+        minimumHeight = ui.dp(36) + 2 * lineHeight
         ui.fit(this, 14, 2, 11)
         val icon = ContextCompat.getDrawable(ctx, drawable)?.mutate()
         icon?.setBounds(0, 0, ui.dp(20), ui.dp(20))
@@ -792,12 +828,16 @@ internal class KeyEditorPage(
         else refresh()
     }
 
+    private val settingsAliases = setOf(ToolbarLayout.IME_SETTINGS_ID, "lift:settings", "lift:" + ToolbarLayout.IME_SETTINGS_ID)
+
     private fun actionGrid(
         choices: LinearLayout, items: Map<String, String>, columns: Int, binding: KeyBinding?
     ) = with(ui) {
         grid(choices, items.entries.toList(), columns) { (id, name) ->
             if (id == KeyCommands.MODE_PREFIX) modeTargetButton(binding)
-            else button(name, binding == KeyBinding.Tool(id)) { selectAction(id) }.apply {
+            else button(name, binding == KeyBinding.Tool(id) ||
+                (id == ToolbarLayout.COMPACT_ID && binding == KeyBinding.Tool("lift:$id")) ||
+                (id == KeyCommands.SETTINGS && binding is KeyBinding.Tool && binding.id in settingsAliases)) { selectAction(id) }.apply {
                 actionFace(LiftTools.icon(id))
             }
         }

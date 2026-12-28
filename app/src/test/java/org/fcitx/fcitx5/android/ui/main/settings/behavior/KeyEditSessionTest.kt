@@ -25,7 +25,8 @@ class KeyEditSessionTest {
             KeyBinding.Tool(KeyCommands.NEWLINE), KeyBinding.Tool(KeyCommands.SEND),
             KeyBinding.Tool(KeyCommands.SEARCH), KeyBinding.Tool(KeyCommands.DONE_NEXT))
         checkGroup(KeyActionGroup.KEYBOARD, KeyBinding.Tool(KeyCommands.MODE_PREFIX + "english"),
-            KeyBinding.Tool(KeyCommands.SCRIPT), KeyBinding.Tool("layout"), KeyBinding.Tool("ink-mode"))
+            KeyBinding.Tool(KeyCommands.SCRIPT), KeyBinding.Tool("layout"), KeyBinding.Tool("ink-mode"),
+            KeyBinding.Tool("compact-keyboard"), KeyBinding.Tool("lift:compact-keyboard"))
         checkGroup(KeyActionGroup.TEXT, KeyBinding.Text("hello"), KeyBinding.Symbols(listOf("！")))
         checkGroup(KeyActionGroup.TOOLS, KeyBinding.Tool(KeyCommands.SETTINGS), KeyBinding.Tool("clipboard"),
             KeyBinding.Tool("more"), KeyBinding.Off)
@@ -123,6 +124,19 @@ class KeyEditSessionTest {
         assertEquals(KeyGesture.UP_RIGHT, at(KeyRef("bar", "dots"), 30, -30))
     }
 
+    @Test fun previewKeepsLiveControlSlopAndReservesBoundDiagonals() {
+        for (key in listOf(KeyRef("bar", "dots"), KeyRef("handwriting", "world"), KeyRef("pinyin_9", "side"))) {
+            val upLeft = setOf(KeyGesture.UP_LEFT)
+            fun stroke(x: Float, y: Float, slop: Int = 8) =
+                KeyPreviewGesture.direction(key, x, y, 1f, slop, upLeft)
+            assertNull(stroke(-19f, -10f))
+            assertEquals(KeyGesture.UP_LEFT, stroke(-20f, -10f))
+            assertEquals(KeyGesture.RIGHT, stroke(19f, -10f))
+            assertNull(stroke(0f, -23f, 24))
+            assertEquals(KeyGesture.UP, stroke(0f, -24f, 24))
+        }
+    }
+
     @Test fun firstShortFlickOnScaledPreviewStillPicksAnAction() {
         fun stroke(dx: Float, dy: Float): KeyGesture? {
             val probe = KeyPreviewGesture(380)
@@ -150,6 +164,24 @@ class KeyEditSessionTest {
         assertEquals(KeyGesture.TAP, click(target, 300 + 2 * (18 + TapSequence.INTERVAL_MS) + 1))
         probe.reset()
         assertEquals(KeyGesture.TAP, click(target, 900))
+    }
+
+    @Test fun standardLongPressDoesNotInheritRetiredTiming() {
+        val delay = org.fcitx.fcitx5.android.input.keyboard.KeyGesturePolicy.LONG_PRESS_MS
+        assertEquals(300L, delay)
+        for (old in listOf(200, 300, 500, 700, "malformed")) {
+            val store = org.fcitx.fcitx5.android.MemoryPreferences(
+                "keyboard_long_press_delay" to old, "keyboard_number_row" to true)
+            repeat(2) { org.fcitx.fcitx5.android.data.prefs.AppPrefs.clearRetiredTiming(store.shared) }
+            assertEquals(mapOf("keyboard_number_row" to true), store.values)
+        }
+        fun press(ms: Long): KeyGesture? = KeyPreviewGesture(delay).run {
+            down(space, 0L, 1f)
+            move(0f, 0f, ms, ms, 8)
+            up(space, 0f, 0f, ms, 1f, 8)
+        }
+        assertEquals(KeyGesture.TAP, press(299L))
+        assertEquals(KeyGesture.HOLD, press(300L))
     }
 
     @Test fun longTapSeriesDoesNotNavigateAndSwipeOrHoldEndsTheCount() {

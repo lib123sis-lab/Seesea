@@ -132,10 +132,14 @@ open class PreeditUi(
             rawX, rawY, viewLoc[0], viewLoc[1], upView.width, upView.height,
             rootLoc[0], rootLoc[1], root.width, root.height
         )
-        if (rawX < rootLoc[0] || rawY < rootLoc[1] ||
-            rawX > rootLoc[0] + root.width || rawY > rootLoc[1] + root.height
+        // Both screen origins already include the strip's translation and scale pivot.
+        // The text layout, unlike the forwarded raw tap, still uses unscaled local pixels.
+        val sx = root.scaleX
+        val sy = root.scaleY
+        if (sx <= 0f || sy <= 0f || rawX < rootLoc[0] || rawY < rootLoc[1] ||
+            rawX > rootLoc[0] + root.width * sx || rawY > rootLoc[1] + root.height * sy
         ) return false
-        return tapSyllable(upView, rawX - viewLoc[0], rawY - viewLoc[1])
+        return tapSyllable(upView, (rawX - viewLoc[0]) / sx, (rawY - viewLoc[1]) / sy)
     }
 
     private val upView = createTextView()

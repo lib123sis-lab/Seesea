@@ -6,7 +6,6 @@
     <string name="i18n_input_hw_language_switch_desc">Switch to English; long-press to choose an input method</string>
     <string name="i18n_input_hw_candidates_desc">Handwriting candidates; swipe to see more</string>
     <string name="i18n_input_hw_empty_hint">Write a character or phrase; pause to recognize</string>
-    <string name="i18n_input_hw_cancel">Cancel</string>
     <string name="i18n_input_hw_draft_prefix">Draft: %1$s; keep writing or tap ⋯ to insert</string>
     <string name="i18n_input_hw_draft_too_long">The draft is long; insert the existing text first</string>
     <string name="i18n_input_hw_recognizing">Recognizing…</string>
@@ -37,7 +36,6 @@
     <string name="i18n_input_voice_insert_draft">Insert draft</string>
     <string name="i18n_input_voice_restore_recognition">Restore original recognition</string>
     <string name="i18n_input_voice_draft_clip">Voice draft</string>
-    <string name="i18n_input_voice_language_disabled">Enable voice typing in Voice input settings.</string>
     <string name="i18n_input_voice_stop_before_confirm">Stop recording before confirming text.</string>
     <string name="i18n_input_voice_draft_kept">The voice draft is kept. Finish choosing the pinyin candidates below, then tap the status bar to insert it.</string>
     <string name="i18n_input_voice_engine_busy">Input engine is busy; try again shortly.</string>
@@ -85,11 +83,8 @@
     <string name="i18n_input_clip_send_current_desc">Choose a nearby device to receive the copied text or image</string>
     <string name="i18n_input_clip_mascot_desc">Clipboard mascot; tap to interact</string>
     <string name="i18n_input_floating_drag_desc">Drag to move the floating keyboard; double tap to hide; hold to restore the full-width keyboard</string>
-    <string name="i18n_input_small_keyboard_desc">Toggle compact keyboard size</string>
     <string name="i18n_input_emoji_asset_missing">Emoji asset missing</string>
     <string name="i18n_input_picker_recent">Recently used</string>
-    <string name="i18n_input_small_keyboard_restore">Restore standard-size keyboard</string>
-    <string name="i18n_input_small_keyboard_compact">Switch to compact keyboard</string>
     <string name="i18n_input_voice_retry">Retry</string>
     <string name="i18n_input_voice_draft_copied">Draft copied</string>
     <string name="i18n_input_voice_level">Mic level %1$s%%</string>

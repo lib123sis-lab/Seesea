@@ -12,35 +12,23 @@ import android.util.LruCache
 import org.json.JSONObject
 import timber.log.Timber
 
-/**
- * Full-body artwork for the Seesea character card at the top of the theme gallery
- * (PDF §17 p.27).
- *
- * The artwork comes from the same `theme/v057/scenes` atlases the real keyboard mascot draws from,
- * so the card shows the actual character (ears, tail and feet included) instead of a cropped
- * portrait. Each atlas is a still sheet; only the `standing` frame is extracted, cached and then
- * fitted with `FitCenter` by the card so nothing is cut off.
- */
+/** The character card and keyboard use the same full-body standing frame. */
 internal object ThemeFeatureArt {
     fun trim() = cache.evictAll()
 
-    /** `family` indexes match the `theme/v057/scenes` atlas order used by the mascot renderer. */
-    private val families = mapOf(
-        "南看海" to 1,
-    )
-
     private const val ART = "penguin"
 
-    private val cache = LruCache<String, Bitmap>(3)
+    private val cache = LruCache<String, Bitmap>(1)
 
-    fun familyOf(themeName: String): Int? =
-        families.keys.firstOrNull { themeName.startsWith(it) }?.let(families::getValue)
+    fun familyOf(themeName: String): Int? = if (themeName.startsWith("南看海")) 1 else null
+
+    fun cached(themeName: String): Bitmap? = if (familyOf(themeName) != null) cache.get(ART) else null
 
     fun load(resources: Resources, themeName: String): Bitmap? {
-        val family = familyOf(themeName) ?: return null
+        if (familyOf(themeName) == null) return null
         cache.get(ART)?.let { return it }
         val bitmap = try {
-            decodeStanding(resources, family)
+            decodeStanding(resources)
         } catch (t: Throwable) {
             Timber.w(t, "Could not decode character artwork for $themeName")
             null
@@ -49,7 +37,7 @@ internal object ThemeFeatureArt {
         return bitmap
     }
 
-    private fun decodeStanding(resources: Resources, family: Int): Bitmap? {
+    private fun decodeStanding(resources: Resources): Bitmap? {
         val assets = resources.assets
         val base = "theme/v057/scenes/${ART}"
         val meta = assets.open("$base.json").bufferedReader().use { JSONObject(it.readText()) }

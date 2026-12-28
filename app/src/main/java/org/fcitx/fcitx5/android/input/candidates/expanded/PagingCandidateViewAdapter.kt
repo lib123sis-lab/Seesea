@@ -5,7 +5,6 @@
 
 package org.fcitx.fcitx5.android.input.candidates.expanded
 
-import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import android.view.ViewGroup
 import androidx.paging.PagingDataAdapter
 import androidx.recyclerview.widget.DiffUtil
@@ -29,11 +28,13 @@ open class PagingCandidateViewAdapter(val theme: Theme) :
     }
 
     internal var wordWidth: ExpandedWordWidth? = null
+    internal var candidateText: (Int, String) -> String = { _, raw -> raw }
 
     internal fun spanAt(position: Int, manager: androidx.recyclerview.widget.RecyclerView.LayoutManager,
                         columns: Int, extra: Int = 0): Int {
         if (position !in 0 until itemCount) return CandidateGrid.MIN_WORD_UNITS
-        val text = peek(position)?.text ?: return CandidateGrid.MIN_WORD_UNITS
+        val entry = peek(position) ?: return CandidateGrid.MIN_WORD_UNITS
+        val text = candidateText(entry.index, entry.text)
         return wordWidth?.span(text, manager, columns, extra) ?: CandidateGrid.MIN_WORD_UNITS
     }
 
@@ -55,7 +56,7 @@ open class PagingCandidateViewAdapter(val theme: Theme) :
     override fun onBindViewHolder(holder: CandidateViewHolder, position: Int) {
         val entry = getItem(position) ?: return
         holder.ui.resetWordScroll()
-        holder.ui.text.text = NineKeyScript.label(holder.itemView.context, entry.text)
+        holder.ui.text.text = candidateText(entry.index, entry.text)
         holder.text = entry.text
         holder.idx = entry.index
         // D: every cell shares one row height. The old length-class top gap made rows of the same

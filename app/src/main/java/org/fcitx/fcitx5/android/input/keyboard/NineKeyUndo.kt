@@ -15,8 +15,14 @@ internal class NineKeyUndo(private val windowMs: Long = DEFAULT_WINDOW_MS) {
 
     private var digits: String? = null
     private var rememberedAtMs: Long = 0L
+    private var restored = false
 
     val isArmed: Boolean get() = digits != null
+
+    /** Holding backspace must get past a restored digit instead of endlessly re-arming it. */
+    fun rememberDeletion(digits: String, nowMs: Long) {
+        if (!restored) remember(digits, nowMs)
+    }
 
     /** Keep [digits] as the value a subsequent backspace may restore. Empty input disarms. */
     fun remember(digits: String, nowMs: Long) {
@@ -35,16 +41,17 @@ internal class NineKeyUndo(private val windowMs: Long = DEFAULT_WINDOW_MS) {
      */
     fun take(nowMs: Long): String? {
         val remembered = digits ?: return null
+        val elapsed = nowMs - rememberedAtMs
         clear()
         // A clock that jumped backwards must not resurrect an old run; treat it as expired.
-        if (nowMs < rememberedAtMs) return null
-        if (nowMs - rememberedAtMs > windowMs) return null
-        return remembered
+        restored = elapsed in 0L..windowMs
+        return remembered.takeIf { restored }
     }
 
     fun clear() {
         digits = null
         rememberedAtMs = 0L
+        restored = false
     }
 
     companion object {

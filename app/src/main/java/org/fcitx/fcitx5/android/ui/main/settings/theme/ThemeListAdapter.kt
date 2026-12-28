@@ -5,29 +5,20 @@
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Outline
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatTextView
-import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
 import androidx.core.widget.TextViewCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
-import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
-import org.fcitx.fcitx5.android.utils.rippleDrawable
 import splitties.views.dsl.core.Ui
 
 /**
@@ -39,9 +30,10 @@ import splitties.views.dsl.core.Ui
  * theme name underneath. The full-width character card pairs the artwork with its keyboard.
  *
  * Selection is tracked by theme name (not by flat index) so regrouping and reordering cannot desync
- * the marker. A tap only opens the preview (M-53); see [onSelectTheme].
+ * the marker. Artwork opens the preview. Only a custom theme's caption edits its name.
  */
 abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHolder>() {
+    private val sceneClock = GallerySceneClock()
 
     class ViewHolder(val ui: Ui?, itemView: View) : RecyclerView.ViewHolder(itemView)
 
@@ -55,12 +47,7 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
          */
         data class Card(val theme: Theme, val label: String? = null) : Item()
 
-        /**
-         * One Seesea character: a compact merged card showing a character-tinted gradient, the
-         * character's real keyboard thumbnail and the full-body artwork standing on it, with the
-         * name in white along the bottom. [light] and [dark] are the two variants of the same
-         * character; the variant is chosen when the card is tapped.
-         */
+        /** Both day and night variants share a single full-width card. */
         data class Feature(val light: Theme, val dark: Theme) : Item()
 
         data object AddNew : Item()
@@ -142,9 +129,9 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
                 )
                 return ViewHolder(null, row)
             }
-            FEATURE -> return createFeatureCard(parent)
+            FEATURE -> return ViewHolder(null, CharacterThemeCard(parent.context))
             THEME -> {
-                val ui = ThemeThumbnailUi(parent.context)
+                val ui = ThemeThumbnailUi(parent.context, sceneClock)
                 // The name sits under the preview; the surround keeps the tile and its neighbours
                 // visually separate without tinting the artwork.
                 val column = LinearLayout(parent.context).apply {
@@ -194,176 +181,6 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
         }
     }
 
-    /** Full-span card. Artwork and keyboard share one vertical centre. */
-    private fun createFeatureCard(parent: ViewGroup): ViewHolder {
-        val context = parent.context
-        val density = context.resources.displayMetrics.density
-        fun dp(value: Float) = (value * density).toInt()
-        // Width comes from the RecyclerView once it has been measured; before that fall back to the
-        // same equal-column math the view uses: three tiles plus four *halved/rounded* gutters.
-        val measured = (parent as? ResponsiveThemeListView)?.itemWidth ?: 0
-        val width = if (measured > 0) {
-            measured
-        } else {
-            val effectiveGap = ((COLUMN_GAP_DP * density / 2).toInt() * 2).toFloat()
-            ((context.resources.displayMetrics.widthPixels - 4 * effectiveGap) /
-                ResponsiveThemeListView.COLUMNS).toInt().coerceAtLeast(dp(72f))
-        }
-        val height = featureCardHeight(width)
-        val artHeight = (height * FEATURE_ART_HEIGHT_RATIO).toInt()
-        val keyboardHeight = (height * .65f).toInt()
-        val keyboardWidth = (width * 1.58f).toInt()
-        val featureCorner = dp(FEATURE_CORNER_DP.toFloat()).toFloat()
-
-        val card = FrameLayout(context).apply {
-            layoutParams = GridLayoutManager.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                height
-            )
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, featureCorner)
-                }
-            }
-            clipToOutline = true
-            isClickable = true
-        }
-        val keyboard = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            elevation = dp(FEATURE_KEYBOARD_ELEVATION_DP.toFloat()).toFloat()
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(
-                        0, 0, view.width, view.height,
-                        FEATURE_KEYBOARD_CORNER_DP * density
-                    )
-                }
-            }
-            clipToOutline = true
-        }
-        card.addView(
-            keyboard,
-            FrameLayout.LayoutParams(
-                keyboardWidth,
-                keyboardHeight,
-                Gravity.END or Gravity.CENTER_VERTICAL
-            ).apply { marginEnd = dp(18f) }
-        )
-        val art = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-        card.addView(
-            art,
-            FrameLayout.LayoutParams(
-                width,
-                artHeight,
-                Gravity.START or Gravity.CENTER_VERTICAL
-            )
-        )
-        // A light veil connects the label to the artwork without a black footer.
-        val scrim = View(context).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0x38000000, 0x00000000)
-            )
-            elevation = dp(FEATURE_SCRIM_ELEVATION_DP.toFloat()).toFloat()
-            // Z order only: an empty outline keeps the scrim from casting its own elevated shadow
-            // across the keyboard it covers.
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setEmpty()
-                }
-            }
-        }
-        card.addView(
-            scrim,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(FEATURE_SCRIM_HEIGHT_DP.toFloat()),
-                Gravity.BOTTOM
-            )
-        )
-        val label = TextView(context).apply {
-            textSize = 12f
-            gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            setPadding(dp(4f), 0, dp(4f), 0)
-            elevation = dp(FEATURE_LABEL_ELEVATION_DP.toFloat()).toFloat()
-        }
-        card.addView(
-            label,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM
-            ).apply { bottomMargin = dp(5f) }
-        )
-        val dot = View(context).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(ContextCompat.getColor(context, R.color.settings_accent))
-            }
-            isVisible = false
-            elevation = dp(FEATURE_DOT_ELEVATION_DP.toFloat()).toFloat()
-        }
-        card.addView(
-            dot,
-            FrameLayout.LayoutParams(
-                dp(FEATURE_DOT_SIZE_DP.toFloat()),
-                dp(FEATURE_DOT_SIZE_DP.toFloat()),
-                Gravity.BOTTOM or Gravity.END
-            ).apply {
-                bottomMargin = dp(8f)
-                marginEnd = dp(8f)
-            }
-        )
-        // Stroke overlay is a child so the card background can stay a clipped gradient and the
-        // ripple foreground still covers the whole tile.
-        val stroke = View(context).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(FEATURE_STROKE_DP.toFloat()), ContextCompat.getColor(context, R.color.settings_accent))
-                setCornerRadius(featureCorner)
-            }
-            isVisible = false
-            isClickable = false
-            elevation = dp(FEATURE_STROKE_ELEVATION_DP.toFloat()).toFloat()
-        }
-        card.addView(
-            stroke,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        )
-        return ViewHolder(null, card)
-    }
-
-    /** Lift the keyboard surface slightly while preserving the character accent. */
-    private fun featureGradient(context: Context, theme: Theme): GradientDrawable {
-        val accent = theme.accentKeyBackgroundColor
-        val surface = mixColor(Color.WHITE, theme.keyboardColor, if (theme.isDark) .09f else .32f)
-        val density = context.resources.displayMetrics.density
-        return GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                mixColor(accent, surface, 0.55f),
-                mixColor(accent, surface, 0.20f)
-            )
-        ).apply {
-            setCornerRadius(FEATURE_CORNER_DP * density)
-        }
-    }
-
-    private fun mixColor(accent: Int, surface: Int, ratio: Float): Int {
-        val inverse = 1f - ratio
-        return Color.rgb(
-            (Color.red(accent) * ratio + Color.red(surface) * inverse).toInt(),
-            (Color.green(accent) * ratio + Color.green(surface) * inverse).toInt(),
-            (Color.blue(accent) * ratio + Color.blue(surface) * inverse).toInt()
-        )
-    }
-
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         when (val item = items.getOrNull(position)) {
             is Item.Panel -> {
@@ -380,12 +197,7 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
             is Item.Card -> (holder.ui as ThemeThumbnailUi).apply {
                 val theme = item.theme
                 setTheme(theme)
-                (holder.itemView as LinearLayout).getChildAt(1).let { view ->
-                    if (view is TextView) view.text = item.label ?: theme.name.substringBefore('·')
-                }
                 bindChecked(this, theme)
-                // The tile is the click target, not only the artwork area: the label and the
-                // inset around it belong to the same card.
                 holder.itemView.setOnClickListener { onSelectTheme(theme) }
                 // Every tile is long-pressable: the host decides between edit, duplicate as a
                 // personal theme and export, so a built-in tile gets the same entry point as a
@@ -394,38 +206,42 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
                     onLongPressTheme(theme)
                     true
                 }
+                val caption = (holder.itemView as LinearLayout).getChildAt(1) as TextView
+                caption.text = item.label ?: ThemeLabels.of(ctx, theme)
+                if (theme is Theme.Custom) {
+                    caption.setOnClickListener { onRenameTheme(theme) }
+                    caption.setOnLongClickListener { holder.itemView.performLongClick() }
+                } else {
+                    // A recycled built-in caption must let the original tile handle both gestures.
+                    caption.setOnClickListener(null)
+                    caption.setOnLongClickListener(null)
+                    caption.isClickable = false
+                    caption.isLongClickable = false
+                }
                 editButton.setOnClickListener {
                     if (theme is Theme.Custom) onEditTheme(theme)
                 }
             }
             is Item.Feature -> {
-                val card = holder.itemView as FrameLayout
-                val keyboard = card.getChildAt(0) as ImageView
-                val art = card.getChildAt(1) as ImageView
-                val label = card.getChildAt(3) as TextView
-                val dot = card.getChildAt(4)
-                val stroke = card.getChildAt(5)
-                val theme = if (darkPreview) item.dark else item.light
-                card.background = featureGradient(card.context, theme)
-                card.foreground = rippleDrawable(theme.keyPressHighlightColor)
-                val keyboardParams = keyboard.layoutParams as FrameLayout.LayoutParams
-                ThemeKeyboardThumbnail.bind(keyboard, theme, keyboardParams.width, keyboardParams.height)
-                val bitmap = ThemeFeatureArt.load(card.resources, theme.name)
-                art.setImageBitmap(bitmap)
-                art.visibility = if (bitmap != null) View.VISIBLE else View.GONE
-                label.setTextColor(if (theme.isDark) Color.WHITE else Color.BLACK)
-                label.text = theme.name.substringBefore('·')
+                val card = holder.itemView as CharacterThemeCard
                 val selected = item.light.name == activeName ||
                     item.dark.name == activeName ||
                     item.light.name == lightName ||
                     item.dark.name == darkName
-                dot.isVisible = selected
-                stroke.isVisible = selected
-                card.contentDescription = label.text
+                card.bind(if (darkPreview) item.dark else item.light, selected)
                 card.setOnClickListener { onSelectCharacter(item.light, item.dark) }
             }
             null -> Unit
         }
+    }
+
+    override fun onViewRecycled(holder: ViewHolder) {
+        (holder.ui as? ThemeThumbnailUi)?.preview?.let { preview ->
+            ThemeKeyboardThumbnail.cancel(preview)
+            preview.setImageDrawable(null)
+        }
+        (holder.itemView as? CharacterThemeCard)?.recycle()
+        super.onViewRecycled(holder)
     }
 
     override fun getItemCount() = items.size
@@ -460,6 +276,8 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
 
     abstract fun onEditTheme(theme: Theme.Custom)
 
+    open fun onRenameTheme(theme: Theme.Custom) {}
+
     /** Long-press a tile: edit it, duplicate it as a personal theme, or export it. */
     open fun onLongPressTheme(theme: Theme) {}
 
@@ -478,34 +296,6 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
         const val LABEL_MIN_TEXT_SIZE_SP = 8f
         const val LABEL_MAX_LINES = 2
 
-        /** Compact merged character cards: height = 1.25 × width (user revision R02b). */
-        private const val FEATURE_ASPECT = 1.25f
-
-        /** Character artwork layer height and top inset inside a feature card. */
-        private const val FEATURE_ART_HEIGHT_RATIO = 0.62f
-        private const val FEATURE_KEYBOARD_ELEVATION_DP = 2
-        private const val FEATURE_KEYBOARD_CORNER_DP = 8
-
-        /**
-         * Draw order above the elevated keyboard: scrim, white name, selection dot and stroke.
-         * Elevation is also Z order, so every overlay must sit above [FEATURE_KEYBOARD_ELEVATION_DP].
-         */
-        private const val FEATURE_SCRIM_ELEVATION_DP = 3
-        private const val FEATURE_LABEL_ELEVATION_DP = 4
-        private const val FEATURE_DOT_ELEVATION_DP = 5
-        private const val FEATURE_STROKE_ELEVATION_DP = 6
-
-        private const val FEATURE_CORNER_DP = 16
-        private const val FEATURE_SCRIM_HEIGHT_DP = 48
-        private const val FEATURE_DOT_SIZE_DP = 10
-        private const val FEATURE_STROKE_DP = 2
-
-        /** Must match `ResponsiveThemeListView.COLUMN_GAP_DP`; used only for the pre-measure fallback. */
-        private const val COLUMN_GAP_DP = 12
-
-        /** Keyboard thumbnails are roughly 0.60× as tall as they are wide. */
-        private const val THUMB_ASPECT = 0.60f
-
         fun isHeaderType(type: Int) = type == HEADER
 
         /** Rows that occupy the whole grid width instead of a single tile. */
@@ -513,9 +303,6 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
 
         /** Character cards define their own height and must not be resized to the keyboard tile height. */
         fun hasCustomHeight(type: Int) = type == FEATURE
-
-        /** Height of a compact character card for the current column width. */
-        fun featureCardHeight(widthPx: Int): Int = (widthPx * FEATURE_ASPECT).toInt()
 
         /**
          * Height of one label line at the current font scale. The label block is derived from the
@@ -537,8 +324,12 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
          */
         fun themeTileHeight(ctx: Context, widthPx: Int): Int {
             val density = ctx.resources.displayMetrics.density
-            val thumb = (widthPx * THUMB_ASPECT).toInt()
-            return thumb + labelBlockHeightPx(ctx) + (12 * density).toInt()
+            val inset = (4 * density).toInt()
+            val size = org.fcitx.fcitx5.android.input.keyboard.KeyboardSizing.preview(ctx)
+            val previewHeight = KeyboardPreviewUi.heightPx(ctx, size)
+            val displayWidth = ctx.resources.displayMetrics.widthPixels.coerceAtLeast(1)
+            val thumb = ((widthPx - 2 * inset).coerceAtLeast(1) * previewHeight / displayWidth)
+            return thumb + labelBlockHeightPx(ctx) + 2 * inset + (6 * density).toInt()
         }
     }
 }

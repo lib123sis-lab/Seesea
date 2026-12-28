@@ -61,7 +61,6 @@
     <string name="virtual_keyboard">虚拟键盘</string>
     <string name="clipboard_suggestion_timeout">剪贴板提示超时</string>
     <string name="version">版本</string>
-    <string name="build_git_hash">构建 Git 哈希</string>
     <string name="licenses_of_third_party_libraries">第三方库许可证</string>
     <string name="github_repo">GitHub 仓库</string>
     <string name="expanded_candidate_grid_span_count">表格样式展开候选词列数</string>
@@ -75,7 +74,6 @@
     <string name="added_x">已添加 %1$s</string>
     <string name="edited_x">已编辑 %1$s</string>
     <string name="invalid_value">无效的值</string>
-    <string name="keyboard_long_press_delay">长按延迟</string>
     <string name="reset">重置</string>
     <string name="theme">主题</string>
     <string name="key_ripple_effect">启用按键水波纹特效</string>
@@ -301,9 +299,6 @@
     <string name="candidate_type_email">邮箱</string>
     <string name="candidate_type_format">格式</string>
     <string name="candidate_type_correction">上下文纠错</string>
-    <string name="candidate_density">候选密度</string>
-    <string name="candidate_density_comfortable">舒适</string>
-    <string name="candidate_density_compact">紧凑</string>
     <!-- 三.1/二.1：候选条设置入口 -->
 
     <string name="english_habits_title">英文句首与句后空格</string>
@@ -331,8 +326,6 @@
     <string name="theme_preset_deep_blue">深蓝</string>
     <string name="theme_preset_monokai">Monokai</string>
     <string name="theme_preset_amoled_black">纯黑</string>
-    <string name="theme_deck_color">主题色</string>
-    <string name="theme_deck_photo">图片</string>
     <string name="theme_water_motion">水面动效</string>
     <string name="theme_photo_motion">动态背景</string>
     <string name="theme_media_new">照片或视频</string>
@@ -373,26 +366,33 @@
     <string name="theme_scenery_nantaihang">南太行</string>
     <string name="theme_scenery_hutiaoxia">虎跳峡</string>
     <string name="theme_group_follow_system_short">跟随系统</string>
-    <string name="theme_preview_hint">仅预览——点击「应用」后才会写入正式主题。</string>
     <string name="theme_preview_apply">应用</string>
     <string name="theme_preview_cancel">取消</string>
     <string name="theme_customize">自定义此主题</string>
     <string name="theme_custom_name">自定义主题 %1$d</string>
+    <string name="theme_display_name">主题名称</string>
+    <string name="theme_name_save_error">无法保存主题名称</string>
     <string name="theme_customize_backdrop_warning">此主题的渐变或照片背景不会带入个人主题，键帽与配色会被复制。</string>
     <string name="settings_tool_calculator">计算器</string>
     <string name="settings_tool_kaomoji">颜文字</string>
     <string name="voice_toolbar_toggle">在键盘工具栏显示语音按钮</string>
-    <string name="cap_blur">键帽模糊</string>
-    <string name="cap_opacity">键帽不透明度</string>
-    <string name="cap_reset">恢复默认配置</string>
+    <string name="cap_opacity">不透明度</string>
+    <string name="cap_reset">恢复默认</string>
     <string name="nearby_confirm_wait">请在接收设备上确认请求，确认后开始传输。</string>
     <string name="nearby_confirm_timeout">接收请求已超时，请打开接收窗口后重新发送。</string>
     <string name="nearby_confirm_busy">对方正在处理其他请求，请稍后再发送。</string>
     <string name="nearby_confirm_declined">对方未同意本次传输。</string>
-    <string name="deck_blur">背景模糊</string>
     <string name="cap_roundness">键帽圆角</string>
+    <string name="keyboard_brightness">键盘亮度</string>
     <string name="cap_auto">默认</string>
-    <string name="theme_tone">主题明暗 · 暗到亮</string>
+    <string name="theme_main_colors">主体色</string>
+    <string name="theme_reset_color">还原原色</string>
+    <string name="theme_swatch_index">主体色 %1$d</string>
+    <string name="theme_lighter">调浅</string>
+    <string name="theme_darker">调深</string>
+    <string name="theme_richer">调浓</string>
+    <string name="theme_paler">调淡</string>
+    <string name="theme_tint_value">深浅 %1$d%%，浓淡 %2$d%%</string>
     <string name="keyboard_space_label">空格</string>
     <string name="i18n_ninekey_clear">清除</string>
     <string name="suggestions_emoji_faces">表情与颜文字建议</string>

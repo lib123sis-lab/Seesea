@@ -20,7 +20,7 @@ const JSON_OUT = process.argv.includes('--json')
 const THEME = 'app/src/main/java/org/fcitx/fcitx5/android/data/theme/Theme.kt'
 const PRESET = 'app/src/main/java/org/fcitx/fcitx5/android/data/theme/ThemePreset.kt'
 const SERIALIZER = 'app/src/main/java/org/fcitx/fcitx5/android/data/theme/CustomThemeSerializer.kt'
-const DESIGN_TOKENS = 'app/src/main/java/org/fcitx/fcitx5/android/ui/theme/DesignTokens.kt'
+const DESIGN_TOKENS = 'app/src/main/java/org/fcitx/fcitx5/android/design/DesignTokens.kt'
 
 // Frozen contract. Changing this list is a token-contract change and requires
 // updating every representation plus this file.

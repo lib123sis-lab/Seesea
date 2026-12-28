@@ -22,6 +22,7 @@ import android.provider.OpenableColumns
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.backup.RestoredFolder
 import org.fcitx.fcitx5.android.data.localsend.DeviceNameRules
 import org.fcitx.fcitx5.android.data.localsend.LocalSendProtocol
 import org.fcitx.fcitx5.android.data.localsend.LocalSendSender
@@ -130,7 +131,8 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
         preferenceScreen.addPreference(Preference(ctx).apply {
             key = "nearby_downloads"
             title = text(R.string.receive_directory)
-            summary = ReceivedDownloads.label(ctx)
+            val location = ReceivedDownloads.label(ctx)
+            summary = if (ReceivedDownloads.tree(ctx) == null) RestoredFolder.RECEIVE.summary(ctx, location) else location
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
                 val current = ReceivedDownloads.tree(ctx)
@@ -199,7 +201,10 @@ open class LinkSyncFragment : PaddingPreferenceFragment() {
     private fun setDirectory(tree: Uri?) {
         val app = requireContext().applicationContext
         lifecycleScope.launch {
-            val saved = withContext(Dispatchers.IO) { runCatching { ReceivedDownloads.select(app, tree) } }
+            val saved = withContext(Dispatchers.IO) { runCatching {
+                ReceivedDownloads.select(app, tree)
+                RestoredFolder.RECEIVE.clear(app)
+            } }
             if (!isAdded) return@launch
             if (saved.isFailure) toast(text(R.string.receive_directory_failed))
             else if (tree == null) requestLegacyDownloadsAccess()

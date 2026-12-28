@@ -11,8 +11,8 @@ object ToolbarSettingsRestore {
     private const val STORE = "input-toolbar"
     private val shortcut = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
         choices = org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout.LIFT_TOOLS.toSet())
-    internal val liftRules = mapOf(
-        "lift-left" to shortcut, "lift-right" to shortcut, "ink-center" to shortcut,
+    internal val bindingKeys = setOf("lift-left", "lift-right", "ink-center")
+    internal val liftRules = bindingKeys.associateWith { shortcut } + mapOf(
         "lift-portrait" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, 0L..ToolbarLayout.LIFT_PORTRAIT_DP.toLong()),
         "lift-landscape" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, 0L..ToolbarLayout.LIFT_LANDSCAPE_DP.toLong())
     )

@@ -38,6 +38,27 @@ object ContrastCheck {
         min: Double = AA_NORMAL
     ): Boolean = ratio(foreground, background) >= min
 
+    /** Interpolate the RGB channels without changing the surface opacity. */
+    internal fun mix(base: Int, tint: Int, percent: Int): Int {
+        fun channel(shift: Int): Int {
+            val x = base ushr shift and 255
+            val y = tint ushr shift and 255
+            return (x * (100 - percent) + y * percent) / 100
+        }
+        return (base and -0x1000000) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    /** Keep the selected hue as far as contrast allows on a light or dark surface. */
+    internal fun readableTint(primary: Int, surface: Int): Int {
+        val seed = primary or -0x1000000
+        val pole = if (relativeLuminance(surface) > .179) -0x1000000 else -1
+        for (step in 0..95 step 5) {
+            val color = mix(seed, pole, step)
+            if (isReadable(color, surface)) return color
+        }
+        return pole
+    }
+
     private fun relativeLuminance(color: Int): Double {
         // 只用 RGB 分量：alpha 被有意忽略，见类注释。
         val r = linearize((color shr 16) and 0xFF)

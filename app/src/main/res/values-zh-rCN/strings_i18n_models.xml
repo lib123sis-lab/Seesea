@@ -46,6 +46,7 @@
     <string name="i18n_models_backup_choice_learning">本地学习纠偏记录</string>
     <string name="i18n_models_backup_choice_learning_records">九键置顶与使用记录</string>
     <string name="i18n_models_backup_choice_telemetry">本地输入统计</string>
+    <string name="backup_application_settings">应用与服务设置</string>
     <string name="i18n_models_backup_choice_keyboard">键盘与候选设置</string>
     <string name="i18n_models_backup_choice_toolbar">工具栏设置</string>
     <string name="i18n_models_misc_component_voice">语音</string>

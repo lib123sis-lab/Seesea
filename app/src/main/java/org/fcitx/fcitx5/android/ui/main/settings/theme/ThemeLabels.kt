@@ -14,14 +14,15 @@ import org.fcitx.fcitx5.android.data.theme.Theme
  * mapping used by the gallery cards and the preview dialog.
  */
 object ThemeLabels {
-    fun custom(ctx: Context, theme: Theme.Custom): String {
-        val index = org.fcitx.fcitx5.android.data.theme.ThemeManager.getAllThemes()
+    fun custom(ctx: Context, theme: Theme.Custom, position: Int? = null): String {
+        theme.displayName?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        val index = position ?: org.fcitx.fcitx5.android.data.theme.ThemeManager.getAllThemes()
             .filterIsInstance<Theme.Custom>().indexOfFirst { it.name == theme.name }
         return if (index < 0) ctx.getString(R.string.theme_gallery_custom)
         else ctx.getString(R.string.theme_custom_name, index + 1)
     }
 
-    fun of(ctx: Context, theme: Theme): String = when (theme.name) {
+    fun of(ctx: Context, theme: Theme): String = if (theme is Theme.Custom) custom(ctx, theme) else when (theme.name) {
         "MonetLight" -> ctx.getString(R.string.theme_gallery_dynamic) + " · " + ctx.getString(R.string.theme_gallery_light)
         "MonetDark" -> ctx.getString(R.string.theme_gallery_dynamic) + " · " + ctx.getString(R.string.theme_gallery_dark)
         "Everest" -> ctx.getString(R.string.theme_scenery_everest)
@@ -84,7 +85,6 @@ object ThemeLabels {
         "DawnMistLight", "DawnMistDark" -> ctx.getString(R.string.theme_gradient_dawn_mist)
         "AuroraLight", "AuroraDark" -> ctx.getString(R.string.theme_gradient_aurora)
         "LagoonLight", "LagoonDark" -> ctx.getString(R.string.theme_gradient_lagoon)
-        // Custom ids are persistence keys, never user-facing titles.
-        else -> if (theme is Theme.Custom) custom(ctx, theme) else theme.name.substringBefore('·')
+        else -> theme.name.substringBefore('·')
     }
 }

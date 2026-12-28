@@ -4,6 +4,7 @@ package org.fcitx.fcitx5.android.input.keyboard
 import org.fcitx.fcitx5.android.data.theme.panelFill
 import android.view.Gravity
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
+import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import org.fcitx.fcitx5.android.data.theme.barInk
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -61,6 +62,12 @@ internal class LocalCodeBar(
     private val japanese get() = mode == KeyboardMode.Japanese
     private val korean get() = mode == KeyboardMode.Korean
     private val strokes get() = mode == KeyboardMode.Stroke
+    private var renderedTraditional = false
+
+    fun refreshScript() {
+        if (pending && !disposed && (strokes || mode == KeyboardMode.Wubi) &&
+            renderedTraditional != NineKeyScript.isTraditional && valid()) refresh()
+    }
     private val code get() = when (mode) {
         KeyboardMode.Japanese -> EastAsianText.japanese(raw)
         KeyboardMode.Korean -> EastAsianText.korean(raw)
@@ -169,7 +176,14 @@ internal class LocalCodeBar(
                 basic.add(EastAsianText.katakana(text))
                 basic.toList()
             }
-            else -> table?.lookup(raw, accept = ::visible).orEmpty()
+            else -> {
+                // The shape tables bypass fcitx. Tap, space and automatic Wubi commit
+                // all consume the same list, so convert it only once, after lookup.
+                val words = table?.lookup(raw, accept = ::visible).orEmpty()
+                renderedTraditional = NineKeyScript.isTraditional
+                if (renderedTraditional) words.map { NineKeyScript.output(context, it) }.distinct()
+                else words
+            }
         }
         add("×") { clear() }
         if (!japanese && !korean) add(text)
@@ -206,11 +220,13 @@ internal class LocalCodeBar(
             if (completion) clear() else if (pending) finish(choices.firstOrNull() ?: code)
             return false
         }
-        // Opening a tool is allowed even while a local reading is visible.
+        // Leave the reading intact until a switch succeeds and disposes this bar.
         when (action) {
             is KeyAction.ToolAction, KeyAction.ClipboardAction, KeyAction.CalculatorAction,
             KeyAction.StatusAreaAction, KeyAction.VoiceAction, KeyAction.LinkAction,
-            KeyAction.LangSwitchLongAction, is KeyAction.PickerSwitchAction -> return false
+            KeyAction.LangSwitchShortAction, KeyAction.LangSwitchLongAction, KeyAction.LangSwitchAction,
+            KeyAction.ShowInputMethodPickerAction, KeyAction.HandwritingAction,
+            is KeyAction.PickerSwitchAction -> return false
             else -> Unit
         }
         val symbol = (action as? KeyAction.SymAction)?.sym?.sym
@@ -270,8 +286,7 @@ internal class LocalCodeBar(
                 action == KeyAction.SendAction -> choices.firstOrNull()?.let(::finish)
             action == KeyAction.ClearPreeditAction -> clear()
             action is KeyAction.CapsAction -> return false
-            input != null || action is KeyAction.LayoutSwitchAction ||
-                action == KeyAction.LangSwitchShortAction -> {
+            input != null || action is KeyAction.LayoutSwitchAction -> {
                 val first = choices.firstOrNull() ?: return true
                 finish(first)
                 return false

@@ -22,7 +22,6 @@ import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.theme.GlassTouchLight
-import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.OnGestureListener
 
 open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
@@ -254,6 +253,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
             cancelSpaceVoice()
             dispatchGestureEvent(GestureType.Cancel, event.x, event.y)
             if (claimed == KeyGesture.UP && (id == org.fcitx.fcitx5.android.R.id.button_space ||
+                        id == org.fcitx.fcitx5.android.R.id.button_space_right ||
                         id == org.fcitx.fcitx5.android.R.id.button_mini_space) && !up) {
                 armSpaceVoice { deliverBound { binding.dispatch(KeyGesture.UP) } }
             }
@@ -358,7 +358,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                         val i = event.actionIndex
                         val x = event.getX(i)
                         val y = event.getY(i)
-                        repeats.up(event.getPointerId(i), x, y, event.eventTime, longPressDelay.toLong(), pointInView(x, y))
+                        repeats.up(event.getPointerId(i), x, y, event.eventTime, KeyGesturePolicy.LONG_PRESS_MS, pointInView(x, y))
                         if (!gestureActive && repeats.empty) repeatedKey = null
                         return true
                     }
@@ -418,7 +418,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 if (longPressEnabled) {
                     longPressJob?.cancel()
                     longPressJob = lifecycleScope.launch {
-                        delay(longPressDelay.toLong())
+                        delay(KeyGesturePolicy.LONG_PRESS_MS)
                         // M-22: the finger may still be down while the editor/host changed.
                         if (!gestureActive || !isAttachedToWindow || !isShown) return@launch
                         if (!pressStillCurrent()) return@launch
@@ -473,8 +473,9 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 // A stationary space hold has no default action, including on release.
                 // Explicit holds and swipes have already had a chance to handle the gesture.
                 val heldSpace = (id == org.fcitx.fcitx5.android.R.id.button_space ||
+                    id == org.fcitx.fcitx5.android.R.id.button_space_right ||
                     id == org.fcitx.fcitx5.android.R.id.button_mini_space) &&
-                    event.eventTime - pressStartedAt >= longPressDelay
+                    event.eventTime - pressStartedAt >= KeyGesturePolicy.LONG_PRESS_MS
                 val shouldPerformClick = pressCurrent && !customSwipe && !heldSpace && !(touchMovedOutside ||
                         longPressTriggered ||
                         repeatStarted ||
@@ -675,7 +676,6 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     }
 
     companion object {
-        val longPressDelay by AppPrefs.getInstance().keyboard.longPressDelay
         const val RepeatInterval = 50L
     }
 }

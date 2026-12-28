@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
@@ -187,30 +188,32 @@ class FontLibraryFragment : Fragment() {
         }
 
     override fun onDestroyView() {
+        loading?.cancel()
+        loading = null
+        fontList?.adapter = null
         rowsAdapter = null
         fontList = null
         super.onDestroyView()
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) = reload()
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        // The preview, built-in choices and controls are ready on the first layout.
+        // Scanning the user's font directory must never gate the page transition.
+        previewPercent = ThemeManager.prefs.keyboardFontPercent.getValue().coerceIn(85, 115).toFloat()
+        val fonts = Fonts()
+        rowsAdapter = fonts
+        (view as RecyclerView).adapter = ConcatAdapter(fonts, SizeRow(), ColorRow())
+        reload()
+    }
 
     private var loading: Job? = null
     private fun reload() {
-        val list = fontList ?: return
+        val fonts = rowsAdapter ?: return
+        val app = requireContext().applicationContext
         loading?.cancel()
         loading = viewLifecycleOwner.lifecycleScope.launch {
-            val imports = withContext(Dispatchers.IO) { AppearanceFonts.entries(list.context) }
-            val rows = buildList {
-                add(Row())
-                KeyboardFontFamily.values().filterNot { it == KeyboardFontFamily.Imported }
-                    .forEach { add(Row(it)) }
-                imports.forEach { add(Row(KeyboardFontFamily.Imported, it)) }
-                add(Row())
-            }
-            previewPercent = ThemeManager.prefs.keyboardFontPercent.getValue().coerceIn(85, 115).toFloat()
-            val fonts = Fonts(rows)
-            rowsAdapter = fonts
-            list.adapter = androidx.recyclerview.widget.ConcatAdapter(fonts, SizeRow(), ColorRow())
+            val imports = withContext(Dispatchers.IO) { AppearanceFonts.entries(app) }
+            fonts.updateImports(imports)
         }
     }
 
@@ -229,6 +232,7 @@ class FontLibraryFragment : Fragment() {
                 try {
                     if (AppearanceFonts.remove(app, entry.id) && pref.getValue() == KeyboardFontFamily.Imported) {
                         pref.setValue(KeyboardFontFamily.Default)
+                        rowsAdapter?.notifyDataSetChanged()
                     }
                     if (view != null) reload()
                 } catch (_: Exception) {
@@ -244,7 +248,27 @@ class FontLibraryFragment : Fragment() {
         var load: Job? = null
     }
 
-    private inner class Fonts(val items: List<Row>) : RecyclerView.Adapter<Holder>() {
+    private inner class Fonts : RecyclerView.Adapter<Holder>() {
+        private val items = mutableListOf(Row()).apply {
+            KeyboardFontFamily.entries.filterNot { it == KeyboardFontFamily.Imported }.forEach { add(Row(it)) }
+            add(Row()) // Import button
+        }
+        private val importStart = items.lastIndex
+        private val samples = mutableMapOf<KeyboardFontFamily, Typeface>()
+
+        fun updateImports(entries: List<AppearanceFonts.Entry>) {
+            val old = items.subList(importStart, items.lastIndex)
+            val rows = entries.map { Row(KeyboardFontFamily.Imported, it) }
+            if (old == rows) return
+            val removed = old.size
+            old.clear()
+            if (removed > 0) notifyItemRangeRemoved(importStart, removed)
+            if (rows.isNotEmpty()) {
+                items.addAll(importStart, rows)
+                notifyItemRangeInserted(importStart, rows.size)
+            }
+        }
+
         override fun getItemCount() = items.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -318,16 +342,24 @@ class FontLibraryFragment : Fragment() {
                 return
             }
             val selected = family ?: pref.getValue()
-            holder.load = viewLifecycleOwner.lifecycleScope.launch {
-                val face = withContext(Dispatchers.IO) {
-                    if (entry == null) AppearanceFonts.baseTypeface(ctx, selected)
-                    else runCatching { AppearanceFonts.preview(ctx, entry.id) }.getOrNull()
-                }
+            fun show(face: Typeface?) {
                 holder.title.typeface = face
                 if (family != null) holder.box.setOnClickListener {
                     if (face != null || family == KeyboardFontFamily.Default) select(family, entry, face)
                     else Toast.makeText(ctx, R.string.keyboard_font_import_failed, Toast.LENGTH_LONG).show()
                 }
+            }
+            if (selected == KeyboardFontFamily.Default || selected in samples) {
+                show(samples[selected])
+                return
+            }
+            holder.load = viewLifecycleOwner.lifecycleScope.launch {
+                val face = withContext(Dispatchers.IO) {
+                    if (entry == null) AppearanceFonts.baseTypeface(ctx, selected)
+                    else runCatching { AppearanceFonts.preview(ctx, entry.id) }.getOrNull()
+                }
+                if (face != null && selected != KeyboardFontFamily.Imported) samples[selected] = face
+                show(face)
             }
         }
     }

@@ -11,6 +11,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HiddenCandidateRulesTest {
+    @Test fun localAndIndexedPagesAgreeWithoutLosingSelectionIds() {
+        val words = arrayOf("正常", "已隐藏", "👌", "傻屌", "最后")
+        val ids = intArrayOf(-700, 4, -21, 51, 6001)
+        val hidden = setOf("已隐藏")
+        for (offensive in listOf(true, false)) for (emoji in listOf(true, false)) {
+            val page = HiddenCandidateRules.visible(words, ids, hidden, offensive, emoji)
+            val expected = words.indices.filterNot {
+                HiddenCandidateRules.excluded(words[it], hidden, offensive, emoji)
+            }
+            assertEquals(expected.map { words[it] }, page.texts.toList())
+            assertEquals(expected.map { ids[it] }, page.nativeIndices.toList())
+            if (offensive && !emoji) assertEquals(listOf(-700, 6001), page.nativeIndices.toList())
+        }
+    }
     @Test fun legacyDigitDismissalsAreRemovedWithoutClearingOtherDismissals() {
         val digits = "0123456789０１２３４５６７８９".map { it.toString() }
         val other = listOf("词条", "！", "😊", "1️⃣", "12", "①")

@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import org.fcitx.fcitx5.android.ui.common.settingsFill
 import android.graphics.Canvas
+import android.graphics.BitmapFactory
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -68,21 +69,17 @@ internal fun LinearLayout.galleryControls(
 /** Use the measured window, including split screen, to choose stacked or side-by-side panels. */
 internal class GalleryOverview(context: android.content.Context) : LinearLayout(context) {
     fun populate(choose: (PenguinAppearance) -> Unit, font: () -> Unit,
-                 image: () -> Unit, bind: (TextView) -> Unit, extra: LinearLayout.() -> Unit,
+                 image: () -> Unit, bind: (TextView) -> Unit,
                  open: (GallerySection) -> Unit) {
         removeAllViews()
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(LinearLayout(context).apply {
-                orientation = VERTICAL
-                background = rounded(androidx.core.content.ContextCompat.getColor(context, R.color.settings_header), 22, card = true)
-                clipToOutline = true
-                setPadding(dp(6), dp(5), dp(6), dp(3))
-                galleryControls(ThemeManager.appearanceMode, choose)
-                galleryFont(font)
-                galleryImageRow(image, bind)
-                extra()
-            })
+            background = rounded(androidx.core.content.ContextCompat.getColor(context, R.color.settings_header), 22, card = true)
+            clipToOutline = true
+            setPadding(dp(6), dp(5), dp(6), dp(3))
+            galleryControls(ThemeManager.appearanceMode, choose)
+            galleryFont(font)
+            galleryImageRow(image, bind)
         })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -109,22 +106,18 @@ internal class GalleryOverview(context: android.content.Context) : LinearLayout(
         if (paddingLeft != inset) setPadding(inset, paddingTop, inset, paddingBottom)
         gravity = if (tablet) Gravity.CENTER_VERTICAL else Gravity.TOP
         orientation = if (wide) HORIZONTAL else VERTICAL
-        val controls = getChildAt(0) as? LinearLayout
-        val settings = controls?.getChildAt(0) as? LinearLayout
-        val rows = settings?.let { panel ->
-            (0 until panel.childCount).count { panel.getChildAt(it).visibility != GONE }
-        } ?: 0
+        val settings = getChildAt(0) as? LinearLayout
+        val rows = settings?.childCount ?: 0
+        val padding = settings?.let { it.paddingTop + it.paddingBottom } ?: 0
         val available = (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0)
         val gap = if (available < dp(500)) dp(4) else dp(10)
         val linksCount = GallerySection.values().size
         val budget = (available - if (wide) 0 else gap).coerceAtLeast(0)
-        val unit = minOf(dp(if (tablet) 88 else 48), (budget - dp(8)).coerceAtLeast(0) /
-            maxOf(1, if (wide) rows else rows + linksCount))
-        val settingsHeight = if (wide) minOf(budget, dp(if (tablet) 110 else 60) * rows + dp(8))
-            else minOf(budget, unit * rows + dp(8))
-        settings?.layoutParams?.height = settingsHeight
-        val controlHeight = settingsHeight
-        val linkHeight = minOf(dp(if (tablet) 94 else 68) * linksCount,
+        val unit = minOf(dp(if (tablet) 88 else 54), (budget - padding).coerceAtLeast(0) /
+            maxOf(1, rows + linksCount))
+        val settingsHeight = if (wide) minOf(budget, dp(if (tablet) 110 else 60) * rows + padding)
+            else minOf(budget, unit * rows + padding)
+        val linkHeight = minOf(dp(if (tablet) 94 else 72) * linksCount,
             if (wide) available else budget - settingsHeight)
         val iconSize = minOf(dp(if (tablet) 44 else 36), (linkHeight / linksCount - dp(8)).coerceAtLeast(0))
         (getChildAt(1) as? LinearLayout)?.let { links ->
@@ -138,7 +131,7 @@ internal class GalleryOverview(context: android.content.Context) : LinearLayout(
         for (i in 0 until childCount) {
             val params = getChildAt(i).layoutParams as LinearLayout.LayoutParams
             params.width = if (wide) 0 else MATCH_PARENT
-            params.height = if (i == 0) controlHeight else linkHeight
+            params.height = if (i == 0) settingsHeight else linkHeight
             params.weight = if (!wide) 0f else if (i == 0) 1f else 1.2f
             params.topMargin = if (!wide && i == 1) gap else 0
             params.leftMargin = if (wide && i == 1 && layoutDirection == LAYOUT_DIRECTION_LTR) dp(8) else 0
@@ -223,7 +216,13 @@ internal fun LinearLayout.galleryLinks(
 
 private fun LinearLayout.galleryIcon(section: GallerySection, accent: Int): View =
     object : View(context) {
+        // Reuse Nan Kanhai's portrait. Only the head and scarf need to fit the
+        // small circular badge, even on tablets and high-density displays.
+        private val portrait = if (section == GallerySection.Characters)
+            BitmapFactory.decodeResource(resources, R.drawable.setup_nan_kanhai,
+                BitmapFactory.Options().apply { inSampleSize = 4 }) else null
         val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            isFilterBitmap = true
             color = accent
             style = Paint.Style.STROKE
             strokeWidth = 1.7f
@@ -234,12 +233,12 @@ private fun LinearLayout.galleryIcon(section: GallerySection, accent: Int): View
             canvas.scale(width / 40f, height / 40f)
             when (section) {
                 GallerySection.Characters -> {
-                    canvas.drawOval(11f, 9f, 29f, 32f, brush)
-                    canvas.drawCircle(17f, 16f, 1f, brush)
-                    canvas.drawCircle(23f, 16f, 1f, brush)
-                    canvas.drawLine(18f, 20f, 22f, 20f, brush)
-                    canvas.drawLine(11f, 19f, 7f, 26f, brush)
-                    canvas.drawLine(29f, 19f, 33f, 26f, brush)
+                    portrait?.let {
+                        canvas.translate(20f, 0f)
+                        val scale = 92f / it.width
+                        canvas.scale(scale, scale)
+                        canvas.drawBitmap(it, -it.width * .5f, 0f, brush)
+                    }
                 }
                 GallerySection.Classic -> {
                     canvas.drawCircle(20f, 20f, 10f, brush)
@@ -270,7 +269,10 @@ private fun LinearLayout.galleryIcon(section: GallerySection, accent: Int): View
                 }
             }
         }
-    }.apply { background = rounded(ColorUtils.setAlphaComponent(accent, 32), 20) }
+    }.apply {
+        background = rounded(ColorUtils.setAlphaComponent(accent, 32), 24)
+        clipToOutline = section == GallerySection.Characters
+    }
 
 internal fun LinearLayout.galleryFont(open: () -> Unit) {
     val family = ThemeManager.prefs.keyboardFontFamily.getValue()

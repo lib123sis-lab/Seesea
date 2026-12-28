@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.backup
 
+import org.fcitx.fcitx5.android.data.KeySound
 import org.fcitx.fcitx5.android.data.prefs.LegacyInputModeRestore
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceUi
@@ -27,7 +28,7 @@ object AndroidBackupRestoreRules {
         LegacyInputModeRestore.LEGACY_NINE_KEY to bool,
     )
     // Export exactly the settings whose owning restore group supplies a validation rule.
-    internal val extras = mapOf(
+    internal val existing = mapOf(
         BackupTypingControls.STORE to BackupTypingControls.rules,
         LegacyInputModeRestore.INPUT_TOOLS to inputTools.plus(
             "nine_key_pinned_candidates" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
@@ -35,6 +36,7 @@ object AndroidBackupRestoreRules {
         "nine-key-segmentation" to mapOf("locks" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
             predicate = { AndroidLearningDataRestore.validLocks(it as String) }))
     ) + AndroidToolbarSettingsRestore.storeRules
+    internal val extras = PortablePreferences.rules(existing)
 
     internal fun rules(registered: List<ManagedPreference<*>>, ui: List<ManagedPreferenceUi<*>>,
                        themeNames: Set<String> = emptySet()): Map<String, Map<String, BackupPreferenceRules.Rule>> {
@@ -45,7 +47,13 @@ object AndroidBackupRestoreRules {
                 is ManagedPreference.PBool -> bool
                 is ManagedPreference.PInt -> rule(BackupPreferenceRules.Kind.INTEGER)
                 is ManagedPreference.PFloat -> rule(BackupPreferenceRules.Kind.FLOAT)
-                is ManagedPreference.PString, is ManagedPreference.PStringLike<*> -> rule(BackupPreferenceRules.Kind.STRING)
+                is ManagedPreference.PString -> when (preference.key) {
+                    KeySound.PREFERENCE -> BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING, choices = KeySound.validIds)
+                    "appearance_family" -> BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+                        choices = themeNames + "", maxStringLength = 128)
+                    else -> rule(BackupPreferenceRules.Kind.STRING)
+                }
+                is ManagedPreference.PStringLike<*> -> rule(BackupPreferenceRules.Kind.STRING)
                 is ManagedThemePreference -> BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING, choices = themeNames, maxStringLength = 128)
                 else -> throw IllegalArgumentException("未核实的偏好类型：${preference.key}")
             }

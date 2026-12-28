@@ -57,7 +57,7 @@ internal class KeyTouchBindings(
     private val selection = def is BackspaceKey
     private val hasDiagonal = overrides.keys.any { it in KeyGesturePolicy.diagonals }
     // Native Caps keeps its immediate single-click behavior unless a sequence is customized.
-    val taps = if (overrides.any { (gesture, rule) -> gesture.tapCount > 1 && rule != KeyBinding.Off })
+    val taps = if (TapSequence.hasBinding(overrides))
         TapSequence(overrides, nativeDouble = def.behaviors.any { it is KeyDef.Behavior.DoubleTap })
     else null
     private val density = view.resources.displayMetrics.density
@@ -77,6 +77,10 @@ internal class KeyTouchBindings(
             view.parent?.requestDisallowInterceptTouchEvent(true)
         }
     }
+
+    /** Check the direction without claiming it or changing the live swipe distance. */
+    fun reservesStroke(dx: Float, dy: Float): Boolean =
+        KeyGesturePolicy.direction(dx, dy, 0f, space || selection, overrides.keys) in overrides.keys
 
     fun claim(x: Float, y: Float): KeyGesture? {
         val direction = KeyGesturePolicy.direction(x - originX, y - originY, density, space || selection, overrides.keys)
@@ -170,7 +174,6 @@ internal class KeyTouchBindings(
             view.repeatEnabled = false
             view.setOnLongClickListener {
                 if (hold is KeyBinding.Symbols && hold.items.size > 1) {
-                    view.updateBounds()
                     customPanel = true
                     val panel = KeyDef.Popup.Keyboard(hold.items.first(), hold.items.toTypedArray())
                     popup(PopupAction.ShowKeyboardAction(view.id, panel, view.bounds))
@@ -187,7 +190,7 @@ internal class KeyTouchBindings(
                     if (!customPanel) return@OnGestureListener native?.onGesture(v, event) ?: false
                     when (event.type) {
                         CustomGestureView.GestureType.Move ->
-                            popup(PopupAction.ChangeFocusAction(view.id, event.x, event.y))
+                            popup(view.popupFocus(event.x, event.y))
                         CustomGestureView.GestureType.Up, CustomGestureView.GestureType.Cancel -> {
                             if (event.type == CustomGestureView.GestureType.Up) {
                                 val trigger = PopupAction.TriggerAction(view.id)

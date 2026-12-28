@@ -43,11 +43,16 @@ internal object UpdateChecks {
     }
 
     fun configure(context: Context, enable: Boolean, days: Int) {
-        val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
         val first = !enabled(context)
-        val edit = prefs(context).edit().putBoolean(ENABLED, enable).putInt(DAYS, days)
-        if (!enable) edit.remove(AVAILABLE_FOR).remove(PENDING)
-        edit.apply()
+        prefs(context).edit().putBoolean(ENABLED, enable).putInt(DAYS, days).apply()
+        sync(context, first)
+    }
+
+    /** Apply the stored preference after a settings transaction without rewriting partial imports. */
+    fun sync(context: Context, initial: Boolean? = null) {
+        val enable = enabled(context)
+        if (!enable) prefs(context).edit().remove(AVAILABLE_FOR).remove(PENDING).apply()
+        val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
         if (!enable) {
             scheduler.cancel(INITIAL)
             scheduler.cancel(PERIODIC)
@@ -56,7 +61,8 @@ internal object UpdateChecks {
         fun request(id: Int) = JobInfo.Builder(id, ComponentName(context, UpdateCheckJob::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPersisted(true)
-        scheduler.schedule(request(PERIODIC).setPeriodic(interval(days)).build())
+        val first = initial ?: scheduler.allPendingJobs.none { it.id == PERIODIC || it.id == INITIAL }
+        scheduler.schedule(request(PERIODIC).setPeriodic(interval(days(context))).build())
         if (first) scheduler.schedule(request(INITIAL).build())
     }
 

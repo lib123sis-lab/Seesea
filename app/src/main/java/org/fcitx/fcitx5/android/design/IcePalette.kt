@@ -19,6 +19,7 @@ internal data class IcePalette(
             0xffa8c7ff.toInt(), 0xff102648.toInt(), 0xff284574.toInt(), 0xffecf0fb.toInt(), 0xffb5c1d4.toInt())
         // Runtime can change source without rebuilding the keyboard.
         fun forKeyboard(theme: Theme): IcePalette? {
+            if (theme is Theme.Runtime && theme.accent != null) return null
             val base = if (theme is Theme.Runtime) theme.source else theme
             return if (base is Theme.Builtin && (base.name == "PixelLight" || base.name == "PixelDark"))
                 forTheme(base) else null

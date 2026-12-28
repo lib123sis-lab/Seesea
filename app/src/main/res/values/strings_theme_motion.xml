@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="theme_gradient_motion">Flowing light</string>
+    <string name="theme_character_name">Nan Kanhai</string>
+    <string name="theme_character_interaction">Nan Kanhai, tap or double-tap to interact</string>
+</resources>

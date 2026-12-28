@@ -1,3 +1,9 @@
+## 按键音色
+
+- 系统键音由 Android 提供。阿德利企鹅使用 Stella Zhang 的录音 [XC1091471](https://xeno-canto.org/1091471)，取自 [BirdSound 的转码版本](https://birdsound.org/species/pygoscelis-adeliae.html)。用于按键反馈的 200 毫秒片段经剪辑、滤波、淡入淡出和电平调整，采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。
+- 八款轻点音效由 Mick Cesanek 的 [Procedural Sounds](https://github.com/m1ckc3s/procedural-sounds/tree/bab3f31d0132972bec64b0856e72f09cb295ab3f) 配方离线合成，采用 MIT 许可。图标设计参考[原项目的图形及交互](https://github.com/m1ckc3s/procedural-sounds/blob/bab3f31d0132972bec64b0856e72f09cb295ab3f/components/product/SoundStage.tsx)。音效原始编号保留在资源文件名中，依次为软弹 0820、轻触 0895、木叩 1201、脆键 0835、瓷点 0002、低鼓 0431、水滴 0005、双珠 0057。
+- [应用内署名与许可全文](app/src/main/assets/licenses/KeySounds.txt)包含录音来源、修改说明、项目许可和上游第三方声明。
+
 ## Seesea 0.78 手写资源
 
 - [Handwritten 常用字模型与融合回放](docs/HANDWRITING-FUSION-REPLAY.md) 和 [ncnn 许可](app/src/main/assets/handwriting/handwritten/NCNN-LICENSE.txt)。
@@ -65,7 +71,8 @@ app/src/main/assets/theme/v057/mascots.png由本轮内置imagegen依据用户提
 |古典诗词语音校对|data/voice/v2许可及来源|保留原许可与来源；未补入未授权现代歌词|
 |Vosk中文/英文小模型|assets/voice/NOTICE.txt和Apache2文本|保留固定模型归档及声明，不声称真实识别率|
 |FrequencyWords 2018 法语、德语、俄语补全|[Hermit Dave / OpenSubtitles](https://github.com/hermitdave/FrequencyWords/tree/master/content/2018)，keyboards/COMPLETION-LICENSE.txt|各取频次前两万条中的字母词，生成前缀索引。三个索引单独适用 CC BY-SA 4.0。|
-|PP-OCRv5 rec.onnx、ONNX Runtime|handwriting/SOURCES.txt、Apache2/MIT文本|保留来源修订和许可|
+|PP-OCRv5 rec.onnx|handwriting/SOURCES.txt、handwriting/PADDLE-LICENSE-APACHE-2.0.txt|保留来源修订和许可|
+|[ONNX Runtime Android 1.22.0](https://github.com/microsoft/onnxruntime/tree/v1.22.0)|handwriting/ORT-LICENSE-MIT.txt、licenses/onnxruntime-1.22.0-ThirdPartyNotices.txt|手写和语言模型共用 Java 接口与原生库，语音使用独立的静态链接引擎|
 |Tegaki handwriting-zh_CN.model / Zinnia|handwriting/SOURCES.txt、LGPL2.1/BSD文本|保留模型哈希及许可|
 |中英/英中OPUS-MT量化权重及分词器|translation/NOTICE.txt、manifest.json、CC-BY4/Apache2、SentencePiece/ORT许可|保留原权重及固定来源，未训练替代品|
 |刘看山、阿德利企鹅原图及衍生主题|theme-assets/sources.json；本轮用户明确声明持有私人仓库和私人Release分发授权|依据用户声明保全；未收到独立授权合同，不将其写成公开许可。新会话不得扩大发布范围|

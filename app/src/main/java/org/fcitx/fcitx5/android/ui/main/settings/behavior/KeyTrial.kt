@@ -6,15 +6,17 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
 import org.fcitx.fcitx5.android.data.keycustom.KeyDefaults
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.keycustom.KeySlot
 import org.fcitx.fcitx5.android.data.keycustom.TapSequence
-import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.bar.BarGesturePolicy
 import org.fcitx.fcitx5.android.input.keyboard.KeyGesturePolicy
 import org.fcitx.fcitx5.android.input.keyboard.SlideHoldGate
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Pure input to the editor. Only the live IME dispatches actions to a host. */
 internal class KeyPreviewGesture(private val holdMs: Long) {
@@ -27,7 +29,7 @@ internal class KeyPreviewGesture(private val holdMs: Long) {
             bindings: Set<KeyGesture> = directions
         ): KeyGesture? {
             if (key.layout == "bar" || key.layout == "handwriting" || key.id == "side") {
-                return BarGesturePolicy.direction(dx, dy, maxOf(slop.toFloat(), density * 18f), bindings, density)
+                return BarGesturePolicy.direction(dx, dy, BarGesturePolicy.threshold(slop, density), bindings, density)
             }
             return KeyGesturePolicy.direction(dx, dy, density, key.id == "space" || key.id == "back", bindings)
         }
@@ -36,6 +38,8 @@ internal class KeyPreviewGesture(private val holdMs: Long) {
     private var pendingTap: KeySlot? = null
     private var lastUp = 0L
     private var moved = false
+    private var peakX = 0f
+    private var peakY = 0f
     private var count = 0
     private var locked = false
     private var slide: SlideHoldGate? = null
@@ -54,6 +58,8 @@ internal class KeyPreviewGesture(private val holdMs: Long) {
         if (!continues(key, time)) count = 0
         pendingTap = null
         moved = false
+        peakX = 0f
+        peakY = 0f
         locked = false
         slide = if (KeyDefaults.canSlideToClear(key)) {
             SlideHoldGate(density).apply { down(0f, 0f, time) }
@@ -67,8 +73,16 @@ internal class KeyPreviewGesture(private val holdMs: Long) {
     }
 
     fun move(dx: Float, dy: Float, elapsed: Long, time: Long, slop: Int) {
-        if (!moved && elapsed >= holdMs) locked = true
-        if (dx * dx + dy * dy > slop * slop) moved = true
+        // An event can contain the first movement and arrive after the hold timeout.
+        // Only a sample still inside the tap area can establish a stationary hold.
+        val distance = dx * dx + dy * dy
+        if (distance > slop * slop) {
+            moved = true
+            if (distance >= peakX * peakX + peakY * peakY) {
+                peakX = dx
+                peakY = dy
+            }
+        } else if (!moved && elapsed >= holdMs) locked = true
         slide?.move(dx, dy, time)
     }
 
@@ -76,19 +90,11 @@ internal class KeyPreviewGesture(private val holdMs: Long) {
         key: KeyRef, dx: Float, dy: Float, time: Long, density: Float, slop: Int,
         bindings: Set<KeyGesture> = emptySet()
     ): KeyGesture? {
-        // An assigned cardinal swipe wins over an unassigned diagonal just as in live input.
-        val assigned = if (bindings.isEmpty()) null else
-            direction(key, dx, dy, density, slop, bindings)?.takeIf { it in bindings }
-        // Short strokes are deliberate on the scaled preview. Keep the live keyboard's
-        // longer thresholds for typing, but never silently discard a preview gesture.
-        val direction = assigned ?: direction(key, dx, dy, density, slop) ?: when {
-            dx * dx + dy * dy <= slop * slop -> null
-            else -> KeyGesturePolicy.diagonalLane(dx, dy, directions) ?: when {
-                kotlin.math.abs(dx) > kotlin.math.abs(dy) -> if (dx < 0) KeyGesture.LEFT else KeyGesture.RIGHT
-                dy < 0 -> KeyGesture.UP
-                else -> KeyGesture.DOWN
-            }
-        }
+        // Lifting often hooks back toward the key. Use the farthest actual sample,
+        // never combine the X and Y extremes of two different points.
+        val rebound = peakX * peakX + peakY * peakY > dx * dx + dy * dy
+        val direction = stroke(key, if (rebound) peakX else dx, if (rebound) peakY else dy,
+            density, slop, bindings)
         return when {
             direction != null && HandleMode.isHandle(key) -> direction
             locked -> KeyGesture.HOLD
@@ -100,6 +106,25 @@ internal class KeyPreviewGesture(private val holdMs: Long) {
             }
         }
     }
+
+    private fun stroke(key: KeyRef, dx: Float, dy: Float, density: Float, slop: Int,
+                       bindings: Set<KeyGesture>): KeyGesture? {
+        if (dx * dx + dy * dy <= slop * slop) return null
+        val x = abs(dx)
+        val y = abs(dy)
+        // A clear diagonal must remain configurable even if the key has an existing
+        // up or sideways binding. Near an axis keep the live keyboard's preference.
+        val diagonal = KeyGesturePolicy.diagonalLane(dx, dy, directions)
+        if (diagonal != null && minOf(x, y) * 3 >= maxOf(x, y) * 2) return diagonal
+        if (bindings.isNotEmpty()) {
+            direction(key, dx, dy, density, slop, bindings)?.takeIf { it in bindings }?.let { return it }
+        }
+        return diagonal ?: when {
+            x > y -> if (dx < 0) KeyGesture.LEFT else KeyGesture.RIGHT
+            dy < 0 -> KeyGesture.UP
+            else -> KeyGesture.DOWN
+        }
+    }
 }
 
 /** Selecting an unassigned gesture is reversible. Running a binding waits for its final count. */
@@ -108,9 +133,12 @@ internal enum class PreviewTap {
 
     companion object {
         fun route(
-            slot: KeySlot, assigned: Set<KeyGesture>, editingGlobe: Boolean, hasText: Boolean
+            slot: KeySlot, assigned: Set<KeyGesture>, editingGlobe: Boolean, hasText: Boolean,
+            binding: KeyBinding? = null
         ): PreviewTap {
             val id = slot.key.id
+            if (binding is KeyBinding.Tool && PreviewTool.resolve(binding.id) == PreviewTool.CONFIGURE)
+                return SELECT
             if (slot.gesture in assigned) return WAIT
             if (slot.gesture == KeyGesture.TAP) {
                 if (id == "world") return when {
@@ -135,7 +163,7 @@ internal class KeyTrial(
     private val onTap: (KeySlot, Set<KeyGesture>) -> PreviewTap,
     private val onFinish: (KeySlot) -> Unit
 ) {
-    private val gesture = KeyPreviewGesture(AppPrefs.getInstance().keyboard.longPressDelay.getValue().toLong())
+    private val gesture = KeyPreviewGesture(KeyGesturePolicy.LONG_PRESS_MS)
     private var active: View? = null
     private var pending: View? = null
     private val deliverTap = Runnable {
@@ -160,7 +188,8 @@ internal class KeyTrial(
     @SuppressLint("ClickableViewAccessibility")
     fun attach(view: View, key: KeyRef, bindings: () -> Set<KeyGesture>) {
         val density = view.resources.displayMetrics.density
-        val slop = ViewConfiguration.get(view.context).scaledTouchSlop
+        // A device's full-size scrolling threshold can span most of a preview key.
+        val slop = minOf(ViewConfiguration.get(view.context).scaledTouchSlop, (density * 7).roundToInt())
         var first = -1
         var x = 0f
         var y = 0f
@@ -190,6 +219,11 @@ internal class KeyTrial(
                     val index = event.findPointerIndex(first)
                     if (index < 0 || event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.actionIndex != index)
                         return@setOnTouchListener true
+                    for (sample in 0 until event.historySize) {
+                        val time = event.getHistoricalEventTime(sample)
+                        gesture.move(event.getHistoricalX(index, sample) - x, event.getHistoricalY(index, sample) - y,
+                            time - event.downTime, time, slop)
+                    }
                     val dx = event.getX(index) - x
                     val dy = event.getY(index) - y
                     gesture.move(dx, dy, event.eventTime - event.downTime, event.eventTime, slop)

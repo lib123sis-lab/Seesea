@@ -16,9 +16,17 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.core.widget.TextViewCompat
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 import org.fcitx.fcitx5.android.ui.common.settingsFill
 import org.fcitx.fcitx5.android.ui.main.SettingsPalette
 import splitties.dimensions.dp
+
+internal val HandleMode.labelRes: Int
+    get() = when (this) {
+        HandleMode.ENABLED -> R.string.key_ext_handle_enabled
+        HandleMode.HIDDEN -> R.string.key_ext_handle_hidden
+        HandleMode.OFF -> R.string.key_ext_handle_off
+    }
 
 internal class KeyEditorViews(val ctx: Context) {
     val accent = SettingsPalette.menuAccent(ctx)
@@ -63,7 +71,7 @@ internal class KeyEditorViews(val ctx: Context) {
                color: Int = soft, action: () -> Unit) =
         text(value, 14f, if (selected) onAccent else if (color == card) accent else ink, selected).apply {
             gravity = Gravity.CENTER
-            minimumHeight = dp(44)
+            minimumHeight = dp(48)
             setPadding(dp(6), dp(5), dp(6), dp(5))
             isFocusable = true
             isSelected = selected
@@ -91,7 +99,8 @@ internal class KeyEditorViews(val ctx: Context) {
         group.addView(child, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
     }
 
-    fun share(group: LinearLayout, child: View, ratio: Float = 1f, height: Int = -2, gap: Int = 2) {
+    // A wrapping horizontal row measures its tallest cell, then stretches its peers to match.
+    fun share(group: LinearLayout, child: View, ratio: Float = 1f, height: Int = -1, gap: Int = 2) {
         group.addView(child, LinearLayout.LayoutParams(0, if (height > 0) dp(height) else height, ratio).apply {
             setMargins(dp(gap), dp(gap), dp(gap), dp(gap))
         })

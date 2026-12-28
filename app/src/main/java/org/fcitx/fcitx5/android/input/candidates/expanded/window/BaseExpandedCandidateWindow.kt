@@ -355,7 +355,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
     }
 
     protected val candidateRowHeightPx: Int
-        get() = candidateLayout.densityRowHeightPx
+        get() = candidateLayout.rowHeightPx
 
     private fun restartPaging(
         offset: Int,
@@ -462,6 +462,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
             columns = columns,
             rowHeightPx = candidateRowHeightPx,
             spanForText = spanForText,
+            candidateText = horizontalCandidate::candidateText,
         )
         pages.itemsPerPage()
         pages.publishGridTotal(texts.size)
@@ -515,8 +516,13 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
 
     abstract fun nextPage()
 
+    internal fun onScriptChanged() {
+        if (attached) candidateLayout.recyclerView.adapter?.notifyDataSetChanged()
+    }
+
     override fun onAttached() {
         attached = true
+        adapter.candidateText = horizontalCandidate::candidateText
         // Measure whole-word spans on both T9 and QWERTY.
         adapter.wordWidth = ExpandedWordWidth(context)
         DebugBus.record(
@@ -816,11 +822,9 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         val layout = segmentEdit.currentLayoutKey()
         val position = holder.bindingAdapterPosition
         val total = candidateLayout.recyclerView.adapter?.itemCount ?: 0
-        holder.itemView.contentDescription = if (position >= 0 && total > 0) {
-            "第 ${position + 1} 项，共 $total 项：$text"
-        } else {
-            text
-        }
+        val displayed = holder.ui.text.text
+        holder.itemView.contentDescription = if (position >= 0 && total > 0)
+            "$displayed ${position + 1}/$total" else displayed
         holder.itemView.setOnClickListener {
             if (!attached || segmentEdit.segmentRewriteInFlight || session != service.inputSessionId ||
                 revision != segmentEdit.compositionRevision || layout != segmentEdit.currentLayoutKey()

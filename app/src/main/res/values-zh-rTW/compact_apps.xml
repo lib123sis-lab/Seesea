@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compact_apps_picker_title">指定應用程式</string>
+    <string name="compact_apps_search">搜尋應用程式或遊戲</string>
+    <string name="compact_apps_selected_only">僅顯示已設定的應用程式（%1$d）</string>
+    <string name="compact_apps_no_selection">所有應用程式都使用預設設定</string>
+    <string name="compact_apps_rule_default">跟隨預設設定</string>
+    <string name="compact_apps_rule_always">一律浮動</string>
+    <string name="compact_apps_rule_window_only">僅在小視窗時浮動</string>
+    <string name="compact_apps_rule_never">不自動浮動</string>
+    <string name="compact_apps_no_matches">找不到符合的應用程式</string>
+    <string name="compact_apps_unavailable">無法載入應用程式，請關閉清單後再試一次。</string>
+</resources>

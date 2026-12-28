@@ -6,7 +6,6 @@
     <string name="i18n_input_hw_language_switch_desc">切換到英語；長按選擇輸入方式</string>
     <string name="i18n_input_hw_candidates_desc">手寫候選，左右滑動查看更多</string>
     <string name="i18n_input_hw_empty_hint">直接寫字或詞句，停筆辨識</string>
-    <string name="i18n_input_hw_cancel">取消</string>
     <string name="i18n_input_hw_draft_prefix">暫存：%1$s；繼續寫或⋯輸入</string>
     <string name="i18n_input_hw_draft_too_long">暫存較長，請先輸入已有文字</string>
     <string name="i18n_input_hw_recognizing">辨識中…</string>
@@ -37,7 +36,6 @@
     <string name="i18n_input_voice_insert_draft">插入草稿</string>
     <string name="i18n_input_voice_restore_recognition">恢復原辨識</string>
     <string name="i18n_input_voice_draft_clip">語音草稿</string>
-    <string name="i18n_input_voice_language_disabled">請在語音設定中啟用語音輸入。</string>
     <string name="i18n_input_voice_stop_before_confirm">先停止錄音，再確認文字。</string>
     <string name="i18n_input_voice_draft_kept">語音草稿已保留。請先選完下方拼音，再點狀態列插入草稿。</string>
     <string name="i18n_input_voice_engine_busy">輸入引擎忙碌，請稍後重試。</string>
@@ -85,11 +83,8 @@
     <string name="i18n_input_clip_send_current_desc">選擇附近裝置，傳送複製的文字或圖片</string>
     <string name="i18n_input_clip_mascot_desc">剪貼簿角色，點擊互動</string>
     <string name="i18n_input_floating_drag_desc">拖動小窗鍵盤；雙擊隱藏鍵盤；長按恢復普通全寬鍵盤</string>
-    <string name="i18n_input_small_keyboard_desc">切換小窗鍵盤大小</string>
     <string name="i18n_input_emoji_asset_missing">表情資源缺失</string>
     <string name="i18n_input_picker_recent">最近使用</string>
-    <string name="i18n_input_small_keyboard_restore">還原標準尺寸鍵盤</string>
-    <string name="i18n_input_small_keyboard_compact">切換為小尺寸鍵盤</string>
     <string name="i18n_input_voice_retry">重試</string>
     <string name="i18n_input_voice_draft_copied">草稿已複製</string>
     <string name="i18n_input_voice_level">麥克風電平 %1$s%%</string>

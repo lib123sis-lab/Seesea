@@ -46,6 +46,7 @@
     <string name="i18n_models_backup_choice_learning">本機學習糾偏記錄</string>
     <string name="i18n_models_backup_choice_learning_records">九鍵置頂與使用記錄</string>
     <string name="i18n_models_backup_choice_telemetry">本機輸入統計</string>
+    <string name="backup_application_settings">應用程式與服務設定</string>
     <string name="i18n_models_backup_choice_keyboard">鍵盤與候選設定</string>
     <string name="i18n_models_backup_choice_toolbar">工具列設定</string>
     <string name="i18n_models_misc_component_voice">語音</string>

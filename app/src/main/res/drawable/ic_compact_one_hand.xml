@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M7,5H17Q19,5 19,7V17Q19,19 17,19H7Q5,19 5,17V7Q5,5 7,5Z
+        M8,8H10V10H8Z M11,8H13V10H11Z M14,8H16V10H14Z
+        M8,11H10V13H8Z M11,11H13V13H11Z M14,11H16V13H14Z M9,15H15V17H9Z" />
+    <path android:fillColor="@android:color/transparent" android:strokeColor="#FF000000"
+        android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M1,10L3,12L1,14 M23,10L21,12L23,14" />
+</vector>

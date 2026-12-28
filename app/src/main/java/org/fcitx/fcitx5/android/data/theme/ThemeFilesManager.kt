@@ -29,8 +29,18 @@ object ThemeFilesManager {
         return Triple(themeName, croppedImageFile, srcImageFile)
     }
 
-    fun saveThemeFiles(theme: Theme.Custom) {
-        themeFile(theme).writeText(Json.encodeToString(CustomThemeSerializer, theme))
+    fun saveThemeFiles(theme: Theme.Custom, preserveOrder: Boolean = false) {
+        // A failed rename must leave the old JSON readable and keep gallery numbering stable.
+        val target = themeFile(theme)
+        val previousTime = if (preserveOrder) target.lastModified() else 0L
+        val staged = File.createTempFile("theme-", ".tmp", dir)
+        try {
+            staged.writeText(Json.encodeToString(CustomThemeSerializer, theme))
+            if (previousTime > 0L) staged.setLastModified(previousTime)
+            if (!staged.renameTo(target)) throw java.io.IOException("Could not save theme")
+        } finally {
+            staged.delete()
+        }
     }
 
     fun releaseSource(file: File) {

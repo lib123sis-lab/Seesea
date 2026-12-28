@@ -10,16 +10,22 @@ object GlassSurface {
         val tag = org.fcitx.fcitx5.android.R.id.glass_surface_binding
         if (view.getTag(tag) == true) return
         view.setTag(tag, true)
-        fun refresh(updated: Theme) {
+        fun refresh(target: View, updated: Theme) {
             if (GlassPolicy.useSharedBackdrop(ThemeManager.glassActive, directInput, updated.separateDeck)) {
-                if (view.background != null) view.background = null
+                if (target.background != null) target.background = null
                 return
             }
             val color = updated.barColor or android.graphics.Color.BLACK
-            if ((view.background as? ColorDrawable)?.color != color) view.setBackgroundColor(color)
+            if ((target.background as? ColorDrawable)?.color != color) target.setBackgroundColor(color)
         }
-        val listener = ThemeManager.OnThemeChangeListener { refresh(it) }
-        refresh(theme)
+        // The IME owns a live palette, including the user's swatch. Rebinding the raw
+        // preset on attach would overwrite its bar color every time the keyboard opens.
+        if (theme is Theme.Runtime) {
+            theme.bind(view, ::refresh)
+            return
+        }
+        val listener = ThemeManager.OnThemeChangeListener { refresh(view, it) }
+        refresh(view, theme)
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 ThemeManager.addOnChangedListener(listener)

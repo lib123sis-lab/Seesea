@@ -63,7 +63,6 @@
     <string name="keymap_pair">配置两种中文布局</string>
     <string name="keymap_wave">挥手</string>
     <string name="keymap_headphones">切换耳机</string>
-    <string name="keymap_character">角色外观</string>
     <string name="keymap_word">词</string>
     <string name="keymap_letter">返回字母键盘</string>
     <string name="keymap_more">更多</string>
@@ -75,8 +74,6 @@
     <string name="keymap_theme">主题</string>
     <string name="keymap_layout">布局</string>
     <string name="keymap_empty">未设置</string>
-    <string name="keymap_arrow_return">返回候选</string>
-    <string name="keymap_editor_shortcut">按键自定义</string>
     <string name="keymap_word_menu">候选菜单</string>
     <string name="keymap_up_left">向左上滑</string>
     <string name="keymap_up_right">向右上滑</string>

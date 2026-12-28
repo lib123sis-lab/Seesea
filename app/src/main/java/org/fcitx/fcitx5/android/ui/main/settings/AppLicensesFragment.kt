@@ -40,6 +40,8 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
             R.string.font_credit, "https://developer.huawei.com/consumer/cn/doc/doccenter-ux-design/font-0000001828772001"),
         Entry(R.string.photo_credits, R.string.theme, "theme/credits.txt",
             R.string.photo_credits, null),
+        Entry(R.string.key_sound_title, R.string.key_sound_license, "licenses/KeySounds.txt",
+            R.string.key_sound_license, "https://github.com/m1ckc3s/procedural-sounds"),
         Entry(
             R.string.keyboard_font_wenkai,
             R.string.keyboard_font_ofl,

@@ -1,7 +1,4 @@
 <resources>
-    <string name="keyboard_handwriting_finish_preedit">Finish the current input first</string>
-    <string name="keyboard_handwriting_switch_title">Switch to handwriting?</string>
-    <string name="keyboard_handwriting_switch_message">The uncommitted pinyin will be discarded; text already in the editor is kept.</string>
     <string name="ink_mode_keyboard">Keyboard handwriting</string>
     <string name="ink_mode_pad">Handwriting pad</string>
     <string name="ink_mode_typing">Typing only</string>

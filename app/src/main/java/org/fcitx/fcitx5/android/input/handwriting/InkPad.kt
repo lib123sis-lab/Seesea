@@ -43,7 +43,9 @@ internal class InkPad(
         val glass = ThemeManager.glassActive
         val padBackground = if (glass) ColorUtils.setAlphaComponent(theme.keyBackgroundColor, 108)
             else theme.keyBackgroundColor
-        paint.color = readableInk(theme.keyTextColor, padBackground, theme.keyboardColor)
+        // Only the theme's default ink needs contrast correction. Keep an explicit font color exact.
+        paint.color = ThemeManager.prefs.fontInk(Color.TRANSPARENT).takeUnless { it == Color.TRANSPARENT }
+            ?: readableInk(theme.keyTextColor, padBackground, theme.keyboardColor)
         background = if (glass || sharedSurface) null else GradientDrawable().apply {
             setColor(padBackground)
             cornerRadius = 16f * density

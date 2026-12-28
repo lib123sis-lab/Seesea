@@ -5,7 +5,6 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import android.content.Context
-import android.graphics.Rect
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
@@ -13,8 +12,9 @@ import androidx.annotation.CallSuper
 import androidx.annotation.DrawableRes
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.allViews
-import androidx.core.view.children
 import androidx.core.view.updateLayoutParams
+import androidx.core.widget.doAfterTextChanged
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.input.candidates.KeyTouchEvidence
 import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
@@ -52,13 +52,13 @@ import splitties.views.dsl.constraintlayout.topOfParent
 import splitties.views.dsl.core.add
 import timber.log.Timber
 import kotlin.math.absoluteValue
-import kotlin.math.roundToInt
 
 abstract class BaseKeyboard(
     context: Context,
     protected val theme: Theme,
     private val keyLayout: List<List<KeyDef>>,
-    private val customLayout: String? = null
+    private val customLayout: String? = null,
+    private val editingKeys: Boolean = false
 ) : ConstraintLayout(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -79,6 +79,38 @@ abstract class BaseKeyboard(
         private var directMeasurementEnabled = true
         private var fractions = FloatArray(0)
         private var edges = IntArray(0)
+        private var starts = IntArray(0)
+        private var ends = IntArray(0)
+        private var splitLayout = false
+        var split = false
+        var spaceIndex = -1
+
+        private fun measureSplit(width: Int, heightSpec: Int): Boolean {
+            if (childCount < 2 || width <= 0) return false
+            if (starts.size != childCount) {
+                starts = IntArray(childCount)
+                ends = IntArray(childCount)
+            }
+            if (fractions.size != childCount) {
+                fractions = FloatArray(childCount)
+                edges = IntArray(childCount + 1)
+            }
+            for (i in 0 until childCount) {
+                val key = getChildAt(i)
+                fractions[i] = if (key.visibility == GONE) -1f
+                    else (key.layoutParams as LayoutParams).matchConstraintPercentWidth
+            }
+            val inset = (layoutParams as? MarginLayoutParams)?.marginStart?.coerceAtLeast(0) ?: 0
+            if (!SplitRowGeometry.place(width, inset, resources.displayMetrics.density,
+                    fractions, spaceIndex, starts, ends)) return false
+            for (i in 0 until childCount) {
+                val key = getChildAt(i)
+                if (key.visibility != GONE)
+                    key.measure(MeasureSpec.makeMeasureSpec(ends[i] - starts[i], MeasureSpec.EXACTLY), heightSpec)
+            }
+            setMeasuredDimension(width, MeasureSpec.getSize(heightSpec))
+            return true
+        }
 
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -103,8 +135,15 @@ abstract class BaseKeyboard(
                 setMeasuredDimension(0, MeasureSpec.getSize(heightMeasureSpec))
                 return
             }
-            val restoreConstraints = deferredMeasure || useDirectLayout
+            val restoreConstraints = deferredMeasure || useDirectLayout || splitLayout
             deferredMeasure = false
+            splitLayout = split && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY &&
+                MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY &&
+                measureSplit(MeasureSpec.getSize(widthMeasureSpec), heightMeasureSpec)
+            if (splitLayout) {
+                useDirectLayout = false
+                return
+            }
             useDirectLayout = directMeasurementEnabled &&
                 MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY &&
                 MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY &&
@@ -158,7 +197,9 @@ abstract class BaseKeyboard(
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             if (deferredMeasure && left == right) return
-            if (useDirectLayout) {
+            if (splitLayout) {
+                for (i in 0 until childCount) getChildAt(i).layout(starts[i], 0, ends[i], bottom - top)
+            } else if (useDirectLayout) {
                 for (i in 0 until childCount) getChildAt(i).layout(edges[i], 0, edges[i + 1], bottom - top)
             } else {
                 super.onLayout(changed, left, top, right, bottom)
@@ -186,7 +227,6 @@ abstract class BaseKeyboard(
     // a rather large threshold effectively disables swipe of the direction
     private val disabledSwipeThreshold = dp(800f)
 
-    private val bounds = Rect()
     protected val keyRows: List<ConstraintLayout>
 
     /** 底排顶边相对于键盘的纵坐标，也是上方手写区的高度。 */
@@ -300,6 +340,62 @@ abstract class BaseKeyboard(
         }
     }
 
+    private var stopLayoutObservation: (() -> Unit)? = null
+    private var secondSpace: TextKeyView? = null
+    private var spaceWatcher: android.text.TextWatcher? = null
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        stopLayoutObservation = if (editingKeys) CompactKeyboard.observe(::updateSplit)
+            else CompactKeyboard.observeSplit(::updateSplit)
+        updateSplit()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopLayoutObservation?.invoke()
+        stopLayoutObservation = null
+        super.onDetachedFromWindow()
+    }
+
+    protected open fun bindSecondSpace(view: TextKeyView) = Unit
+
+    private fun updateSplit() {
+        val split = if (editingKeys) CompactKeyboard.mode() == CompactKeyboard.Mode.HANDED
+            else CompactKeyboard.splitActive
+        keyRows.forEachIndexed { index, layout ->
+            val row = layout as KeyRow
+            if (row.split == split) return@forEachIndexed
+            row.split = split
+            val slot = keyLayout[index].indexOfFirst { it is SpaceKey }
+            if (slot >= 0) {
+                val first = row.getChildAt(slot) as TextKeyView
+                if (split) {
+                    // Append so original child indices and custom bindings remain stable.
+                    val other = createKeyView(keyLayout[index][slot]) as TextKeyView
+                    other.id = org.fcitx.fcitx5.android.R.id.button_space_right
+                    other.mainText.text = first.mainText.text
+                    other.contentDescription = first.contentDescription
+                    spaceWatcher = first.mainText.doAfterTextChanged {
+                        other.mainText.text = it?.toString().orEmpty()
+                        other.contentDescription = first.contentDescription
+                    }
+                    secondSpace = other
+                    row.spaceIndex = slot
+                    row.addView(other, LayoutParams(0, 0))
+                    if (editingKeys) bindSecondSpace(other)
+                } else {
+                    spaceWatcher?.let { first.mainText.removeTextChangedListener(it) }
+                    spaceWatcher = null
+                    secondSpace?.let { row.removeView(it) }
+                    secondSpace = null
+                    row.spaceIndex = -1
+                }
+            }
+            row.forceLayout()
+            row.requestLayout()
+        }
+    }
+
     private fun createKeyView(def: KeyDef): KeyView {
         val keyRef = customLayout?.let { layout ->
             KeyCustomizer.keyId(def, layout)?.let { KeyRef(layout, it) }
@@ -375,6 +471,7 @@ abstract class BaseKeyboard(
                 }
             }
             installKeyBehaviors(this, def, changes)
+            if (!editingKeys && keyRef != null) applyKeyMode(KeyBindings.handleMode(context, keyRef))
         }
     }
 
@@ -404,6 +501,7 @@ abstract class BaseKeyboard(
                 view.setOnLongClickListener(null)
                 installKeyBehaviors(view, def, changes)
                 view.bindShortcutDisplay(key, changes)
+                if (!editingKeys) view.applyKeyMode(KeyBindings.handleMode(context, key))
                 if (pending.isEmpty()) return true
             }
         }
@@ -500,7 +598,7 @@ abstract class BaseKeyboard(
                             view as KeyView
                             when (event.type) {
                                 GestureType.Move -> {
-                                    onPopupChangeFocus(view.id, event.x, event.y)
+                                    onPopupChangeFocus(view, event.x, event.y)
                                 }
                                 GestureType.Up -> {
                                     onPopupTrigger(view.id)
@@ -525,7 +623,7 @@ abstract class BaseKeyboard(
                             view as KeyView
                             when (event.type) {
                                 GestureType.Move -> {
-                                    onPopupChangeFocus(view.id, event.x, event.y)
+                                    onPopupChangeFocus(view, event.x, event.y)
                                 }
                                 GestureType.Up -> {
                                     onPopupTrigger(view.id)
@@ -590,28 +688,14 @@ abstract class BaseKeyboard(
         }
     }
 
-    private val windowTouchLocation = IntArray(2)
+    /** Callers supply local keyboard coordinates, as Android does for dispatchTouchEvent. */
+    internal fun handwritingKeyAt(x: Float, y: Float): KeyView? =
+        (findTargetChild(x, y) as? KeyView)?.takeIf { it.isEnabled && it.isShown }
 
-    private fun refreshWindowTouchBounds() {
-        // A floating/multi-window IME can move without an onSizeChanged callback.
-        getLocationInWindow(windowTouchLocation)
-        val x = windowTouchLocation[0]
-        val y = windowTouchLocation[1]
-        bounds.set(x, y, x + width, y + height)
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        refreshWindowTouchBounds()
-    }
-
-    internal fun handwritingTapTarget(x: Float, y: Float): View? {
-        refreshWindowTouchBounds()
-        val key = findTargetChild(x, y) as? KeyView ?: return null
-        return key.takeIf {
-            it.isEnabled && (it.id == org.fcitx.fcitx5.android.R.id.button_backspace || it.parent === keyRows.lastOrNull())
+    internal fun handwritingTapTarget(x: Float, y: Float): View? =
+        handwritingKeyAt(x, y)?.takeIf {
+            it.id == org.fcitx.fcitx5.android.R.id.button_backspace || it.parent === keyRows.lastOrNull()
         }
-    }
 
     private fun findTargetChild(x: Float, y: Float): View? {
         // Ignore unmeasured keyboard and touches outside the current resized bounds.
@@ -620,23 +704,26 @@ abstract class BaseKeyboard(
         // key rows; let them receive the touch instead of dropping it.
         for (i in 0 until childCount) {
             val child = getChildAt(i)
-            if (keyRows.any { it === child }) continue
-            if (x >= child.left && x < child.right && y >= child.top && y < child.bottom) {
-                return child
-            }
+            if (child is KeyRow || child.visibility != VISIBLE) continue
+            if (child.containsLocalPoint(x, y)) return child
         }
         val rowIndex = KeyboardHitTest.rowAt(y, height, keyRows.size)
         val row = keyRows.getOrNull(rowIndex) ?: return null
-        val x1 = x.roundToInt() + bounds.left
-        val y1 = y.roundToInt() + bounds.top
-        return row.children.find {
-            if (it is KeyView) {
-                // Cached absolute key bounds may be stale after moving a floating window.
-                it.updateBounds()
-                it.bounds.contains(x1, y1)
-            } else false
+        // The parent has already inverted the deck transform. Keep hit tests in the
+        // same coordinate space, including the expanded tap area on the end keys.
+        val hitRow = if (row.containsLocalPoint(x, y)) row
+            else keyRows.firstOrNull { it.containsLocalPoint(x, y) } ?: return null
+        val rowX = x - hitRow.x
+        val rowY = y - hitRow.y
+        for (i in 0 until hitRow.childCount) {
+            val key = hitRow.getChildAt(i)
+            if (key is KeyView && key.visibility == VISIBLE && key.containsLocalPoint(rowX, rowY)) return key
         }
+        return null
     }
+
+    private fun View.containsLocalPoint(px: Float, py: Float): Boolean =
+        px >= x && px < x + width && py >= y && py < y + height
 
     private fun transformMotionEventToChild(
         child: View,
@@ -646,8 +733,9 @@ abstract class BaseKeyboard(
     ): MotionEvent {
         // Side columns are direct children. Deliver their own coordinates and pointer
         // action, just as for keys nested inside a row.
-        val childX = event.getX(pointerIndex) - (if (child is KeyView) child.bounds.left - bounds.left else child.left)
-        val childY = event.getY(pointerIndex) - (if (child is KeyView) child.bounds.top - bounds.top else child.top)
+        val row = child.parent as? KeyRow
+        val childX = event.getX(pointerIndex) - (row?.x ?: 0f) - child.x
+        val childY = event.getY(pointerIndex) - (row?.y ?: 0f) - child.y
         return MotionEvent.obtain(
             event.downTime, event.eventTime, action,
             childX, childY, event.getPressure(pointerIndex), event.getSize(pointerIndex),
@@ -702,7 +790,6 @@ abstract class BaseKeyboard(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN && touchTarget.isNotEmpty()) cancelPointers(event)
-                refreshWindowTouchBounds()
                 val target = findTargetChild(event.getX(i), event.getY(i))
                     ?: return event.actionMasked == MotionEvent.ACTION_POINTER_DOWN
                 // A key view owns one gesture. Finish a repeated letter before reusing the view,
@@ -751,8 +838,8 @@ abstract class BaseKeyboard(
         popupActionListener?.onPopupAction(action)
     }
 
-    private fun onPopupChangeFocus(viewId: Int, x: Float, y: Float): Boolean {
-        val changeFocusAction = PopupAction.ChangeFocusAction(viewId, x, y)
+    private fun onPopupChangeFocus(view: KeyView, x: Float, y: Float): Boolean {
+        val changeFocusAction = view.popupFocus(x, y)
         popupActionListener?.onPopupAction(changeFocusAction)
         return changeFocusAction.outResult
     }

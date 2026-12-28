@@ -10,26 +10,14 @@ import android.content.Context
  */
 object NineKeyPrefs {
     private const val FILE = "input-tools"
-    private const val KEY_SENTENCE_CANDIDATES = "nine_key_sentence_candidates"
-    private const val KEY_DEFER_PREWARM = "nine_key_deferred_prewarm"
-    private const val KEY_DIRECT_DIGITS = "nine_key_direct_digits"
-    private const val KEY_FUZZY = "nine_key_fuzzy"
-    private const val KEY_SIDE_COLUMN_MODE = "nine_key_side_column_mode"
-    private const val KEY_SHARDED_ALL = "nine_key_sharded_all"
-    private const val KEY_SPLIT_ALTERNATIVES = "nine_key_split_alternatives"
-    private const val KEY_EXPANDED_DENSITY = "nine_key_expanded_density"
-    private const val KEY_DP_SENTENCES = "nine_key_dp_sentences"
-
-    /** S4-5: expanded grid density, applied immediately by [ExpandedCandidateLayout.applyDensity]. */
-    enum class ExpandedDensity(val value: String, val columns: Int, val rowHeightDp: Int) {
-        COMFORTABLE("comfortable", 3, 44),
-        COMPACT("compact", 4, 36);
-
-        companion object {
-            fun from(raw: String?): ExpandedDensity =
-                values().firstOrNull { it.value == raw } ?: COMFORTABLE
-        }
-    }
+    internal const val KEY_SENTENCE_CANDIDATES = "nine_key_sentence_candidates"
+    internal const val KEY_DEFER_PREWARM = "nine_key_deferred_prewarm"
+    internal const val KEY_DIRECT_DIGITS = "nine_key_direct_digits"
+    internal const val KEY_FUZZY = "nine_key_fuzzy"
+    internal const val KEY_SIDE_COLUMN_MODE = "nine_key_side_column_mode"
+    internal const val KEY_SHARDED_ALL = "nine_key_sharded_all"
+    internal const val KEY_SPLIT_ALTERNATIVES = "nine_key_split_alternatives"
+    internal const val KEY_DP_SENTENCES = "nine_key_dp_sentences"
 
     /** J: what the left column shows while composing. */
     enum class SideColumnMode(val value: String) {
@@ -63,9 +51,6 @@ object NineKeyPrefs {
 
     @Volatile
     private var dpSentencesCache: Boolean? = null
-
-    @Volatile
-    private var expandedDensityCache: ExpandedDensity? = null
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -131,16 +116,6 @@ object NineKeyPrefs {
         prefs(context).edit().putBoolean(KEY_DP_SENTENCES, enabled).apply()
     }
 
-    fun expandedDensity(context: Context): ExpandedDensity =
-        expandedDensityCache ?: ExpandedDensity.from(
-            prefs(context).getString(KEY_EXPANDED_DENSITY, null)
-        ).also { expandedDensityCache = it }
-
-    fun setExpandedDensity(context: Context, density: ExpandedDensity) {
-        expandedDensityCache = density
-        prefs(context).edit().putString(KEY_EXPANDED_DENSITY, density.value).apply()
-    }
-
     fun setDeferPrewarm(context: Context, enabled: Boolean) {
         deferPrewarmCache = enabled
         prefs(context).edit().putBoolean(KEY_DEFER_PREWARM, enabled).apply()
@@ -186,6 +161,17 @@ object NineKeyPrefs {
      */
     @Volatile
     private var sideColumnModeCache: SideColumnMode? = null
+
+    internal fun invalidateAfterRestore() {
+        sentenceCandidatesCache = null
+        deferPrewarmCache = null
+        directDigitsCache = null
+        fuzzyCache = null
+        shardedAllCache = null
+        splitAlternativesCache = null
+        dpSentencesCache = null
+        sideColumnModeCache = null
+    }
 
     fun sideColumnMode(context: Context): SideColumnMode =
         sideColumnModeCache ?: SideColumnMode.from(

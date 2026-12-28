@@ -18,16 +18,15 @@ package org.fcitx.fcitx5.android.input.candidates.expanded
 
 import kotlin.math.roundToInt
 
-/**
- * Pure layout arithmetic for the expanded candidate grid.
- *
- * The former "分层折叠" (grouped candidates) switch has been removed, so only the row-height
- * helper is left here.
- */
+/** Short words fit four to a row. Longer labels can span multiple cells. */
 internal object ExpandedCandidateLayoutLogic {
-    fun columns(density: org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs.ExpandedDensity): Int =
-        density.columns
+    private const val BASE_ROW_DP = 36
 
-    fun rowHeightPx(rowHeightDp: Int, density: Float): Int =
-        (rowHeightDp * density).roundToInt()
+    fun minimumRowHeightPx(displayDensity: Float, contentHeightPx: Int): Int =
+        maxOf(1, (BASE_ROW_DP * displayDensity).roundToInt(), contentHeightPx)
+
+    fun fittedRowHeightPx(heightPx: Int, minimumPx: Int): Int {
+        val rows = (heightPx / minimumPx).coerceAtLeast(1)
+        return (heightPx / rows).coerceAtLeast(minimumPx)
+    }
 }

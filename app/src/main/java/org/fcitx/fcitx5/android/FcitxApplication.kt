@@ -215,9 +215,6 @@ class FcitxApplication : Application() {
         startupPhase("context-and-logging")
 
         org.fcitx.fcitx5.android.data.prefs.V060RequestedDefaults.applyAppearance(sharedPrefs)
-        // Single-place preference migrations; runs once per schema version, idempotent and
-        // failure-retrying. Keep this before AppPrefs.init so defaults exist when prefs are read.
-        org.fcitx.fcitx5.android.data.prefs.PrefsMigrator.run(sharedPrefs)
         AppPrefs.init(sharedPrefs)
         org.fcitx.fcitx5.android.input.candidates.HiddenCandidates.initialize(sharedPrefs)
         org.fcitx.fcitx5.android.input.candidates.HiddenCandidates.suggestEmoji =

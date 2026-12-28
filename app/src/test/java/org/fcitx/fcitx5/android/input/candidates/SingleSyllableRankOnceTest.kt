@@ -5,6 +5,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SingleSyllableRankOnceTest {
+    @Test fun bundledInitialsAndExactRowsHaveTheSameWinnersAsFullStableSorting() {
+        val table = java.io.File("src/main/assets/pinyin/syllable-chars.tsv")
+            .useLines { SyllableCharIndex.parseTable(it) }
+        val index = SyllableCharIndex(table)
+        fun score(word: String) = (word.hashCode() % 101).toFloat()
+        check(table.getValue("ji").size > 300)
+        for (letter in 'a'..'z') {
+            val key = letter.toString()
+            val row = table.filterKeys { it.startsWith(key) }.values.flatten().distinct()
+            val expected = row.sortedByDescending(::score).take(6)
+            assertEquals(key, expected, index.prefixChars(key, 6, ::score))
+        }
+        for ((key, row) in table) {
+            val expected = row.sortedByDescending(::score).take(24)
+            assertEquals(key, expected, index.chars(key, 24, ::score))
+        }
+    }
+
     @Test fun stableOrderAndAtMostOneScorePerCharacter() {
         val chars = linkedSetOf("甲", "乙", "丙", "丁", "戊", "己", "庚", "辛")
         val weights = listOf(0f, -0f, -7f, -7f, Float.NaN, Float.POSITIVE_INFINITY, 0f, Float.NEGATIVE_INFINITY)
@@ -19,6 +37,17 @@ class SingleSyllableRankOnceTest {
             assertEquals(expected, actual)
             assertEquals(chars.associateWith { 1 }, calls)
         }
+    }
+
+    @Test fun largeInitialPoolsKeepTheBestLateMatchesWithoutReorderingTies() {
+        val pool = (0 until 2545).map { it.toString() }
+        val index = SyllableCharIndex(mapOf("ji" to pool.take(1400), "jia" to pool.drop(1200), "yi" to listOf("一")))
+        var calls = 0
+        fun weight(word: String) = (word.toInt() % 577).toFloat()
+        val expected = pool.sortedByDescending(::weight).take(6)
+        assertEquals(expected, index.prefixChars("j", 6) { calls++; weight(it) })
+        assertEquals(pool.size, calls)
+        assertEquals(expected, index.prefixChars("j", 6) { error("cache miss") })
     }
 
     @Test fun emptyAndSingleElementAvoidScorer() {

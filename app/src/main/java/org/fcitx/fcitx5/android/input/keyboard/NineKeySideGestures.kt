@@ -36,18 +36,18 @@ internal class NineKeySideGestures(
         view.setOnTouchListener { touched, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downY = event.rawY
+                    downY = event.y
                     downAt = SystemClock.uptimeMillis()
                     swipeConsumed = false
                     false
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    if (!swipeConsumed && abs(event.rawY - downY) > threshold) {
+                    if (!swipeConsumed && abs(event.y - downY) > threshold) {
                         swipeConsumed = true
                         touched.isPressed = false
                         touched.cancelLongPress()
-                        val delta = if (event.rawY > downY) 1 else -1
+                        val delta = if (event.y > downY) 1 else -1
                         if (segmentSwipe) {
                             moveSegmentation(delta)
                         } else if (delta > 0) {
@@ -88,7 +88,8 @@ internal class NineKeySideGestures(
         val syllableTaps = targets()
         if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.x >= host.width - edgeDragWidth) {
             resizing = true
-            resizeStartX = ev.rawX
+            // Both direct and forwarded touches use the column's local, unscaled dp grid.
+            resizeStartX = ev.x
             resizeStartWidth = widthDp()
             return true
         }
@@ -146,7 +147,7 @@ internal class NineKeySideGestures(
         if (!resizing) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                val deltaDp = ((ev.rawX - resizeStartX) / host.resources.displayMetrics.density).toInt()
+                val deltaDp = ((ev.x - resizeStartX) / host.resources.displayMetrics.density).toInt()
                 resize(resizeStartWidth + deltaDp)
             }
 

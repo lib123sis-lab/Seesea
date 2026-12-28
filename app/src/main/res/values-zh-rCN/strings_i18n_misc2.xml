@@ -15,8 +15,6 @@
     <string name="i18n_m2_bar_send_code_desc">选择接收验证码的设备</string>
     <string name="i18n_m2_bar_fill_code">填入\n验证码</string>
     <string name="i18n_m2_bar_fill_code_desc">在当前输入框填入验证码</string>
-    <string name="i18n_m2_bar_character_desc">角色：点按或双击互动，长按切换主题</string>
-    <string name="i18n_m2_bar_theme_failed">主题选项打开失败，请在输入法设置中调整</string>
     <string name="i18n_m2_bar_send_failed">无法分享剪贴板内容，请重新复制后再试。</string>
     <string name="i18n_m2_mode_handwriting_disabled">手写识别已停用，请在语言与输入中启用。</string>
     <string name="i18n_m2_mode_engine_unavailable">输入引擎不可用：%1$s</string>
@@ -34,7 +32,7 @@
     <string name="i18n_m2_toolbar_calculator">计算器</string>
     <string name="i18n_m2_toolbar_more">更多</string>
     <string name="i18n_m2_toolbar_voice">语音</string>
-    <string name="i18n_m2_toolbar_layout">键盘布局</string>
+    <string name="i18n_m2_toolbar_layout">中文键盘切换</string>
     <string name="i18n_m2_toolbar_handwriting">手写</string>
     <string name="i18n_m2_toolbar_manager">工具栏管理</string>
     <string name="i18n_m2_toolbar_main_toolbar">主工具栏</string>

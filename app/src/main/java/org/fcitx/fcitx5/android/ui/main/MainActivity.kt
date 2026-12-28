@@ -190,7 +190,7 @@ class MainActivity : AppCompatActivity() {
         }
         val imeVisible = isImeVisible()
         if (::binding.isInitialized && (battleCatSettingsStyle(dark) != appliedCharacterStyle ||
-                appliedPalette != SettingsPalette.resolve(ThemeManager.activeTheme, dark, SettingsPalette.isTablet(this)))) {
+                appliedPalette != SettingsPalette.saved(this, ThemeManager.activeTheme, dark))) {
             if (imeVisible) {
                 // The IME theme picker previews themes while the keyboard is up. Recreating the
                 // activity here would hide the IME and dismiss the picker, so defer it until the
@@ -235,8 +235,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        appliedPalette = SettingsPalette.resolve(ThemeManager.activeTheme,
-            delegate.localNightMode == AppCompatDelegate.MODE_NIGHT_YES, SettingsPalette.isTablet(this)).also {
+        appliedPalette = SettingsPalette.saved(this, ThemeManager.activeTheme,
+            delegate.localNightMode == AppCompatDelegate.MODE_NIGHT_YES).also {
             it.applyTo(this, appliedCharacterStyle)
         }
         enableEdgeToEdge()

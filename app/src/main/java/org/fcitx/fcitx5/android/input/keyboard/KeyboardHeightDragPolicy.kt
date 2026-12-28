@@ -20,6 +20,28 @@ import kotlin.math.roundToInt
  * one pixel, regardless of the current multiplier.
  */
 object KeyboardHeightDragPolicy {
+    // Glass shares the seam between the bar and the keys. Keep the same vertical
+    // target, but restrict overlap to the centre so edge keys remain tappable.
+    const val TOUCH_HEIGHT_DP = 10
+    const val GLASS_TARGET_WIDTH_DP = 88
+    const val PILL_HEIGHT_DP = 3
+
+    /** Reserve no layout space. Only vertical movement from the inner top edge may resize. */
+    enum class EdgeIntent { WAIT, PASS, RESIZE }
+
+    fun edgeIntent(dx: Float, dy: Float, slop: Int, heldMs: Long, holdTimeoutMs: Long): EdgeIntent {
+        if (!dx.isFinite() || !dy.isFinite() || heldMs >= holdTimeoutMs) return EdgeIntent.PASS
+        val x = kotlin.math.abs(dx)
+        val y = kotlin.math.abs(dy)
+        if (maxOf(x, y) < slop) return EdgeIntent.WAIT
+        return if (y > x * 1.25f) EdgeIntent.RESIZE else EdgeIntent.PASS
+    }
+
+    fun stripHeightPx(glass: Boolean, touchHeightPx: Int) = if (glass) 0 else touchHeightPx
+
+    fun stripTopPx(glass: Boolean, touchHeightPx: Int) =
+        (stripHeightPx(glass, touchHeightPx) - touchHeightPx) / 2
+
     /** Shortest keyboard: 60% of the computed height. */
     const val MIN_RATIO = 0.6f
 

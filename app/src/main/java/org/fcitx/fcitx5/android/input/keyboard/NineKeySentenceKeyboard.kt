@@ -36,7 +36,7 @@ import org.fcitx.fcitx5.android.data.lm.WordBigramProvider
 import org.fcitx.fcitx5.android.data.ranking.ContextScorer
 import org.fcitx.fcitx5.android.data.ranking.ContextScorerLoader
 import org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
+import org.fcitx.fcitx5.android.data.prefs.CandidateEnhancements
 import org.fcitx.fcitx5.android.input.candidates.expanded.window.BaseExpandedCandidateWindow
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLearnedWords
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
@@ -120,12 +120,6 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
          */
         private const val SEGMENT_MEMO_CAPACITY = 8
         private const val CANDIDATE_MEMO_CAPACITY = 8
-
-        /**
-         * P：超过这个位数只喂侧栏首行。每多一行都要查一次候选数并读一次锁定偏好，而长串连打
-         * 时这一列用户根本来不及看；展开窗仍然能拿到完整分行。
-         */
-        private const val SIDE_COLUMN_ROW_DIGITS = 8
 
         /** 用户反馈 ②：整串同一个键（www/xxx/ttt）至少三位才按「重复音节」解释。 */
         private const val MIN_REPEATED_RUN_DIGITS = 3
@@ -564,11 +558,15 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     }
 
     override fun onAction(action: KeyAction, source: KeyActionListener.Source) {
-        // A binding may also come from the toolbar. Let the same handler decide whether
-        // to keep the reading (undo, empty clipboard), finish it or discard it.
-        if (action is KeyAction.ToolAction && action.id.startsWith("edit:")) {
-            super.onAction(action, source)
-            return
+        // The controller must see the raw digits before a switch. Opening or cancelling
+        // the picker and selecting a disabled or already active mode leave them intact.
+        when (action) {
+            is KeyAction.ToolAction, KeyAction.HandwritingAction, KeyAction.ShowInputMethodPickerAction,
+            KeyAction.LangSwitchShortAction, KeyAction.LangSwitchLongAction, KeyAction.LangSwitchAction -> {
+                super.onAction(action, source)
+                return
+            }
+            else -> Unit
         }
         // A commit can arrive before Choreographer has shown the last digit.
         if (digitPublishScheduled && (action is KeyAction.ToggleExpandAction ||
@@ -595,13 +593,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             onToggleExpand?.invoke()
             return
         }
+        val backspace = action is KeyAction.SymAction && action.sym.sym == FcitxKeyMapping.FcitxKey_BackSpace
+        if (!backspace) undo.clear()
         if (action is KeyAction.NineKeyAction) sentenceDpPrewarmer.cancelPending()
-        // M-23：长按地球键只是打开「更改键盘」面板，不是组合边界。面板的取消、点外、
-        // 返回和选当前项都必须保持本地数字串、候选和引擎组合原样，不能在这里清掉。
-        if (action is KeyAction.LangSwitchLongAction) {
-            super.onAction(action, source)
-            return
-        }
         // PLAN3 #13: a digit in direct mode becomes literal text, never an engine composition.
         if (action is KeyAction.NineKeyAction && NineKeyPrefs.directDigits(context)) {
             session.clear()
@@ -658,8 +652,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 pickedReading = sideReading?.syllables?.joinToString("")
                 localSyllableOverride = null
             }
-            action is KeyAction.SymAction &&
-                action.sym.sym == FcitxKeyMapping.FcitxKey_BackSpace -> {
+            backspace -> {
                 // 用户反馈 ⑤：有音节高亮时 ⌫ = 退出编辑态，不删音节、不动 preedit。
                 if (NineKeySyllableEditor.activeIndex >= 0) {
                     Timber.d(
@@ -763,10 +756,6 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     }
 
     /**
-     * T2: with one digit typed, the strip offers characters whose pinyin starts with the first
-     * letter of that key (ABC → a), or with the letter the user picked in the left column.
-     */
-    /**
      * The base reading of a candidate: word pinyin comes from the full-pinyin table, a single
      * character from the lazily loaded handwriting table (which is also what tells 毒 from 夫
      * even though both live under the `38` key).
@@ -805,46 +794,21 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         return NineKeyReading.initials(reading)
     }
 
-    /** Answers for one tapped syllable in the left column (`du` -> 毒/读/度/独/督). */
+    /** Single-syllable character sources are loaded only for a matching explicit split. */
     private fun readingAwareCandidates(
         candidates: List<String>,
         buffer: String,
-        readingForFilter: (String) -> String?,
+        fullReading: (String) -> String?,
     ): List<String> {
         val picked = pickedSegmentation ?: return candidates
-        val reading = picked.syllables.firstOrNull()?.takeIf { it.isNotBlank() } ?: return candidates
-        // 清单 2：多音节切分（mr = mo ren）只做词过滤；单字只对该长度 1 的切分有意义，
-        // 否则会把被 initials 过滤掉的单字重新塞回候选，绕开左列选择。
-        val exactSingle = NineKeyExactReading.eligible(buffer, reading, picked.syllables.size, NineKeyCandidateRules::encodeDigits)
-        val exact = if (exactSingle) SingleSyllableChars.exactCharactersIfReady(reading)?.toHashSet() else null
-        val ranked = NineKeyLocalCandidates.exactReadingExtra.value
-            ?.takeIf { it.code == buffer && it.reading == reading }?.words.orEmpty()
-        val readingChars = if (exactSingle) {
-            val hidden = hiddenWords()
-            (NineKeyCharacters.current()?.entries(buffer).orEmpty() + ranked).asSequence()
-                .distinct()
-                .filter { it !in hidden && NineKeyExactReading.matchesCharacter(it, reading, exact, readingOf(it)) }
-                .take(8)
-                .toList()
-        } else {
-            emptyList()
+        return NineKeyReadingSelection.filter(buffer, picked.syllables, candidates, fullReading, ::readingOf) { reading ->
+            val exact = SingleSyllableChars.exactCharactersIfReady(reading)?.toHashSet()
+            val ranked = NineKeyLocalCandidates.exactReadingExtra.value
+                ?.takeIf { it.code == buffer && it.reading == reading }?.words.orEmpty()
+            NineKeyReadingSelection.Characters(
+                exact, NineKeyCharacters.current()?.entries(buffer).orEmpty() + ranked, hiddenWords()
+            )
         }
-        val matched = ArrayList<String>(candidates.size)
-        val unknown = ArrayList<String>(candidates.size)
-        for (word in candidates) {
-            if (exactSingle && word.codePointCount(0, word.length) == 1) {
-                if (NineKeyExactReading.matchesCharacter(word, reading, exact, readingOf(word))) matched += word
-                continue
-            }
-            val candidateReading = readingForFilter(word)
-            when {
-                candidateReading == null -> unknown += word
-                NineKeyInitialsFilter.matchesSegmentation(candidateReading, picked.syllables) -> matched += word
-                // Unindexed words are a last resort only when no spelling can be verified.
-            }
-        }
-        if (readingChars.isEmpty() && matched.isEmpty()) return unknown
-        return (readingChars + matched).distinct()
     }
 
     private fun loadCharReadings(): Map<Char, String> {
@@ -895,9 +859,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
      * 文件与键，避免两套键盘的开关行为不一致。
      */
     private fun readContextScoringPref(): Boolean = runCatching {
-        val prefs = context.getSharedPreferences(CandidateChipDensity.PREF_FILE, Context.MODE_PRIVATE)
-        CandidateChipDensity.contextScoringEnabled(
-            prefs.getBoolean(CandidateChipDensity.PREF_CONTEXT_SCORING, true)
+        val prefs = context.getSharedPreferences(CandidateEnhancements.PREF_FILE, Context.MODE_PRIVATE)
+        CandidateEnhancements.contextScoringEnabled(
+            prefs.getBoolean(CandidateEnhancements.PREF_CONTEXT_SCORING, true)
         )
     }.getOrDefault(true)
 
@@ -983,20 +947,6 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         lexicon.full.appendPrefix(buffer, words, pinyins, 1)
         val pinyin = pinyins.firstOrNull() ?: return null
         return lexicon.full.partialHint(buffer, pinyin).takeIf { it.isNotEmpty() }
-    }
-
-    /** The selected segmentation first; the remaining beams keep the DP order. */
-    private fun orderedSegmentations(
-        source: List<NineKeySegmenter.Segmentation>,
-    ): List<NineKeySegmenter.Segmentation> {
-        if (source.isEmpty()) return emptyList()
-        val index = selectedSegmentation.coerceIn(0, source.lastIndex)
-        return buildList(source.size) {
-            add(source[index])
-            source.forEachIndexed { i, segmentation ->
-                if (i != index) add(segmentation)
-            }
-        }
     }
 
     private fun selectSegmentation(index: Int) {
@@ -1187,7 +1137,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         localSyllableOverride = null
         invalidateCandidateMemo()
         // Same undo arm as the keyboard Backspace: the last digit of a run is recoverable once.
-        if (session.isEmpty) undo.remember(before, SystemClock.uptimeMillis())
+        if (session.isEmpty) undo.rememberDeletion(before, SystemClock.uptimeMillis())
         publishLocalCandidates(forceSideColumn = true)
         return true
     }
@@ -1524,19 +1474,8 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         ) {
             segmentations = segmentations + restoredSplit
         }
-        // #1/#2: the letters a mixed run stands for are derived from the words it produced, not
-        // from a single representative letter per key and not from the raw digits.
-        val ordered = NineKeySegmenter.preferAbbreviations(orderedSegmentations(segmentations))
-        // #2: the left column keeps the DP order; selecting a row only highlights it.
-        val displayOrder = NineKeySegmenter.preferAbbreviations(segmentations)
-        // B：左列点选 `gan ba` / `hao ba` 之后必须按该拼音重算，而不是只过滤上一轮的池 —— 把那
-        // 一行挪到取词顺序的最前面，取词本身就会按它的音节重新出词，过滤只作为附加收窄。
-        val pickedSeg = pickedSegmentation?.takeIf { it in segmentations }
-        val orderedForPicks = if (pickedSeg != null) {
-            listOf(pickedSeg) + ordered.filterNot { it == pickedSeg }
-        } else {
-            ordered
-        }
+        val splitRecall = NineKeySplitChoices.Recall(segmentations, selectedSegmentation, restoredSplit)
+        val pickedSeg = splitRecall.picked
         val lexicon = NineKeyLexicon.current()
         // 卡顿整改：重复串提示只在 pure-repeat 时才会用到读音，但仍统一走 [readingCache]，
         // 保证同一帧里同一个词只查一次表。
@@ -1551,7 +1490,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                     NineKeyLocalProbe.start(imeService()?.currentInputEditorInfo?.packageName)
                 } else null
                 try {
-                    cachedLocalCandidates(buffer, orderedForPicks, lexicon, probe)
+                    cachedLocalCandidates(buffer, splitRecall.splits, lexicon, probe)
                 } finally {
                     probe?.finish()
                 }
@@ -1761,27 +1700,10 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             UserCandidateRanker.get(context).learnedInitials(buffer, commonIndex.initialWords(buffer), hiddenWords())
         } else emptyList()
         val familiar = if (unpersonalized.exact.isEmpty()) learnedShortcuts.take(3) else emptyList()
-        val common = if (familiar.isEmpty()) unpersonalized else unpersonalized.copy(
-            abbreviated = (familiar + unpersonalized.abbreviated).distinct(),
-            priorityInitials = (familiar + unpersonalized.priorityInitials).distinct()
+        val common = NineKeySpellingMerge.withFamiliarInitials(unpersonalized, familiar)
+        val mergedWords = NineKeySpellingMerge.merge(
+            buffer, stripWords, common, learnedLeader, wholeLeader, fullReading
         )
-        // A full first syllable plus initials outranks a long chain of single-letter guesses.
-        // Do not replace a real full reading, a personal selection, or an ambiguous short code.
-        val preferMixed = buffer.length >= 5 && wholeLeader == null &&
-            common.abbreviated.singleOrNull()?.length?.let { it < buffer.length } == true &&
-            stripWords.firstOrNull()?.length?.let { it >= buffer.length } == true
-        // Keep real completions ahead of spelling corrections without losing alternate readings.
-        val strongSpelling = buffer.length >= 5 && common.exact.isNotEmpty()
-        val completions = if (strongSpelling) stripWords.filter { word ->
-            word !in common.exact && common.exact.any { word.startsWith(it) && word.length <= it.length + 2 }
-        }.take(4) else emptyList()
-        val spellingWords = if (strongSpelling) stripWords.filterNot { word ->
-            word != learnedLeader && word.length >= buffer.length && word !in common.exact &&
-                word !in completions && word.all { it in '\u4e00'..'\u9fff' } &&
-                fullReading(word)?.let { NineKeyCandidateRules.encodeDigits(it).startsWith(buffer) } != true
-        } else stripWords
-        val ranked = if (completions.isEmpty()) common else common.copy(exact = common.exact + completions)
-        val mergedWords = ranked.merge(spellingWords, protectFirst = learnedLeader != null, preferMixed = preferMixed)
         val readings = syllables.entries(buffer)
         val contextWinner = if (personal && contextScoringOn) {
             NineKeyChoicePolicy.contextWord(lastCommittedWord, common.exact.ifEmpty { common.abbreviated }) { prev, word ->
@@ -1808,7 +1730,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         val preferredSyllable = finalCandidates.firstOrNull()?.let(::readingOf)
         val directory = (pickedSegmentation
             ?: segmentations.firstOrNull { it.syllables.firstOrNull() == preferredSyllable }
-            ?: ordered.firstOrNull())?.preedit
+            ?: splitRecall.fallback)?.preedit
         val lockedReading = selectedKey != null || pickedSegmentation != null || localSyllableOverride != null ||
             learnedLeader != null || shortcuts.isNotEmpty() ||
             (readings.isNotEmpty() && PinnedCandidates.words(context, buffer).isNotEmpty())
@@ -2157,28 +2079,6 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                     showVerifiedHints()
                 }
             } else {
-                // #2: the 48 dp column clips after ~2 syllables, so DP rows that only differ at
-                // the tail (`bu zhi dan` / `bu zhi dao` / `bu zhi dang`) would render as three
-                // identical `bu zhi` rows. Show one row per visible prefix instead.
-                // #4: `4343` splits as ge ge / ge he / he ge / he he (43 covers both ge and he),
-                // so the DP's frequency order puts a g-reading first even when the words the run
-                // produced (呵呵) read `he he`. Keep only rows whose first syllable matches the
-                // winning candidate's reading; fall back to the full list when nothing matches
-                // (e.g. the top word is a mixed-run shorthand with no syllable split).
-                val display = NineKeySegmenter.distinctForDisplay(
-                    if (activeSplit == null) displayOrder else listOf(activeSplit) + displayOrder
-                )
-                val firstSyllable = finalCandidates.firstOrNull()
-                    ?.let { readingOf(it) }
-                    ?.takeIf { it.isNotBlank() }
-                // While a row is explicitly picked, keep every row visible so switching
-                // between du/fu stays possible; the highlight (not order) shows the choice.
-                val consistent = if (activeSplit != null || firstSyllable == null) {
-                    emptyList()
-                } else {
-                    display.filter { it.syllables.firstOrNull() == firstSyllable }
-                }
-                val candidatesForRows = if (consistent.isEmpty()) display else consistent
                 // A: an explicit lock seeds the first selection for this code; once the user
                 // swipes/selects a different row, pickedSegmentation keeps that choice.
                 if (pickedSegmentation == null) {
@@ -2186,40 +2086,13 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                     val lockedIndex = segmentations.indexOfFirst { it.initials == locked }
                     if (lockedIndex >= 0) selectedSegmentation = lockedIndex
                 }
-                // E: candidate count desc, then shorter readings first; selected always first.
                 val selectedSeg = activeSplit ?: segmentations.getOrNull(selectedSegmentation)
-                // P：>8 位的长串，每一行都要「查候选数 + 读锁定偏好」，而这一列在连打时根本
-                // 来不及看。只保留首行，其余行留到展开窗（候选内容与顺序都不受影响）。
-                val (rowsForColumn, sideRows) = NineKeyPerf.timedMicros("publish.side") {
-                    val rows = if (buffer.length > SIDE_COLUMN_ROW_DIGITS) {
-                        candidatesForRows.take(1)
-                    } else {
-                        val sortedRows = candidatesForRows.sortedWith(
-                            compareByDescending<NineKeySegmenter.Segmentation> {
-                                countCandidatesForInitials(it.initials)
-                            }.thenBy { seg -> seg.preedit.count { ch -> ch == ' ' } + 1 }
-                        )
-                        val selectedRow = sortedRows.firstOrNull { it == selectedSeg }
-                        if (selectedRow == null) {
-                            sortedRows
-                        } else {
-                            buildList(sortedRows.size) {
-                                add(selectedRow)
-                                sortedRows.forEach { if (it != selectedRow) add(it) }
-                            }
-                        }
-                    }
-                    rows to rows.map { seg ->
-                        NineKeySideSegmentation(
-                            text = seg.preedit,
-                            rawIndex = segmentations.indexOf(seg),
-                            initials = seg.initials,
-                            candidateCount = countCandidatesForInitials(seg.initials),
-                            locked = NineKeySegmentationPrefs.isLocked(context, buffer, seg.initials),
-                        )
-                    }
+                val sideRows = NineKeyPerf.timedMicros("publish.side") {
+                    NineKeySplitChoices.Column(segmentations, activeSplit, preferredSyllable).rows(
+                        buffer.length, selectedSeg, ::countCandidatesForInitials
+                    ) { initials -> NineKeySegmentationPrefs.isLocked(context, buffer, initials) }
                 }
-                displayedSegmentations = rowsForColumn
+                displayedSegmentations = sideRows.map { segmentations[it.rawIndex] }
                 // 左栏「无显示」：97 这类没有合法音节切分的串，DP 仍会给出一行 z/n，但它的
                 // 候选数是 0，画出来就是一条几乎空白的列。这种情况改用「简拼」提示模式，把
                 // 这一串的首字母列出来，用户既看得出在打什么，也能点。
@@ -2261,29 +2134,19 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             }
         }
         // B：这一轮算出来的全部内容打成唯一快照 —— 条、展开窗、语义上的「当前候选」都从这里取。
-        // stamp 与 [publishSignature] 同源，下一轮输入一变旧池立即作废（见 publishLocalCandidates）。
-        candidatePool.store(
-            NineKeyCandidatePool(
-                stamp = lastPublishSignature ?: publishSignature(buffer),
-                words = if (orderedPublished === corrected && hits.isEmpty() && qualityOrder == null && !focusedTail && unchangedGrid && prefixes.isEmpty() && shortcuts.isEmpty() && exactChars.isEmpty() && common.words.isEmpty() && alternatives.isEmpty()) HiddenCandidates.filterWords(displayWords) else orderedPublished,
-                sentences = if (narrowed || focusedTail) emptyList() else if (qualityOrder == null) dpSentences
-                    else dpSentences.filter { it in orderedPublished },
-                otherWords = if (narrowed || focusedTail) emptyList() else otherWords,
-                emoji = if (exactChars.isEmpty()) emoji else emptyList(),
-                formatChips = formatChips,
-                literalLabel = literalLabel,
-                segmentChips = allSegmentChips.map { it.word },
-            )
-        )
-        NineKeyLocalCandidates.setSegmentPlan(
-            chips = allSegmentChips,
-            sections = plan?.sectionWords().orEmpty(),
-            readings = plan?.sections?.map { it.reading }.orEmpty(),
-        )
+        val broadPool = orderedPublished === corrected && hits.isEmpty() && qualityOrder == null &&
+            !focusedTail && unchangedGrid && prefixes.isEmpty() && shortcuts.isEmpty() &&
+            exactChars.isEmpty() && common.words.isEmpty() && alternatives.isEmpty()
+        val pool = NineKeyPagePublisher.pool(
+            lastPublishSignature ?: publishSignature(buffer), orderedPublished,
+            if (broadPool) HiddenCandidates.filterWords(displayWords) else null,
+            narrowed || focusedTail, qualityOrder != null, dpSentences, otherWords,
+            if (exactChars.isEmpty()) emoji else emptyList(), formatChips, literalLabel, allSegmentChips)
+        expandedRecall.cancel()
         val publishedEpoch = adaptiveEpoch
         val correctionEditor = if (added.isEmpty()) null else imeService()?.inputSessionId
         val correctionEdit = if (added.isEmpty()) null else imeService()?.directEditGeneration
-        NineKeyLocalCandidates.update(orderedPublished, shortcuts) { text ->
+        NineKeyPagePublisher.publish(candidatePool, pool, orderedPublished, shortcuts, allSegmentChips, plan) { text ->
             val correction = added.firstOrNull { it.word == text }
             if (correction == null || (publishedEpoch == adaptiveEpoch && buffer == digitBuffer &&
                     correctionEditor != null && correctionEditor == imeService()?.inputSessionId &&
@@ -2301,8 +2164,6 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         // The strip only fits a handful of chips; the expanded grid is where the user asks for
         // more. Collecting the deep prefix matches costs two table scans, so it is debounced until
         // the user pauses; the expanded window still shows the strip page in the meantime.
-        expandedRecall.cancel()
-        NineKeyLocalCandidates.setExpandedExtra(if (narrowed || focusedTail) emptyList() else otherWords)
         if (!narrowed && !focusedTail) expandedRecall.scheduleDeepScan(pickedInitials, buffer, lexicon, otherWords, orderedPublished, pickedSeg?.syllables)
         // 卡顿整改：这行会把 preedit + 全部候选格式化成字符串，即使没有 logcat 也照样执行，
         // 所以只在 debuggable 构建里保留。
@@ -2410,7 +2271,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             val commitStart = System.nanoTime()
             // 逐音节回选：这一段「数字码 + 上屏文字」记进历史，长按左列时才知道第 N 段之后
             // 要删掉哪些已上屏的字。
-            rememberCommittedSection(buffer.take(consumed), text)
+            // Reselect compares against the literal editor suffix. Learning still uses the raw key.
+            val output = NineKeyScript.output(context, text)
+            rememberCommittedSection(buffer.take(consumed), output)
             // R1: commit first. The editor must receive the text before any ranking, undo or strip work.
             if (emptied) {
                 clearLocalState("commit")
@@ -2418,7 +2281,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 session.mirror(remaining)
                 selectedSegmentation = 0
             }
-            dispatchLocalCandidate(NineKeyScript.output(context, text))
+            dispatchLocalCandidate(output)
             MainThreadBudget.record("ninekey-commit", System.nanoTime() - commitStart)
             if (learningSession != null && learningSession == currentLearningSession()) {
                 if (correction != null) AdaptiveCorrection.learn(context, buffer, correction)
@@ -2467,7 +2330,8 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         val accepted = commits.dispatch(request) {
             val commitStart = System.nanoTime()
             // 逐音节回选：段候选一次上屏一整段，消耗的数字就是本段数字码的余量。
-            rememberCommittedSection(buffer.dropLast(remaining.length), text)
+            val output = NineKeyScript.output(context, text)
+            rememberCommittedSection(buffer.dropLast(remaining.length), output)
             // R1: commit first. The editor must receive the text before any ranking or strip work.
             if (emptied) {
                 clearLocalState("segment-commit")
@@ -2482,9 +2346,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 sideReading = null
             }
             // Re-entering onAction here clears the unconsumed run as an ordinary commit.
-            if (emptied || keyActionListener == null) dispatchLocalCandidate(NineKeyScript.output(context, text))
+            if (emptied || keyActionListener == null) dispatchLocalCandidate(output)
             else super.onAction(
-                KeyAction.LocalCandidateAction(NineKeyScript.output(context, text), remaining),
+                KeyAction.LocalCandidateAction(output, remaining),
                 KeyActionListener.Source.Keyboard
             )
             MainThreadBudget.record("ninekey-commit", System.nanoTime() - commitStart)
@@ -2709,30 +2573,25 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         Timber.d("ninekey session cleared on layout switch -> %s", target)
     }
 
-    /**
-     * M-23：26 键切到九键时，引擎里尚未提交的拼音原串（`nihao`）按同一套 T9 规则编码回
-     * 数字串，交给九键本地会话重新算候选。只重建组合，不提交、不清正文、不动光标。
-     *
-     * @return true 表示已接收并已发布本地候选。
-     */
-    internal fun adoptEngineComposition(letters: String): Boolean {
-        if (!isAttachedToWindow) return false
-        val digits = NineKeyCandidateRules.encodeDigits(letters)
-            .take(NineKeyCandidateRules.MAX_DIGITS)
-        if (digits.isEmpty()) return false
-        // 用户已经在九键上输入了自己的数字串时不覆盖。
-        if (digitBuffer.isNotEmpty() && digitBuffer != digits) return false
+    /** Capture the actual keys, including a digit still waiting for the next strip frame. */
+    internal fun pendingDigits(): String = digitBuffer
+
+    /** The caller checks editor and layout ownership before restoring a nine-key draft. */
+    internal fun restoreDigits(digits: String): Boolean {
+        if (!isAttachedToWindow || NineKeyPrefs.directDigits(context) ||
+            digits.length !in 1..NineKeyCandidateRules.MAX_DIGITS || digits.any { it !in '2'..'9' }
+        ) return false
+        // Even an identical run may have a user-selected reading. Do not reset its selection.
+        if (!session.isEmpty) return digitBuffer == digits
         session.replaceDigits(digits)
         selectedSegmentation = 0
         pickedSegmentation = null
+        selectedLetter = null
+        localSyllableOverride = null
+        sideReading = null
         pickedInitials = null
         pickedReading = null
-        isActive = true
         publishLocalCandidates()
-        Timber.d(
-            "ninekey adopted 26-key composition digits=%d letters=%d",
-            digits.length, letters.length,
-        )
         return true
     }
 
@@ -2973,9 +2832,8 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         NineKeyRanking.installPairBonus { prev, word ->
             org.fcitx.fcitx5.android.data.lm.LmCache.cache.bonus(prev, word)
         }
-        // G4/H231-H240: attach is not a session boundary when it follows the expand/collapse
-        // toggle or an IME-layout switch that kept the run. Only a real boundary (new editor,
-        // commit, engine selection) drops the buffer; here we restore the UI from the buffer.
+        // An expanded candidate window keeps this run. A keyboard switch clears it explicitly,
+        // and the controller may later restore the saved digits for this layout.
         if (NineKeySessionRetention.clearsSession(
                 NineKeySessionRetention.Event.WindowAttach, windowSwitchKeepsSession
             )
@@ -3037,12 +2895,8 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         // 卡顿整改：展开窗就是在这里打开的，把被去抖掉的深前缀预取同步补一次。这条路径一次
         // 会话只走几次（不是连打热路径），换来的是下拉一打开就有深度候选。
         expandedRecall.flush()
-        // G5/H238-H240: detach is a *view* boundary, never a session boundary. The expanded
-        // candidate window detaches this keyboard on every open, and collapsing it attaches a
-        // new view. Keep the run, the committed context and the pipeline undo stack so attach
-        // can restore the left column + strip; onInputSessionStarted/commit/engine selection are
-        // the only clear points. This holds even when the digit run is already empty but the
-        // prediction page is showing after a commit.
+        // Opening expanded candidates detaches the keyboard too. Keep its run, undo stack
+        // and prediction page here. A layout change clears the old session separately.
         windowSwitchKeepsSession = true
         NineKeyLocalCandidates.onForgotten = null
         NineKeySyllableEditor.uninstall()
@@ -3082,10 +2936,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
     }
 
     override fun onInputMethodUpdate(ime: InputMethodEntry) {
-        // G5/H233: switching the input method (pinyin/English/handwriting) is a layout switch,
-        // not a new editor. [onAttach] keeps the nine-key run when the switch returns to the same
-        // view; a switch that creates a new attachment clears it there (documented in
-        // docs/development-v058/ninekey-session-state.md).
+        // A late engine notification must not clear digits restored by the mode controller.
         refreshKeyLabels()
     }
 

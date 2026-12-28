@@ -26,6 +26,8 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.clipboard.ClipActionPolicy
 import org.fcitx.fcitx5.android.data.clipboard.ClipActionPolicy.ClipAction
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
+import org.fcitx.fcitx5.android.data.clipboard.PinnedImages
+import org.fcitx.fcitx5.android.data.clipboard.sync.SyncImages
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
@@ -43,7 +45,6 @@ import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
-import org.fcitx.fcitx5.android.utils.AppUtil
 import org.fcitx.fcitx5.android.utils.EventStateMachine
 import org.fcitx.fcitx5.android.utils.item
 import org.mechdancer.dependency.manager.must
@@ -175,46 +176,15 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     }
 
     private val adapter: ClipboardAdapter by lazy {
-        object : ClipboardAdapter(
+        ClipboardAdapter(
             theme,
-            context.dp(clipboardEntryRadius.toFloat())
-        ) {
-            override fun onSend(entry: ClipboardEntry) {
-                sendEntry(android.content.ClipData.newPlainText(context.getString(R.string.i18n_input_clip_entry), entry.text))
-            }
-            override fun onPin(id: Int) {
-                val owner = characterSession
-                service.lifecycleScope.launch { ClipboardManager.pin(id); characterEvent(owner, ClipboardCharacterEvents.Event.PINNED) }
-            }
-
-            override fun onUnpin(id: Int) {
-                val owner = characterSession
-                service.lifecycleScope.launch { ClipboardManager.unpin(id); characterEvent(owner, ClipboardCharacterEvents.Event.UNPINNED) }
-            }
-
-            override fun onEdit(id: Int) {
-                AppUtil.launchClipboardEdit(context, id)
-            }
-
-            override fun onShare(entry: ClipboardEntry) {
-                val target = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, entry.text)
-                }
-                val chooser = Intent.createChooser(target, null).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                service.startActivity(chooser)
-            }
-
-            override fun onDelete(id: Int) {
-                historyActions.deleteEntries(listOf(id))
-            }
-
-            override fun onPaste(entry: ClipboardEntry) {
+            context.dp(clipboardEntryRadius.toFloat()),
+            selectionIndex = { selected.indexOf(it) },
+            onPaste = { entry ->
                 if (selected.isEmpty()) insertEntryText(entry.text) else toggleSelection(entry.id)
-            }
-        }
+            },
+            onEntryActions = ::showEntryActions
+        )
     }
 
     private val ui: ClipboardUi by lazy {
@@ -246,8 +216,8 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                 theme,
                 this@ClipboardWindow.adapter,
                 context.dp(clipboardEntryRadius.toFloat()),
-                onImagePaste = { image -> pasteImage(image) },
-                onImageActions = { anchor, image, pinned -> showImageActions(anchor, image, pinned) },
+                onImagePaste = { image -> if (selected.isEmpty()) pasteImage(image) },
+                onImageActions = ::showImageActions,
                 onImageSwiped = { image, pinned -> deleteImage(image, pinned) }
             )
             listAdapter = images
@@ -267,11 +237,6 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             // 点按只把最近几条放进候选栏，绝不直接写入系统剪贴板或插入文本。
             onSceneryAction({ showNewestCandidates() }, { openNewestEntryActions() })
             onCandidatePicked = TextOutputPort(::insertEntryText)
-            this@ClipboardWindow.adapter.selectionIndex = { selected.indexOf(it) }
-            this@ClipboardWindow.adapter.entryMenuHost = { entry ->
-                if (selected.isEmpty()) showEntryActions(entry)
-                true
-            }
             ItemTouchHelper(object : ItemTouchHelper.Callback() {
                 private var moved: List<Int>? = null
                 override fun getMovementFlags(
@@ -345,7 +310,6 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     private val imageFingerprints = mutableMapOf<String, String>()
     @Volatile private var imagesAttached = false
     private var imageRefreshJob: Job? = null
-    private var imageMenu: PopupMenu? = null
     private val body by lazy {
         // Images and text share one scroll: the image cards are the first items of the grid.
         ui.root as android.view.View
@@ -363,7 +327,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         )
 
     /** The text card commits directly to the editor too; image cards use the editor's rich-content contract. */
-    private fun pasteImage(image: org.fcitx.fcitx5.android.data.clipboard.sync.SyncImages.Cached) {
+    private fun pasteImage(image: SyncImages.Cached) {
         val session = service.inputSessionId
         val connection = service.currentInputConnection
         val editor = service.currentInputEditorInfo
@@ -389,9 +353,9 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         // Only render existing images. Opening this panel must not import a system clipboard URI.
         val revision = historyRevision
         val images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val pins = org.fcitx.fcitx5.android.data.clipboard.PinnedImages.list(context)
+            val pins = PinnedImages.list(context)
             // Pins take precedence so a cached copy never hides the persistent pin marker or actions.
-            (pins.map { it to true } + org.fcitx.fcitx5.android.data.clipboard.sync.SyncImages.list(context).map { it to false })
+            (pins.map { it to true } + SyncImages.list(context).map { it to false })
                 .distinctBy { (image, _) ->
                     if (image.uri == android.net.Uri.EMPTY) image.file.absolutePath
                     else imageFingerprint(image.file) ?: image.file.absolutePath
@@ -416,7 +380,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             }
         }
         if (!imagesAttached || revision != historyRevision) { thumbnails.forEach { it.third?.recycle() }; return }
-        imageMenu?.dismiss()
+        ui.actionSheet.hideImage()
         imageFilename = signature
         hasImageCards = thumbnails.isNotEmpty()
         updateClipboardEmptyState()
@@ -428,37 +392,35 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         )
     }
 
-    /** Image long press: the same three-plus actions the text cards offer, minus the edit step. */
-    private fun showImageActions(anchor: android.view.View, image: org.fcitx.fcitx5.android.data.clipboard.sync.SyncImages.Cached, pinned: Boolean) {
-        runCatching {
-            imageMenu?.dismiss()
-            val popup = org.fcitx.fcitx5.android.ui.common.glassPopup(anchor.context, anchor)
-            val menu = popup.menu
-            menu.add(if (pinned) R.string.unpin else R.string.pin).setOnMenuItemClickListener {
-                val owner = characterSession
+    private fun showImageActions(anchor: View, row: ClipboardListAdapter.ImageRow) {
+        if (selected.isNotEmpty() || !imagesAttached || !historyActive(historyRevision)) return
+        val image = row.image
+        val owner = characterSession
+        val thumbnail = row.bitmap?.takeIf { image.uri != Uri.EMPTY && !it.isRecycled }
+        ui.actionSheet.show(
+            preview = ClipboardActionSheet.Preview.Image(anchor, thumbnail) {
+                if (SyncImages.copy(context, image)) {
+                    characterEvent(owner, ClipboardCharacterEvents.Event.IMAGE_COPIED)
+                } else {
+                    hint(context.getString(R.string.i18n_input_clip_copy_failed))
+                }
+            },
+            pinned = row.pinned,
+            onPinToggle = { pin ->
                 imageAction {
-                    if (pinned) org.fcitx.fcitx5.android.data.clipboard.PinnedImages.unpin(context, image.file.name)
-                    else org.fcitx.fcitx5.android.data.clipboard.PinnedImages.pin(context, image)
-                    characterEvent(owner, if (pinned) ClipboardCharacterEvents.Event.UNPINNED else ClipboardCharacterEvents.Event.PINNED)
-                }; true
-            }
-            menu.add(context.getString(R.string.i18n_input_clip_copy)).setOnMenuItemClickListener {
-                runCatching { org.fcitx.fcitx5.android.data.clipboard.sync.SyncImages.copy(context, image) }
-                    .onSuccess { characterEvent(characterSession, ClipboardCharacterEvents.Event.IMAGE_COPIED) }
-                    .onFailure {
-                        android.widget.Toast.makeText(context, context.getString(R.string.i18n_input_clip_copy_failed), android.widget.Toast.LENGTH_LONG).show()
-                    }; true
-            }
-            menu.add(context.getString(R.string.i18n_input_clip_send_paired)).setOnMenuItemClickListener {
-                sendEntry(android.content.ClipData(android.content.ClipDescription(context.getString(R.string.i18n_input_clip_image), arrayOf(image.mime)), android.content.ClipData.Item(image.uri))); true
-            }
-            menu.add(R.string.delete).setOnMenuItemClickListener { deleteImage(image, pinned); true }
-            imageMenu = popup
-            popup.show()
-        }.onFailure { error ->
-            imageMenu = null
-            timber.log.Timber.w(error, "Clipboard image action menu could not be shown")
-        }
+                    if (pin) PinnedImages.pin(context, image)
+                    else PinnedImages.unpin(context, image.file.name)
+                    characterEvent(owner, if (pin) ClipboardCharacterEvents.Event.PINNED else ClipboardCharacterEvents.Event.UNPINNED)
+                }
+            },
+            onSend = {
+                sendEntry(android.content.ClipData(
+                    android.content.ClipDescription(context.getString(R.string.i18n_input_clip_image), arrayOf(image.mime)),
+                    android.content.ClipData.Item(image.uri)
+                ))
+            },
+            onDelete = { deleteImage(image, row.pinned) }
+        )
     }
 
     private fun imageAction(action: suspend () -> Unit) {
@@ -483,15 +445,15 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
             ?.also { imageFingerprints[file.absolutePath] = it }
     }
 
-    private fun deleteImage(image: org.fcitx.fcitx5.android.data.clipboard.sync.SyncImages.Cached, pinned: Boolean) = imageAction {
+    private fun deleteImage(image: SyncImages.Cached, pinned: Boolean) = imageAction {
         // Remove matching cached copies too, so a deleted pin cannot immediately reappear as recent history.
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (image.uri != Uri.EMPTY) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val fingerprint = imageFingerprint(image.file)
-            org.fcitx.fcitx5.android.data.clipboard.sync.SyncImages.list(context).filter {
+            SyncImages.list(context).filter {
                 it.file == image.file || (fingerprint != null && imageFingerprint(it.file) == fingerprint)
             }.forEach { check(it.file.delete()) { "无法删除缓存图片" } }
         }
-        if (pinned) org.fcitx.fcitx5.android.data.clipboard.PinnedImages.unpin(context, image.file.name)
+        if (pinned) PinnedImages.unpin(context, image.file.name)
     }
 
     override fun onCreateView(): View = body
@@ -539,6 +501,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
 
     private fun bindHistory(enabled: Boolean) {
         selected.clear()
+        ui.actionSheet.hide()
         ui.hideCandidates()
         historyRevision++
         adapterSubmitJob?.cancel()
@@ -550,9 +513,7 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         imageFilename = null
         adapter.submitData(service.lifecycle, androidx.paging.PagingData.empty())
         if (!enabled) {
-            ui.actionSheet.hide()
             ui.hideUndoSnackbar()
-            imageMenu?.dismiss()
             promptMenu?.dismiss()
             return
         }
@@ -673,33 +634,30 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     }
 
     private fun showEntryActions(entry: ClipboardEntry) {
-        val sheet = ui.actionSheet
-        sheet.onSelect = { toggleSelection(entry.id) }
-        sheet.onPinToggle = { pin ->
-            val owner = characterSession
-            service.lifecycleScope.launch {
-                if (pin) {
-                    ClipboardManager.pin(entry.id)
-                    characterEvent(owner, ClipboardCharacterEvents.Event.PINNED)
-                } else {
-                    ClipboardManager.unpin(entry.id)
-                    characterEvent(owner, ClipboardCharacterEvents.Event.UNPINNED)
+        if (selected.isNotEmpty() || !historyActive(historyRevision)) return
+        val owner = characterSession
+        ui.actionSheet.show(
+            preview = ClipboardActionSheet.Preview.Text(
+                label = ClipboardPreview.menu(entry.text),
+                actions = if (entry.sensitive) emptyList() else ClipActionPolicy.actionsFor(entry.text),
+                onSelect = { toggleSelection(entry.id) },
+                onTranslate = {
+                    if (service.translateClipboardText(entry.text)) windowManager.attachWindow(KeyboardWindow)
+                },
+                onContentAction = { action -> performContentAction(entry.text, action) }
+            ),
+            pinned = entry.pinned,
+            onPinToggle = { pin ->
+                service.lifecycleScope.launch {
+                    if (pin) ClipboardManager.pin(entry.id) else ClipboardManager.unpin(entry.id)
+                    characterEvent(owner, if (pin) ClipboardCharacterEvents.Event.PINNED else ClipboardCharacterEvents.Event.UNPINNED)
                 }
-            }
-        }
-        sheet.onTranslate = {
-            if (service.translateClipboardText(entry.text)) windowManager.attachWindow(KeyboardWindow)
-        }
-        sheet.onSend = {
-            sendEntry(android.content.ClipData.newPlainText(context.getString(R.string.i18n_input_clip_entry), entry.text))
-        }
-        sheet.onDelete = {
-            historyActions.deleteEntries(listOf(entry.id))
-        }
-        // 内容动作只是「额外」菜单项：策略给空列表时菜单仍是原来的置顶/发送/删除。
-        sheet.onContentAction = { action -> performContentAction(entry.text, action) }
-        val preview = ClipboardPreview.menu(entry.text)
-        sheet.show(preview, entry.pinned, if (entry.sensitive) emptyList() else ClipActionPolicy.actionsFor(entry.text))
+            },
+            onSend = {
+                sendEntry(android.content.ClipData.newPlainText(context.getString(R.string.i18n_input_clip_entry), entry.text))
+            },
+            onDelete = { historyActions.deleteEntries(listOf(entry.id)) }
+        )
     }
 
     /**
@@ -738,12 +696,10 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         characterSceneOwner = 0L
         imagesAttached=false
         imageRefreshJob?.cancel(); imageRefreshJob=null
-        imageMenu?.dismiss(); imageMenu = null
         listAdapter?.submitImages(emptyList()); imageFilename=null
         clipboardEnabledPref.unregisterOnChangeListener(clipboardEnabledListener)
         ClipboardManager.removeOnUpdateListener(clipboardSceneListener)
         adapter.removeLoadStateListener(updateEmptyState)
-        adapter.onDetached()
         ui.actionSheet.hide()
         ui.hideCandidates()
         adapterSubmitJob?.cancel()

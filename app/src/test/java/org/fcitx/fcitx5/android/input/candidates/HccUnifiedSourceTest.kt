@@ -8,7 +8,7 @@ import org.fcitx.fcitx5.android.core.candidates.CandidateHit
 import org.fcitx.fcitx5.android.core.candidates.CandidateKind
 import org.fcitx.fcitx5.android.core.candidates.CandidateQuerySource
 
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
+import org.fcitx.fcitx5.android.data.prefs.CandidateEnhancements
 import org.fcitx.fcitx5.android.input.bar.CandidateChipType
 import org.fcitx.fcitx5.android.input.bar.UnifiedChipMapping
 import org.junit.Assert.assertEquals
@@ -122,10 +122,10 @@ class HccUnifiedSourceTest {
 
     @Test
     fun unifiedSwitchDefaultsOn() {
-        assertTrue(CandidateChipDensity.unifiedSourcesEnabled(null))
-        assertTrue(CandidateChipDensity.unifiedSourcesEnabled(true))
-        assertFalse(CandidateChipDensity.unifiedSourcesEnabled(false))
-        assertEquals("unified_sources", CandidateChipDensity.PREF_UNIFIED_SOURCES)
-        assertEquals("candidate_enhancements", CandidateChipDensity.PREF_FILE)
+        assertTrue(CandidateEnhancements.unifiedSourcesEnabled(null))
+        assertTrue(CandidateEnhancements.unifiedSourcesEnabled(true))
+        assertFalse(CandidateEnhancements.unifiedSourcesEnabled(false))
+        assertEquals("unified_sources", CandidateEnhancements.PREF_UNIFIED_SOURCES)
+        assertEquals("candidate_enhancements", CandidateEnhancements.PREF_FILE)
     }
 }

@@ -49,21 +49,6 @@ class IdleUi(
 
     val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_expand_more_24, theme)
 
-    // Large-screen fallback when Android does not expose the floating host app bounds.
-    val smallKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_keyboard_24, theme).apply {
-        contentDescription = ctx.getString(R.string.i18n_input_small_keyboard_desc)
-        visibility = if (ctx.resources.configuration.smallestScreenWidthDp >= 600) View.VISIBLE else View.GONE
-    }
-
-    fun markSmallKeyboard(enabled: Boolean) {
-        smallKeyboardButton.isActivated = enabled
-        smallKeyboardButton.alpha = if (enabled) 1f else .72f
-        smallKeyboardButton.contentDescription = ctx.getString(
-            if (enabled) R.string.i18n_input_small_keyboard_restore
-            else R.string.i18n_input_small_keyboard_compact
-        )
-    }
-
     private val emptyBar = FrameLayout(ctx)
 
     val buttonsUi = ButtonsBarUi(ctx, theme)
@@ -119,12 +104,8 @@ class IdleUi(
             endOfParent()
             centerVertically()
         })
-        add(smallKeyboardButton, lParams(size, size) {
-            before(hideKeyboardButton)
-            centerVertically()
-        })
         add(speaker, lParams(size, size) {
-            before(smallKeyboardButton)
+            before(hideKeyboardButton)
             centerVertically()
         })
         add(animator, lParams(matchConstraints, matchParent) {
@@ -159,14 +140,12 @@ class IdleUi(
         }
         if (state == State.NumberRow) {
             hideKeyboardButton.visibility = View.GONE
-            smallKeyboardButton.visibility = View.GONE
             animator.visibility = View.GONE
             numberRow.visibility = View.VISIBLE
             numberRow.keyActionListener = commonKeyActionListener.listener
             numberRow.popupActionListener = popup.listener
         } else {
             hideKeyboardButton.visibility = View.VISIBLE
-            smallKeyboardButton.visibility = if (ctx.resources.configuration.smallestScreenWidthDp >= 600) View.VISIBLE else View.GONE
             animator.visibility = View.VISIBLE
             numberRow.visibility = View.GONE
             numberRow.keyActionListener = null

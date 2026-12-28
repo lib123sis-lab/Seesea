@@ -9,10 +9,6 @@ internal object DoublePinyinStrip {
         it in 'a'..'z' || it in 'A'..'Z' || it == ';' || it == '\'' || it.isWhitespace()
     }.filterNot { it.isWhitespace() }.lowercase()
 
-    fun nativeChoices(words: Array<String>, ids: IntArray, committed: String?): Pair<Array<String>, IntArray> {
-        val (texts, indices) = CandidateNormalizer.dedupeIndexed(words, ids)
-        if (committed == null || committed !in texts) return texts to indices
-        val keep = texts.indices.filter { texts[it] != committed }
-        return Array(keep.size) { texts[keep[it]] } to IntArray(keep.size) { indices[keep[it]] }
-    }
+    fun nativeChoices(words: Array<String>, ids: IntArray, committed: String?) =
+        CandidateNormalizer.dedupeIndexed(words, ids, committed)
 }

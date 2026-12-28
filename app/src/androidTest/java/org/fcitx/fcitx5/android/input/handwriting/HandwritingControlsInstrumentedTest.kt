@@ -24,7 +24,10 @@ class HandwritingControlsInstrumentedTest {
             button.contentDescription = "撤销最后一笔"
             var clicks = 0
             button.setOnClickListener { clicks++ }
-            HandwritingControlStyle.apply(button, ThemeManager.activeTheme)
+            val theme = ThemeManager.activeTheme
+            HandwritingControlStyle.apply(button, theme)
+            assertEquals(ThemeManager.prefs.fontInk(theme.keyTextColor), button.currentTextColor)
+            assertEquals(button.currentTextColor, requireNotNull(button.iconTint).defaultColor)
             assertEquals(Typeface.DEFAULT, button.typeface)
             assertEquals(1, button.maxLines)
             assertTrue(TextViewCompat.getAutoSizeMinTextSize(button) > 0)

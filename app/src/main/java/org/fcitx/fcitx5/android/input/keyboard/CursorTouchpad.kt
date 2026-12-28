@@ -10,7 +10,8 @@ import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.preedit.PreeditLifecycle
 
-private fun isSpaceKey(view: View): Boolean = view is KeyView && view.id == R.id.button_space
+private fun isSpaceKey(view: View): Boolean = view is KeyView &&
+    (view.id == R.id.button_space || view.id == R.id.button_space_right)
 
 /**
  * Touchpad cursor movement:
@@ -114,7 +115,7 @@ internal class CursorTouchpad(
             }
             MotionEvent.ACTION_UP -> {
                 // A fast flick need not contain a MOVE sample.
-                val flick = mode == Mode.SPACE && event.eventTime - downAt < CustomGestureView.longPressDelay &&
+                val flick = mode == Mode.SPACE && event.eventTime - downAt < KeyGesturePolicy.LONG_PRESS_MS &&
                     horizontalDrag(event)
                 if (flick) track(event)
                 reset()
@@ -205,13 +206,14 @@ internal class CursorTouchpad(
     private fun classify(x: Float, y: Float): Mode {
         if (excludedView?.let { inside(it, x, y) } == true) return Mode.NONE
         if (excludedLift?.let { inside(it, x, y) } == true) return Mode.NONE
-        val view = host.findViewById<View>(R.id.button_space)
-        if (view != null && isSpaceKey(view) && inside(view, x, y)) {
-            spaceView = view as KeyView
+        if (!inside(host, x, y)) return Mode.NONE
+        val belowStrip = y >= hitRect.top + blankTopInsetPx
+        val view = findKeyAt(host, x, y)
+        if (view != null && isSpaceKey(view)) {
+            spaceView = view
             return Mode.SPACE
         }
-        if (!inside(host, x, y) || y < hitRect.top + blankTopInsetPx) return Mode.NONE
-        return if (findKeyAt(host, x, y) == null) Mode.BLANK else Mode.NONE
+        return if (belowStrip && view == null) Mode.BLANK else Mode.NONE
     }
 
     private fun findKeyAt(view: View, x: Float, y: Float): KeyView? {

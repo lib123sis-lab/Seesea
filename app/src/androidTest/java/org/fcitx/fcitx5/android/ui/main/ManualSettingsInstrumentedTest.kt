@@ -3,10 +3,14 @@ package org.fcitx.fcitx5.android.ui.main
 
 import android.content.Intent
 import org.fcitx.fcitx5.android.data.theme.CandidateBarBackgroundStore
+import org.fcitx.fcitx5.android.data.theme.KeycapStyle
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.bar.CandidateBarBackgroundView
 import android.os.Build
 import android.os.SystemClock
 import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.NavHostFragment
 import androidx.preference.PreferenceFragmentCompat
@@ -15,17 +19,45 @@ import androidx.preference.TwoStatePreference
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.core.view.descendants
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.KeySound
+import org.fcitx.fcitx5.android.data.KeySounds
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.voice.VoiceQualityPreferences
 import org.fcitx.fcitx5.android.ui.main.settings.*
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeySoundFragment
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardSettingsFragment
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
+
+/** Override one theme for a test, including restoration of the legacy fallback when unset. */
+internal class ThemeGlassFixture(context: android.content.Context) : AutoCloseable {
+    private val name = ThemeManager.activeTheme.name
+    private val store = context.getSharedPreferences("keycap-style", android.content.Context.MODE_PRIVATE)
+    private val key = "glass:$name"
+    private val saved = store.all[key] as? Int
+    private val ctx = context.applicationContext
+
+    private fun write(value: Int?) {
+        val editor = store.edit()
+        if (value == null) editor.remove(key) else editor.putInt(key, value)
+        editor.apply()
+        ThemeManager.refreshAppearanceFont()
+    }
+
+    fun set(enabled: Boolean) {
+        write(if (enabled) 1 else 0)
+        assertEquals(enabled, KeycapStyle.read(ctx, name).glass)
+    }
+
+    override fun close() = write(saved)
+}
 
 /** Only run on an explicitly selected disposable emulator. Never open history or start recording. */
 class ManualSettingsInstrumentedTest {
@@ -72,16 +104,33 @@ class ManualSettingsInstrumentedTest {
             val mask = android.content.res.Configuration.UI_MODE_NIGHT_MASK
             assertTrue((dialog.context.resources.configuration.uiMode and mask) ==
                 (ctx.resources.configuration.uiMode and mask))
+            val saved = mutableListOf<List<String>>()
             val order = org.fcitx.fcitx5.android.ui.main.settings.PillLanguageOrder(
-                org.fcitx.fcitx5.android.data.translation.HyPrompt.languages, listOf(0, 1, 2, 3)
+                org.fcitx.fcitx5.android.data.translation.HyPrompt.languages, listOf(0, 1, 2, 3),
+                changed = { saved.add(it.toList()) }
             )
             val list = order.view(ctx)
             assertTrue(list.adapter === order)
             assertTrue(order.move(0, 3))
             assertTrue(order.tags().toList() == listOf("en", "ja", "fr", "zh"))
+            assertTrue(saved.single() == order.tags().toList())
             assertTrue(!order.move(0, 4))
-            order.reset()
-            assertTrue(order.tags().toList() == org.fcitx.fcitx5.android.data.translation.HyPrompt.defaults.toList())
+            val row = order.onCreateViewHolder(list, 0)
+            fun toggle(position: Int): Boolean {
+                order.onBindViewHolder(row, position)
+                val check = requireNotNull(row.check)
+                check.performClick()
+                return check.isChecked
+            }
+            assertTrue(!toggle(3))
+            assertTrue(saved.last() == listOf("en", "ja", "fr"))
+            assertTrue(!toggle(2))
+            assertTrue(saved.last() == listOf("en", "ja"))
+            assertTrue(toggle(0)) // The last pair stays enabled and emits no change.
+            assertTrue(saved.size == 3)
+            assertTrue(toggle(2))
+            assertTrue(saved.last() == listOf("en", "ja", "zh"))
+            assertTrue(saved.size == 4)
         }
     }
 
@@ -165,47 +214,97 @@ class ManualSettingsInstrumentedTest {
         }
     }
 
-    @Test fun customCandidateImageBlursInPlaceAndResetKeepsWords() {
-        assumeTrue(Build.VERSION.SDK_INT >= 31)
+    @Test fun customCandidateImageStaysInThemesAndDoesNotAddASuggestionsPreview() {
         val image = java.io.File(app.filesDir, "candidate-bar-background.png")
         assumeTrue(!CandidateBarBackgroundStore.hasImage(app) && image.createNewFile())
-        val glass = org.fcitx.fcitx5.android.data.theme.ThemeManager.prefs.glassEnabled
-        val old = glass.getValue()
+        val glass = main { ThemeGlassFixture(app) }
         try {
             val bitmap = android.graphics.Bitmap.createBitmap(120, 24, android.graphics.Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(android.graphics.Color.CYAN)
             android.graphics.Canvas(bitmap).drawCircle(50f, 12f, 10f, android.graphics.Paint())
             image.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
-            glass.setValue(false)
+            main { glass.set(false) }
             click("home_theme")
             page(org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeListFragment::class.java)
             await("candidate background in themes") { current()?.view?.findViewById<View>(R.id.candidate_bar_background)?.isClickable == true }
-            for (enabled in listOf(true, false, true)) {
-                main { current()?.view?.findViewById<View>(R.id.keyboard_glass_switch)?.performClick() }
-                await("candidate blur preference=$enabled") { glass.getValue() == enabled }
-            }
+            main { assertNull(current()?.view?.findViewById<View>(R.id.keyboard_glass_switch)) }
             main { assertTrue(host().navController.popBackStack()) }
             page(MainFragment::class.java)
             click("home_correction")
             page(SuggestionsFragment::class.java)
-            fun layer(): CandidateBarBackgroundView? {
-                val preview = screen().listView.findViewHolderForAdapterPosition(0)?.itemView as? android.view.ViewGroup
-                return preview?.descendants?.filterIsInstance<CandidateBarBackgroundView>()?.singleOrNull()
-            }
-            await("candidate image") { layer()?.drawable != null }
-            for (enabled in listOf(true, false, true)) {
-                main { glass.setValue(enabled) }
-                await("candidate blur=$enabled") { layer()?.blurred == enabled }
-            }
-            main { CandidateBarBackgroundStore.reset(app) }
-            await("theme background") {
-                val background = layer() ?: return@await false
-                val row = (background.parent as android.view.ViewGroup).getChildAt(1) as android.view.ViewGroup
-                background.drawable == null && !background.blurred && row.childCount >= 4
+            for (enabled in listOf(true, false)) {
+                main { glass.set(enabled) }
+                instrumentation.waitForIdleSync()
+                main {
+                    val list = screen().listView
+                    assertEquals(8, list.adapter?.itemCount)
+                    assertTrue(list.descendants.none { it is CandidateBarBackgroundView })
+                    assertTrue(CandidateBarBackgroundStore.hasImage(app))
+                }
             }
         } finally {
             CandidateBarBackgroundStore.reset(app)
-            glass.setValue(old)
+            main { glass.close() }
+        }
+    }
+
+    @Test fun keySoundGridKeepsFeedbackLevelsAndUpdatesToneSummary() {
+        val prefs = AppPrefs.getInstance().keyboard
+        val tone = prefs.keySound
+        val saved = tone.sharedPreferences.getString(tone.key, null)
+        fun levels() = listOf(prefs.soundOnKeyPress.getValue(), prefs.soundOnKeyPressVolume.getValue(),
+            prefs.hapticOnKeyPress.getValue(), prefs.buttonPressVibrationMilliseconds.getValue(),
+            prefs.buttonPressVibrationAmplitude.getValue())
+        val before = levels()
+        try {
+            click("home_keyboard")
+            page(KeyboardSettingsFragment::class.java)
+            click("key_sound_picker")
+            page(KeySoundFragment::class.java)
+            main {
+                val root = requireNotNull(current()).requireView() as ViewGroup
+                val cards = root.descendants.filterIsInstance<MaterialCardView>().toList()
+                assertEquals(10, cards.size)
+                assertEquals(activity.getString(R.string.tone_system), cards[0].contentDescription)
+                assertEquals(activity.getString(R.string.tone_adelie), cards[1].contentDescription)
+                assertEquals(KeySound.entries.map { it.displayName(activity) }, cards.map { it.contentDescription })
+                assertEquals(1, cards.count { it.isChecked })
+                val rows = cards.groupBy { it.parent }
+                assertTrue(rows.size == 5 || rows.size == 2)
+                for (row in rows.values) {
+                    assertEquals(10 / rows.size, row.size)
+                    for ((left, right) in row.sortedBy { it.left }.zipWithNext()) {
+                        assertTrue(left.right <= right.left && left.top == right.top)
+                        assertEquals(left.height, right.height)
+                    }
+                }
+                for (card in cards) {
+                    val label = card.descendants.filterIsInstance<TextView>().single()
+                    assertNotNull(label.compoundDrawables[1])
+                    assertTrue(label.top >= 0 && label.bottom <= card.height)
+                    assertEquals(card.contentDescription, label.text)
+                    assertFalse(card.isSoundEffectsEnabled)
+                }
+                for (toneIndex in cards.indices.toList() + listOf(1, 1)) {
+                    val card = cards[toneIndex]
+                    assertTrue(card.performClick())
+                    assertSame(card, cards.single { it.isChecked && it.strokeWidth > 0 })
+                    assertEquals(KeySound.entries[toneIndex], KeySounds.current())
+                    assertEquals(before, levels())
+                }
+                assertTrue(host().navController.popBackStack())
+            }
+            page(KeyboardSettingsFragment::class.java)
+            val row = boundRow("key_sound_picker")
+            main {
+                val title = row.findViewById<TextView>(android.R.id.title)
+                val summary = row.findViewById<TextView>(android.R.id.summary)
+                assertEquals(activity.getString(R.string.key_sound_title), title.text)
+                assertEquals(activity.getString(R.string.tone_adelie), summary.text)
+                assertTrue(title.right < summary.left && summary.right <= row.findViewById<View>(android.R.id.widget_frame).left)
+            }
+        } finally {
+            main { tone.sharedPreferences.edit().putString(tone.key, saved).apply() }
         }
     }
 
@@ -243,17 +342,20 @@ class ManualSettingsInstrumentedTest {
     @Test fun numberRowAndIndependentCorrectionOptions() {
         val keyboard = AppPrefs.getInstance().keyboard
         val number = keyboard.showNumberRow
+        val pinyin = keyboard.candidatePinyin
         val policy = org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
         val oldNumber = number.getValue()
+        val oldPinyin = pinyin.getValue()
         val before = policy.read(app)
         try {
             click("home_keyboard")
             page(org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardSettingsFragment::class.java)
             main {
                 val screen = screen().preferenceScreen
-                assertEquals(5, screen.preferenceCount)
-                assertEquals(listOf(number.key, "key_custom", "v2_long_press", "v2_haptic", "v2_audio"),
-                    (0..4).map { screen.getPreference(it).key })
+                assertEquals(listOf(number.key, pinyin.key, "key_custom",
+                    "key_sound_picker", "v2_haptic", "v2_audio"),
+                    (0 until screen.preferenceCount).map { screen.getPreference(it).key })
+                assertEquals(activity.getString(R.string.v2_candidate_pinyin), screen.getPreference(1).title)
             }
             repeat(4) { index ->
                 click(number.key)
@@ -261,6 +363,17 @@ class ManualSettingsInstrumentedTest {
                 verify(number.key, enabled) { number.getValue() }
                 main { assertEquals(number.key, screen().preferenceScreen.getPreference(0).key) }
             }
+            verify(pinyin.key, oldPinyin) { pinyin.getValue() }
+            click(pinyin.key)
+            verify(pinyin.key, !oldPinyin) { pinyin.getValue() }
+            verify(number.key, oldNumber) { number.getValue() }
+            main { assertTrue(host().navController.popBackStack()) }
+            page(MainFragment::class.java)
+            click("home_keyboard")
+            page(org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardSettingsFragment::class.java)
+            verify(pinyin.key, !oldPinyin) { pinyin.getValue() }
+            click(pinyin.key)
+            verify(pinyin.key, oldPinyin) { pinyin.getValue() }
             main { assertTrue(host().navController.popBackStack()) }
             page(MainFragment::class.java)
             click("home_correction")
@@ -268,20 +381,24 @@ class ManualSettingsInstrumentedTest {
             main {
                 val contacts = screen().findPreference<androidx.preference.SwitchPreferenceCompat>("contacts_suggestion_enabled")
                 assertEquals(screen().getString(org.fcitx.fcitx5.android.R.string.contacts_suggestion), contacts?.title)
-                assertTrue(screen().findPreference<androidx.preference.Preference>("candidate_content") == null)
-            }
-            click("suggestions_neighbor")
-            page(org.fcitx.fcitx5.android.ui.main.settings.CorrectionFragment::class.java)
-            main {
                 val rows = screen().preferenceScreen
                 assertEquals(4, rows.preferenceCount)
-                assertEquals(listOf(policy.NEAR, policy.SPELL, policy.MODE),
+                assertEquals(listOf("contacts_suggestion_enabled",
+                    org.fcitx.fcitx5.android.input.InputToolPreferences.EMOJI_RECOMMEND, "suggestions_filter_offensive"),
                     (0..2).map { rows.getPreference(it).key })
-                assertTrue((0..2).all { rows.getPreference(it).isEnabled })
+                val group = rows.getPreference(3) as androidx.preference.PreferenceCategory
+                assertEquals(screen().getString(org.fcitx.fcitx5.android.R.string.v2_typo), group.title)
+                assertEquals(4, group.preferenceCount)
+                assertEquals(listOf(policy.NEAR, policy.SPELL, policy.MODE),
+                    (0..2).map { group.getPreference(it).key })
+                assertTrue((0..2).all { group.getPreference(it).isEnabled })
                 assertEquals(before, policy.read(app))
             }
+            click(policy.MODE)
+            page(org.fcitx.fcitx5.android.ui.main.settings.FuzzySoundsFragment::class.java)
         } finally {
             number.setValue(oldNumber)
+            pinyin.setValue(oldPinyin)
         }
     }
 

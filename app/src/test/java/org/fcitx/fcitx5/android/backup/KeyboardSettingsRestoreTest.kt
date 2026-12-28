@@ -62,11 +62,28 @@ class KeyboardSettingsRestoreTest {
         assertTrue(selected)
         assertEquals(original, listOf(defaults.values, tools.values, modes.values))
     }
-    @Test fun densityAndCorrectionsShareOneStoreWithoutOverwritingEachOther() {
-        val settings = BackupTypingControls.inputWrites(mapOf("density" to "compact", "neighbor" to false,
-            "typo_pairs" to 7, "typo_near" to true))
+    @Test fun missingModeIsNotTheSameAsRestoringLegacyNineKeyInheritance() {
+        fun edits(vararg values: Pair<String, Any>) = BackupTypingControls.inputWrites(
+            mapOf("typo_pairs" to 7, *values)).getValue("candidate_enhancements")
+        val inherit = BackupTypingControls.INHERIT_NINE to true
+        assertFalse("typo_fuzzy_mode" in edits())
+        assertTrue("typo_fuzzy_mode" in edits(inherit))
+        assertNull(edits(inherit)["typo_fuzzy_mode"])
+        assertEquals(2, edits(inherit, "typo_fuzzy_mode" to 2)["typo_fuzzy_mode"])
+        assertEquals(0, edits(inherit, "neighbor" to false)["typo_fuzzy_mode"])
+    }
+    @Test fun retiredDensityIsSkippedWithoutLosingCorrectionChoices() {
+        val legacy = mapOf("density" to "comfortable", "neighbor" to false, "typo_pairs" to 7, "typo_near" to true)
+        val source = mapOf(BackupTypingControls.STORE to legacy, "candidate_enhancements" to mapOf("chip_density" to "compact"))
+        val archive = BackupPreferenceValues.encode(source, source.mapValues { it.value.keys })
+        val rules = mapOf(BackupTypingControls.STORE to BackupTypingControls.rules)
+        val decoded = BackupPreferenceRules.decode(archive, rules, skipUnknown = true)
+        assertEquals(mapOf(BackupTypingControls.STORE to legacy.minus("density")), decoded)
+        assertFalse(BackupTypingControls.hasInput(mapOf("density" to "compact")))
+        val settings = BackupTypingControls.inputWrites(decoded.getValue(BackupTypingControls.STORE))
+        assertEquals(settings, BackupTypingControls.inputWrites(legacy))
         val edits = settings.getValue("candidate_enhancements")
-        assertEquals("compact", edits["chip_density"])
+        assertFalse("chip_density" in edits)
         assertEquals(false, edits["typo_near"])
         assertEquals(0, edits["typo_fuzzy_mode"])
         assertEquals(7, edits["typo_pairs"])

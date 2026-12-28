@@ -1,6 +1,6 @@
 """Check JNI-only ONNX constructors in final DEX and ARM64 LOAD alignment."""
 from pathlib import Path
-import re, struct, sys, zipfile
+import json, re, struct, sys, zipfile
 
 NEEDED = {
     ('Lai/onnxruntime/TensorInfo;', '([J[Ljava/lang/String;I)V'),
@@ -67,22 +67,29 @@ def runtime_members(data):
 
 def check(apk):
     found=set()
-    libraries=0
+    lock=Path(__file__).resolve().parents[1]/'native70'/'lock.json'
+    expected={'lib/arm64-v8a/'+name for name in json.loads(lock.read_text('utf-8'))['arm64']}
+    libraries=set()
     with zipfile.ZipFile(apk) as z:
         for n in z.namelist():
             if re.fullmatch(r'classes\d*\.dex',n):
-                found.update(runtime_members(z.read(n)))
-            if n.startswith('lib/arm64-v8a/') and n.endswith('.so'):
+                dex=z.read(n)
+                if b'Lcom/sun/jna/' in dex or b'onnxrt117xx' in dex or b'jnidispatch' in dex:
+                    raise ValueError('Retired runtime referenced in '+n)
+                found.update(runtime_members(dex))
+            if n.startswith('lib/') and n.endswith('.so'):
+                if n not in expected or n in libraries:
+                    raise ValueError('Unexpected or duplicate library: '+n)
+                libraries.add(n)
                 b=z.read(n)
                 start=struct.unpack_from('<Q',b,32)[0]
                 size,num=struct.unpack_from('<HH',b,54)
                 loads=[h for j in range(num) if (h:=struct.unpack_from('<II6Q',b,start+j*size))[0]==1]
                 if not loads or any(h[-1]<16384 or (h[2]-h[3])%16384 for h in loads):
                     raise ValueError('16 KiB ELF check failed: '+n)
-                libraries+=1
-    if libraries!=31 or NEEDED-found:
-        raise ValueError(f'ARM64 libraries: {libraries}, missing runtime members: {NEEDED-found}')
-    print(f'PASS: {libraries} aligned ARM64 libraries and {len(NEEDED)} JNI constructors and callback fields')
+    if expected-libraries or NEEDED-found:
+        raise ValueError(f'Missing libraries: {expected-libraries}, missing runtime members: {NEEDED-found}')
+    print(f'PASS: {len(libraries)} aligned ARM64 libraries and {len(NEEDED)} JNI constructors and callback fields')
 
 if __name__=='__main__':
     check(Path(sys.argv[1]))

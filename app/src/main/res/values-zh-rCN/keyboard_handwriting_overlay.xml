@@ -1,7 +1,4 @@
 <resources>
-    <string name="keyboard_handwriting_finish_preedit">请先完成当前输入</string>
-    <string name="keyboard_handwriting_switch_title">切换到手写？</string>
-    <string name="keyboard_handwriting_switch_message">未上屏的拼音将被清除，编辑框中已有的文字会保留。</string>
     <string name="ink_mode_keyboard">键盘手写</string>
     <string name="ink_mode_pad">手写板手写</string>
     <string name="ink_mode_typing">仅打字</string>

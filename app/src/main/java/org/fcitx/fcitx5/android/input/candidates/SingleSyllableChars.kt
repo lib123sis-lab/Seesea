@@ -4,6 +4,7 @@ package org.fcitx.fcitx5.android.input.candidates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.fcitx.fcitx5.android.data.lm.WordBigram
 import org.fcitx.fcitx5.android.data.lm.WordBigramProvider
 import org.fcitx.fcitx5.android.data.pinyin.HandwritingPinyin
 import org.fcitx.fcitx5.android.utils.appContext
@@ -22,6 +23,8 @@ internal object SingleSyllableChars {
     private const val MAX_PER_READING = 8
     private const val TABLE_ASSET = "pinyin/syllable-chars.tsv"
     private val prefixWorker = Dispatchers.IO.limitedParallelism(1)
+    // Share the mapped bytes, not the foreground reader's seek position and LRU lock.
+    @Volatile private var workerReader: WordBigram? = null
 
     @Volatile
     private var readings: Map<Char, String>? = null
@@ -103,14 +106,19 @@ internal object SingleSyllableChars {
 
     /** Characters whose reading starts with [prefix] (used for single-letter input like `h`). */
     suspend fun charsForPrefix(prefix: String, limit: Int = MAX_PER_READING): List<String> =
+        rankedOnWorker(prefix, limit, prefixMatch = true)
+
+    suspend fun rankedOnWorker(query: String, limit: Int, prefixMatch: Boolean): List<String> =
         withContext(prefixWorker) {
-            val key = syllable(prefix)
+            val key = syllable(query)
             if (key.isEmpty() || limit <= 0) return@withContext emptyList()
-            val score = weight()
-            index().prefixChars(key, limit) {
+            val score = weight(independent = true)
+            val rank: (String) -> Float = {
                 ensureActive()
                 score(it)
             }
+            if (prefixMatch) index().prefixChars(key, limit, rank)
+            else index().chars(key, limit, rank)
         }
 
     /** True when some reading with characters encodes to [digits]. */
@@ -143,6 +151,7 @@ internal object SingleSyllableChars {
     }
 
     fun trimQueries() {
+        workerReader = null
         index?.clearCache()
         digitCache = null
     }
@@ -156,7 +165,7 @@ internal object SingleSyllableChars {
 
     /** Short codes (e.g. bj) may legitimately stand for initials. */
     fun preferLiteralReading(code: String): Boolean =
-        code.length in 2..6 && code.all { it in 'a'..'z' } && hasReading(code)
+        code.length in 2..6 && code.all { it in 'a'..'z' } && !exactCharactersIfReady(code).isNullOrEmpty()
 
     /** True when [query] is a complete single-syllable reading we have characters for. */
     fun hasReading(query: String): Boolean {
@@ -178,13 +187,14 @@ internal object SingleSyllableChars {
     /**
      * 排名权重。语言模型未加载时返回常数 0（保持表顺序），并在它第一次变成可用时清掉旧缓存。
      */
-    private fun weight(): (String) -> Float {
+    private fun weight(independent: Boolean = false): (String) -> Float {
         val lm = WordBigramProvider.get()?.takeIf { it.isLoaded } ?: return { 0f }
         if (!rankedWithLanguageModel) {
             rankedWithLanguageModel = true
             index?.clearCache()
         }
-        return { lm.unigram(it) }
+        val reader = if (independent) workerReader ?: lm.openIndependent().also { workerReader = it } else lm
+        return reader::unigram
     }
 
     private fun index(): SyllableCharIndex {

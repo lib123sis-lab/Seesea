@@ -12,9 +12,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard
 import org.fcitx.fcitx5.android.input.broadcast.PunctuationComponent
 import org.fcitx.fcitx5.android.input.dependency.context
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
+import org.fcitx.fcitx5.android.input.dependency.inputView
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef
@@ -28,11 +30,13 @@ import splitties.views.dsl.core.add
 import splitties.views.dsl.core.frameLayout
 import splitties.views.dsl.core.lParams
 import java.util.LinkedList
+import kotlin.math.roundToInt
 
 class PopupComponent :
     UniqueComponent<PopupComponent>(), Dependent, ManagedHandler by managedHandler() {
 
     private val service by manager.inputMethodService()
+    private val inputView by manager.inputView()
     private val context by manager.context()
     private val theme by manager.theme()
     private val punctuation: PunctuationComponent by manager.must()
@@ -52,9 +56,12 @@ class PopupComponent :
 
     private val showingContainerUi = HashMap<Int, PopupContainerUi>()
 
-    private val keyBottomMargin by lazy {
+    private val baseKeyBottomMargin by lazy {
         context.dp(ThemeManager.prefs.keyVerticalMargin.getValue())
     }
+    // The key border belongs to the scaled keyboard, while the popup root is a full-size sibling.
+    private val keyBottomMargin: Int
+        get() = (baseKeyBottomMargin * inputView.keyboardView.scaleY).roundToInt()
     private val popupWidth by lazy {
         context.dp(38)
     }
@@ -114,6 +121,16 @@ class PopupComponent :
                     // align popup bottom with key border bottom [^1]
                     topMargin = bounds.bottom - popupHeight - keyBottomMargin
                     leftMargin = (bounds.left + bounds.right - popupWidth) / 2
+                    val mode = service.compactKeyboardMode()
+                    if (mode == CompactKeyboard.Mode.FLOATING || mode == CompactKeyboard.Mode.ONE_HAND) {
+                        // A dragged key can meet any screen edge. Bounds are in window
+                        // coordinates, while these margins are relative to the popup root.
+                        val maxLeft = (rootBounds.width() - popupWidth).coerceAtLeast(0)
+                        val maxTop = (rootBounds.height() - popupHeight).coerceAtLeast(0)
+                        val inset = minOf(context.dp(PopupContainerUi.EDGE_INSET_DP), maxLeft / 2)
+                        leftMargin = (leftMargin - rootBounds.left).coerceIn(inset, maxLeft - inset)
+                        topMargin = (topMargin - rootBounds.top).coerceIn(0, maxTop)
+                    }
                 })
             }.onFailure { timber.log.Timber.w(it, "Popup preview could not be attached") }.isSuccess
         }
@@ -229,7 +246,10 @@ class PopupComponent :
     }
 
     private fun changeFocus(viewId: Int, x: Float, y: Float): Boolean {
-        return showingContainerUi[viewId]?.changeFocus(x, y) ?: false
+        val container = showingContainerUi[viewId] ?: return false
+        // The anchor is already in window pixels. Only the key-local motion still needs scaling.
+        val keyboard = inputView.keyboardView
+        return container.changeFocus(x * keyboard.scaleX, y * keyboard.scaleY)
     }
 
     private fun triggerFocused(viewId: Int): KeyAction? {

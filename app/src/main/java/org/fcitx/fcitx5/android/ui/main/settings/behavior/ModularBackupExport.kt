@@ -17,14 +17,13 @@ import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.data.backup.AndroidBackupCatalog
 import org.fcitx.fcitx5.android.data.backup.BackupExportPreparation
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.data.backup.BackupModule
 import org.fcitx.fcitx5.android.utils.iso8601UTCDateTime
 import org.fcitx.fcitx5.android.utils.materialTextInput
 import org.fcitx.fcitx5.android.utils.toast
 import timber.log.Timber
 
 /** Owns only export UI/cache. Restore remains a separate validated transaction. */
-internal class ModularBackupExport(private val fragment: Fragment, private val saveNative: suspend () -> Unit) {
+internal class ModularBackupExport(private val fragment: Fragment) {
     private val applicationContext = fragment.requireContext().applicationContext
     private var pendingToken: String? = null
     private var loading: AlertDialog? = null
@@ -52,13 +51,6 @@ internal class ModularBackupExport(private val fragment: Fragment, private val s
 
     fun showModules() {
         if (busy || pendingToken != null) return
-        val modules = setOf(BackupModule.USER_CONTENT, BackupModule.SETTINGS)
-        // Keystore reads and peer lookups can take tens of milliseconds: keep them off the main
-        // thread so opening the dialog stays instant (user report: export felt sluggish).
-        prepare(modules, null)
-    }
-
-    private fun prepare(modules: Set<BackupModule>, syncSecrets: ByteArray?) {
         val context = fragment.requireContext()
         busy = true
         loading = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(context).setMessage(context.getString(R.string.i18n_fix2_backup_preparing)).setCancelable(false).show()
@@ -68,11 +60,7 @@ internal class ModularBackupExport(private val fragment: Fragment, private val s
                 kotlinx.coroutines.yield()
                 val operation = currentCoroutineContext()
                 withContext(Dispatchers.IO) {
-                    saveNative()
-                    val sealed = syncSecrets ?: if (AndroidBackupCatalog.hasSyncPeers()){
-                        AndroidBackupCatalog.sealedSyncSecrets(context)
-                    } else null
-                    prepared = AndroidBackupCatalog.prepare(context.applicationContext, modules, { operation.ensureActive() }, sealed)
+                    prepared = AndroidBackupCatalog.prepare(context.applicationContext) { operation.ensureActive() }
                 }
                 operation.ensureActive()
                 chooseSaveLocation(requireNotNull(prepared))

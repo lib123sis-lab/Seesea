@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compact_keyboard">鍵盤配置</string>
+    <string name="compact_full">全尺寸鍵盤</string>
+    <string name="compact_one_hand">單手鍵盤</string>
+    <string name="compact_split">左右手鍵盤</string>
+    <string name="compact_floating">懸浮鍵盤</string>
+    <string name="compact_left">靠左</string>
+    <string name="compact_center">置中</string>
+    <string name="compact_right">靠右</string>
+    <string name="compact_position">單手鍵盤位置</string>
+    <string name="compact_apps_hint">選擇遊戲或應用程式，分別設定懸浮條件</string>
+    <string name="compact_apps_selected">已設定 %1$d 個應用程式</string>
+    <string name="compact_auto_window">小視窗時自動懸浮</string>
+    <string name="compact_window_hint">適用於跟隨預設的應用程式</string>
+    <string name="compact_lock_size">鎖定懸浮尺寸</string>
+    <string name="compact_size_hint">不同應用程式共用尺寸，鎖定後仍可拖動位置</string>
+</resources>

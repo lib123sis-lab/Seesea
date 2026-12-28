@@ -1,14 +1,10 @@
-## Seesea 0.78 原生库核验
+# Seesea 原生来源与核验
 
-0.78 增加 libseesea_ink.so，共 31 个 ARM64 库。手写库的构建命令和来源见[手写文档](../HANDWRITING-CASIA-RESEARCH.md)。以下保留 0.70 的历史核验记录。
-
-# Seesea 0.70 原生来源与核验
-
-[原生锁文件](../../tools/native70/lock.json)记录 19 个上游 gitlink、6 份原始归档和 30 个 ARM64 文件的 SHA-256。来源为 [fcitx5-android 历史树](https://github.com/fcitx5-android/fcitx5-android/tree/d7e5df6ec2e6f1346684093253e8add918af3226)。本地保存的 GitHub 递归树与 .gitmodules 的 19 条路径逐一相符，5 条位于 lib，14 条位于 plugin。上游树选取依据见 [84/85 个交集文件匹配的记录](../development-v058/iteration18/c2-native-20261021/CHECKPOINT.md)。项目自己的 Git 索引仍缺这些 gitlink。恢复时采用独立目录，避免变更工程现有索引及构建方式。
+[原生锁文件](../../tools/native70/lock.json)记录 19 个上游 gitlink、6 份原始归档和当前 29 个 ARM64 文件的 SHA-256。来源为 [fcitx5-android 历史树](https://github.com/fcitx5-android/fcitx5-android/tree/d7e5df6ec2e6f1346684093253e8add918af3226)。本地保存的 GitHub 递归树与 .gitmodules 的 19 条路径逐一相符，5 条位于 lib，14 条位于 plugin。上游树选取依据见 [84/85 个交集文件匹配的记录](../development-v058/iteration18/c2-native-20261021/CHECKPOINT.md)。项目自己的 Git 索引仍缺这些 gitlink。恢复时采用独立目录，避免变更工程现有索引及构建方式。
 
 ## 从仓库根目录运行
 
-Python 3.10+，只用标准库。默认核对 .gitmodules 的路径、URL 和现有库。传入 APK 额外拒绝缺失、额外、重复或哈希变化的原生库。
+Python 3.10+，只用标准库。默认核对 .gitmodules 的路径、URL、现有库哈希与 ELF 动态依赖。传入 APK 额外拒绝缺失、额外、重复或哈希变化的原生库。
 
 ~~~sh
 python tools/native70/audit.py --apk path/to/app.apk
@@ -21,7 +17,7 @@ python tools/native70/audit.py --restore ../seesea-native-src --all-plugins
 
 ~~~sh
 python tools/native70/audit.py --archives path/to/original-archives
-python tools/native70/audit.py --llvm path/to/ndk/28.0.13004108/toolchains/llvm/prebuilt/windows-x86_64 --jna path/to/jna-5.18.1.aar
+python tools/native70/audit.py --llvm path/to/ndk/28.0.13004108/toolchains/llvm/prebuilt/windows-x86_64
 python tools/native70/audit.py --rebuilt path/to/independent-build/arm64-v8a
 ~~~
 
@@ -34,7 +30,6 @@ python tools/native70/audit.py --rebuilt path/to/independent-build/arm64-v8a
 | 数量 | 库 | 来源与当前证据 |
 |---:|---|---|
 | 1 | c++_shared | NDK 28.0.13004108 sysroot 的 aarch64-linux-android 运行库，llvm-strip --strip-unneeded 后逐字节相同 |
-| 1 | jnidispatch | net.java.dev.jna:jna:5.18.1@aar 中的 ARM64 库，执行同一 strip 操作后逐字节相同 |
 | 1 | IMECore | [九键构建记录](../development-v058/iteration18/nine-key-20261022/android-build-manifest.json) SHA-256 与现文件一致。libime 1bae6919，附带 C2、九键改动 |
 | 1 | IMEPinyin | [重建脚本和补丁](../../tools/native/README.md)，核对九键和整句查询接口。旧 README 的 274 导出基线不能替代当前文件的哈希 |
 | 1 | IMETable | libime 上游对应组件 |
@@ -46,7 +41,8 @@ python tools/native70/audit.py --rebuilt path/to/independent-build/arm64-v8a
 | 1 | c2pinned | app/src/main/cpp/pinned，旧构建哈希见 docs/archive/PROJECT_STATUS-history-20261111.md |
 | 1 | seesea_hy | [生成脚本](../../tools/hy-native/Build.ps1) 使用 llama.cpp 1e411d8f5a1e23525fa3265dfb4bd76265465397 |
 | 2 | onnxruntime、onnxruntime4j_jni | ONNX Runtime Android 1.22.0 为项目记录的依赖，需核对原始 AAR |
-| 2 | onnxrt117xx、sherpa-onnx-jni | 0.76 的 Qwen3-ASR 使用静态链接的 sherpa-onnx 2.0.4，JNI 不依赖 libonnxrt117xx.so。包中仍包含独立运行库。参见 [语音模型与许可](../../app/src/main/assets/voice/NOTICE.txt)。 |
+| 1 | sherpa-onnx-jni | [Qwen3-ASR](../../app/src/main/assets/voice/NOTICE.txt) 使用 sherpa-onnx 2.0.4，自带静态链接的运行库。 |
+| 1 | seesea_ink | [手写识别](../../app/src/main/assets/handwriting/SOURCES.txt)的原生接口。 |
 
 2026-12-18 在本机对照历史递归树、六份源码归档、工作树与 0.69.3 Debug 安装包，全部哈希检查通过。NDK 与 JNA 两项实测还原通过。其余组件仍需独立从来源重建或匹配上游制品，尤其是历次重编译的 JNI 和拼音库。上述核验只覆盖文件对应关系。
 

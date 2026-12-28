@@ -27,8 +27,8 @@ import org.fcitx.fcitx5.android.data.pinyin.KbkyFirstCandidateMigration
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.utils.InputMethodUtil
-import org.fcitx.fcitx5.android.utils.settingsNavigationSource
 import org.fcitx.fcitx5.android.utils.sectionEntryMotion
+import org.fcitx.fcitx5.android.utils.settingsNavigationSource
 
 private class MenuRow(context: Context) : Preference(context) {
     var badge = false

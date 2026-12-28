@@ -157,12 +157,13 @@ internal class TabletSections(
         val next = items.find { dest.hasRoute(it.route::class) }?.route ?: when {
             dest.hasRoute<SettingsRoute.FontLibrary>() -> SettingsRoute.Theme
             dest.hasRoute<SettingsRoute.AppLicenses>() -> SettingsRoute.About
-            dest.hasRoute<SettingsRoute.Corrections>() || dest.hasRoute<SettingsRoute.FuzzySounds>() ||
+            dest.hasRoute<SettingsRoute.FuzzySounds>() ||
                 dest.hasRoute<SettingsRoute.PinnedCorrections>() -> SettingsRoute.Suggestions
             dest.hasRoute<SettingsRoute.Dictionary>() -> SettingsRoute.PersonalDictionary
             dest.hasRoute<SettingsRoute.Calculator>() -> SettingsRoute.KeyboardOptions
             dest.hasRoute<SettingsRoute.ComponentLink>() -> SettingsRoute.ClipboardSync
-            dest.hasRoute<SettingsRoute.KeyboardLayout>() || dest.hasRoute<SettingsRoute.KeyCustomization>() ->
+            dest.hasRoute<SettingsRoute.KeyboardLayout>() || dest.hasRoute<SettingsRoute.KeyCustomization>() ||
+                dest.hasRoute<SettingsRoute.KeySoundPicker>() ->
                 SettingsRoute.KeyboardOptions
             dest.hasRoute<SettingsRoute.PinyinDict>() || dest.hasRoute<SettingsRoute.PinyinCustomPhrase>() ->
                 SettingsRoute.PersonalDictionary

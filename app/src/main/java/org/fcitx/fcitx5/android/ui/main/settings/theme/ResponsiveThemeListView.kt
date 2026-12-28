@@ -6,7 +6,6 @@ package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import android.content.Context
 import android.util.Log
-import android.view.ViewGroup
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import splitties.dimensions.dp
@@ -53,8 +52,7 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
     }
 
     /**
-     * Layout params of one single-span tile. Every theme card (preset, colour, scenery, gradient and
-     * character alike) uses exactly this size, so a section with only one or two items still lays
+     * Layout params of one single-span tile. Every theme card (preset, colour, scenery, gradient) uses exactly this size, so a section with only one or two items still lays
      * its cards out at the same width/height as a full three-item row instead of stretching.
      */
     fun tileLayoutParams(): RecyclerView.LayoutParams =
@@ -122,8 +120,7 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
             val child = getChildAt(i) ?: continue
             val lp = child.layoutParams as? GridLayoutManager.LayoutParams ?: continue
             if (lp.spanSize > 1) continue
-            // Character cards define their own compact 1.25× height; the keyboard tile check only
-            // applies to the standard gallery tiles.
+            // Character cards measure their own content, including the scaled title.
             val position = getChildAdapterPosition(child)
             if (position == NO_POSITION) continue
             val type = adapter?.getItemViewType(position) ?: -1
@@ -157,16 +154,7 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
             val position = getChildAdapterPosition(child)
             if (position == NO_POSITION) continue
             val type = adapter?.getItemViewType(position) ?: -1
-            if (ThemeListAdapter.hasCustomHeight(type)) {
-                val height = ThemeListAdapter.featureCardHeight(itemWidth)
-                if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT || lp.height != height) {
-                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                    lp.height = height
-                    child.layoutParams = lp
-                    requestLayout()
-                }
-                continue
-            }
+            if (ThemeListAdapter.hasCustomHeight(type)) continue
             if (lp.width == itemWidth && lp.height == itemHeight) continue
             // RecyclerView stores its ViewHolder in these attached layout params.
             // Replacing them during a resize loses that link on the next layout.

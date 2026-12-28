@@ -2,11 +2,15 @@
 package org.fcitx.fcitx5.android.input.candidates
 
 import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+import org.fcitx.fcitx5.android.data.lm.LmScores
 
 import kotlin.math.abs
 
 /** Index of dictionary readings. Never stores a query or an editor context. */
-internal class CorrectionSearch(rows: Sequence<String>) {
+internal class CorrectionSearch @JvmOverloads constructor(
+    rows: Sequence<String>,
+    private val languageModel: () -> LmScores? = { null }
+) {
     private data class Form(val word: String, val code: String, val kind: Int, val frequency: Int,
                             val letters: Long, val digits: Long)
     private val byLength = Array(65) { ArrayList<Form>() }
@@ -39,9 +43,10 @@ internal class CorrectionSearch(rows: Sequence<String>) {
             }
             val full = syllables.joinToString("")
             add(full, 0)
-            if (word.length >= 4) {
+            if (word.length >= 3) {
                 val initials = buildString { syllables.forEach { append(it.first()) } }
                 add(initials, 1)
+                if (word.length == 3) continue
                 if (syllables.first().length > 1) add(syllables.first() + initials.drop(1), 2)
                 if (syllables.last().length > 1) add(initials.dropLast(1) + syllables.last(), 2)
             }
@@ -102,12 +107,27 @@ internal class CorrectionSearch(rows: Sequence<String>) {
         if (code.length !in 3..64) return emptyList()
         val nine = code[0].isDigit()
         if (code.any { if (nine) it !in '2'..'9' else it !in 'a'..'z' }) return emptyList()
-        val limit = budget(code.length)
-        val direct = search(code, nine, weights, previous, policy, checkActive)
+        if (!policy.active) return emptyList()
+        val evidence = if (!nine && !previous.isNullOrBlank())
+            CorrectionEvidence(previous, languageModel()) else null
+        var literal = false
+        if (!nine) {
+            for ((i, row) in byLength[code.length].withIndex()) {
+                if (i and 511 == 0) checkActive()
+                if (row.kind == 2 || row.code != code) continue
+                // Protect every homophone, not just the first dictionary row for this code.
+                if (evidence == null || evidence.tail.length < 2 || evidence.supportsLiteral(row.word))
+                    return emptyList()
+                literal = true
+            }
+        }
+        val direct = search(code, nine, weights, previous, policy, checkActive, evidence, literal)
+        if (literal) return direct
         // A question particle or introductory clause is useful context, not
         // three typos at the end of an otherwise complete sentence. Keep the
         // boundary literal and align only the independently attested clause.
         if (code.length < 12 || direct.any { it.strong && it.edits == 1 }) return direct
+        val limit = budget(code.length)
         for ((spelling, part) in frames) {
             val suffix = part.length == 1
             val key = if (nine) NineKeyCandidateRules.encodeDigits(spelling) else spelling
@@ -130,36 +150,51 @@ internal class CorrectionSearch(rows: Sequence<String>) {
     }
 
     private fun search(code: String, nine: Boolean, weights: (Int, Char) -> Int,
-                       previous: String?, policy: CorrectionPolicy, checkActive: () -> Unit): List<AdaptiveCorrection.Hit> {
-        val limit = budget(code.length)
+                       previous: String?, policy: CorrectionPolicy, checkActive: () -> Unit,
+                       evidence: CorrectionEvidence? = null, literal: Boolean = false): List<AdaptiveCorrection.Hit> {
+        val limit = if (literal) 1 else budget(code.length)
+        val allowGap = !nine && policy.spelling
+        val maxExtra = if (allowGap) maxOf(2, limit) else limit
+        val tail = evidence?.tail ?: previous?.let(ReadingContext::tail)
         val queryBits = mask(code, false)
         val scratch = Distance(code, limit)
         val candidates = HashMap<String, AdaptiveCorrection.Hit>()
         val exact = HashSet<String>()
         var scanned = 0
+        var singleOmission = false
         val initials = !nine && code.count { it in "aeiouv" } <= 1
-        for (length in code.length-limit..minOf(64, code.length+limit)) {
+        for (length in code.length-limit..minOf(64, code.length+maxExtra)) {
             for (row in byLength[length]) {
                 if (++scanned and 511 == 0) checkActive()
+                // Three initials have many neighbours. Only match them against another
+                // exact code, with a corroborating phrase, never as general fuzzy hits.
+                if (row.kind == 1 && length == 3 && !literal) continue
                 if (row.kind == 1 && !nine && !initials) continue
+                if (literal && row.kind == 2) continue
+                // One contiguous gap can be checked with two linear comparisons. Never relax
+                // the edit budget for two substitutions, two separated gaps or short initials.
+                val gap = if (allowGap && row.kind == 0 && length == code.length + 2)
+                    missingPair(code, row.code) else -1
+                if (gap < 0 && length > code.length + limit) continue
                 // A single transposition can destroy at most three distinct bigrams.
                 val bits = if (nine) row.digits else row.letters
                 if (java.lang.Long.bitCount(bits and queryBits.inv()) > limit * 3 ||
                     java.lang.Long.bitCount(queryBits and bits.inv()) > limit * 3) continue
-                val edits = scratch.edits(row.code, nine, keyDigits)
+                val edits = if (gap >= 0) 2 else scratch.edits(row.code, nine, keyDigits)
                 if (edits == 0) {
                     exact.add(row.word)
                     continue
                 }
-                if (edits > limit || edits > budget(length) || length < 4 && edits > 1) continue
-                if (row.kind != 0 && (code.length < 4 || nine && length < 6 ||
+                if (gap < 0 && (edits > limit || edits > budget(length) || length < 4 && edits > 1)) continue
+                if (row.kind != 0 && (code.length < 4 && !literal || nine && length < 6 ||
                         row.kind == 1 && length < 6 && length != code.length)) continue
                 val target = if (nine) NineKeyCandidateRules.encodeDigits(row.code) else row.code
                 if (edits == 1 && policy.blockedPair(code,target)) continue
-                val changes = scratch.substitutions(target)
+                val changes = if (gap >= 0) emptyList() else scratch.substitutions(target)
                 if ((!policy.near && changes.isNotEmpty()) ||
                     (!policy.spelling && edits > changes.size)) continue
                 var support = 0
+                var corroborated = false
                 for (pair in changes) {
                     val index = pair / 128
                     val wanted = (pair % 128).toChar()
@@ -168,38 +203,101 @@ internal class CorrectionSearch(rows: Sequence<String>) {
                         gap == 3 || gap == 1 && (code[index] - '1') / 3 == (wanted - '1') / 3
                     } else org.fcitx.fcitx5.android.data.correction.NeighborCorrection.adjacent(code[index], wanted)
                     if (!close && !policy.spelling) { support = Int.MIN_VALUE; break }
-                    support += (if (close) 7 else -4) + weights(index, wanted).coerceIn(0, 30)
+                    val evidence = weights(index, wanted).coerceIn(0, 30)
+                    if (evidence >= 8) corroborated = true
+                    support += (if (close) 7 else -4) + evidence
                 }
                 if (support == Int.MIN_VALUE) continue
-                val contextual = !previous.isNullOrBlank() &&
-                    ReadingContext.preferred(listOf(row.word), previous) == row.word
-                val score = 100 - edits * 25 + support.coerceIn(-12, 24) +
-                    (if (changes.isEmpty()) 10 else 0) + (if (contextual) 22 else 0) +
+                val strength = if (literal || gap >= 0) evidence?.backupStrength(row.word) ?: 0 else 0
+                if (literal && strength == 0) continue
+                val contextual = strength > 0 || (!tail.isNullOrEmpty() &&
+                    ReadingContext.cueLength(row.word, tail) > 0)
+                // Length buckets are ascending. A matching single omission has already
+                // been seen before we score any adjacent pair of missing letters.
+                if (row.kind == 0 && edits == 1 && length == code.length + 1) singleOmission = true
+                val interiorGap = gap > 0 && gap < code.length
+                if (gap >= 0 && !interiorGap && !contextual && code.length < 6) continue
+                // Two edits in a short run often replace an unrelated syllable. Require
+                // touch, learned or contextual support before offering such a rewrite.
+                if (!nine && changes.isNotEmpty() && edits > 1 && code.length < 4 * edits &&
+                    !contextual && !corroborated) continue
+                val spellingBonus = when {
+                    // Do not let a speculative substitution tie a transposition or an
+                    // omission merely because the other word has a high global count.
+                    changes.isNotEmpty() -> if (!nine && !corroborated && edits == 1) -2 else 0
+                    interiorGap -> if (singleOmission) 26 else 31
+                    gap >= 0 -> 12
+                    nine || row.kind != 0 || edits != 1 -> 10
+                    // A new syllable onset is not evidence of an accidental trailing key.
+                    unfinishedOnset(code, target) -> 0
+                    else -> 10
+                }
+                // Several different words can all fit the same context. Neither their
+                // frequency nor a small model-score difference resolves that ambiguity.
+                val score = if (literal) strength * 10 - edits else
+                    100 - edits * 25 + support.coerceIn(-12, 24) +
+                    spellingBonus + (if (contextual) 22 else 0) +
                     minOf(10, (32 - Integer.numberOfLeadingZeros(row.frequency.coerceAtLeast(0)))) +
                     when (row.kind) { 1 -> if (initials) 0 else -18; 2 -> -8; else -> 0 }
                 val old = candidates[row.word]
                 if (old == null || old.score < score)
                     candidates[row.word] = AdaptiveCorrection.Hit(row.word, target, score, edits,
-                        changes, strong = false, abbreviated = row.kind != 0)
+                        changes, strong = false, abbreviated = row.kind != 0, contextBackup = literal)
             }
         }
         val best = candidates.values.filter {
-            it.word !in exact && (it.edits == 1 || code.length >= 8 || it.word.length >= 3) &&
+            it.word !in exact && (it.edits == 1 || code.length >= 8 || it.word.length >= 3 ||
+                (!nine && !it.abbreviated && it.edits == 2 && missingPair(code, it.target) >= 0)) &&
                 (!it.abbreviated || initials || it.edits <= 1 || code.length >= 10)
         }.sortedWith(
-            compareByDescending<AdaptiveCorrection.Hit> { it.score }.thenBy { it.edits }.thenBy { it.word })
+            compareByDescending<AdaptiveCorrection.Hit> { it.score }.thenBy { it.edits }
+                // Keep every typed key on a tie: xiaznai can recover xianzai
+                // by swapping adjacent keys, or xiazai by dropping one.
+                .thenBy { !nine && it.target.length < code.length }.thenBy { it.word })
         val leader = best.firstOrNull() ?: return emptyList()
+        if (literal) return if (best.size == 1) listOf(leader) else emptyList()
         val margin = leader.score - (best.getOrNull(1)?.score ?: -100)
-        val clear = exact.isEmpty() && margin >= (if (nine || leader.abbreviated) 10 else 5) &&
+        // A distant replacement can be the sole hit, but that alone is not
+        // evidence of intent. Keep it selectable without displacing the leader.
+        val speculative = !nine && leader.edits == 1 && (unfinishedOnset(code, leader.target) ||
+            (leader.substitutions.isNotEmpty() && leader.score < 80))
+        // The same two letters can complete different words at different offsets. Do
+        // not let the interior bonus alone suppress the competing edge alignment.
+        val alternative = if (!nine && leader.edits == 2 && !leader.abbreviated)
+            best.take(3).drop(1).firstOrNull {
+                it.edits == 2 && !it.abbreviated && movedGap(code, leader.target, it.target)
+            } else null
+        val clear = !speculative && alternative == null && exact.isEmpty() && margin >= (if (nine || leader.abbreviated) 10 else 5) &&
             code.length >= (if (nine) 7 else 5) && code.length >= leader.edits * 4 &&
             (!leader.abbreviated || code.length >= 6) && leader.score >= 100 - leader.edits * 25 -
                 (if (code.length >= 12 && leader.word.length >= 4 && margin >= 16) 12 else 0)
-        return best.take(3).filter { it.score >= leader.score - 12 }.mapIndexed { i, hit ->
+        return best.take(3).filter { it.score >= leader.score - 12 || it === alternative }.mapIndexed { i, hit ->
             if (i == 0 && clear) hit.copy(strong = true) else hit
         }
     }
 
+    private fun unfinishedOnset(code: String, target: String) =
+        code.length == target.length + 1 && code.last() !in "aeiouv" &&
+            code.last() != target.last() && code.startsWith(target)
+
     companion object {
+        fun movedGap(code: String, first: String, other: String): Boolean {
+            val a = missingPair(code, first)
+            if (a < 0) return false
+            val b = missingPair(code, other)
+            return b >= 0 && a != b && first.regionMatches(a, other, b, 2)
+        }
+
+        // Return the insertion point. Prefer an interior alignment when repeated letters
+        // allow a gap either in the middle or at the end of the spelling.
+        fun missingPair(code: String, full: String): Int {
+            if (full.length != code.length + 2) return -1
+            var i = 0
+            while (i < code.length && code[i] == full[i]) i++
+            if (i == code.length && i > 1 && code[i - 1] == full[i + 1]) i--
+            return if (code.regionMatches(i, full, i + 2, code.length - i)) i else -1
+        }
+
         private val frames = listOf("ma" to "吗", "ne" to "呢", "ba" to "吧",
             "ya" to "呀", "a" to "啊", "le" to "了",
             "bangwo" to "帮我", "qingbangwo" to "请帮我", "nengbuneng" to "能不能",

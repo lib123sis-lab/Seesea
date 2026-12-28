@@ -23,9 +23,14 @@ import com.google.android.material.color.MaterialColors
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.design.DesignTokens
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboardOptions
 
 /** One line of the language page; the fragment rebuilds this list after every mutation. */
 sealed class LanguageRow {
+    internal data class KeyboardSize(val selected: CompactKeyboard.Mode) : LanguageRow() {
+        val showFloatingOptions get() = selected == CompactKeyboard.Mode.FLOATING
+    }
     data class Header(val title: String) : LanguageRow()
     data class Action(
         val id: String,
@@ -77,7 +82,8 @@ class LanguagePageAdapter(
     private val onModeClick: (String) -> Unit = {},
     private val onModeMore: (String, View) -> Unit = { _, _ -> },
     private val onToggle: (String, Boolean) -> Unit = { _, _ -> },
-    private val onChoice: (String) -> Unit = {}
+    private val onChoice: (String) -> Unit = {},
+    private val adaptiveRows: Boolean = false
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     var rows: List<LanguageRow> = emptyList()
@@ -105,6 +111,7 @@ class LanguagePageAdapter(
     override fun getItemCount() = rows.size
 
     override fun getItemViewType(position: Int) = when (rows[position]) {
+        is LanguageRow.KeyboardSize -> TYPE_KEYBOARD_SIZE
         is LanguageRow.Header -> TYPE_HEADER
         is LanguageRow.Action -> TYPE_ACTION
         is LanguageRow.Mode -> TYPE_MODE
@@ -118,6 +125,9 @@ class LanguagePageAdapter(
         val ctx = parent.context
         return when (viewType) {
             TYPE_HEADER -> HeaderHolder(buildHeader(ctx))
+            TYPE_KEYBOARD_SIZE -> CompactHolder(CompactKeyboardOptions(ctx).apply {
+                if (adaptiveRows) setPadding(paddingLeft, ctx.dpValue(4), paddingRight, ctx.dpValue(4))
+            })
             TYPE_NOTE -> NoteHolder(TextView(ctx).apply {
                 textSize = 12f
                 setPadding(ctx.dpValue(16), ctx.dpValue(6), ctx.dpValue(16), ctx.dpValue(6))
@@ -133,9 +143,14 @@ class LanguagePageAdapter(
         val last = position == rows.lastIndex || rows[position + 1] is LanguageRow.Header
         when (holder) {
             is HeaderHolder -> bindHeader(holder, row as LanguageRow.Header)
+            is CompactHolder -> with(holder.options) {
+                layoutParams = itemParams(bottom = groupGap(this, last))
+                background = cardBackground(this, first, last, clickable = false)
+                bind((row as LanguageRow.KeyboardSize).selected)
+            }
             is NoteHolder -> {
                 holder.text.text = (row as LanguageRow.Note).text
-                holder.text.layoutParams = itemParams(bottom = if (last) dp(holder.text, 8) else 0)
+                holder.text.layoutParams = itemParams(bottom = groupGap(holder.text, last))
             }
             is RowHolder -> bindRow(holder, row, first, last)
         }
@@ -157,7 +172,11 @@ class LanguagePageAdapter(
         }
         // Generated IM config titles come from fcitx descriptions and are often long; two
         // lines keep them readable instead of cutting them off after "Enable more Characters...".
-        holder.title.maxLines = if (row is LanguageRow.Toggle || row is LanguageRow.Choice) 2 else 1
+        holder.title.maxLines = when {
+            adaptiveRows -> Int.MAX_VALUE
+            row is LanguageRow.Toggle || row is LanguageRow.Choice -> 2
+            else -> 1
+        }
         val summary = when (row) {
             is LanguageRow.Action -> row.summary
             is LanguageRow.Mode -> row.summary
@@ -307,8 +326,11 @@ class LanguagePageAdapter(
         )
         holder.divider.visibility = if (last) View.GONE else View.VISIBLE
         holder.divider.setBackgroundColor(dividerColor(ctx))
-        holder.root.layoutParams = itemParams(bottom = if (last) dp(holder.root, 8) else 0)
+        holder.root.layoutParams = itemParams(bottom = groupGap(holder.root, last))
     }
+
+    private fun groupGap(view: View, last: Boolean) =
+        if (last) dp(view, if (adaptiveRows) 2 else 8) else 0
 
     private fun itemParams(bottom: Int) = RecyclerView.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -319,7 +341,7 @@ class LanguagePageAdapter(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutParams = itemParams(bottom = 0)
-        setPadding(ctx.dpValue(4), ctx.dpValue(20), 0, ctx.dpValue(4))
+        setPadding(ctx.dpValue(4), ctx.dpValue(if (adaptiveRows) 9 else 20), 0, ctx.dpValue(4))
     }
 
     private fun buildHeader(ctx: Context): LinearLayout {
@@ -348,8 +370,11 @@ class LanguagePageAdapter(
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // Keep the entire 48dp control slot. In the language list, pad just the
+            // text so a wrapped label can grow without adding space around the switch.
             minimumHeight = ctx.dpValue(64)
-            setPadding(ctx.dpValue(16), ctx.dpValue(8), ctx.dpValue(4), ctx.dpValue(8))
+            val inset = if (adaptiveRows) 0 else ctx.dpValue(8)
+            setPadding(ctx.dpValue(16), inset, ctx.dpValue(4), inset)
         }
         val icon = ImageView(ctx).apply {
             visibility = View.GONE
@@ -359,6 +384,7 @@ class LanguagePageAdapter(
         }
         val texts = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            if (adaptiveRows) setPadding(0, ctx.dpValue(4), 0, ctx.dpValue(4))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val title = TextView(ctx).apply {
@@ -368,8 +394,10 @@ class LanguagePageAdapter(
         }
         val summary = TextView(ctx).apply {
             textSize = 12f
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            if (!adaptiveRows) {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
             setTextColor(secondary(ctx))
         }
         texts.addView(title)
@@ -409,6 +437,7 @@ class LanguagePageAdapter(
     ) : RecyclerView.ViewHolder(root)
 
     private class NoteHolder(val text: TextView) : RecyclerView.ViewHolder(text)
+    private class CompactHolder(val options: CompactKeyboardOptions) : RecyclerView.ViewHolder(options)
 
     private fun cardBackground(view: View, first: Boolean, last: Boolean, clickable: Boolean): Drawable {
         val ctx = view.context
@@ -467,6 +496,7 @@ class LanguagePageAdapter(
         const val TYPE_ERROR = 6
         const val TYPE_TOGGLE = 7
         const val TYPE_CHOICE = 8
+        const val TYPE_KEYBOARD_SIZE = 9
     }
 }
 

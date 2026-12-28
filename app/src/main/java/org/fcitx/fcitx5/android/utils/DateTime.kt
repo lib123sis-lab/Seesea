@@ -10,10 +10,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-fun formatDateTime(timeMillis: Long? = null): String {
-    return SimpleDateFormat.getDateTimeInstance().format(timeMillis?.let { Date(it) } ?: Date())
-}
-
 private val ISO8601DateFormat by lazy {
     SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT).apply {
         timeZone = TimeZone.getTimeZone("UTC")

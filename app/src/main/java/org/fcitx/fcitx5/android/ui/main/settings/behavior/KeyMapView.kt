@@ -5,12 +5,14 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.doOnAttach
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -24,6 +26,8 @@ import org.fcitx.fcitx5.android.data.keycustom.*
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.*
 import org.fcitx.fcitx5.android.input.bar.BarGesturePolicy
+import org.fcitx.fcitx5.android.input.candidates.CandidateLabel
+import org.fcitx.fcitx5.android.input.candidates.CandidateTypography
 import org.fcitx.fcitx5.android.input.keyboard.*
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard.CapsState
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools
@@ -92,7 +96,15 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
         }
         updateCandidates()
         add(outer, top)
-        outer.addView(grip(shared[3][0]), -1, dp(22))
+        val hitHeight = dp(KeyboardHeightDragPolicy.TOUCH_HEIGHT_DP)
+        val hitWidth = if (glass) dp(KeyboardHeightDragPolicy.GLASS_TARGET_WIDTH_DP) else -1
+        val handle = grip(shared[3][0])
+        if (glass) handle.translationZ = dp(1).toFloat()
+        outer.addView(handle, LinearLayout.LayoutParams(hitWidth, hitHeight).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = KeyboardHeightDragPolicy.stripTopPx(glass, hitHeight)
+            bottomMargin = KeyboardHeightDragPolicy.stripHeightPx(glass, hitHeight) - hitHeight - topMargin
+        })
 
         val size = KeyboardSizing.preview(ctx)
         val rowCount = if (layout == "handwriting") 4 else rows.size
@@ -122,7 +134,6 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
             add(deck, this)
         }
         val backdrop = KeyboardBackdropView(ctx, preview = true).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
             applyGlassOverlay(theme)
             page.bindPreviewBackground(this, theme)
         }
@@ -164,7 +175,15 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
 
     private fun liveKeys(defs: List<List<KeyDef>>): View {
         val id = layout
-        return object : BaseKeyboard(ctx, theme, defs, id) {
+        return object : BaseKeyboard(ctx, theme, defs, id, editingKeys = true) {
+            // The preview needs the original batched samples. Per-pointer forwarding
+            // is for ordering multi-key typing in the live IME only.
+            override fun onInterceptTouchEvent(ev: MotionEvent) = false
+
+            override fun bindSecondSpace(view: TextKeyView) {
+                bind(view, KeyRef(layout, "space"))
+            }
+
             init {
                 keyRows.forEachIndexed { rowIndex, row ->
                     defs[rowIndex].forEachIndexed key@{ col, def ->
@@ -291,7 +310,9 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
         side.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         addView(side, -1, -1)
         side.showIdle()
-        addView(View(ctx).also { bind(it, KeyRef(layout, "side")) }, -1, -1)
+        val target = View(ctx)
+        addView(target, -1, -1)
+        bind(target, KeyRef(layout, "side"))
     }
 
     private fun grip(key: KeyRef): View = with(ui) {
@@ -305,7 +326,8 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
                     else setStroke(dp(1), ColorUtils.setAlphaComponent(color, 128), dp(4).toFloat(), dp(3).toFloat())
                 }
             }
-            addView(handle, FrameLayout.LayoutParams(dp(if (mode == HandleMode.OFF) 32 else 44), dp(4), Gravity.CENTER))
+            val thickness = if (key.id == "liftHandle") 4 else KeyboardHeightDragPolicy.PILL_HEIGHT_DP
+            addView(handle, FrameLayout.LayoutParams(dp(if (mode == HandleMode.OFF) 32 else 44), dp(thickness), Gravity.CENTER))
             bind(this, key)
         }
     }
@@ -361,7 +383,7 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
     /** Both rows use the same gesture target, without changing the live engine's script or page. */
     private fun updateCandidates(): Unit = with(ui) {
         val ref = KeyRef("bar", "words")
-        val words = views[ref] as? TextView ?: return@with
+        val words = views[ref] as? LinearLayout ?: return@with
         val traditional = page.session.previewTraditional
         val expanded = page.session.previewExpanded
         // Two pages of candidates for "ji". Keep the order stable when switching scripts.
@@ -371,19 +393,28 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
             if (traditional) "繼積際雞寄濟擠技基紀" else "继积际鸡寄济挤技基纪"
         }
         val lines = if (expanded) 2 else 1
-        if (visibleCandidates == samples && words.maxLines == lines) return@with
+        if (visibleCandidates == samples && words.childCount == lines) return@with
         visibleCandidates = samples
-        val label = samples.take(lines * 5).chunked(5).joinToString("\n") {
-            it.toList().joinToString("    ")
+        val label = samples.take(lines * 5)
+        words.removeAllViews()
+        words.layoutParams = words.layoutParams.apply { height = dp(if (expanded) 84 else 46) }
+        for (sample in label.chunked(5)) {
+            val cells = row()
+            for (character in sample) {
+                share(cells, CandidateLabel(ctx).apply {
+                    text = character.toString()
+                    gravity = Gravity.CENTER
+                    isSingleLine = true
+                    setHorizontallyScrolling(false)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    CandidateTypography.applyLabel(this)
+                    setTextColor(ThemeManager.prefs.fontInk(theme.barInk))
+                }, height = -1, gap = 0)
+            }
+            words.addView(cells, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        if (words.maxLines != lines) {
-            words.maxLines = lines
-            words.setLineSpacing(if (expanded) dp(12).toFloat() else 0f, 1f)
-            words.layoutParams = words.layoutParams.apply { height = dp(if (expanded) 84 else 46) }
-        }
-        words.text = label
         words.contentDescription = KeyDescriptions.describe(ctx, ref,
-            KeyCatalog.label(ctx, ref) + " " + label, activeRules[ref].orEmpty())
+            KeyCatalog.label(ctx, ref) + " " + label.toList().joinToString(" "), activeRules[ref].orEmpty())
         val arrow = KeyRef("bar", "expand")
         (views[arrow] as? ImageView)?.apply {
             setImageDrawable(page.legend.icon(arrow))
@@ -393,6 +424,7 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
     }
 
     private fun control(key: KeyRef): View = with(ui) {
+        if (key.id == "words") return@with stack().also { bind(it, key) }
         val icon = page.legend.icon(key)
         val shortcut = key.id == "liftL" || key.id == "liftR"
         val color = when {
@@ -407,7 +439,6 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
             if (!shortcut) setPadding(dp(11), dp(11), dp(11), dp(11))
         } else {
             val label = when (key.id) {
-                "words" -> "" // Populated by updateCandidates after both controls are attached.
                 "t-layout" -> if (layout == "pinyin_9") "9" else if (layout == "pinyin_26") "26" else KeyCatalog.label(ctx, key)
                 else -> KeyCatalog.face(ctx, key)
             }
@@ -430,7 +461,35 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
         view.setOnClickListener { page.previewGesture(KeySlot(key, KeyGesture.TAP)) }
         probe.attach(view, key) { activeRules[key].orEmpty().keys }
         views[key] = view
+        val state = KeyBindings.handleMode(ctx, key)
+        if (state != HandleMode.ENABLED) updateMode(key, state)
         if (key == page.key && page.session.editing) highlight(view)
+    }
+
+    // Keep a tappable copy in the editor even when the real keyboard suppresses the key.
+    // A separate overlay leaves the current gesture highlight and the live key face intact.
+    fun updateMode(key: KeyRef, state: HandleMode) = with(ui) {
+        val view = views[key] ?: return@with
+        ViewCompat.setStateDescription(view, if (state == HandleMode.ENABLED) null else str(state.labelRes))
+        if (HandleMode.isHandle(key)) return@with
+        val face = if (key.id == "side") (view.parent as? View) ?: view else view
+        face.alpha = when (state) {
+            HandleMode.ENABLED -> 1f
+            HandleMode.HIDDEN -> .68f
+            HandleMode.OFF -> .46f
+        }
+        view.overlay.clear()
+        if (state == HandleMode.ENABLED) return@with
+        val marker = GradientDrawable().apply {
+            cornerRadius = dp(10).toFloat()
+            if (state == HandleMode.HIDDEN) setStroke(dp(1), accent, dp(4).toFloat(), dp(3).toFloat())
+            else setStroke(dp(1), accent)
+        }
+        view.overlay.add(marker)
+        view.doOnLayout {
+            val gap = dp(3)
+            marker.setBounds(gap, gap, it.width - gap, it.height - gap)
+        }
     }
 
     private fun highlight(view: View) = with(ui) {

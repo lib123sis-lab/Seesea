@@ -27,7 +27,8 @@ internal class ClipboardCardDrawable(private val theme: Theme, private val radiu
     }
     private val base = if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive)
         ColorUtils.setAlphaComponent(theme.clipboardEntryColor, 185) else theme.clipboardEntryColor
-    private val accent = if (kind == 3) theme.keyPressHighlightColor else theme.accentKeyBackgroundColor
+    // Decorative artwork is independent of the keyboard selection colour.
+    private val accent = ((theme as? Theme.Runtime)?.source ?: theme).accentKeyBackgroundColor
     private var gradient: Shader? = null
 
     override fun onBoundsChange(bounds: Rect) {

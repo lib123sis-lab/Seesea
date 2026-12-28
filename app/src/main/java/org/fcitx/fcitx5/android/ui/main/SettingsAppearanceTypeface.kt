@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.view.children
 import org.fcitx.fcitx5.android.data.theme.AppearanceFonts
+import org.fcitx.fcitx5.android.data.theme.KeyboardFontFamily
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import java.util.WeakHashMap
 
@@ -17,6 +18,8 @@ internal class SettingsAppearanceTypeface(private val root: View) {
     // Android 6–10 cannot install a resource palette. Tint standard controls once per view.
     private val legacyColors = if (android.os.Build.VERSION.SDK_INT < 30) LegacyControls(root) else null
     private var familyTypeface: Typeface? = null
+    private var family = KeyboardFontFamily.Default
+    private var importedRevision = -1L
     private val styles = mutableMapOf<Int, Typeface>()
     private val lists = WeakHashMap<androidx.recyclerview.widget.RecyclerView, Boolean>()
     // A scroll can attach a new row without a global layout. Style it before its first measure.
@@ -32,11 +35,18 @@ internal class SettingsAppearanceTypeface(private val root: View) {
     }
 
     fun apply() {
-        val selected = AppearanceFonts.baseTypeface(root.context, ThemeManager.prefs.keyboardFontFamily.getValue())
-        if (selected !== familyTypeface) {
-            familyTypeface = selected
+        // Loading a large preview asset holds the font cache lock. An unchanged selection
+        // must not wait on that lock on every layout frame, even for the system font.
+        val requested = ThemeManager.prefs.keyboardFontFamily.getValue()
+        if (requested != family ||
+            (requested == KeyboardFontFamily.Imported && importedRevision != ThemeManager.styleRevision)) {
+            family = requested
+            importedRevision = ThemeManager.styleRevision
+            familyTypeface = if (requested == KeyboardFontFamily.Default) null
+                else AppearanceFonts.baseTypeface(root.context, requested)
             styles.clear()
         }
+        val selected = familyTypeface
         if (selected == null && views.isNotEmpty()) {
             views.forEach { (view, applied) ->
                 if (view.typeface === applied.custom) view.typeface = applied.original

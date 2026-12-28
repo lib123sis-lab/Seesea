@@ -80,6 +80,9 @@ class BindingCodecTest {
             at("bar", "dots", KeyGesture.HOLD) to KeyBinding.Tool("clipboard"),
             at("bar", "t-more", KeyGesture.HOLD) to KeyBinding.Original(KeyGesture.TAP),
             at("bar", "t-night", KeyGesture.LEFT) to KeyBinding.Tool("system-settings"),
+            at("bar", "t-compact-keyboard", KeyGesture.RIGHT) to KeyBinding.Tool("translation"),
+            at("bar", "liftR") to KeyBinding.Tool("lift:compact-keyboard"),
+            at("english", "k", KeyGesture.HOLD) to KeyBinding.Tool("compact-keyboard"),
             at("pinyin_26", "n", KeyGesture.taps(3)) to KeyBinding.Tool("night"),
             at("pinyin_26", "num1", KeyGesture.DOUBLE) to KeyBinding.Text("  ,\t启用\n "),
             at("numbers", "1", KeyGesture.TAP) to KeyBinding.Text("1"),
@@ -96,7 +99,7 @@ class BindingCodecTest {
         assertTrue(backup.getValue("entries").accepts(raw))
         assertTrue(backup.getValue("profiles-v2").accepts(profiles))
         assertTrue(ToolbarSettingsRestore.liftRules.getValue("ink-center").accepts("voice"))
-        for (id in listOf("night", "system-settings")) {
+        for (id in listOf("night", "system-settings", "compact-keyboard")) {
             assertTrue(ToolbarSettingsRestore.liftRules.getValue("ink-center").accepts(id))
             val action = KeyBindings.action(KeyBinding.Tool(id))
             assertEquals(id, (action as org.fcitx.fcitx5.android.input.keyboard.KeyAction.ToolAction).id)

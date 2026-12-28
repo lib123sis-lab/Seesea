@@ -7,7 +7,6 @@ package org.fcitx.fcitx5.android.input.candidates.expanded
 import org.fcitx.fcitx5.android.data.theme.panelBackground
 import android.graphics.Typeface
 import org.fcitx.fcitx5.android.input.candidates.CandidateTypography
-import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
 
 import org.fcitx.fcitx5.android.data.theme.*
 import android.annotation.SuppressLint
@@ -27,7 +26,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.constraintlayout.widget.ConstraintLayout
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
@@ -54,7 +52,7 @@ import splitties.views.dsl.recyclerview.recyclerView
 import splitties.views.imageResource
 
 @SuppressLint("ViewConstructor")
-class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout(context) {
+class ExpandedCandidateLayout(context: Context, private val theme: Theme) : ConstraintLayout(context) {
 
     /** D-07：展开窗左列（替代音节）宽度；右侧网格相应让位，右区仍是候选。 */
     private val syllableColumnWidthDp = 56f
@@ -120,21 +118,12 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
 
     private val keyBorder by ThemeManager.prefs.keyBorder
 
-    /** v5.1 A3: colour captured at construction (class body methods cannot see the ctor param). */
-    private val segmentTextColor = theme.candidateTextColor
-
-    /** M-32：左列「单字」开关配色，同样在构造时捕获（类体方法看不到 ctor 参数）。 */
-    private val accentKeyBackgroundColor = theme.accentKeyBackgroundColor
-    private val accentKeyTextColor = theme.accentKeyTextColor
-    private val dividerColor = theme.dividerColor
-
     /** L3: small header above the grid: preedit plus the winning split. */
     val header = TextView(context).apply {
         textSize = 13f
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setTextColor(theme.candidateTextColor)
         alpha = 1f
         visibility = GONE
         setPadding(dp(4f).toInt(), dp(2f).toInt(), dp(4f).toInt(), dp(2f).toInt())
@@ -186,9 +175,21 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
     }
 
     /** 主题绑定前 `candidateTextColor` 可能是全透明，左列用它兜底保证可读。 */
-    private fun readableSegmentColor(): Int =
-        if (segmentTextColor == 0 || segmentTextColor == android.graphics.Color.TRANSPARENT)
-            0xFF000000.toInt() else segmentTextColor
+    private fun readableSegmentColor(): Int = theme.candidateTextColor.takeUnless { it == Color.TRANSPARENT } ?: Color.BLACK
+
+    private fun dimSegmentColor() =
+        androidx.core.graphics.ColorUtils.setAlphaComponent(readableSegmentColor(), 0x8A)
+
+    private fun paintSyllable(item: TextView) {
+        val selection = (theme as? Theme.Runtime)?.accent?.takeIf { item.isSelected }
+        item.background = selection?.let {
+            GradientDrawable().apply {
+                setColor(it.selection)
+                cornerRadius = dp(8f)
+            }
+        }
+        item.setTextColor(selection?.selectionInk ?: if (item.isSelected) readableSegmentColor() else dimSegmentColor())
+    }
 
     /** M-32：「单字」开关，钉在左列底部；只改主网格，不改组合/分段焦点。 */
     var onSingleCharFilterClick: (() -> Unit)? = null
@@ -209,12 +210,12 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
 
     /** @param active true 时高亮；颜色来自当前主题，避免玻璃背景下看不清。 */
     fun setSingleCharFilterActive(active: Boolean) {
-        val activeBackground = accentKeyBackgroundColor
-        val activeForeground = accentKeyTextColor
+        val activeBackground = theme.accentKeyBackgroundColor
+        val activeForeground = theme.accentKeyTextColor
         filterButton.background = GradientDrawable().apply {
             cornerRadius = dp(8f)
             setColor(if (active) activeBackground else Color.TRANSPARENT)
-            if (!active) setStroke(dp(1f).toInt(), dividerColor)
+            if (!active) setStroke(dp(1f).toInt(), theme.dividerColor)
         }
         filterButton.setTextColor(
             if (active && activeForeground != 0 && activeForeground != Color.TRANSPARENT) {
@@ -238,8 +239,6 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
             return
         }
         leftColumn.visibility = VISIBLE
-        val focusedColor = readableSegmentColor()
-        val dimColor = androidx.core.graphics.ColorUtils.setAlphaComponent(focusedColor, 0x8A)
         leftColumn.removeAllViews()
         items.forEach { syllable ->
             val isCurrent = syllable == current
@@ -252,7 +251,8 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setTextColor(if (isCurrent) focusedColor else dimColor)
+                isSelected = isCurrent
+                paintSyllable(this)
                 typeface = if (isCurrent) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 isClickable = true
                 minHeight = dp(24f).toInt()
@@ -291,25 +291,21 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
         focusedIndex: Int,
         onClick: (Int) -> Unit,
     ) {
-        // The theme palette may not be bound when this layout is constructed, leaving the
-        // captured colour transparent; fall back to opaque black so the chips stay readable.
-        val focusedColor = if (segmentTextColor == 0 || segmentTextColor == android.graphics.Color.TRANSPARENT)
-            0xFF000000.toInt() else segmentTextColor
-        val dimColor = androidx.core.graphics.ColorUtils.setAlphaComponent(focusedColor, 0x8A)
         val builder = SpannableStringBuilder()
         segments.forEachIndexed { index, span ->
             if (span.first < 0 || span.last >= preedit.length) return@forEachIndexed
             val start = builder.length
             builder.append(preedit.substring(span.first, span.last + 1))
-            val label = if (index == focusedIndex) focusedColor else dimColor
             builder.setSpan(
                 object : ClickableSpan() {
                     override fun onClick(widget: View) = onClick(index)
                     override fun updateDrawState(ds: TextPaint) {
                         ds.isUnderlineText = false
-                        ds.color = label
-                        ds.typeface = if (index == focusedIndex)
-                            Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        val focused = index == focusedIndex
+                        val selection = if (focused) (theme as? Theme.Runtime)?.accent else null
+                        ds.bgColor = selection?.selection ?: Color.TRANSPARENT
+                        ds.color = selection?.selectionInk ?: if (focused) readableSegmentColor() else dimSegmentColor()
+                        ds.typeface = if (focused) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                     }
                 },
                 start, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
@@ -342,65 +338,36 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
         isVerticalScrollBarEnabled = false
     }
 
-    private var minimumRowHeight = resolveRowHeight(NineKeyPrefs.expandedDensity(context))
-    internal var densityRowHeightPx = minimumRowHeight
+    private var minimumRowHeight = resolveRowHeight()
+    internal var rowHeightPx = minimumRowHeight
         private set
 
     private fun fitRows(height: Int) {
-        val rows = (height / minimumRowHeight).coerceAtLeast(1)
-        val next = (height / rows).coerceAtLeast(minimumRowHeight)
-        if (densityRowHeightPx == next) return
-        densityRowHeightPx = next
+        val next = ExpandedCandidateLayoutLogic.fittedRowHeightPx(height, minimumRowHeight)
+        if (rowHeightPx == next) return
+        rowHeightPx = next
         for (index in 0 until recyclerView.childCount) {
             val child = recyclerView.getChildAt(index)
             child.layoutParams = child.layoutParams.apply { this.height = next }
         }
     }
 
-    private fun resolveRowHeight(density: NineKeyPrefs.ExpandedDensity): Int =
-        ExpandedCandidateLayoutLogic.rowHeightPx(
-            density.rowHeightDp,
-            resources.displayMetrics.density,
-        ).coerceAtLeast(CandidateTypography.expandedContentHeight(context))
+    private fun resolveRowHeight(): Int = ExpandedCandidateLayoutLogic.minimumRowHeightPx(
+        resources.displayMetrics.density,
+        CandidateTypography.expandedContentHeight(context)
+    )
 
-    private val densityAttachListener = object : RecyclerView.OnChildAttachStateChangeListener {
+    private val rowHeightListener = object : RecyclerView.OnChildAttachStateChangeListener {
         override fun onChildViewAttachedToWindow(view: View) {
-            if (densityRowHeightPx > 0) {
-                view.layoutParams = (view.layoutParams as? RecyclerView.LayoutParams)
-                    ?.apply { height = densityRowHeightPx }
-                    ?: RecyclerView.LayoutParams(
-                        RecyclerView.LayoutParams.MATCH_PARENT,
-                        densityRowHeightPx
-                    )
-            }
+            if (view.layoutParams?.height == rowHeightPx) return
+            view.layoutParams = (view.layoutParams as? RecyclerView.LayoutParams)
+                ?.apply { height = rowHeightPx }
+                ?: RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, rowHeightPx)
         }
 
         override fun onChildViewDetachedFromWindow(view: View) = Unit
     }
 
-    /** The same span units are used for both keyboards, including after reattachment. */
-    internal fun applyDensity(density: NineKeyPrefs.ExpandedDensity) {
-        val portrait =
-            resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-        val targetColumns = if (portrait) {
-            CandidateGrid.WORD_UNITS
-        } else {
-            maxOf(CandidateGrid.WORD_UNITS, ExpandedCandidateLayoutLogic.columns(density) * CandidateGrid.MIN_WORD_UNITS)
-        }
-        (recyclerView.layoutManager as? GridLayoutManager)?.apply {
-            if (spanCount != targetColumns) {
-                spanCount = targetColumns
-                spanSizeLookup?.invalidateSpanIndexCache()
-            }
-        }
-        minimumRowHeight = resolveRowHeight(density)
-        fitRows(recyclerView.height)
-        recyclerView.removeOnChildAttachStateChangeListener(densityAttachListener)
-        recyclerView.addOnChildAttachStateChangeListener(densityAttachListener)
-        recyclerView.requestLayout()
-    }
-
-    private val railTheme = theme
     val pageUpBtn get() = if (embeddedKeyboard.compact) null else embeddedKeyboard.pageUpBtn
     val pageDnBtn get() = if (embeddedKeyboard.compact) null else embeddedKeyboard.pageDnBtn
     var embeddedKeyboard = Keyboard(context, theme, compact = !org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -416,7 +383,7 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
         val params = old.layoutParams
         old.keyActionListener = null
         removeView(old)
-        embeddedKeyboard = Keyboard(context, railTheme, compact).apply {
+        embeddedKeyboard = Keyboard(context, theme, compact).apply {
             id = old.id
             collapse.contentDescription = context.getString(R.string.hide_candidates_list)
         }
@@ -425,6 +392,7 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
 
     init {
         id = R.id.expanded_candidate_view
+        recyclerView.addOnChildAttachStateChangeListener(rowHeightListener)
         recyclerView.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) fitRows(bottom - top)
         }
@@ -470,7 +438,15 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
         })
         embeddedKeyboard.collapse.contentDescription =
             context.getString(R.string.hide_candidates_list)
-        setSingleCharFilterActive(false)
+        // Runtime is shared across palette changes. Preserve the active filter, focus and callbacks.
+        theme.bind(this) { layout, _ ->
+            layout.header.setTextColor(layout.readableSegmentColor())
+            layout.header.invalidate()
+            layout.setSingleCharFilterActive(layout.filterButton.isSelected)
+            for (i in 0 until layout.leftColumn.childCount) {
+                layout.paintSyllable(layout.leftColumn.getChildAt(i) as TextView)
+            }
+        }
     }
 
     fun resetPosition() {
@@ -479,6 +455,7 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        applyDensity(NineKeyPrefs.expandedDensity(context))
+        minimumRowHeight = resolveRowHeight()
+        fitRows(recyclerView.height)
     }
 }

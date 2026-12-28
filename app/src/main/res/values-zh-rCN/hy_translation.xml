@@ -20,7 +20,6 @@
     <string name="hy_detect">自动识别</string>
     <string name="hy_languages">药丸中的语言</string>
     <string name="hy_few">请至少保留两种语言</string>
-    <string name="hy_restore">恢复默认</string>
     <string name="hy_input">原文语言</string>
     <string name="hy_target">译为</string>
     <string name="hy_style">翻译风格</string>

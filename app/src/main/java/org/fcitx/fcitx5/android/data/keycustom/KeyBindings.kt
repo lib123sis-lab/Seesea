@@ -12,19 +12,41 @@ object KeyBindings {
     internal const val ENTRIES = "entries"
     internal const val PROFILES = "profiles-v2"
 
-    fun handleMode(context: Context, key: KeyRef): HandleMode {
-        if (!HandleMode.isHandle(key)) return HandleMode.ENABLED
-        val value = try {
-            KeyCustomStore.preferences(context).getString(key.id, null)
-        } catch (_: ClassCastException) {
-            null
-        }
-        return HandleMode.read(value)
+    @Volatile private var cachedModes = "[]" to emptyMap<KeyRef, HandleMode>()
+
+    private fun stored(context: Context, id: String): String? = try {
+        KeyCustomStore.preferences(context).getString(id, null)
+    } catch (_: ClassCastException) {
+        null
     }
 
+    private fun keyModes(context: Context): Map<KeyRef, HandleMode> {
+        val raw = stored(context, KeyModes.PREF) ?: return emptyMap()
+        cachedModes.let { if (it.first == raw) return it.second }
+        val modes = runCatching { KeyModes.decode(raw, importing = true) }.getOrDefault(emptyMap())
+        cachedModes = raw to modes
+        return modes
+    }
+
+    fun handleMode(context: Context, key: KeyRef): HandleMode {
+        if (HandleMode.isHandle(key)) return HandleMode.read(stored(context, key.id))
+        return keyModes(context)[key] ?: HandleMode.ENABLED
+    }
+
+    @Synchronized
     fun setHandleMode(context: Context, key: KeyRef, mode: HandleMode): Boolean {
-        if (!HandleMode.isHandle(key)) return false
-        KeyCustomStore.preferences(context).edit().putString(key.id, mode.name).apply()
+        val edit = KeyCustomStore.preferences(context).edit()
+        if (HandleMode.isHandle(key)) {
+            edit.putString(key.id, mode.name)
+        } else {
+            if (key !in KeyCatalog.modeKeys) return false
+            val current = keyModes(context)
+            val next = if (mode == HandleMode.ENABLED) current - key else current + (key to mode)
+            val raw = runCatching { KeyModes.encode(next) }.getOrNull() ?: return false
+            cachedModes = raw to next
+            edit.putString(KeyModes.PREF, raw)
+        }
+        edit.apply()
         return true
     }
 
@@ -59,6 +81,15 @@ object KeyBindings {
         }
     }
     internal fun hasTools(context: Context) = snapshot(context).hasTools
+
+    /** A bottom shortcut can come from the original long-press menu or a saved key binding. */
+    internal fun opensCompactPicker(context: Context, key: KeyRef): Boolean {
+        if (key.layout == "bar" && key.id == ToolbarLayout.COMPACT_KEY) return true
+        val (setting, fallback) = BindingCodec.liftKeys[key] ?: return false
+        val tap = forKey(context, key)[KeyGesture.TAP] as? KeyBinding.Tool
+        val id = tap?.id?.removePrefix("lift:") ?: ToolbarPreferences.preferences(context).getString(setting, fallback)
+        return id == ToolbarLayout.COMPACT_ID
+    }
 
     fun save(context: Context, map: Map<KeySlot, KeyBinding>): Boolean {
         val overrides = map.toMutableMap()
@@ -123,7 +154,8 @@ object KeyBindings {
             "link" -> KeyAction.LinkAction
             ToolbarLayout.MORE_ID -> KeyAction.StatusAreaAction
             "translation", "layout", "penguin", ToolbarLayout.INK_ID,
-            ToolbarLayout.SYSTEM_SETTINGS_ID, ToolbarLayout.NIGHT_ID -> KeyAction.ToolAction(binding.id)
+            ToolbarLayout.IME_SETTINGS_ID, ToolbarLayout.NIGHT_ID, ToolbarLayout.COMPACT_ID ->
+                KeyAction.ToolAction(binding.id)
             else -> if (KeyCommands.valid(binding.id) ||
                 binding.id.startsWith("lift:") && binding.id.substring(5) in ToolbarLayout.LIFT_TOOLS)
                 KeyAction.ToolAction(binding.id) else null

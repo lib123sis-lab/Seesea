@@ -15,36 +15,17 @@ import org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeFeatureArt
 
 /** One low-resolution, filtered layer. Never blur buttons, text or a captured editor. */
 internal class ToolbarBackdrop private constructor(
-    private val pyramid: Pyramid,
+    private val layer: Layer,
     private val veil: Int
 ) : Drawable() {
-    private val layers get() = pyramid.layers
     private val brush = Paint(Paint.FILTER_BITMAP_FLAG)
-    private var strength = 0f
-
-    fun setBlur(percent: Int) {
-        val next = percent.coerceIn(0, 100) * layers.lastIndex / 100f
-        if (next == strength) return
-        strength = next
-        invalidateSelf()
-    }
 
     override fun draw(canvas: Canvas) {
-        // At zero leave the original deck untouched, including the contrast veil.
-        if (strength <= 0f) return
-        val index = strength.toInt()
-        val originalAlpha = brush.alpha
-        val alpha = (originalAlpha * strength.coerceAtMost(1f)).toInt()
-        brush.alpha = alpha
-        canvas.drawBitmap(layers[maxOf(1, index)], null, bounds, brush)
-        if (index > 0 && index < layers.lastIndex && strength > index) {
-            brush.alpha = ((strength - index) * alpha).toInt()
-            canvas.drawBitmap(layers[index + 1], null, bounds, brush)
-            brush.alpha = alpha
-        }
-        brush.color = ColorUtils.setAlphaComponent(veil, alpha * pyramid.coverage / 255)
+        val alpha = brush.alpha
+        canvas.drawBitmap(layer.bitmap, null, bounds, brush)
+        brush.color = ColorUtils.setAlphaComponent(veil, alpha * layer.coverage / 255)
         canvas.drawRect(bounds, brush)
-        brush.alpha = originalAlpha
+        brush.alpha = alpha
     }
 
     override fun setAlpha(alpha: Int) { brush.alpha = alpha; invalidateSelf() }
@@ -53,15 +34,13 @@ internal class ToolbarBackdrop private constructor(
     override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 
     companion object {
-        // Cache a single immutable pyramid, never a drawable with a View callback. A weak
-        // reference allows the system to discard it without waiting for the next trim event.
-        private class Pyramid(
-            val source: Theme, val height: Int, val layers: List<Bitmap>, val coverage: Int
+        // Only keep the final filtered bitmap. Drawables have per-view callbacks.
+        private class Layer(
+            val source: Theme, val height: Int, val bitmap: Bitmap, val coverage: Int
         )
-        @Volatile private var cached: java.lang.ref.WeakReference<Pyramid>? = null
+        @Volatile private var cached: java.lang.ref.WeakReference<Layer>? = null
 
-        // The sharp original and the blurred levels can have very different local
-        // luminance. A single bound against the opposite pole covers all blends.
+        // Bound contrast against even the brightest or darkest part of a photo.
         internal fun coverageFor(ink: Int, veil: Int): Int {
             val worst = if (veil == Color.WHITE) Color.BLACK else Color.WHITE
             return (40..255 step 5).firstOrNull { opacity ->
@@ -106,17 +85,16 @@ internal class ToolbarBackdrop private constructor(
             canvas.drawBitmap(photo, null, android.graphics.RectF(
                 dx, dy, dx + photo.width * scale, dy + photo.height * scale
             ), paint)
-            // Build once off the UI thread. Cross-fade adjacent filtered levels during a drag.
-            val layers = mutableListOf(dst)
-            for (w in intArrayOf(240, 120, 64, 36, 24, 18, 13, 9, 6, 3)) {
-                layers += Bitmap.createScaledBitmap(layers.last(), w, (w * height / width).coerceAtLeast(2), true)
+            // Progressive filtering preserves the existing default finish without aliasing.
+            var filtered = dst
+            for (w in intArrayOf(240, 120, 64, 36, 24, 18)) {
+                filtered = Bitmap.createScaledBitmap(filtered, w, (w * height / width).coerceAtLeast(2), true)
             }
-            val coverage = coverageFor(theme.keyTextColor, veil)
-            val pyramid = Pyramid(theme, height, layers, coverage)
+            val layer = Layer(theme, height, filtered, coverageFor(theme.keyTextColor, veil))
             if (theme is Theme.Builtin) {
-                cached = java.lang.ref.WeakReference(pyramid)
+                cached = java.lang.ref.WeakReference(layer)
             }
-            return ToolbarBackdrop(pyramid, veil)
+            return ToolbarBackdrop(layer, veil)
         }
     }
 }

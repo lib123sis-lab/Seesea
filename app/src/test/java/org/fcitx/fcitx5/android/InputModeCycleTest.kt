@@ -1,30 +1,34 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android
 
+import org.fcitx.fcitx5.android.input.modes.EditorStateContract
+import org.fcitx.fcitx5.android.input.modes.EditorSurface
 import org.fcitx.fcitx5.android.input.modes.InputModeCycle
 import org.fcitx.fcitx5.android.input.modes.InputModeCycle.Choice.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class InputModeCycleTest {
-    @Test fun handwritingConfirmationExpiresAcrossGlobeAndPairSwitches() {
+    @Test fun draftRestorationExpiresAcrossGlobePairAndEditorSwitches() {
         var session = 1L
         var revision = 0L
         var layout = "pinyin_26"
-        val editor = org.fcitx.fcitx5.android.input.modes.EditorStateContract(
-            { session }, { revision }, { layout }
-        )
-        val confirmation = org.fcitx.fcitx5.android.input.modes.EditorSurface.HANDWRITING_CONFIRMATION
-        val first = editor.begin(confirmation)
-        val second = editor.begin(confirmation)
+        val editor = EditorStateContract({ session }, { revision }, { layout })
+        val first = editor.begin(EditorSurface.KEYBOARD)
+        val second = editor.begin(EditorSurface.KEYBOARD)
+        val picker = editor.begin(EditorSurface.PICKER)
         assertFalse(editor.isCurrent(first))
         assertTrue(editor.isCurrent(second))
+        assertTrue(editor.isCurrent(picker))
         layout = "pinyin_9"
         assertFalse(editor.isCurrent(second))
+        assertFalse(editor.isCurrent(picker))
         layout = "pinyin_26"
         revision++
         assertFalse(editor.isCurrent(second))
-        val third = editor.begin(confirmation)
+        assertFalse(editor.isCurrent(picker))
+        val third = editor.begin(EditorSurface.KEYBOARD)
+        assertTrue(editor.isCurrent(third))
         session++
         assertFalse(editor.isCurrent(third))
     }

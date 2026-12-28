@@ -39,7 +39,7 @@ internal object AndroidPortableBackup {
             prefs.keyboardFontPercent.getValue().coerceIn(85, 115),
             PortableAppearance.exportStyles(context.getSharedPreferences("keycap-style", Context.MODE_PRIVATE).all),
             prefs.glassEnabled.getValue(), PortableAppearance.BACKGROUND in assets, fonts, selected,
-            CandidateBarBackgroundStore.toolbarBlur(context), prefs.keyboardFontColor.getValue()
+            fontColor = prefs.keyboardFontColor.getValue()
         ).checked()
         return Json.encodeToString(state).toByteArray() to assets.map { (path, file) ->
             BackupSource(BackupRoot.APPEARANCE, path, file)
@@ -114,20 +114,26 @@ internal object AndroidPortableBackup {
             val image = files.getValue(PortableAppearance.BACKGROUND)
             check(CandidateBarBackgroundStore.save(context, Uri.fromFile(image),
                 CandidateBarBackgroundStore.beginImageChange(context)))
-        } else CandidateBarBackgroundStore.reset(context)
-        // Legacy portable backups include a per-candidate blur bit. Never let it change global glass.
-        CandidateBarBackgroundStore.setToolbarBlur(context, state.toolbarBlur)
+        } else {
+            CandidateBarBackgroundStore.reset(context)
+            check(!CandidateBarBackgroundStore.hasImage(context))
+        }
         val styles = context.getSharedPreferences("keycap-style", Context.MODE_PRIVATE).edit().clear()
         state.styles.forEach { (key, value) -> styles.putInt(key, value) }
         check(styles.commit())
-        state.selected?.let { AppearanceFonts.activate(context, it, AppearanceFonts.preview(context, it)) }
+        if (state.selected == null) AppearanceFonts.clearSelection(context)
+        else AppearanceFonts.activate(context, state.selected, AppearanceFonts.preview(context, state.selected))
         return state
     }
 
-    fun applyFont(state: PortableAppearance) {
-        ThemeManager.prefs.keyboardFontFamily.setValue(state.family)
-        ThemeManager.prefs.keyboardFontPercent.setValue(state.scale)
-        ThemeManager.prefs.keyboardFontColor.setValue(state.fontColor)
-        ThemeManager.refreshAppearanceFont()
+    /** Called after the selected theme preferences and any imported themes are installed. */
+    fun applyAppearance(state: PortableAppearance) {
+        ThemeManager.applyRestoredAppearance {
+            // Avoid turning an implicit theme default into an explicit override.
+            val prefs = ThemeManager.prefs
+            if (prefs.keyboardFontFamily.getValue() != state.family) prefs.keyboardFontFamily.setValue(state.family)
+            if (prefs.keyboardFontPercent.getValue() != state.scale) prefs.keyboardFontPercent.setValue(state.scale)
+            if (prefs.keyboardFontColor.getValue() != state.fontColor) prefs.keyboardFontColor.setValue(state.fontColor)
+        }
     }
 }

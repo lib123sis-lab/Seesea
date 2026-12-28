@@ -24,6 +24,7 @@ import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
 import org.fcitx.fcitx5.android.data.theme.ThemeVideoImporter
 import org.fcitx.fcitx5.android.data.theme.KeycapStyle
+import org.fcitx.fcitx5.android.data.theme.ThemeTint
 import android.widget.LinearLayout
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
@@ -128,12 +129,41 @@ class CustomThemeActivity : AppCompatActivity() {
 
     private lateinit var styleDraft: KeycapStyle
     private var rendering = false
+    private val colorOwner = Any()
+    private var colorControls: LinearLayout? = null
+    private var paintedColor: Int? = null
+    private fun syncColor() {
+        if (!this::theme.isInitialized || !this::styleDraft.isInitialized ||
+            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
+        ThemeManager.previewColor(colorOwner, theme, styleDraft.primaryColor)
+        val color = styleDraft.primaryColor ?: theme.accentKeyBackgroundColor
+        val controls = colorControls ?: return
+        if (color == paintedColor) return
+        paintedColor = color
+        val surface = styledColor(com.google.android.material.R.attr.colorSurface)
+        ThemeAdjustmentControls.tintControls(controls,
+            org.fcitx.fcitx5.android.ui.common.ContrastCheck.readableTint(color, surface), surface)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        syncColor()
+    }
+
+    override fun onStop() {
+        ThemeManager.endColorPreview(colorOwner)
+        super.onStop()
+    }
+
     private fun renderStyle() {
         if (rendering) return
         rendering = true
         comparisonUi.root.postOnAnimation {
             rendering = false
-            if (!isDestroyed && !isFinishing) comparisonUi.render(styleDraft)
+            if (!isDestroyed && !isFinishing) {
+                comparisonUi.render(styleDraft)
+                syncColor()
+            }
         }
     }
 
@@ -171,13 +201,14 @@ class CustomThemeActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(16), dp(12), 0)
             }
+            colorControls = controls
             controls.addView(videoControls, -1, -2)
             videoControls.sync(theme)
             ThemeAdjustmentControls.bind(controls, theme,
                 styledColor(com.google.android.material.R.attr.colorOnSurface),
                 styledColor(com.google.android.material.R.attr.colorOnSurfaceVariant),
                 androidx.core.content.ContextCompat.getColor(context, R.color.settings_accent),
-                controlBinders, { styleDraft }, { styleDraft = it }, ::renderStyle)
+                controlBinders, { styleDraft }, { styleDraft = it }, { backgroundStates.swatches }, ::renderStyle)
             group(controls)
         }.wrapInScrollView { isFillViewport = true }
     }
@@ -209,6 +240,7 @@ class CustomThemeActivity : AppCompatActivity() {
     private var awaitingPhoto = false
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (this::styleDraft.isInitialized) outState.putIntArray("styleDraft", styleDraft.toState())
         outState.putBoolean("awaitingPhoto", awaitingPhoto)
         videoUri?.let { outState.putString("pendingVideo", it.toString()) }
         if (this::theme.isInitialized) theme.backgroundImage?.takeIf { it.videoLoop }?.let {
@@ -227,6 +259,7 @@ class CustomThemeActivity : AppCompatActivity() {
         var cropRect: Rect? = null
         var cropRotation: Int = 0
         var cropChanged: Boolean = false
+        var swatches = emptyList<ThemeTint>()
         lateinit var croppedBitmap: Bitmap
         lateinit var filteredDrawable: BitmapDrawable
         fun previewDrawable(): BitmapDrawable? = if (::filteredDrawable.isInitialized) filteredDrawable else null
@@ -298,7 +331,8 @@ class CustomThemeActivity : AppCompatActivity() {
             val preset = if (active.isDark) ThemePreset.TransparentDark else ThemePreset.TransparentLight
             theme = preset.deriveCustomBackground(n, c.path, s.path, brightness = 100)
         }
-        styleDraft = KeycapStyle.read(this, theme.name)
+        styleDraft = savedInstanceState?.getIntArray("styleDraft")?.let { KeycapStyle.fromState(it) }
+            ?: KeycapStyle.read(this, theme.name)
         restoredRange = savedInstanceState?.getLongArray("videoRange")
         restoredMotion = savedInstanceState?.getBoolean("videoPlaying", true) ?: true
         if (!newCreated && restoredRange != null) {
@@ -342,7 +376,6 @@ class CustomThemeActivity : AppCompatActivity() {
                         videoUri = null
                         if (theme.backgroundImage?.videoLoop == true) {
                             styleDraft = styleDraft.copy(photoMotion = false)
-                            controlBinders.forEach { it() }
                         }
                         theme = theme.copy(backgroundImage = theme.backgroundImage?.copy(
                             videoLoop = false, videoDurationMs = 0, videoStartMs = 0, videoEndMs = 0, srcFilePath = backgroundStates.srcImageFile.absolutePath))
@@ -350,11 +383,11 @@ class CustomThemeActivity : AppCompatActivity() {
                     backgroundStates.cropRect = result.rect
                     backgroundStates.cropRotation = result.rotation
                     backgroundStates.cropChanged = true
-                    replaceCroppedBitmap(bitmap)
                     if (replacing) {
                         val palette = withContext(Dispatchers.Default) { derivePalette(bitmap) }
                         theme = CustomThemePalette.applyTo(theme, palette.variant(theme.isDark))
                     }
+                    replaceCroppedBitmap(bitmap)
                     backgroundStates.updateState()
                 }
             }
@@ -373,7 +406,8 @@ class CustomThemeActivity : AppCompatActivity() {
         }
         // show Activity label on toolbar
         setSupportActionBar(toolbar)
-        supportActionBar?.setTitle(R.string.theme_gallery_custom)
+        supportActionBar?.title = originTheme?.let { ThemeLabels.custom(this, it) }
+            ?: getString(R.string.theme_gallery_custom)
         // show back button
         supportActionBar!!.setDisplayHomeAsUpEnabled(true)
         setContentView(ui)
@@ -400,7 +434,13 @@ class CustomThemeActivity : AppCompatActivity() {
         }
     }
 
-    private fun replaceCroppedBitmap(bitmap: Bitmap) {
+    private suspend fun replaceCroppedBitmap(bitmap: Bitmap) {
+        // The edited image is still in memory. Its file may not exist or may hold the previous crop.
+        val colors = withContext(Dispatchers.Default) { ThemeSwatches.fromBitmap(bitmap) }
+        if (backgroundStates.previewDrawable() != null) {
+            styleDraft = styleDraft.copy(tints = emptyList(), primaryColorIndex = -1)
+        }
+        backgroundStates.swatches = ThemeSwatches.surfaces(theme, colors)
         backgroundStates.croppedBitmap = bitmap
         backgroundStates.filteredDrawable = BitmapDrawable(resources, bitmap)
     }
@@ -480,7 +520,6 @@ class CustomThemeActivity : AppCompatActivity() {
                 styleDraft = styleDraft.copy(photoMotion = restoredMotion)
                 restoredRange = null
                 restoredMotion = true
-                controlBinders.forEach { it() }
                 backgroundStates.updateState()
                 previous?.delete()
             } catch (e: java.util.concurrent.CancellationException) {
@@ -524,6 +563,7 @@ class CustomThemeActivity : AppCompatActivity() {
     }
 
     private fun BackgroundStates.updateState() {
+        controlBinders.forEach { it() }
         videoControls.sync(theme)
         comparisonUi.setSelectedTheme(theme, previewDrawable())
         renderStyle()

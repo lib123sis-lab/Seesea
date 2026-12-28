@@ -6,7 +6,6 @@
 package org.fcitx.fcitx5.android.input
 
 import org.fcitx.fcitx5.android.core.runtime.FixtureTimingTrace
-
 import org.fcitx.fcitx5.android.core.Fcitx
 import android.annotation.SuppressLint
 import android.app.Dialog
@@ -24,7 +23,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
-import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -34,13 +32,11 @@ import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
-import androidx.core.view.updateLayoutParams
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.launch
@@ -52,30 +48,20 @@ import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.core.FcitxInputEventObservers
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
-import org.fcitx.fcitx5.android.core.FormattedText
 import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.core.KeySym
-import org.fcitx.fcitx5.android.core.TextFormatFlag
 import org.fcitx.fcitx5.android.input.candidates.EmojiRecommendation
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.candidates.StartupTrace
-import org.fcitx.fcitx5.android.input.preedit.CommittedCandidateFilter
-import org.fcitx.fcitx5.android.input.preedit.ComposingSpanApplier
-import org.fcitx.fcitx5.android.input.preedit.ComposingStyle
-import org.fcitx.fcitx5.android.input.preedit.FinishCommittedHostComposition
 import org.fcitx.fcitx5.android.input.candidates.EnglishHabitContext
 import org.fcitx.fcitx5.android.input.candidates.ArithmeticCommittedOffer
 import org.fcitx.fcitx5.android.input.candidates.ArithmeticCommittedSuggestions
 import org.fcitx.fcitx5.android.input.candidates.ArithmeticEditorPolicy
-import org.fcitx.fcitx5.android.input.candidates.ArithmeticSuggestions
 import org.fcitx.fcitx5.android.input.candidates.UnitConversionSuggestions
 import org.fcitx.fcitx5.android.input.candidates.sentence.VerifiedSentencePrefix
-import org.fcitx.fcitx5.android.input.preedit.CommitPreeditGuard
 import org.fcitx.fcitx5.android.input.preedit.CommitRemainderPlanner
-import org.fcitx.fcitx5.android.input.preedit.DeleteBeforeCursorPlanner
-import org.fcitx.fcitx5.android.input.preedit.LatinPreeditNormalizer
-import org.fcitx.fcitx5.android.input.preedit.PartialCommitRange
 import org.fcitx.fcitx5.android.input.preedit.PreeditLifecycle
 import org.fcitx.fcitx5.android.input.preedit.PreeditTrace
 import org.fcitx.fcitx5.android.core.SubtypeManager
@@ -86,6 +72,8 @@ import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore
 import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboardSession
 import org.fcitx.fcitx5.android.input.voice.WarmVoiceModel
 import org.fcitx.fcitx5.android.input.adaptive.FloatingAutoWindow
 import org.fcitx.fcitx5.android.input.keyboard.EnglishLatinWidth
@@ -106,7 +94,6 @@ import org.fcitx.fcitx5.android.utils.forceShowSelf
 import org.fcitx.fcitx5.android.utils.inputMethodManager
 import org.fcitx.fcitx5.android.utils.monitorCursorAnchor
 import org.fcitx.fcitx5.android.utils.styledFloat
-import org.fcitx.fcitx5.android.utils.withBatchEdit
 import splitties.bitflags.hasFlag
 import splitties.resources.styledColor
 import timber.log.Timber
@@ -136,17 +123,19 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private var candidatesView: CandidatesView? = null
 
     private val navbarMgr = NavigationBarManager()
-    private val inputDeviceMgr = InputDeviceManager onChange@{
+    private val inputDeviceMgr: InputDeviceManager = InputDeviceManager onChange@{
         configureInputWindow()
         val w = window.window ?: return@onChange
         navbarMgr.evaluate(w, useVirtualKeyboard = it)
-        reevaluateIdleRelease()
+        sessionLifecycle.reevaluate()
     }
 
     private var capabilityFlags = CapabilityFlags.DefaultFlags
 
     private val selection = CursorTracker()
     private var translator: org.fcitx.fcitx5.android.input.translation.TranslationPanel? = null
+    private val hostComposition = EditorComposition(this, selection, { editorActive }, { inputDeviceMgr.isVirtualKeyboard })
+    private val undo = EditorUndo(this, hostComposition) { translator != null }
     private var hostStart = -1
     private var hostEnd = -1
 
@@ -163,7 +152,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     internal fun startVoiceOutput(): LiveEditorOutput? {
         val host = hostConnection() ?: return null
-        if (translator != null || draftComposing() || pendingPartialText.isNotEmpty() ||
+        if (translator != null || draftComposing() || hostComposition.partial.pending.isNotEmpty() ||
             selection.latest.start != selection.latest.end) return null
         val output = openLiveOutput(host, "")
         if (output.canPreview()) return output
@@ -204,16 +193,16 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
         val reading = if (draftComposing()) {
             NineKeyLocalCandidates.preedit().orEmpty().ifEmpty {
-                PreeditLifecycle.lastShownPreedit.ifEmpty { composingText.toString() }
+                PreeditLifecycle.lastShownPreedit.ifEmpty { hostComposition.composingText.toString() }
             }
         } else ""
         // Keep the engine and its candidate indices alive. Only detach the exact composing
         // span we own. No surrounding text deletion and no forced first candidate.
-        if (composing.isNotEmpty()) {
-            val raw = composingText.toString()
-            val anchor = composing.start
+        if (hostComposition.composing.isNotEmpty()) {
+            val raw = hostComposition.composingText.toString()
+            val anchor = hostComposition.composing.start
             val detached = runCatching {
-                TranslationHandoff.ownsSpan(anchor, composing.end, selection.latest.start,
+                TranslationHandoff.ownsSpan(anchor, hostComposition.composing.end, selection.latest.start,
                     selection.latest.end, raw, host.getTextBeforeCursor(raw.length, 0)) &&
                     host === hostConnection() && host.setComposingText("", 1)
             }.getOrDefault(false)
@@ -222,21 +211,18 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 return false
             }
             selection.resetTo(anchor)
-            composing.clear()
-            composingText = FormattedText.Empty
-            seatedRemainderStart = -1
-            seatedRemainderText = ""
+            hostComposition.detachHostSpan()
         }
         hostStart = selection.latest.start
         hostEnd = selection.latest.end
         val selected = if (hostStart != hostEnd) host.getSelectedText(0)?.toString().orEmpty() else ""
-        val prefix = pendingPartialText
+        val prefix = hostComposition.partial.pending
         if (reading.isEmpty() && prefix.isEmpty()) changeTranslationRoute()
         else {
             revisions.editorChanged()
             revisions.cursorChanged()
-            commitHistory.clear()
-            commitPreeditGuard.clear()
+            undo.commitHistory.clear()
+            hostComposition.commitPreeditGuard.clear()
         }
         val live = openLiveOutput(host, selected)
         val panel = org.fcitx.fcitx5.android.input.translation.TranslationPanel(
@@ -278,23 +264,23 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     internal fun resetDraft() {
         if (translator == null) return
-        pendingPartialText = ""
+        hostComposition.partial.take()
         revisions.cursorChanged()
         inputView?.clearTranslationKeys()
-        resetComposingState()
-        resetEnginePreedit("translation-clear")
+        hostComposition.resetComposingState()
+        hostComposition.resetEnginePreedit("translation-clear")
         selection.resetTo(0)
     }
 
     private fun changeTranslationRoute() {
         revisions.editorChanged()
-        commitHistory.clear()
+        undo.commitHistory.clear()
         revisions.cursorChanged()
-        pendingPartialText = ""
-        commitPreeditGuard.clear()
+        hostComposition.partial.take()
+        hostComposition.commitPreeditGuard.clear()
         inputView?.clearTranslationKeys()
-        resetComposingState()
-        resetEnginePreedit("translation-route")
+        hostComposition.resetComposingState()
+        hostComposition.resetEnginePreedit("translation-route")
     }
 
     private fun endTranslation() {
@@ -316,25 +302,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     val currentInputSelection: CursorRange
         get() = selection.latest
 
-    private val composing = CursorRange()
-
-    /**
-     * 上一次部分提交后重新落座的剩余拼音（`setComposingText(remainder)`）的起点与文本。
-     *
-     * 下一次提交时如果 composition 恰好等于这个 remainder，说明 span 就是自己写的，替换起点
-     * 必须用它——不能相信可能落后一帧的 `composing.start`（v0.5.8「陈隆只出隆」的根因）。
-     */
-    private var seatedRemainderStart = -1
-    @Volatile private var seatedRemainderText = ""
-    private var seatedRemainderKeyEpoch = 0L
-    private var composingText = FormattedText.Empty
     /** Last composition applied by this service, available only while its composing range is live. */
     internal fun appliedHostComposition(): String? =
-        if (currentInputConnection != null && composing.isNotEmpty()) composingText.toString() else null
+        if (currentInputConnection != null && hostComposition.composing.isNotEmpty()) hostComposition.composingText.toString() else null
 
     internal fun canCommitVerifiedSentencePrefix(prefix: VerifiedSentencePrefix): Boolean =
-        pendingPartialText.isEmpty() && flushedPartialPrefix.isEmpty() &&
-            editorActive && isInputViewShown && prefix.matchesComposition(latestPanelPreedit) &&
+        hostComposition.partial.pending.isEmpty() && hostComposition.partial.written.isEmpty() &&
+            editorActive && isInputViewShown && prefix.matchesComposition(hostComposition.latestPanelPreedit) &&
             (appliedHostComposition()?.let(prefix::matchesComposition) ?: true)
 
     internal fun commitVerifiedSentencePrefix(prefix: VerifiedSentencePrefix): Boolean {
@@ -349,12 +323,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }.getOrDefault(false)
             if (!editorStillComposing) return false
         }
-        val remainder = CommitRemainderPlanner.plan(latestPanelPreedit, prefix.text)
-        commitTextInternal(prefix.text, cursor = -1, arithmeticToken = null, verifiedRemainder = remainder)
+        val remainder = CommitRemainderPlanner.plan(hostComposition.latestPanelPreedit, prefix.text)
+        val output = org.fcitx.fcitx5.android.input.candidates.NineKeyScript.output(this, prefix.text)
+        commits.commit(output, cursor = -1, arithmeticToken = null, verifiedRemainder = remainder)
         return true
     }
-    /** Ignores the stale preedit event that can follow a candidate commit. */
-    private val commitPreeditGuard = CommitPreeditGuard()
 
     /**
      * 每次用户按下键盘键都会自增。
@@ -373,13 +346,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      * `hao`）会被误判成迟到的回显，候选条随之整条消失——用户看到的就是「有时不显示候选词」。
      */
     internal fun draftComposing(): Boolean =
-        composing.isNotEmpty() || PreeditLifecycle.isComposing || NineKeyLocalCandidates.preedit() != null
+        hostComposition.composing.isNotEmpty() || PreeditLifecycle.isComposing || NineKeyLocalCandidates.preedit() != null
 
     internal fun noteKeyDispatched(invalidateArithmetic: Boolean = true) {
         translator?.onKeyboardInput()
         if (invalidateArithmetic) ArithmeticCommittedSuggestions.inputDispatched()
         revisions.keyDispatched()
-        commitPreeditGuard.clear()
+        hostComposition.commitPreeditGuard.clear()
         // 候选栏的 preedit 条走 PreeditLifecycle 自己的回显窗口：只清服务层守卫不够，
         // 用户提交后马上重打同一串拼音时，条上的预览会被 UI 侧的门继续吞掉（预览拼音消失）。
         // 真实按键一到就解除两处守卫，窗口只兜「没有任何按键」的异常回显。
@@ -404,7 +377,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         // correct degraded behaviour for that frame.
         get() = runCatching {
             fcitx.runImmediately {
-                composingText.toString().replace(" ", "").ifEmpty {
+                hostComposition.composingText.toString().replace(" ", "").ifEmpty {
                     clientPreeditCached.toString().replace(" ", "").ifEmpty {
                         inputPanelCached.preedit.toString().replace(" ", "")
                     }
@@ -412,20 +385,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
         }.getOrElse { "" }
 
-    private fun resetComposingState() {
-        composing.clear()
-        composingText = FormattedText.Empty
-        flushedPartialPrefix = ""
-        // Single truth for "is a composition open": once the internal state is gone the preedit
-        // strip must not paint engine text again until the next non-empty composition applies.
-        PreeditLifecycle.onCompositionApplied("")
-    }
-
     val directEditGeneration: Long get() = revisions.movement
 
     private var cursorUpdateIndex: Int = 0
-
-    private var highlightColor: Int = 0x66008577 // material_deep_teal_500 with alpha 0.4
 
     private val prefs = AppPrefs.getInstance()
     // The row was removed from the correction page: inline suggestions are now a fixed behaviour.
@@ -480,9 +442,23 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         replaceCandidateView(theme)
     }
 
+    // A live style/key change doesn't get another framework onStartInputView callback.
+    // Let the new mode controller join this editor before accepting toolbar taps.
+    private fun rebuildForSettings(theme: Theme, candidates: Boolean = false) {
+        val session = inputSessionId
+        val connection = currentInputConnection
+        val resume = editorActive && isInputViewShown && connection != null
+        if (candidates) replaceInputViews(theme) else replaceInputView(theme)
+        if (resume && editorActive && session == inputSessionId && connection === currentInputConnection) {
+            currentInputEditorInfo?.let {
+                inputView?.startInput(it, capabilityFlags, restarting = true, virtualKeyboard = inputDeviceMgr.isVirtualKeyboard)
+            }
+        }
+    }
+
     @Keep
     private val recreateInputViewListener = ManagedPreference.OnChangeListener<Any> { _, _ ->
-        replaceInputView(ThemeManager.activeTheme)
+        rebuildForSettings(ThemeManager.activeTheme)
     }
 
     private val keyCustomPreferences by lazy { KeyCustomStore.preferences(this) }
@@ -499,9 +475,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         requireFullKeyRefresh = false
         val current = inputView
         if (current != null && (full || !current.refreshLetterBindings())) {
-            val active = editorActive && isInputViewShown
-            val view = replaceInputView(ThemeManager.activeTheme)
-            if (active) currentInputEditorInfo?.let { view.startInput(it, capabilityFlags, restarting = true) }
+            rebuildForSettings(ThemeManager.activeTheme)
         }
     }
     private val keyCustomChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
@@ -545,7 +519,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         if (inputView != null) {
             if (themeStyleRevision != ThemeManager.styleRevision) {
                 themeStyleRevision = ThemeManager.styleRevision
-                replaceInputViews(theme)
+                rebuildForSettings(theme, candidates = true)
             } else {
                 inputView?.applyTheme(theme)
                 candidatesView?.applyTheme(theme)
@@ -571,6 +545,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     private val inputOwnerToken = Any()
+    private val captureOrigin: (FcitxEvent<*>) -> Unit = { NativeInputOwnership.capture(it) }
     private fun postEngineJob(block: suspend () -> Unit): Job {
         val owner = NativeInputOwnership.Owner(inputOwnerToken, inputSessionId, currentInputConnection)
         val job = fcitx.lifecycleScope.launch(start = CoroutineStart.LAZY) {
@@ -580,12 +555,16 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         return job
     }
 
-    @Volatile private var inputIdle = true
-    @Volatile private var editorActive = false
-    @Volatile private var physicalEditorActive = false
-    @Volatile private var serviceDestroyed = false
-    @Volatile private var idleEpoch = 0L
-    private var idleJob: Job? = null
+    private val sessionLifecycle: InputSessionLifecycle by lazy(LazyThreadSafetyMode.NONE) {
+        InputSessionLifecycle(lifecycleScope,
+            physicalConnection = { !inputDeviceMgr.isVirtualKeyboard && currentInputConnection != null },
+            clipboard = { ClipboardManager.setInputActive(it) },
+            timeoutMs = { AdaptiveInputPolicy.idleDelayMs },
+            release = ::releaseIdleSession)
+    }
+    private val inputIdle get() = sessionLifecycle.idle
+    private val editorActive get() = sessionLifecycle.active
+    private val serviceDestroyed get() = sessionLifecycle.destroyed
     private val revisions = EditorRevisions()
     private val editorSession get() = revisions.session
     val inputSessionId: Long get() = editorSession
@@ -594,93 +573,36 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     // Clients can leave on a worker thread; IME state and Job ownership stay on Main.
     private val onEngineClientsChanged: () -> Unit = {
-        lifecycleScope.launch { reevaluateIdleRelease() }
+        lifecycleScope.launch { sessionLifecycle.reevaluate() }
         Unit
     }
 
-    private fun updatePhysicalEditorState() {
-        physicalEditorActive = editorActive && !inputDeviceMgr.isVirtualKeyboard &&
-            currentInputConnection != null
-    }
-
-    private fun markInputActive() {
-        inputIdle = false
-        editorActive = true
-        idleEpoch++
-        idleJob?.cancel()
-        idleJob = null
-        updatePhysicalEditorState()
-        ClipboardManager.setInputActive(true)
-    }
-
-    /** Restart the one-shot deadline only when release eligibility changes. */
-    private fun reevaluateIdleRelease() {
-        if (serviceDestroyed) return
-        updatePhysicalEditorState()
-        if (!inputIdle) return
-        idleEpoch++
-        idleJob?.cancel()
-        idleJob = null
-        scheduleIdleRelease()
-    }
-
-    private fun scheduleIdleRelease() {
-        if (serviceDestroyed) return
-        inputIdle = true
-        updatePhysicalEditorState()
-        // Clipboard listening follows editor use, not the native engine's cache timer.
-        ClipboardManager.setInputActive(physicalEditorActive)
-        if (idleJob?.isActive == true) return
-        val expectedEpoch = idleEpoch
-        // LAZY ensures the slot is assigned before either completion or cancellation.
-        val job = lifecycleScope.launch(start = CoroutineStart.LAZY) {
-            try {
-                delay(AdaptiveInputPolicy.idleDelayMs)
-                if (!inputIdle || physicalEditorActive || serviceDestroyed) return@launch
-                Timber.d("Idle release requested")
-                // A recently used voice model already has a memory-aware expiry. Pressure,
-                // power saving and entering another model still evict it immediately.
-                org.fcitx.fcitx5.android.core.runtime.ModelResidency.editorIdle(AdaptiveInputPolicy.canPrewarm)
-                releaseRebuildableCaches()
-                // Saving/releasing a stopped engine must never restart it.
-                FcitxDaemon.pauseIfOnlyClient(this@FcitxInputMethodService.javaClass.name) {
-                    inputIdle && !physicalEditorActive && !serviceDestroyed && idleEpoch == expectedEpoch
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Idle release skipped")
-            } finally {
-                // An old cancelled task must not clear its replacement.
-                if (idleJob === currentCoroutineContext()[Job]) idleJob = null
-            }
+    private suspend fun releaseIdleSession(stillIdle: () -> Boolean) {
+        try {
+            Timber.d("Idle release requested")
+            org.fcitx.fcitx5.android.core.runtime.ModelResidency.editorIdle(AdaptiveInputPolicy.canPrewarm)
+            releaseRebuildableCaches()
+            FcitxDaemon.pauseIfOnlyClient(javaClass.name, stillIdle)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Idle release skipped")
         }
-        idleJob = job
-        job.start()
     }
 
     fun confirmClearEditor(dialogContext: Context, originalStart: Int = -1, originalEnd: Int = -1) =
         clearEditor.show(dialogContext, originalStart, originalEnd, translator)
 
-    private fun invalidateCommitRecovery() {
-        recovery = null
-        learning.lastCommittedLength = 0
-        learning.lastCommittedAtMs = 0L
-        learning.lastCommittedWord = null
-        learning.lastCommittedCode = null
-    }
-
     /** The shortcut targets the routed connection, including a translation draft. */
     internal suspend fun clearBoundEditor(ic: InputConnection, current: () -> Boolean): Boolean {
         if (!current()) return false
-        takePendingPartialText() // also cancel the delayed partial-candidate commit
-        latestPanelPreedit = ""
-        seatedRemainderStart = -1
-        seatedRemainderText = ""
-        invalidateCommitRecovery()
-        resetComposingState()
+        hostComposition.partial.take() // also cancel the delayed hostComposition.partial-candidate commit
+        hostComposition.latestPanelPreedit = ""
+        hostComposition.forgetRemainder()
+        undo.invalidateCommitRecovery()
+        hostComposition.resetComposingState()
         PreeditLifecycle.onCompositionClosed()
-        commitHistory.clear()
+        undo.commitHistory.clear()
         DraftRecoveryStore.clear(this)
         val panel = translator
         if (panel != null) {
@@ -697,7 +619,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     /** Preserve a visible reading once before changing the selection or inserting a clip. */
     internal fun finishBoundComposition(ic: InputConnection, local: String?) {
         flushPendingPartialText("editor-command")
-        if (composing.isEmpty() && !local.isNullOrEmpty()) {
+        if (hostComposition.composing.isEmpty() && !local.isNullOrEmpty()) {
             val next = selection.latest.start + local.length
             selection.predictIfAccepted(next, next) { ic.commitText(local, 1) }
         }
@@ -728,8 +650,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             selection.predictIfAccepted(next, next) { ic.commitText(text, 1) }
         }
         if (accepted) {
-            invalidateCommitRecovery()
-            commitHistory.recordPaste(text, start, PasswordFieldPolicy.allowsLearning(currentInputEditorInfo))
+            undo.invalidateCommitRecovery()
+            undo.commitHistory.recordPaste(text, start, PasswordFieldPolicy.allowsLearning(currentInputEditorInfo))
         }
         return accepted
     }
@@ -744,6 +666,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         val app = org.fcitx.fcitx5.android.FcitxApplication.getInstance()
         org.fcitx.fcitx5.android.input.candidates.CandidateWarmup.start(app.directBootAwareContext, app.coroutineScope)
         fcitx = FcitxDaemon.connect(javaClass.name)
+        FcitxInputEventObservers.add(captureOrigin)
         // 首次打字延迟 trace：connect() 之后引擎可能仍在 STARTING（词表加载）。后台等它 READY
         // 并打点，主线程不阻塞；超时/失败只记日志，不影响输入。
         StartupTrace.mark("ime.connected")
@@ -781,7 +704,12 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         super.onCreate()
         decorView = window.window!!.decorView
         contentView = decorView.findViewById(android.R.id.content)
-        if (inputIdle) scheduleIdleRelease()
+        keyboardSession.finish(CompactKeyboard.mode())
+        appsRevision = CompactKeyboard.appsRevision
+        sizeRevision = CompactKeyboard.sizeRevision
+        stopObservingKeyboard = CompactKeyboard.observe(::onKeyboardPreferencesChanged)
+        CompactKeyboard.applySplit(compactKeyboardMode() == CompactKeyboard.Mode.HANDED)
+        if (inputIdle) sessionLifecycle.hide()
     }
 
     private fun handleFcitxEvent(event: FcitxEvent<*>) {
@@ -799,19 +727,19 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             // gate until the next key. A stale echo of the committed composition is filtered by
             // the guard first, so this cannot reopen the gate after上屏.
             val panelPreedit = event.data.preedit.toString()
-            if (panelPreedit != latestPanelPreedit) translator?.onKeyboardInput()
-            latestPanelPreedit = panelPreedit
-            if (panelPreedit.isEmpty() && composing.isEmpty()) {
+            if (panelPreedit != hostComposition.latestPanelPreedit) translator?.onKeyboardInput()
+            hostComposition.latestPanelPreedit = panelPreedit
+            if (panelPreedit.isEmpty() && hostComposition.composing.isEmpty()) {
                 PreeditLifecycle.onCompositionApplied("")
-            } else if (panelPreedit.isNotEmpty() && !commitPreeditGuard.shouldIgnore(panelPreedit)) {
-                extendSeatedRemainderFromPanel(event.data.preedit)
+            } else if (panelPreedit.isNotEmpty() && !hostComposition.commitPreeditGuard.shouldIgnore(panelPreedit)) {
+                hostComposition.extendSeatedRemainderFromPanel(event.data.preedit)
                 PreeditLifecycle.onCompositionApplied(panelPreedit)
             }
         }
         when (event) {
             is FcitxEvent.CandidateListEvent -> {
                 // 三.4: the visible strip is a negative sample source; keep only what it shows.
-                learning.visibleCandidateWords = event.data.candidates.asSequence()
+                undo.learning.visibleCandidateWords = event.data.candidates.asSequence()
                     .filter { it.isNotBlank() }
                     .take(VISIBLE_CANDIDATE_WORD_LIMIT)
                     .toList()
@@ -824,20 +752,21 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 val echo = englishEcho
                 englishEcho = null
                 if (echo != null && echo.session == inputSessionId && echo.epoch == keyDispatchEpoch &&
-                    englishKeyboardActive && echo.raw == text && android.os.SystemClock.uptimeMillis() <= echo.deadline
+                    (englishKeyboardActive || echo.switching) && echo.raw == text &&
+                    android.os.SystemClock.uptimeMillis() <= echo.deadline
                 ) return
                 learningEvidence.nativeCommit(text, event.data.cursor, event.data.learningReceipt) {
                     val receipt = event.data.learningReceipt
-                    val candidate = if (receipt.isNullOrEmpty()) text in learning.visibleCandidateWords
-                        else receipt.size == 4 && receipt[3] == text && receipt[2] == currentSessionCode()
-                    commitTextInternal(text, event.data.cursor, null, nativeCandidate = candidate, fromEngine = true)
+                    val candidate = if (receipt.isNullOrEmpty()) text in undo.learning.visibleCandidateWords
+                        else receipt.size == 4 && receipt[3] == text && receipt[2] == hostComposition.currentSessionCode()
+                    commits.commit(text, event.data.cursor, null, nativeCandidate = candidate, fromEngine = true)
                 }
             }
             is FcitxEvent.KeyEvent -> event.data.let event@{
                 if (it.states.virtual) {
                     // KeyEvent from virtual keyboard
                     when (it.sym.sym) {
-                        FcitxKeyMapping.FcitxKey_BackSpace -> handleBackspaceKey()
+                        FcitxKeyMapping.FcitxKey_BackSpace -> undo.handleBackspaceKey()
                         FcitxKeyMapping.FcitxKey_Return -> handleReturnKey()
                         FcitxKeyMapping.FcitxKey_Left -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
                         FcitxKeyMapping.FcitxKey_Right -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -875,11 +804,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
             is FcitxEvent.ClientPreeditEvent -> {
                 Timber.d("client-preedit length=%d", event.data.toString().length)
-                updateComposingText(if (englishKeyboardActive) EnglishLatinWidth.normalize(event.data) else event.data)
+                hostComposition.updateComposingText(if (englishKeyboardActive) EnglishLatinWidth.normalize(event.data) else event.data)
             }
             is FcitxEvent.DeleteSurroundingEvent -> {
                 val (before, after) = event.data
-                handleDeleteSurrounding(before, after)
+                undo.handleDeleteSurrounding(before, after)
             }
             is FcitxEvent.IMChangeEvent -> {
                 englishKeyboardActive = event.data.uniqueName == "keyboard-us"
@@ -902,270 +831,21 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         else candidatesView?.dispatchFcitxEvent(event)
     }
 
-    /** Rewrite just the changed suffix in one serialized engine job. A virtual key
-     * must never be sent on the strength of the (possibly lagging) host span alone. */
-    internal suspend fun rewriteExpandedSpelling(old: String, target: String): Boolean {
-        val owner = inputSessionId
-        val connection = currentInputConnection ?: return false
-        val movement = directEditGeneration
-        val epoch = keyDispatchEpoch
-        val keep = old.commonPrefixWith(target)
-        if (keep.isEmpty() || old == target || target.any { it !in 'a'..'z' }) return false
-        val seated = seatedRemainderText == old && PreeditLifecycle.seatedRemainderText == old
-        val prefix = if (seated) flushedPartialPrefix else ""
-        fun ownsSpan() = composingText.toString() == old && composing.start == seatedRemainderStart &&
-            selection.latest.start == composing.end && selection.latest.end == composing.end
-        if (seated && !ownsSpan()) return false
-        fun current() = owner == inputSessionId && connection === currentInputConnection &&
-            movement == directEditGeneration && epoch == keyDispatchEpoch && editorActive
-        var success = false
-        awaitFcitxJob {
-            fun matches(expected: String): Boolean {
-                val panel = inputPanelCached.preedit
-                val raw = panel.toString()
-                return current() && (panel.cursor < 0 || panel.cursor == raw.length) &&
-                    CommitRemainderPlanner.panelSpelling(raw, prefix) == expected
-            }
-            var code = old
-            if (!matches(code)) return@awaitFcitxJob
-            while (code.length > keep.length) {
-                sendKey(KeySym(FcitxKeyMapping.FcitxKey_BackSpace), KeyStates.Virtual)
-                code = code.dropLast(1)
-                if (!matches(code)) return@awaitFcitxJob
-            }
-            for (ch in target.drop(keep.length)) {
-                sendKey(ch)
-                code += ch
-                if (!matches(code)) return@awaitFcitxJob
-            }
-            success = true
-        }
-        if (!success || !current()) return false
-        if (seated) {
-            if (!ownsSpan()) return false
-            updateComposingText(FormattedText(arrayOf(target), intArrayOf(TextFormatFlag.HighLight.flag), target.length))
-            if (composingText.toString() != target) return false
-            seatedRemainderText = target
-            seatedRemainderKeyEpoch = epoch
-            PreeditLifecycle.markSeatedRemainder(target)
-        }
-        return true
-    }
+    internal suspend fun rewriteExpandedSpelling(old: String, target: String) =
+        hostComposition.rewriteExpandedSpelling(old, target)
 
-    /**
-     * The 26-key panel can contain the new spelling without a client-preedit event. Only extend
-     * the host span that still belongs to the partial commit, after actual keyboard dispatch.
-     */
-    private fun extendSeatedRemainderFromPanel(panel: FormattedText) {
-        val current = seatedRemainderText
-        if (!inputDeviceMgr.isVirtualKeyboard || NineKeyLocalCandidates.preedit() != null ||
-            current.isEmpty() || PreeditLifecycle.seatedRemainderText != current ||
-            composingText.toString() != current || composing.start != seatedRemainderStart ||
-            selection.latest.start != composing.end || selection.latest.end != composing.end
-        ) return
-        val raw = panel.toString()
-        if (panel.cursor >= 0 && panel.cursor != raw.length) return
-        val next = CommitRemainderPlanner.appendedPanelSpelling(
-            current, CommitRemainderPlanner.panelSpelling(raw, flushedPartialPrefix) ?: return,
-            keyDispatchEpoch - seatedRemainderKeyEpoch,
-        ) ?: return
-        val text = FormattedText(arrayOf(next), intArrayOf(TextFormatFlag.HighLight.flag), next.length)
-        updateComposingText(text)
-        if (composingText.toString() == next) {
-            seatedRemainderKeyEpoch += next.length - current.length
-            seatedRemainderText = next
-            PreeditLifecycle.markSeatedRemainder(next)
-        }
-    }
-
-    private fun handleDeleteSurrounding(before: Int, after: Int) {
-        val ic = currentInputConnection ?: return
-        org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.clearArmed()
-        if (before > 0) {
-            selection.predictOffset(-before)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            ic.deleteSurroundingTextInCodePoints(before, after)
-        } else {
-            ic.deleteSurroundingText(before, after)
-        }
-    }
-
-    private fun handleBackspaceKey() {
-        // U5：长按撤销刚执行过，同一次按压残留的 Repeat 退格不再删字（抬指/下一次按下解除）。
-        if (undoJustRanForPress) return
-        val lastSelection = selection.latest
-        if (lastSelection.isNotEmpty()) {
-            selection.predict(lastSelection.start)
-        } else if (lastSelection.start > 0) {
-            selection.predictOffset(-1)
-        }
-        // In practice nobody (apart form ourselves) would set `privateImeOptions` to our
-        // `DeleteSurroundingFlag`, leading to a behavior of simulating backspace key pressing
-        // in almost every EditText.
-        if (currentInputEditorInfo.privateImeOptions != DeleteSurroundingFlag ||
-            currentInputEditorInfo.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL
-        ) {
-            learning.noteDeletedAfterCommitIfRecent()
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-            return
-        }
-        if (lastSelection.isEmpty()) {
-            if (lastSelection.start <= 0) {
-                learning.noteDeletedAfterCommitIfRecent()
-                sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-                return
-            }
-            learning.noteDeletedAfterCommitIfRecent()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                currentInputConnection.deleteSurroundingTextInCodePoints(1, 0)
-            } else {
-                currentInputConnection.deleteSurroundingText(1, 0)
-            }
-        } else {
-            learning.noteDeletedAfterCommitIfRecent()
-            currentInputConnection.commitText("", 0)
-        }
-    }
-
-    /**
-     * U5：长按退格撤销「上一次上字」——把上一次提交的整段文本删掉。
-     *
-     * 触发条件全部收在纯函数 [canUndoLastCommit] 里：preedit 为空、上一次提交在
-     * [UNDO_COMMIT_WINDOW_MS] 内、且知道那次提交的字符数。删除复用既有回退路径
-     * [handleBackspaceKey]（内部按编辑器决定 deleteSurroundingText 还是模拟 Backspace 键事件），
-     * 按提交长度逐字删；找不到可删文本时不做任何事。
-     *
-     * @return true 表示执行了撤销；false 表示调用方应退化为普通长按连删（本方法无副作用）。
-     *
-     * 命名注意：本类已有一个给「双指手势撤销」用的 [undoLastCommit]（按 recentCommits 栈回退），
-     * 长按退格是独立入口，因此不做同签名重载。
-     */
-    fun undoLastCommitAfterLongPress(): Boolean {
-        if (!canUndoLastCommit(
-                nowMs = SystemClock.elapsedRealtime(),
-                lastCommitAtMs = learning.lastCommittedAtMs,
-                preeditEmpty = composingText.isEmpty(),
-                committedLength = learning.lastCommittedLength
-            )
-        ) return false
-        val ic = currentInputConnection ?: return false
-        val length = learning.lastCommittedLength
-        // 光标前真的还有那一段上字文本才删：用户可能已自行清空/改写，绝不越界删别人的内容。
-        val before = ic.getTextBeforeCursor(length * 2, 0)?.toString().orEmpty()
-        if (before.isEmpty()) return false
-        val word = learning.lastCommittedWord
-        if (!word.isNullOrEmpty() && !before.endsWith(word)) return false
-        val available = DeleteBeforeCursorPlanner.codePointCount(before)
-        // 一次性消费撤销机会，连续两次长按不会删掉更早的内容。
-        learning.lastCommittedLength = 0
-        learning.lastCommittedAtMs = 0L
-        learning.lastCommittedWord = null
-        learning.lastCommittedCode = null
-        repeat(minOf(length, available)) { handleBackspaceKey() }
-        // 手指仍按着：本次按压残留的 Repeat 事件不得继续删字。
-        undoJustRanForPress = true
-        return true
-    }
-
-    /** U5：退格键新的按下/抬起序列开始，解除撤销守卫，恢复普通长按连删。 */
-    fun resetUndoCommitGuard() {
-        undoJustRanForPress = false
-        recovery?.gesture(keyDispatchEpoch)
-    }
-
-    private fun deleteBeforeCursor(count: Int): Boolean {
-        if (count <= 0) return false
-        val ic = currentInputConnection ?: return false
-        // P0-2 belt and braces: an inflated count (bad segment boundary, stale commit length) must
-        // never ask the editor to delete more than really sits behind the caret. Ask for twice as
-        // many UTF-16 units as code points so a surrogate pair at the window edge is not cut.
-        val window = (count * 2).coerceAtMost(4_096)
-        val available = ic.getTextBeforeCursor(window, 0)
-            ?.let { DeleteBeforeCursorPlanner.codePointCount(it.toString()) }
-        val safeCount = if (available == null) count else count.coerceAtMost(available)
-        if (safeCount <= 0) return false
-        // 三.4: graded deletes, undo and the sentence delete all land here, so one hook covers them.
-        learning.noteDeletedAfterCommitIfRecent()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            ic.deleteSurroundingTextInCodePoints(safeCount, 0)
-        } else {
-            ic.deleteSurroundingText(safeCount, 0)
-        }
-        // A surrounding-text delete rewrites the editor behind the IME's back; any preedit render
-        // queued before it would paint a caret/composition that no longer exists.
-        PreeditLifecycle.onSelectionChanged()
-        return true
-    }
-
-    /** Graded backspace: delete the previous word (for Chinese, the previous word segment). */
-    fun deleteWordBeforeCursor(): Boolean {
-        val ic = currentInputConnection ?: return false
-        val before = ic.getTextBeforeCursor(DeleteBeforeCursorPlanner.WORD_WINDOW_CHARS, 0)
-            ?.toString().orEmpty()
-        if (before.isEmpty()) return false
-        val boundary = java.text.BreakIterator.getWordInstance().run {
-            setText(before)
-            preceding(before.length)
-        }
-        // `preceding()` is DONE (-1) for some emoji/punctuation-only runs; the planner degrades
-        // that to a single character instead of the whole 64-char window.
-        return deleteBeforeCursor(DeleteBeforeCursorPlanner.wordDeleteCount(before, boundary))
-    }
-
-    /**
-     * G35: word delete for the accelerating long-press repeat.
-     *
-     * Returns false when a direct editor-side word delete would be wrong or is forbidden:
-     * - a pinyin composition is live — the engine's own backspace must consume the buffer first;
-     * - the U5 long-press undo already ran for this press — its leftover repeats must not delete.
-     *
-     * Callers fall back to the ordinary engine backspace when this returns false.
-     */
-    fun deleteWordBeforeCursorForRepeat(): Boolean {
-        if (undoJustRanForPress || composingText.isNotEmpty()) return false
-        return deleteWordBeforeCursor()
-    }
-
-    /** Graded backspace: delete the previous sentence. */
-    fun deleteSentenceBeforeCursor(): Boolean {
-        val ic = currentInputConnection ?: return false
-        val before = ic.getTextBeforeCursor(DeleteBeforeCursorPlanner.SENTENCE_WINDOW_CHARS, 0)
-            ?.toString().orEmpty()
-        if (before.isEmpty()) return false
-        val boundary = java.text.BreakIterator.getSentenceInstance().run {
-            setText(before)
-            preceding(before.length)
-        }
-        return deleteBeforeCursor(DeleteBeforeCursorPlanner.sentenceDeleteCount(before, boundary))
-    }
-
-    /** Gesture or bound undo only at the original caret with the complete commit still present. */
-    fun undoLastCommit(): Boolean {
-        val ic = currentInputConnection ?: return false
-        val caret = selection.latest
-        if (draftComposing() || pendingPartialText.isNotEmpty() || caret.start < 0 ||
-            caret.start != caret.end || !ic.getSelectedText(0).isNullOrEmpty()) return false
-        val text = commitHistory.popMatching(caret.start) { ic.getTextBeforeCursor(it, 0) } ?: return false
-        // The verified window uses UTF-16 units, but the delete count must be code points
-        // so a commit ending in an emoji does not leave half a surrogate pair behind.
-        val next = caret.start - text.length
-        val deleted = selection.predictIfAccepted(next, next) {
-            deleteBeforeCursor(DeleteBeforeCursorPlanner.codePointCount(text))
-        }
-        // U5: the two-finger undo already took this run back; do not let a later long-press
-        // backspace "undo" the text that now sits behind the caret instead.
-        if (deleted) invalidateCommitRecovery()
-        return deleted
-    }
-
-    private val commitHistory = EditorCommitHistory()
+    fun undoLastCommitAfterLongPress() = undo.undoLastCommitAfterLongPress()
+    fun resetUndoCommitGuard() = undo.resetUndoCommitGuard()
+    fun deleteWordBeforeCursor() = undo.deleteWordBeforeCursor()
+    fun deleteWordBeforeCursorForRepeat() = undo.deleteWordBeforeCursorForRepeat()
+    fun deleteSentenceBeforeCursor() = undo.deleteSentenceBeforeCursor()
+    fun undoLastCommit() = undo.undoLastCommit()
 
     private fun handleReturnKey() {
         // 拼音方案允许直接打大写字母（如 E、KFC），这类组合不会被引擎当作候选上屏。
         // 若此时直接执行“输出/发送”动作，组合内容会丢字，宿主还可能顺势收起输入法。
         // 先把它当作普通文本上屏，用户再按一次输出键即可。
-        val pending = composingText.toString()
+        val pending = hostComposition.composingText.toString()
         if (pending.isNotEmpty()) {
             commitText(pending)
             return
@@ -1204,270 +884,22 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         else -> true
     }
 
-
     internal suspend fun withdrawNativeLearning(epoch: String, ids: LongArray, revision: Long): Int =
         fcitx.runOnReady { withdrawLearning(epoch, ids, revision) }
     private val learningEvidence = org.fcitx.fcitx5.android.input.learning.LearningEvidenceObserver(this)
 
-    /**
-     * 26 键「部分提交」时，引擎的 selectCandidate 只推进 preedit、不发 CommitString 事件，
-     * 已选的字就丢了。这里先把选中的字暂存，等下一次真正落屏时并进 payload。
-     */
-    @Volatile
-    private var pendingPartialText: String = ""
+    private val commits = EditorCommits(this, hostComposition, undo, learningEvidence) { inputView }
 
-    /** 引擎最近一次 InputPanelEvent 的 preedit，补落屏时用它判断还剩多少拼音要重新落座。 */
-    @Volatile
-    private var latestPanelPreedit: String = ""
+    internal fun repairPartialOnset(prefix: String, panel: String, corrected: String) =
+        hostComposition.repairPartialOnset(prefix, panel, corrected)
 
-    /**
-     * 同一次组合中由 [flushPendingPartialText] 分次落屏的完整前缀。libime 下一次上屏仍把这段已落屏的字夹在
-     * CommitString 里（真机：补落屏「成」后再选「龙」收到「成龙」），落屏前按前缀剥掉，
-     * 否则输入框里会出现「成成龙」。
-     */
-    @Volatile
-    private var flushedPartialPrefix: String = ""
+    internal fun stashPendingPartialText(text: String) = hostComposition.stashPendingPartialText(text)
 
-    /** 部分提交暂存字的补落屏计时器（停顿 [PENDING_PARTIAL_FLUSH_MS] 后触发）。 */
-    private val partialFlushHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
-    private val partialFlushTask = Runnable { flushPendingPartialText("pause") }
+    internal fun flushPendingPartialText(reason: String, panel: String = hostComposition.latestPanelPreedit) =
+        hostComposition.flushPendingPartialText(reason, panel)
 
-    /** Repair only the active partial selection and never reinsert a prefix into a new editor. */
-    internal fun repairPartialOnset(prefix: String, panel: String, corrected: String) {
-        val owner = inputSessionId
-        val epoch = keyDispatchEpoch
-        val revision = directEditGeneration
-        val connection = currentInputConnection ?: return
-        partialFlushHandler.post {
-            if (owner != inputSessionId || epoch != keyDispatchEpoch || revision != directEditGeneration ||
-                connection !== currentInputConnection || !isInputViewShown || !editorActive ||
-                pendingPartialText != prefix || latestPanelPreedit.trim() != panel ||
-                !corrected.all { it in 'a'..'z' }) return@post
-            if (flushPendingPartialText("dictionary-boundary", prefix + corrected)) {
-                flushedPartialPrefix = ""
-                resyncEngineRemainder(corrected)
-            }
-        }
-    }
-
-    internal fun stashPendingPartialText(text: String) {
-        if (text.isEmpty()) return
-        pendingPartialText += text
-        // 用户可能选完一个字就停手：停顿/失焦/切布局都要补一次落屏，不能等到下一次提交。
-        partialFlushHandler.removeCallbacks(partialFlushTask)
-        partialFlushHandler.postDelayed(partialFlushTask, PENDING_PARTIAL_FLUSH_MS)
-    }
-
-    /**
-     * 把部分提交暂存的字立即写进宿主（停顿 [PENDING_PARTIAL_FLUSH_MS]、失焦、切布局）。
-     *
-     * 26 键选候选时引擎只推进 preedit、不发 CommitString，暂存字原先只在下一次落屏时并进
-     * payload；用户只选一个字就停手时，这个字既不在输入框里、也不在下一次提交里，看起来就是
-     * 「选了没反应」。这里补一次落屏：先清掉宿主上的旧 composition，写入已选字，再把引擎仍
-     * 握着的剩余拼音重新落座，用户还能接着选后面的音节。
-     */
-    internal fun flushPendingPartialText(reason: String, panel: String = latestPanelPreedit): Boolean {
-        partialFlushHandler.removeCallbacks(partialFlushTask)
-        val pending = takePendingPartialText()
-        if (pending.isEmpty()) return false
-        val ic = currentInputConnection
-        if (ic == null) {
-            pendingPartialText = pending
-            Timber.w("partial flush skipped (%s): no input connection", reason)
-            return false
-        }
-        // 引擎部分提交后把已落屏的字也夹在 preedit 里（真机：选「成」后 preedit=成long），
-        // 直接落座会把「成」重复写进输入框，所以只取最后一个汉字之后的拼音尾巴。
-        val tail = CommitRemainderPlanner.afterLastHanzi(panel)
-        val remainder = if (tail != panel) {
-            tail
-        } else {
-            org.fcitx.fcitx5.android.input.preedit.CommitRemainderPlanner.plan(panel, pending).remainder
-        }
-        val hostComposing = composing.isNotEmpty() && composingText.length > 0
-        val start = if (hostComposing) composing.start else selection.current.start
-        val written = runCatching {
-            ic.beginBatchEdit()
-            try {
-                if (hostComposing) ic.setComposingText("", 1)
-                ic.commitText(pending, 1)
-                val afterChar = start + pending.length
-                if (remainder.isEmpty()) {
-                    ic.setComposingText("", 1)
-                    ic.finishComposingText()
-                } else {
-                    ic.setComposingText(remainder, 1)
-                }
-                afterChar
-            } finally {
-                ic.endBatchEdit()
-            }
-        }.getOrNull()
-        if (written == null) {
-            pendingPartialText = pending + pendingPartialText
-            Timber.w("partial flush failed (%s)", reason)
-            return false
-        }
-        composing.clear()
-        if (remainder.isEmpty()) {
-            composingText = FormattedText.Empty
-            seatedRemainderStart = -1
-            seatedRemainderText = ""
-            selection.predict(written)
-            PreeditLifecycle.commit(listOf(pending))
-            resetEnginePreedit("partial-flush-$reason")
-        } else {
-            composing.update(written, written + remainder.length)
-            composingText = FormattedText(
-                arrayOf(remainder),
-                intArrayOf(TextFormatFlag.HighLight.flag),
-                remainder.length
-            )
-            seatedRemainderStart = written
-            seatedRemainderText = remainder
-            seatedRemainderKeyEpoch = keyDispatchEpoch
-            PreeditLifecycle.markSeatedRemainder(remainder)
-            PreeditLifecycle.onCompositionApplied(remainder)
-            selection.predict(written + remainder.length)
-        }
-        flushedPartialPrefix = CommitRemainderPlanner.writtenPrefix(
-            flushedPartialPrefix, pending, panel, remainder
-        )
-        Timber.d("partial flush reason=%s written=%d remaining=%d", reason, pending.length, remainder.length)
-        return true
-    }
-
-    @Volatile private var recovery: PinyinRecovery? = null
-
-    private fun canRecoverPinyin() = !englishKeyboardActive && translator == null && editorActive &&
-        isInputViewShown && !prefs.internal.nineKeyKeyboard.getValue() &&
-        PasswordFieldPolicy.allowsLearning(currentInputEditorInfo) &&
-        org.fcitx.fcitx5.android.input.candidates.EnglishHabit.permitted(true, true, currentInputEditorInfo?.inputType) &&
-        composing.isEmpty() && pendingPartialText.isEmpty() && NineKeyLocalCandidates.preedit() == null
-
-    /** Verify the exact range twice. Never delete or synthesize DEL if the editor refuses the edit. */
-    private fun reopenCandidate(ticket: PinyinRecovery, ic: InputConnection): Boolean {
-        fun owned() = ticket.owns(currentInputConnection, inputSessionId, directEditGeneration,
-            keyDispatchEpoch, SystemClock.elapsedRealtime()) && canRecoverPinyin() && !PreeditLifecycle.isComposing
-        fun matches(selected: Boolean): Boolean {
-            val request = android.view.inputmethod.ExtractedTextRequest().apply {
-                hintMaxChars = 2048
-                flags = InputConnection.GET_TEXT_WITH_STYLES
-            }
-            val state = ic.getExtractedText(request, 0) ?: return false
-            val value = state.text ?: return false
-            if (value is android.text.Spanned && value.getSpans(0, value.length, Any::class.java)
-                    .any { value.getSpanFlags(it) and android.text.Spanned.SPAN_COMPOSING != 0 }) return false
-            return state.startOffset == 0 && state.partialStartOffset == -1 && state.partialEndOffset == -1 &&
-                ticket.matches(value, state.selectionStart, state.selectionEnd, selected) && owned()
-        }
-        val start = ticket.start
-        val end = ticket.end
-        if (!owned() || ic !== ticket.connection || selection.latest.start != end || selection.latest.end != end ||
-            !matches(false)) return false
-        if (!selection.predictIfAccepted(start, end) { ic.setSelection(start, end) }) return false
-        if (!matches(true)) return false
-        val target = start + ticket.code.length
-        if (!selection.predictIfAccepted(target, target) { ic.setComposingText(ticket.code, 1) }) {
-            if (matches(true)) selection.predictIfAccepted(end, end) { ic.setSelection(end, end) }
-            return false
-        }
-        if (ic.getTextBeforeCursor(ticket.code.length, 0)?.toString() != ticket.code || !owned()) return false
-        commitHistory.discardIfLast(ticket.word)
-        CommittedCandidateFilter.clear()
-        learning.noteDeletedAfterCommitIfRecent()
-        recordSeatedSpelling(start, ticket.code)
-        return true
-    }
-
-    /** Backspace edits the remaining spelling once the selected text has been written to the editor. */
-    internal suspend fun backspacePartialRemainder(
-        engine: FcitxAPI,
-        owner: Long,
-        connection: InputConnection,
-    ): Boolean {
-        val preedit = engine.inputPanelCached.preedit
-        val raw = preedit.toString()
-        val ticket = recovery
-        if (ticket != null && raw.isEmpty() && engine.clientPreeditCached.toString().isEmpty() &&
-            engine.inputMethodEntryCached.uniqueName == "pinyin" &&
-            ticket.owns(connection, owner, directEditGeneration, keyDispatchEpoch, SystemClock.elapsedRealtime())) {
-            val reopened = withContext(Dispatchers.Main.immediate) {
-                if (ticket !== recovery) return@withContext false
-                recovery = null
-                runCatching { reopenCandidate(ticket, connection) }.getOrDefault(false)
-            }
-            if (reopened && owner == inputSessionId && connection === currentInputConnection &&
-                ticket.movement == directEditGeneration && keyDispatchEpoch == ticket.epoch + 3) {
-                engine.replaceEngineRemainder(ticket.code)
-            }
-            // This tap was reserved for recovery. Failure must never turn into deletion.
-            return true
-        }
-        val uncommitted = CommitRemainderPlanner.afterLastHanzi(raw)
-        // Ordinary engine-owned preedit needs neither a partial flush nor an editor rewrite.
-        if (raw == uncommitted && seatedRemainderText.isEmpty()) return false
-        val tail = uncommitted.filterNot(Char::isWhitespace)
-        if (tail.isEmpty() || tail.any { it !in 'a'..'z' && it != '\'' } ||
-            (preedit.cursor >= 0 && preedit.cursor != raw.length)
-        ) return false
-
-        val remainder = tail.dropLast(1).trimEnd('\'')
-        val updated = withContext(Dispatchers.Main.immediate) {
-            if (owner != inputSessionId || connection !== currentInputConnection) return@withContext false
-            if (raw != uncommitted && pendingPartialText.isNotEmpty()) {
-                flushPendingPartialText("backspace", raw)
-            }
-            if (seatedRemainderText.isEmpty() || composingText.toString() != seatedRemainderText ||
-                selection.latest.start != composing.end || selection.latest.end != composing.end
-            ) return@withContext false
-
-            val text = if (remainder.isEmpty()) FormattedText.Empty else FormattedText(
-                arrayOf(remainder), intArrayOf(TextFormatFlag.HighLight.flag), remainder.length,
-            )
-            updateComposingText(text)
-            seatedRemainderText = remainder
-            seatedRemainderKeyEpoch = keyDispatchEpoch
-            PreeditLifecycle.markSeatedRemainder(remainder)
-            if (remainder.isEmpty()) seatedRemainderStart = -1
-            flushedPartialPrefix = ""
-            true
-        }
-        if (!updated) return false
-        if (owner == inputSessionId && connection === currentInputConnection) {
-            engine.replaceEngineRemainder(remainder)
-        }
-        return true
-    }
-
-    private fun takePendingPartialText(): String {
-        partialFlushHandler.removeCallbacks(partialFlushTask)
-        val pending = pendingPartialText
-        pendingPartialText = ""
-        return pending
-    }
-
-    /**
-     * U5：长按退格刚执行过撤销。同一次按压残留的 Repeat 退格事件一律不再删字，
-     * 直到退格键抬起或下一次按下（[resetUndoCommitGuard]）。
-     */
-    private var undoJustRanForPress = false
-
-    /**
-     * 三.4: the code the current candidate session was typed with. Nine-key chips carry digits,
-     * 26-key carries the merged pinyin; both come from local state, so this never blocks the main
-     * thread on an engine round trip.
-     */
-    private fun currentSessionCode(): String {
-        NineKeyLocalCandidates.code()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        return composingText.toString().replace(" ", "").trim()
-    }
-
-    private val learning by lazy {
-        org.fcitx.fcitx5.android.input.learning.EditorLearningSession(
-            applicationContext, lifecycleScope, { currentInputEditorInfo }, ::currentSessionCode
-        )
-    }
+    internal suspend fun backspacePartialRemainder(engine: FcitxAPI, owner: Long, connection: InputConnection) =
+        undo.backspacePartialRemainder(engine, owner, connection)
 
     /** C2 bounded read-back; partial windows, selections and ambiguous composition are rejected. */
     internal fun learningEvidenceSnapshot(stripComposition: Boolean): org.fcitx.fcitx5.android.data.learning.CorrectionLearning.Snapshot? {
@@ -1480,10 +912,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 extracted.startOffset < 0 || value.length > 2048 || extracted.selectionStart != extracted.selectionEnd) return null
             var text = value.toString()
             var cursor = extracted.selectionStart
-            if (composing.isNotEmpty()) {
+            if (hostComposition.composing.isNotEmpty()) {
                 if (!stripComposition) return null
-                val start = composing.start - extracted.startOffset
-                val end = composing.end - extracted.startOffset
+                val start = hostComposition.composing.start - extracted.startOffset
+                val end = hostComposition.composing.end - extracted.startOffset
                 if (start < 0 || end < start || end > text.length || cursor !in start..end) return null
                 text = text.removeRange(start, end); cursor = start
             } else if (value is android.text.Spanned && value.getSpans(0, value.length, Any::class.java)
@@ -1545,7 +977,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             lifecycleScope.launch {
                 if (!stillOwnsEditor()) return@launch
                 if (remainingDigits == null) commitDirectText(text)
-                else commitTextInternal(text, -1, null, localRemainder = remainingDigits)
+                else commits.commit(text, -1, null, localRemainder = remainingDigits)
             }
         }
     }
@@ -1578,9 +1010,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             preeditActive = PreeditLifecycle.isComposing,
             selectionStart = caret.start,
             selectionEnd = caret.end,
-            compositionStart = composing.start,
-            compositionEnd = composing.end,
-            composition = if (composing.isNotEmpty()) composingText.toString() else null,
+            compositionStart = hostComposition.composing.start,
+            compositionEnd = hostComposition.composing.end,
+            composition = if (hostComposition.composing.isNotEmpty()) hostComposition.composingText.toString() else null,
         )
     }
 
@@ -1620,7 +1052,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         val confirmed = contextualUnitOffer(offer.suffix) ?: return false
         if (offer != confirmed || offer.editor.connection !== confirmed.editor.connection) return false
         // The number has already been committed. Only the live unit suffix is replaced.
-        commitText(offer.unit.replacement)
+        commitText(org.fcitx.fcitx5.android.input.candidates.NineKeyScript.output(this, offer.unit.replacement))
         discardEngineComposition("unit-suffix")
         return true
     }
@@ -1637,7 +1069,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         val connection = currentInputConnection ?: return null
         val caret = selection.latest
         if (!editorActive || !isInputViewShown || !ArithmeticEditorPolicy.allows(currentInputEditorInfo?.inputType) ||
-            composing.isNotEmpty() || PreeditLifecycle.isComposing || NineKeyLocalCandidates.preedit() != null ||
+            hostComposition.composing.isNotEmpty() || PreeditLifecycle.isComposing || NineKeyLocalCandidates.preedit() != null ||
             caret.start != caret.end) return null
         return ArithmeticCommittedSuggestions.current(
             ArithmeticCommittedOffer.Snapshot(inputSessionId, connection, directEditGeneration, caret.start))
@@ -1656,370 +1088,40 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     fun commitText(rawText0: String, cursor: Int = -1, arithmeticToken: Long? = null) {
-        commitTextInternal(rawText0, cursor, arithmeticToken)
+        commits.commit(rawText0, cursor, arithmeticToken)
     }
 
     /** A verified full-code selection consumes the misspelling too, including leftover letters. */
     internal fun commitWholeReading(text: String) {
-        commitTextInternal(text, -1, null, CommitRemainderPlanner.Plan.finish("whole-reading"))
+        commits.commit(text, -1, null, CommitRemainderPlanner.Plan.finish("whole-reading"))
     }
 
     // The Latin engine may emit the old composing word again when Escape resets it.
-    private data class EnglishEcho(val raw: String, val session: Long, val epoch: Long, val deadline: Long)
+    private data class EnglishEcho(val raw: String, val session: Long, val epoch: Long, val deadline: Long,
+        val switching: Boolean = false)
     private var englishEcho: EnglishEcho? = null
+
+    /** Keep the Latin word as typed. A late native commit must not reset the restored pinyin. */
+    internal fun finishEnglishForSwitch() {
+        if (!englishKeyboardActive) return
+        val word = appliedHostComposition()?.takeIf { it.isNotEmpty() } ?: return
+        englishEcho = EnglishEcho(word, inputSessionId, keyDispatchEpoch,
+            android.os.SystemClock.uptimeMillis() + 600, switching = true)
+        finishComposing()
+        hostComposition.latestPanelPreedit = ""
+        inputView?.clearModeSpelling()
+    }
+
+    internal fun prepareModeReplay() {
+        hostComposition.commitPreeditGuard.clear()
+        PreeditLifecycle.clearEcho()
+    }
 
     internal fun commitEnglishContraction(raw: String, text: String) {
         if (raw != appliedHostComposition() || !englishKeyboardActive) return
         commitWholeReading(text)
         englishEcho = EnglishEcho(raw, inputSessionId, keyDispatchEpoch, android.os.SystemClock.uptimeMillis() + 600)
         discardEngineComposition("english-contraction")
-    }
-
-    private fun commitTextInternal(
-        rawText0: String,
-        cursor: Int,
-        arithmeticToken: Long?,
-        verifiedRemainder: CommitRemainderPlanner.Plan? = null,
-        nativeCandidate: Boolean = false,
-        fromEngine: Boolean = false,
-        localRemainder: String? = null,
-    ) {
-        recovery = null
-        val dispatch = keyDispatchEpoch
-        // 上一轮补落屏的首字已经进了输入框，引擎这一轮很可能又把它夹在 payload 里；先剥掉，
-        // 否则会重复成「成成龙」。剥离后为空说明这条只是回声，直接返回。
-        val incoming = if (fromEngine && flushedPartialPrefix.isNotEmpty() && rawText0.startsWith(flushedPartialPrefix)) {
-            val stripped = rawText0.removePrefix(flushedPartialPrefix)
-            flushedPartialPrefix = ""
-            if (stripped.isEmpty() && cursor < 0) return
-            stripped
-        } else {
-            flushedPartialPrefix = ""
-            rawText0
-        }
-        // 部分提交暂存的首字要在下一次任何落屏（引擎事件或候选窗直提）时一起送进宿主。
-        val pending = takePendingPartialText()
-        // Before the pause timer fires libime may return the entire composition, including
-        // the selected prefix. A local pick is a suffix, even when it repeats the same Hanzi.
-        val rawText = CommitRemainderPlanner.mergePending(pending, incoming, fromEngine)
-        // libime can hand us a bare ESC right after an explicit `sendKey(Escape)` reset (the last
-        // preedit-trace in a user bundle showed exactly `committed="\u001b"`). Committing a control
-        // character leaves invisible junk in the editor and breaks the host's own backspace and
-        // selection handling, so C0 controls never reach the input connection.
-        val controlFree = rawText.filterNot { it < ' ' && it != '\n' && it != '\t' }
-        if (controlFree.isEmpty()) return
-        if (arithmeticToken == null) ArithmeticCommittedSuggestions.inputDispatched()
-        // 首次打字延迟 trace：第一次真正上屏（首键 → 候选 → 上屏 的最后一段）。
-        StartupTrace.markOnce("ime.firstCommit")
-        // Honor the same user switch as English candidate handling, and never rewrite secrets,
-        // addresses or fields that request no suggestions. Unknown cursor context keeps the text.
-        val habit = org.fcitx.fcitx5.android.input.candidates.EnglishHabit
-        val inputType = currentInputEditorInfo?.inputType
-        val habitsEnabled = englishKeyboardActive && runCatching { habit.enabled(this) }.getOrDefault(false)
-        val habitText = habit.applyIfPermitted(controlFree, inputType, englishKeyboardActive, habitsEnabled) {
-            readEnglishHabitContext()
-        }
-        val text = habitText
-        learningEvidence.directCommit()
-        val ic = currentInputConnection ?: return
-        val plan = LatinPreeditNormalizer.commitPlan(
-            text = text,
-            cursor = cursor,
-            hasComposition = composing.isNotEmpty(),
-            composingText = composingText.toString(),
-            nineKeyLocalPreedit = NineKeyLocalCandidates.preedit() != null
-        )
-        val payload = plan.payload
-        val payloadCursor = plan.payloadCursor
-        val arithmeticCaret = selection.latest
-        val arithmeticStart = arithmeticCaret.start
-        val arithmeticOwner = inputSessionId
-        val arithmeticMovement = directEditGeneration
-        val arithmeticEligible = arithmeticToken != null && arithmeticToken == ArithmeticCommittedSuggestions.epoch() &&
-            editorActive && isInputViewShown && payload == "=" && payloadCursor == -1 && ArithmeticEditorPolicy.allows(currentInputEditorInfo?.inputType) &&
-            composing.isEmpty() && !PreeditLifecycle.isComposing && NineKeyLocalCandidates.preedit() == null &&
-            arithmeticCaret.start == arithmeticCaret.end && arithmeticCaret.start >= 0
-        if (rawText0 == "=" || arithmeticToken != null) traceArithmeticOffer {
-            "plan token=$arithmeticToken epoch=${ArithmeticCommittedSuggestions.epoch()} eligible=$arithmeticEligible " +
-                "visible=$isInputViewShown editing=$editorActive cursor=${arithmeticCaret.start}/${arithmeticCaret.end} " +
-                "payloadCursor=$payloadCursor explicitEqual=${payload == "="} acceptsType=${ArithmeticEditorPolicy.allows(currentInputEditorInfo?.inputType)} " +
-                "composing=${composing.isNotEmpty() || PreeditLifecycle.isComposing || NineKeyLocalCandidates.preedit() != null}"
-        }
-        // when composing text equals commit content, finish composing text as-is
-        val committedComposition = composingText.toString()
-        // 三.4: the candidate-session code, captured before any branch resets the composition.
-        val learningCode = currentSessionCode()
-        // Spellings that must never be painted again once this commit lands: the composition we
-        // are about to replace plus whatever the keyboard itself was showing (nine-key letters).
-        // The local keyboard can publish the next syllables before the asynchronous
-        // reset finishes. They belong to the remainder, never to the committed prefix.
-        val keepLocal = !localRemainder.isNullOrEmpty() && localRemainder == NineKeyLocalCandidates.code() &&
-            NineKeyLocalCandidates.hasLocalChips() && NineKeyLocalCandidates.preview() != null
-        val localPreeditBefore = if (keepLocal) null else NineKeyLocalCandidates.preedit()
-        val enginePreeditBefore = org.fcitx.fcitx5.android.input.preedit.PreeditLifecycle.lastShownPreedit
-        // 唯一出口记账：本函数是所有文本落屏路径（引擎 CommitStringEvent、候选、符号页
-        // CommitAction、commitDirectText 包装）的汇合点，payload 就是真正进编辑器的文本。
-        // `@` 之后要弹邮箱后缀，提交任何其它字符则立刻收起，所以只需要看最后一字符。
-        org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.noteCommitted(
-            payload,
-            // G85：26 键的 `@` 是立即上屏的，本地部分的字母是逐字上屏的、不在这次 payload 里
-            // （`zhang` 早就落屏了，这次只落 `@`）。把落屏前光标前的文本一并交出去，状态机
-            // 只取末尾那串小写字母，用来给「本地部分补全」chip 找输入。
-            runCatching { ic.getTextBeforeCursor(64, 0)?.toString() }.getOrNull()
-        )
-        if (payload.isEmpty()) {
-            // P0-2: never hand "" to InputConnection.commitText(). WeChat/QQ read an empty commit
-            // as "replace the whole composing region", so a rapid candidate tap (no preedit, no
-            // selection) could erase the text around the caret. Close the composition instead, and
-            // clear any composing span first so libime's letters are not committed verbatim.
-            closeHostComposition(ic)
-            // An empty commit still ends the candidate session: drop the keyboard preview,
-            // otherwise the nine-key letters stay above the strip with no composition behind them.
-            NineKeyLocalCandidates.setPreedit(null)
-            NineKeyLocalCandidates.setSegmentationPreview(null)
-            resetComposingState()
-            PreeditLifecycle.commit(listOf(committedComposition, localPreeditBefore))
-            resetEnginePreedit("empty-payload")
-            PreeditTrace.commit(
-                committed = "",
-                preeditBefore = committedComposition,
-                previewAfter = NineKeyLocalCandidates.preedit()
-            )
-            return
-        }
-        // committed text should replace composing (if any), replace selected range (if any),
-        // or simply prepend before cursor
-        // 部分提交的替换起点不再无条件信任 composing.start：宿主真实光标落在适配层认为的
-        // composing 区间之外时（resync 之后区间过期），退回按真实光标插入，避免把已经上屏的
-        // 汉字连同剩余的拼音 remainder 一起替换掉（v0.5.8「陈隆只出隆」）。
-        val trackedRemainderStart =
-            if (seatedRemainderText.isNotEmpty() && seatedRemainderText == committedComposition) {
-                seatedRemainderStart
-            } else {
-                -1
-            }
-        val commitRange = PartialCommitRange.resolve(
-            composingStart = composing.start,
-            composingLength = composingText.length,
-            hasComposition = composing.isNotEmpty(),
-            selectionLatestStart = selection.latest.start,
-            trackedRemainderStart = trackedRemainderStart,
-            trackedRemainder = seatedRemainderText,
-            committedComposition = committedComposition
-        )
-        val start = commitRange.start
-        commitHistory.record(this, payload, start, currentInputEditorInfo, inputSessionId, directEditGeneration, ic)
-        val hostHasComposition = committedComposition.isNotEmpty() && runCatching {
-            ic.getTextBeforeCursor(committedComposition.length, 0)?.toString() == committedComposition
-        }.getOrDefault(false)
-        val skipHostWrite = plan.finishComposing && hostHasComposition
-        val committedSpellings = if (plan.finishComposing) {
-            listOf(
-                LatinPreeditNormalizer.mergeComposition(committedComposition),
-                localPreeditBefore,
-                NineKeyLocalCandidates.takeCommitLetters()
-            )
-        } else {
-            listOf(committedComposition)
-        }
-        // Task A: 26-key partial commit. Choosing 候选 out of `houxuanshuchu` commits the word but
-        // must leave `shuchu` composed, otherwise the engine keeps ranking the whole string and the
-        // strip/expanded list offer 候选输出/候选数出. A cursor-carrying commit (rare, translation
-        // drafts) keeps the old "close everything" behaviour.
-        // 「需要落屏」的统一判定：finishComposing 只说明适配层认为 composition 已经是这段
-        // 文本，但宿主不一定真的拿到了它——26 键点候选时 composition 常只存在于键盘内部。
-        // 读一次宿主再决定：宿主已有 → 只收尾；宿主没有 → 必须 commitText，否则这次上屏会丢
-        // （v0.5.8「先选首字再选次字，输入框只剩末字」的根因）。
-        val remainderPlan = if (payloadCursor == -1 && !skipHostWrite) {
-            verifiedRemainder ?: CommitRemainderPlanner.plan(committedComposition, payload)
-        } else {
-            CommitRemainderPlanner.Plan.finish(if (skipHostWrite) "finish-composing" else "cursor")
-        }
-        if (plan.finishComposing) {
-            commitPreeditGuard.recordAll(committedSpellings)
-        } else {
-            commitPreeditGuard.record(LatinPreeditNormalizer.mergeComposition(committedComposition))
-        }
-        if (!keepLocal) {
-            NineKeyLocalCandidates.setPreedit(null)
-            NineKeyLocalCandidates.setSegmentationPreview(null)
-        }
-        resetComposingState()
-        // Close the composition (and arm the echo of the committed spelling) *before* the host
-        // writes: a re-seat done earlier would be invalidated by this transition.
-        PreeditLifecycle.commit(committedSpellings)
-        var confirmedWord = ""
-        if (skipHostWrite) {
-            val target = start + (if (payloadCursor == -1) payload.length else payloadCursor)
-            ic.withBatchEdit {
-                if (selection.current.start != target) {
-                    selection.predict(target)
-                    ic.setSelection(target, target)
-                }
-                FinishCommittedHostComposition.finish(ic)
-            }
-            resetEnginePreedit("finish-composing")
-            if (payloadCursor == -1 && committedComposition == payload) confirmedWord = payload
-        } else if (payloadCursor == -1) {
-            selection.predict(start + payload.length)
-            val hostAccepted = ic.commitText(payload, 1)
-            if (hostAccepted && !remainderPlan.reseat) confirmedWord = payload
-            if (remainderPlan.reseat && (verifiedRemainder == null || hostAccepted)) {
-                seatRemainder(ic, start + payload.length, remainderPlan)
-                resyncEngineRemainder(remainderPlan.remainder)
-            } else {
-                closeHostComposition(ic)
-                // Nothing is left to type: libime still owns `committedComposition` unless it is
-                // reset here, and it would repaint that preedit on the next frame — the classic
-                // "pinyin stays in the strip after the word was committed" residue.
-                resetEnginePreedit("partial-commit")
-            }
-            if (arithmeticToken != null) traceArithmeticOffer {
-                "host accepted=$hostAccepted start=$start expected=$arithmeticStart " +
-                    "caret=${selection.latest.start}/${selection.latest.end} " +
-                    "owner=${arithmeticOwner == inputSessionId} sameConnection=${ic === currentInputConnection} " +
-                    "sameMovement=${arithmeticMovement == directEditGeneration} currentEpoch=${ArithmeticCommittedSuggestions.epoch()}"
-            }
-            if (arithmeticEligible && hostAccepted && start == arithmeticStart &&
-                arithmeticToken == ArithmeticCommittedSuggestions.epoch() && arithmeticOwner == inputSessionId &&
-                arithmeticMovement == directEditGeneration && ic === currentInputConnection &&
-                selection.latest.start == start + 1 && selection.latest.end == start + 1) {
-                val before = runCatching {
-                    ic.getTextBeforeCursor(ArithmeticSuggestions.MAX_LENGTH + 2, 0)?.toString()
-                }.getOrNull()
-                if (arithmeticToken == ArithmeticCommittedSuggestions.epoch() && arithmeticOwner == inputSessionId &&
-                    arithmeticMovement == directEditGeneration && ic === currentInputConnection &&
-                    selection.latest.start == start + 1 && selection.latest.end == start + 1 &&
-                    editorActive && isInputViewShown && ArithmeticEditorPolicy.allows(currentInputEditorInfo?.inputType)) {
-                    ArithmeticCommittedSuggestions.publish(
-                        ArithmeticCommittedOffer.Snapshot(arithmeticOwner, ic, arithmeticMovement, start + 1),
-                        before, accepted = true, safe = true, composing = false, collapsed = true,
-                        epoch = requireNotNull(arithmeticToken))
-                    traceArithmeticOffer {
-                        "publish length=${before?.length} terminalEqual=${before?.endsWith('=')} active=${currentArithmeticOffer() != null}"
-                    }
-                }
-            }
-        } else {
-            val target = start + payloadCursor
-            selection.predict(target)
-            ic.withBatchEdit {
-                commitText(payload, 1)
-                setSelection(target, target)
-                closeHostComposition(this)
-            }
-            resetEnginePreedit("cursor-commit")
-        }
-        // Clear pending key previews only for the same editor and cursor generation.
-        if (ic === currentInputConnection && arithmeticOwner == inputSessionId &&
-            arithmeticMovement == directEditGeneration) {
-            runCatching { inputView?.onHostCommit() }
-                .onFailure { Timber.w(it, "Failed to clear pending key preview") }
-        }
-        PreeditTrace.commit(payload, committedComposition, NineKeyLocalCandidates.preedit())
-        learning.rememberCommittedForLearning(payload, learningCode)
-        if (nativeCandidate && confirmedWord == payload && !skipHostWrite && pending.isEmpty() &&
-            payload == rawText0 && localPreeditBefore == null && committedComposition.replace(" ", "") == learningCode &&
-            arithmeticCaret.start == arithmeticCaret.end && start >= 0 && PinyinRecovery.eligible(payload, learningCode) &&
-            canRecoverPinyin() && dispatch == keyDispatchEpoch && ic === currentInputConnection &&
-            arithmeticOwner == inputSessionId && arithmeticMovement == directEditGeneration) {
-            val snapshot = learningEvidenceSnapshot(false)
-            if (snapshot != null && snapshot.offset == 0 && snapshot.cursor == start + payload.length &&
-                snapshot.text.regionMatches(start, payload, 0, payload.length)) {
-                val ticket = PinyinRecovery(payload, learningCode, start, snapshot.text, ic, inputSessionId,
-                    directEditGeneration, dispatch, SystemClock.elapsedRealtime())
-                recovery = ticket
-                partialFlushHandler.postDelayed({ if (recovery === ticket) recovery = null }, PinyinRecovery.WINDOW_MS)
-            }
-        }
-        inputView?.post { inputView?.refreshEmojiSuggestion() }
-    }
-
-    /**
-     * Commit finish, one helper so no path can leave a host-side composing span behind.
-     *
-     * `setComposingText("")` drops the span content first because several hosts (WeChat, QQ,
-     * browsers) ignore `finishComposingText` alone and keep painting the old composing text; the
-     * finish call is the fallback when the host rejects the empty composing write (or the
-     * connection is already gone). Both calls are best-effort: a dead connection must never break
-     * the commit that already reached the editor.
-     */
-    private fun closeHostComposition(ic: InputConnection) {
-        try {
-            ic.setComposingText("", 1)
-        } catch (failure: Throwable) {
-            Timber.w(failure, "commit: host rejected setComposingText(\"\"), finishing instead")
-        }
-        try {
-            ic.finishComposingText()
-        } catch (failure: Throwable) {
-            Timber.w(failure, "commit: finishComposingText failed")
-        }
-        // 用户报「预览拼音有时整串不见、但候选和上字都正常」：上面两个调用清掉了宿主的
-        // composing span，却没有清我们自己记录的上一次 composingText。下次键入若拼出**同一串**
-        // 拼音（提交「啊」后再打 a），updateComposingText 走 spanEquals 早退分支，只挪光标、
-        // 不再 setComposingText，于是编辑器里始终没有这串拼音——候选条却照常显示汉字。
-        // 这里把记录一起复位，让下一次 preedit 必然走「内容变了」分支重新写进宿主。
-        composing.clear()
-        composingText = FormattedText.Empty
-        PreeditLifecycle.onCompositionApplied("")
-    }
-
-    /**
-     * 让引擎的 preedit 和宿主刚落座的剩余拼音一致。
-     *
-     * 部分提交只把剩余码写回了宿主（[seatRemainder]），libime 侧仍握着整串 `houxuanshuchu`：
-     * 下一次按键会把新字母接在旧串后面，于是候选错位、提交后残留。这里在同一个 fcitx job 里
-     * 先 Escape 丢掉整串，再把剩余码重新送进引擎——宿主 composition 不动，视觉上没有额外闪烁，
-     * 引擎则从剩余码重新开始（等价于用户手打了一遍剩余拼音）。
-     */
-    private fun resyncEngineRemainder(remainder: String) {
-        if (remainder.isEmpty()) return
-        // Only syllable letters may be replayed: a space or apostrophe in the seated form would be
-        // read by libime as "select candidate"/separator and commit a half word into the editor,
-        // and uppercase would type literal capitals. The host keeps the pretty form; the engine
-        // only needs the code.
-        val keys = remainder.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.lowercase()
-        if (keys.isEmpty()) return
-        val epoch = keyDispatchEpoch
-        postFcitxJob {
-            // 用户已经按下新键：让它接在引擎当前状态后面，绝不能用 Escape 把这一串也清掉。
-            if (epoch != keyDispatchEpoch) {
-                Timber.d("engine remainder resync skipped: new key arrived")
-                return@postFcitxJob
-            }
-            runCatching {
-                replaceEngineRemainder(keys)
-            }.onFailure { Timber.w(it, "engine remainder resync failed, length=%d", remainder.length) }
-        }
-    }
-
-    private suspend fun FcitxAPI.replaceEngineRemainder(keys: String) {
-        sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
-        for (ch in keys) sendKey(ch)
-    }
-
-    /**
-     * 告诉 libime 这次输入已经结束。
-     *
-     * 只关闭宿主的 composing span 不够：引擎自己仍保留 preedit，并会在下一帧把它重新推回来，
-     * 这是所有 UI 侧守卫都拦不住的「拼音残留」根因。整词提交、隐藏键盘、结束输入都必须复位输入上下文。
-     */
-    private fun resetEnginePreedit(reason: String) {
-        val epoch = keyDispatchEpoch
-        postFcitxJob {
-            // 提交/清空之后用户可能已经开始打下一句；此时 Escape+reset 会吞掉刚入队的新键。
-            if (epoch != keyDispatchEpoch) {
-                Timber.d("engine preedit reset skipped in %s: new key arrived", reason)
-                return@postFcitxJob
-            }
-            runCatching {
-                // reset() 会把引擎里剩余的 preedit 提交进编辑器（上游注释明确警告过），所以先发
-                // Escape 取消组合、再复位上下文：顺序反了就会把 "houxuan" 直接写进输入框。
-                sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
-                reset()
-            }.onFailure { Timber.w(it, "engine preedit reset failed (%s)", reason) }
-        }
     }
 
     /**
@@ -2029,50 +1131,25 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      * `reset()` inside their own job; routing them here keeps the order in exactly one place.
      */
     internal fun discardEngineComposition(reason: String) {
-        resetEnginePreedit(reason)
+        hostComposition.resetEnginePreedit(reason)
     }
 
-    /**
-     * Keep the still-typed pinyin composed after a partial candidate commit.
-     *
-     * The commit replaced the composing region with the chosen word; writing the remainder back
-     * with `setComposingText(remainder, 1)` makes the host — and through its composing-text
-     * notification the engine session — continue from the code that is still typed, so the next
-     * candidate frame is ranked from `shuchu` instead of `houxuanshuchu`.
-     *
-     * The engine/panel caches are moved to the remainder in the same step
-     * ([PreeditLifecycle.markSeatedRemainder] + `onCompositionApplied`), because the next
-     * `InputPanelEvent` may still carry the old whole string for one frame; the seated remainder
-     * is the only preedit allowed to paint until the engine answers.
-     */
-    private fun seatRemainder(ic: InputConnection, start: Int, plan: CommitRemainderPlanner.Plan) {
-        val remainder = plan.remainder
-        val applied = runCatching { ic.setComposingText(remainder, 1) }.isSuccess
-        if (!applied) {
-            Timber.w("commit: host rejected remainder setComposingText")
-            closeHostComposition(ic)
-            return
+    internal fun modeSpelling(): String = inputView?.pendingModeSpelling().orEmpty().ifEmpty {
+        org.fcitx.fcitx5.android.input.candidates.horizontal.DoublePinyinStrip.remaining(currentPreeditCode)
+    }
+
+    /** Only the already selected prefix belongs to the document. The controller owns the rest. */
+    internal fun detachModeSpelling() {
+        flushPendingPartialText("keyboard-switch")
+        if (hostComposition.composing.isNotEmpty()) currentInputConnection?.let { ic ->
+            selection.predict(hostComposition.composing.start)
+            hostComposition.closeHostComposition(ic)
         }
-        recordSeatedSpelling(start, remainder)
-        Timber.i("commit: re-seated remainder reason=%s", plan.reason)
-    }
-
-    private fun recordSeatedSpelling(start: Int, remainder: String) {
-        val end = start + remainder.length
-        composing.update(start, end)
-        // 自证信息：下一次提交的 composition 若是这串 remainder，替换起点以这里为准。
-        seatedRemainderStart = start
-        seatedRemainderText = remainder
-        seatedRemainderKeyEpoch = keyDispatchEpoch
-        composingText = FormattedText(
-            arrayOf(remainder),
-            intArrayOf(TextFormatFlag.HighLight.flag),
-            remainder.length
-        )
-        selection.predict(end)
-        PreeditLifecycle.markSeatedRemainder(remainder)
-        PreeditLifecycle.onCompositionApplied(remainder)
-        PreeditTrace.previewShown(remainder)
+        hostComposition.latestPanelPreedit = ""
+        hostComposition.forgetRemainder()
+        hostComposition.resetComposingState()
+        PreeditLifecycle.onCompositionClosed()
+        inputView?.clearModeSpelling()
     }
 
     private val softKeys = SoftKeyEvents(this)
@@ -2135,6 +1212,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || !paletteOnly) {
                 super.onConfigurationChanged(newConfig)
             }
+            if (!paletteOnly && editorActive && !serviceDestroyed) {
+                val previousMode = compactKeyboardMode()
+                startKeyboardSession(keyboardSession.host, restarting = true)
+                if (previousMode != compactKeyboardMode()) applyKeyboardMode()
+            }
             ThemeManager.onSystemPlatteChange(newConfig)
         }
     }
@@ -2172,7 +1254,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 ThemeManager.refreshSystemState()
             }
             try {
-                highlightColor = styledColor(android.R.attr.colorAccent).alpha(0.4f)
+                hostComposition.highlightColor = styledColor(android.R.attr.colorAccent).alpha(0.4f)
             } catch (_: Exception) {
                 Timber.w("Device does not support android.R.attr.colorAccent which it should have.")
             }
@@ -2187,7 +1269,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             navbarMgr.update(window.window!!)
         }
     }
-
 
     /**
      * 首帧之后再跑 [block]（[StartupWorkPolicy] 判定为
@@ -2215,7 +1296,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
     }
 
-
     override fun onCreateInputView(): View? {
         // G90/G94：框架每次请求新视图（重新 show、编辑目标切换、配置变化后的重启）都会落到
         // 这里，而旧代码无条件 replaceInputViews —— 一次就把 InputView 和 CandidatesView
@@ -2233,36 +1313,59 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private fun useCompactTabletWindow(): Boolean =
         resources.configuration.smallestScreenWidthDp >= 600
 
-    private var smallKeyboardSession = -1L
-    // A user dock choice wins for the rest of the current editor session.
-    private var userDockedThisSession = false
-    private var autoFloatingCheckedSession = -1L
-    fun tabletSmallKeyboardMode(): Boolean = smallKeyboardSession == editorSession
+    private val keyboardSession = CompactKeyboardSession()
+    private var appsRevision = 0
+    private var sizeRevision = 0
+    private var layoutRevision = CompactKeyboard.layoutRevision
+    private var stopObservingKeyboard: (() -> Unit)? = null
+    internal fun compactKeyboardMode() = keyboardSession.mode
+    fun tabletSmallKeyboardMode(): Boolean = compactKeyboardMode() == CompactKeyboard.Mode.FLOATING
 
-    fun setTabletSmallKeyboardMode(enabled: Boolean, userInitiated: Boolean = true) {
-        if (!useCompactTabletWindow()) return
-        if (userInitiated) userDockedThisSession = !enabled
-        smallKeyboardSession = if (enabled) editorSession else -1L
-        inputView?.setTabletSmallKeyboard(enabled)
-        inputView?.refreshSmallKeyboardIndicator()
-        configureInputWindow()
+    private fun autoFloat(host: String?) =
+        CompactKeyboard.autoFloat(host, FloatingAutoWindow.isWindowedHost(this))
+
+    private fun startKeyboardSession(host: String?, restarting: Boolean) {
+        keyboardSession.start(host, restarting, CompactKeyboard.mode(), autoFloat(host))
+        CompactKeyboard.applySplit(compactKeyboardMode() == CompactKeyboard.Mode.HANDED)
     }
 
-    /**
-     * A tablet host running in split-screen / freeform often needs the compact floating
-     * keyboard instead of the full-width docked one. The IME cannot read the target app's
-     * task bounds, so [FloatingAutoWindow] compares the display-area window metrics (or,
-     * before API 30, the configuration width) with the tablet's full display. The automatic
-     * choice happens once per editor session and never overrides a manual dock.
-     */
-    private fun maybeAutoFloatForWindowedHost() {
-        if (!useCompactTabletWindow()) return
-        if (autoFloatingCheckedSession == editorSession) return
-        autoFloatingCheckedSession = editorSession
-        if (userDockedThisSession || tabletSmallKeyboardMode()) return
-        if (!FloatingAutoWindow.isWindowedHost(this)) return
-        Timber.d("auto-float over a windowed tablet host")
-        setTabletSmallKeyboardMode(true, userInitiated = false)
+    private fun onKeyboardPreferencesChanged() {
+        if (serviceDestroyed) return
+        if (sizeRevision != CompactKeyboard.sizeRevision) {
+            sizeRevision = CompactKeyboard.sizeRevision
+            inputView?.takeUnless { it.isDisposed }?.applyFloatingSizeLock(CompactKeyboard.sizeLocked())
+            return
+        }
+        val revision = CompactKeyboard.appsRevision
+        keyboardSession.preferencesChanged(CompactKeyboard.mode(), revision != appsRevision,
+            editorActive && autoFloat(keyboardSession.host))
+        appsRevision = revision
+        if (layoutRevision != CompactKeyboard.layoutRevision) {
+            layoutRevision = CompactKeyboard.layoutRevision
+            CompactKeyboard.applySplit(compactKeyboardMode() == CompactKeyboard.Mode.HANDED)
+            if (inputView != null) {
+                requireFullKeyRefresh = true
+                keyRefreshHandler.removeCallbacks(refreshBoundKeys)
+                keyRefreshHandler.post(refreshBoundKeys)
+            }
+            return
+        }
+        applyKeyboardMode()
+    }
+
+    internal fun selectCompactKeyboard(mode: CompactKeyboard.Mode) {
+        if (!editorActive || serviceDestroyed) return
+        if (keyboardSession.selectForEditor(mode)) applyKeyboardMode()
+        else CompactKeyboard.select(mode)
+    }
+
+    internal fun restoreFullKeyboard() = selectCompactKeyboard(CompactKeyboard.Mode.FULL)
+
+    private fun applyKeyboardMode(starting: Boolean = false) {
+        val mode = compactKeyboardMode()
+        CompactKeyboard.applySplit(mode == CompactKeyboard.Mode.HANDED)
+        val changed = inputView?.takeUnless { it.isDisposed }?.applyKeyboardMode(mode, CompactKeyboard.side()) == true
+        if (starting || changed) configureInputWindow()
     }
 
     override fun setInputView(view: View) {
@@ -2337,8 +1440,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     override fun onComputeInsets(outInsets: Insets) {
         val virtual = inputDeviceMgr.isVirtualKeyboard
-        insets.compute(outInsets, inputView, decorView, virtual,
-            virtual && useCompactTabletWindow() && tabletSmallKeyboardMode())
+        insets.compute(outInsets, inputView, decorView, virtual, tabletSmallKeyboardMode())
     }
 
     // always show InputView since we delegate CandidatesView's visibility to it
@@ -2406,7 +1508,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private var firstBindInput = true
 
     override fun onBindInput() {
-        markInputActive()
+        sessionLifecycle.activate()
         val uid = currentInputBinding.uid
         val pkgName = pkgNameCache.forUid(uid)
         postFcitxJob {
@@ -2457,26 +1559,26 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
-        recovery = null
+        undo.dropRecovery()
         liveOutput?.abandon()
         liveOutput = null
         endTranslation()
         ArithmeticCommittedSuggestions.inputDispatched()
         EmojiRecommendation.endSession()
-        pendingPartialText = ""
+        hostComposition.partial.take()
         learningEvidence.endSession()
         NineKeyLocalCandidates.clear()
         org.fcitx.fcitx5.android.input.candidates.expanded.ExpandedCandidateFilter.clear()
         // 邮箱后缀是「光标前刚落了 @」的临时态，换编辑器/换会话一律不继承。
         org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.clearArmed()
         // P0-1: never carry a committed composition into a different editor.
-        commitPreeditGuard.clear()
-        markInputActive()
+        hostComposition.commitPreeditGuard.clear()
+        sessionLifecycle.activate()
         revisions.editorChanged()
-        commitHistory.clear()
+        undo.commitHistory.clear()
         // 三.4: a new editor is a new ranking bucket, and nothing from the previous one applies.
-        learning.start(attribute.packageName)
-        undoJustRanForPress = false
+        undo.learning.start(attribute.packageName)
+        undo.resetPress()
         lastCursorAnchorInfo = null
         clearEditor.dismiss()
         // update selection as soon as possible
@@ -2484,7 +1586,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         // initialSel{Start,End} is outdated. but it's the client app's responsibility to send
         // right cursor position, try to workaround this would simply introduce more bugs.
         selection.resetTo(attribute.initialSelStart, attribute.initialSelEnd)
-        resetComposingState()
+        hostComposition.resetComposingState()
         // Requirement: a new editor starts from an empty preedit; the previous editor's letters
         // (and any render still in flight for them) belong to a dead generation.
         PreeditLifecycle.onInputStart()
@@ -2492,6 +1594,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         learningEvidence.startSession()
         capabilityFlags = flags
         inputDeviceMgr.onStartInput(attribute)
+        startKeyboardSession(attribute.packageName, restarting)
         if (!inputDeviceMgr.isVirtualKeyboard) currentInputConnection?.monitorCursorAnchor()
         val bindingUid = currentInputBinding?.uid
         val bindingPackage = bindingUid?.let { pkgNameCache.forUid(it) }
@@ -2557,21 +1660,21 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         characterAction(org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.WELCOME)
         // 冷启动的大头：整棵键盘视图的膨胀（26 键/九键由 prefs 决定）+ 窗口几何。
         UiTiming.measure("ime.startup.${StartupWorkPolicy.Task.ENSURE_VIEW.id}", StartupWorkPolicy.SEGMENT_BUDGET_MS) {
+            // Browsers can change host metadata between startInput and startInputView.
+            startKeyboardSession(info.packageName, restarting = true)
             ensureLiveInputView()
-            maybeAutoFloatForWindowedHost()
-            inputView?.setTabletSmallKeyboard(tabletSmallKeyboardMode())
-            configureInputWindow()
+            applyKeyboardMode(starting = true)
         }
         val displayRequested = SystemClock.elapsedRealtime()
         val displaySession = editorSession
         val displayConnection = currentInputConnection
         val syntheticTimingEditor = BuildConfig.DEBUG && info.packageName == "org.fcitx.v058fixture"
-        markInputActive()
+        sessionLifecycle.activate()
         // 首次打字延迟 trace：键盘第一次真正显示（首键之前的最后一站）。
         StartupTrace.markOnce("ime.firstInputView")
         // 三.4: EditorInfo can differ between onStartInput and onStartInputView (browsers), so the
         // bucket is refreshed here as well.
-        learning.setPackage(currentInputEditorInfo?.packageName)
+        undo.learning.setPackage(currentInputEditorInfo?.packageName)
         val uid = currentInputBinding?.uid
         val pkg = uid?.let { pkgNameCache.forUid(it) }
         val flags = capabilityFlags
@@ -2774,7 +1877,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         fun cursorIsCurrent() = cursorSession == inputSessionId && cursorConnection === currentInputConnection
         // A real cursor/selection move also invalidates ephemeral native word
         // context, even when no candidates or composing text are visible.
-        if (composing.isEmpty()) {
+        if (hostComposition.composing.isEmpty()) {
             // A manual caret move can expose an already committed sentence or
             // completed word. Never scan an active selection or composition.
             // Escape first: a bare reset() commits whatever preedit libime still holds, and a
@@ -2790,14 +1893,14 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         // A live nonempty selection is not an in-preedit cursor move.
         if (newSelStart != newSelEnd) return
         // check if cursor inside composing text
-        if (composing.contains(newSelStart)) {
+        if (hostComposition.composing.contains(newSelStart)) {
             if (ignoreSystemCursor) return
             // fcitx cursor position is relative to client preedit (composing text)
-            val position = newSelStart - composing.start
+            val position = newSelStart - hostComposition.composing.start
             // move fcitx cursor when cursor position changed
-            if (position != composingText.cursor) {
+            if (position != hostComposition.composingText.cursor) {
                 // cursor in InvokeActionEvent counts by "UTF-8 characters"
-                val codePointPosition = composingText.codePointCountUntil(position)
+                val codePointPosition = hostComposition.composingText.codePointCountUntil(position)
                 postFcitxJob {
                     if (!cursorIsCurrent() || updateIndex != cursorUpdateIndex) return@postFcitxJob
                     Timber.d("handleCursorUpdate: move fcitx cursor to $codePointPosition")
@@ -2806,7 +1909,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
         } else {
             Timber.d("handleCursorUpdate: focus out/in")
-            resetComposingState()
+            hostComposition.resetComposingState()
             // cursor outside composing range, finish composing as-is
             currentInputConnection?.finishComposingText()
             PreeditLifecycle.onSelectionChanged()
@@ -2822,132 +1925,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
     }
 
-    // because setComposingText(text, cursor) can only put cursor at end of composing,
-    // sometimes onUpdateSelection would receive event with wrong cursor position.
-    // those events need to be filtered.
-    // because of https://android.googlesource.com/platform/frameworks/base.git/+/refs/tags/android-11.0.0_r45/core/java/android/view/inputmethod/BaseInputConnection.java#851
-    // it's not possible to set cursor inside composing text
-    /** G28：组合文本样式策略（默认 FULL，保持既有观感）。 */
-    private fun composingMode(): ComposingStyle.Mode = ComposingStyle.mode(
-        org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.composingHostStyle.getValue()
-    )
-
-    private fun updateComposingText(rawText: FormattedText) {
-        val text = normalizeComposingText(rawText)
-        val ic = currentInputConnection ?: return
-        val lastSelection = selection.latest
-        // InputConnection exposes no composing-span accessor (only Editable does), so the host
-        // side gate relies on PreeditLifecycle generation invalidation plus the echo guard.
-        ic.beginBatchEdit()
-        if (text.isNotEmpty() && commitPreeditGuard.shouldIgnore(text.toString())) {
-            // Task A: after a partial commit the engine keeps sending the whole old composition for
-            // a frame while the host already composes the remainder we re-seated. Dropping the
-            // stale frame must not tear that remainder down again.
-            val seated = PreeditLifecycle.seatedRemainderText
-            if (seated.isNotEmpty()) {
-                ic.endBatchEdit()
-                return
-            }
-            // A candidate commit already replaced the composition; this InputPanelEvent is stale.
-            // Clear whatever the host still shows as composing text so the typed letters cannot
-            // linger in the editor (and be committed a second time later).
-            composing.clear()
-            composingText = FormattedText.Empty
-            // P0-1: the keyboard preview above the strip is fed from NineKeyLocalCandidates and is
-            // not repainted by an empty preedit event, so clear it here as well. Otherwise the
-            // committed pinyin (`nibushi`) keeps sitting above the candidates after上屏.
-            NineKeyLocalCandidates.setPreedit(null)
-            NineKeyLocalCandidates.setSegmentationPreview(null)
-            closeHostComposition(ic)
-            ic.endBatchEdit()
-            return
-        }
-        if (composingText.spanEquals(text)) {
-            // composing text content is up-to-date
-            // update cursor only when it's not empty AND cursor position is valid
-            if (text.length > 0 && text.cursor >= 0) {
-                val p = text.cursor + composing.start
-                if (p != lastSelection.start) {
-                    Timber.d("updateComposingText: set Android selection ($p, $p)")
-                    ic.setSelection(p, p)
-                    selection.predict(p)
-                }
-            }
-        } else {
-            // composing text content changed
-            Timber.d("updateComposingText: lastSelection=$lastSelection")
-            if (text.isEmpty()) {
-                if (composing.isEmpty()) {
-                    // do not reset saved selection range when incoming composing
-                    // and saved composing range are both empty:
-                    // composing.start is invalid when it's empty.
-                    selection.predict(lastSelection.start)
-                } else {
-                    // clear composing text, put cursor at start of original composing
-                    selection.predict(composing.start)
-                    composing.clear()
-                }
-                ic.setComposingText("", 1)
-            } else {
-                val start = if (composing.isEmpty()) lastSelection.start else composing.start
-                composing.update(start, start + text.length)
-                // skip cursor reposition when:
-                // - preedit cursor is at the end
-                // - cursor position is invalid
-                if (text.cursor == text.length || text.cursor < 0) {
-                    selection.predict(composing.end)
-                    ic.setComposingText(ComposingSpanApplier.apply(text, composingMode(), highlightColor), 1)
-                } else {
-                    val p = text.cursor + composing.start
-                    selection.predict(p)
-                    ic.setComposingText(ComposingSpanApplier.apply(text, composingMode(), highlightColor), 1)
-                    ic.setSelection(p, p)
-                }
-            }
-            Timber.d("updateComposingText: length=%d", text.length)
-        }
-        composingText = text
-        // Publish the composition the strip is allowed to paint. Empty closes the gate hard, so
-        // the next stale panel/client event cannot repaint the letters that were just cleared.
-        PreeditLifecycle.onCompositionApplied(text.toString())
-        // P0-1: the letters above the strip are what the user reports as "residue"; log them so a
-        // post-commit PREVIEW with the same pinyin proves the guard did not swallow the echo.
-        PreeditTrace.previewShown(text.toString())
-        ic.endBatchEdit()
-    }
-
-    /**
-     * Client-side compositions must not keep libime's syllable separators for short runs:
-     * "t b" would otherwise be visible to the editor and later committed verbatim. Only
-     * pinyin-like 1-2 letter segments are collapsed; real English phrases and nine-key local
-     * preedit are left untouched.
-     */
-    private fun normalizeComposingText(text: FormattedText): FormattedText {
-        if (NineKeyLocalCandidates.preedit() != null) return text
-        val raw = text.toString()
-        if (raw.isEmpty() || raw.length < 3) return text
-        val (merged, mergedCursor) =
-            LatinPreeditNormalizer.mergeCompositionWithCursor(raw, text.cursor)
-        if (merged == raw && mergedCursor == text.cursor) return text
-        return FormattedText(
-            arrayOf(merged),
-            intArrayOf(TextFormatFlag.HighLight.flag),
-            mergedCursor
-        )
-    }
-
-    /**
-     * Finish composing text and leave cursor position as-is.
-     * Also updates internal composing state of [FcitxInputMethodService].
-     */
-    fun finishComposing() {
-        val ic = currentInputConnection ?: return
-        if (composing.isEmpty() && composingText.isEmpty()) return
-        composing.clear()
-        composingText = FormattedText.Empty
-        ic.finishComposingText()
-        PreeditLifecycle.onCompositionClosed()
-    }
+    fun finishComposing() = hostComposition.finishComposing()
 
     @SuppressLint("RestrictedApi")
     @RequiresApi(Build.VERSION_CODES.R)
@@ -2975,27 +1953,27 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onWindowHidden() {
-        recovery = null
+        undo.dropRecovery()
         endTranslation()
         // 三.4 SWITCHED: keyboard dismissed with candidates still on screen — none was wanted.
-        learning.noteSwitchAway()
+        undo.learning.noteSwitchAway()
         // 收键盘前把部分提交暂存的字补落屏：窗口一关 currentInputConnection 就没了，暂存字会丢。
         runCatching { flushPendingPartialText("window-hidden") }
         // Requirement: switching apps must not leave the previous editor's pinyin behind. The
         // host keeps its own composing text, so clear it explicitly instead of relying on the
         // next onStartInput, which may never come for the editor the user left.
         runCatching {
-            currentInputConnection?.let { closeHostComposition(it) }
+            currentInputConnection?.let { hostComposition.closeHostComposition(it) }
             NineKeyLocalCandidates.clear()
         }
-        resetEnginePreedit("window-hidden")
+        hostComposition.resetEnginePreedit("window-hidden")
         Timber.d("candidate window hidden reason=%s", "ime-window-hidden")
         inputView?.hideCandidateSurfaces("ime-window-hidden")
         super.onWindowHidden()
         // Hide can precede finishInputView on some devices. Detach voice capture now.
         inputView?.finishInput()
         endVoiceCaptureForeground()
-        scheduleIdleRelease()
+        sessionLifecycle.hide()
     }
 
     /**
@@ -3023,12 +2001,12 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         if (finishingInput) searchKeys.cancel()
-        recovery = null
+        undo.dropRecovery()
         endTranslation()
         hideCandidateOverlays("finish-input-view")
         ArithmeticCommittedSuggestions.inputDispatched()
         // 三.4 SWITCHED: read the session before anything below resets the composition.
-        learning.noteSwitchAway()
+        undo.learning.noteSwitchAway()
         // Requirement: closing the view invalidates every pending preedit render.
         PreeditLifecycle.onInputFinish()
         // The character says goodbye only when the keyboard itself is dismissed, not on focus move.
@@ -3043,49 +2021,49 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         inputDeviceMgr.onFinishInputView()
         currentInputConnection?.apply {
             flushPendingPartialText("finish-input-view")
-            finishComposingText()
+            if (hostComposition.composing.isNotEmpty() && modeSpelling().isNotEmpty() && !englishKeyboardActive) {
+                hostComposition.closeHostComposition(this)
+            } else finishComposingText()
             monitorCursorAnchor(false)
         }
         EmojiRecommendation.endSession()
-        resetComposingState()
+        hostComposition.resetComposingState()
         // Focus can move without onFinishInput on some editors; drop the engine preedit here so a
         // later reopen never starts from the previous field's pinyin.
-        resetEnginePreedit("finish-input-view")
-        scheduleIdleRelease()
-        val epoch = idleEpoch
+        hostComposition.resetEnginePreedit("finish-input-view")
+        sessionLifecycle.hide()
+        val epoch = sessionLifecycle.epoch
         fcitx.runIfReady {
-            if (inputIdle && !physicalEditorActive && idleEpoch == epoch && !serviceDestroyed) focus(false)
+            if (sessionLifecycle.canRelease(epoch)) focus(false)
         }
         showingDialog?.dismiss()
     }
 
     override fun onFinishInput() {
         searchKeys.cancel()
-        recovery = null
+        undo.dropRecovery()
         endTranslation()
         hideCandidateOverlays("finish-input")
         ArithmeticCommittedSuggestions.inputDispatched()
         // 失焦前补一次落屏：这里原来直接清掉暂存字，用户选的字就永久丢了。
         runCatching { flushPendingPartialText("finish-input") }
         EmojiRecommendation.endSession()
-        pendingPartialText = ""
+        hostComposition.partial.take()
         // 三.4 SWITCHED: read the session before anything below resets the composition.
-        learning.noteSwitchAway()
+        undo.learning.noteSwitchAway()
         // Same as onWindowHidden: drop the host's composing text when focus moves to another app.
         runCatching {
-            currentInputConnection?.let { closeHostComposition(it) }
+            currentInputConnection?.let { hostComposition.closeHostComposition(it) }
             NineKeyLocalCandidates.clear()
         }
-        resetEnginePreedit("finish-input")
+        hostComposition.resetEnginePreedit("finish-input")
         PreeditLifecycle.onInputFinish()
         learningEvidence.endSession()
         DraftRecoveryStore.clear(this)
-        editorActive = false
+        sessionLifecycle.finish()
         revisions.editorChanged()
-        commitHistory.clear()
-        // A new editor starts a new session: allow the automatic small-window choice again.
-        userDockedThisSession = false
-        autoFloatingCheckedSession = -1L
+        undo.commitHistory.clear()
+        keyboardSession.finish(CompactKeyboard.mode())
         // Cached metadata only: safe to touch from the caller thread.
         // Never block the caller (main) thread on the engine: closing the IME used to wait here.
         resetCachedInputStateAsync()
@@ -3094,23 +2072,20 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         endVoiceCaptureForeground()
         Timber.d("onFinishInput")
         capabilityFlags = CapabilityFlags.DefaultFlags
-        inputIdle = true
-        reevaluateIdleRelease()
     }
 
     override fun onUnbindInput() {
         learningEvidence.endSession()
-        editorActive = false
-        inputIdle = true
-        reevaluateIdleRelease()
+        keyboardSession.finish(CompactKeyboard.mode())
+        sessionLifecycle.finish()
         hardwareKeys.clear()
         cursorUpdateIndex = 0
         // currentInputBinding can be null on some devices under some special Multi-screen mode
         val uid = currentInputBinding?.uid ?: return
         Timber.d("onUnbindInput: uid=$uid")
-        val epoch = idleEpoch
+        val epoch = sessionLifecycle.epoch
         fcitx.runIfReady {
-            if (inputIdle && idleEpoch == epoch && !serviceDestroyed) deactivate(uid)
+            if (sessionLifecycle.canDeactivate(epoch)) deactivate(uid)
         }
     }
 
@@ -3124,16 +2099,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     override fun onDestroy() {
         endTranslation()
         learningEvidence.endSession()
-        serviceDestroyed = true
-        editorActive = false
-        physicalEditorActive = false
-        inputIdle = true
-        idleEpoch++
+        sessionLifecycle.destroy()
+        stopObservingKeyboard?.invoke()
+        stopObservingKeyboard = null
         FcitxDaemon.removeClientsChangedListener(onEngineClientsChanged)
-        idleJob?.cancel()
-        idleJob = null
         inputView?.finishInput()
-        ClipboardManager.setInputActive(false)
         clearEditor.dismiss()
         endVoiceCaptureForeground()
         recreateInputViewPrefs.forEach {
@@ -3147,6 +2117,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         ThemeManager.removeOnChangedListener(onThemeChangeListener)
         super.onDestroy()
         // Fcitx might be used in super.onDestroy()
+        FcitxInputEventObservers.remove(captureOrigin)
         FcitxDaemon.disconnect(javaClass.name)
     }
 
@@ -3177,7 +2148,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     @Suppress("ConstPropertyName")
     companion object {
-
 
         const val DeleteSurroundingFlag = "org.fcitx.fcitx5.android.DELETE_SURROUNDING"
 

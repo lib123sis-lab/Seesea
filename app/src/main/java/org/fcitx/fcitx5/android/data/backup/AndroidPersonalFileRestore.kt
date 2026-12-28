@@ -29,11 +29,16 @@ object AndroidPersonalFileRestore {
             NativeBackupFingerprint.requireCompatible(backup.manifest.metadata.nativeRuntimeSha256, runtime)
     }.isSuccess
 
-    suspend fun restore(context: Context, prepared: BackupImportPreparation.Prepared): PersonalFileRestore.Result =
+    fun hasNativeSettings(backup: InspectedBackup) = NativePreferenceFiles.available(backup)
+
+    suspend fun restore(context: Context, prepared: BackupImportPreparation.Prepared,
+                        includeUserFiles: Boolean = true,
+                        includeNativeSettings: Boolean = false): PersonalFileRestore.Result =
         withContext(NonCancellable + Dispatchers.IO) {
             val backup = prepared.reinspect()
-            val runtime = NativeBackupFingerprint.compute(File(context.applicationInfo.nativeLibraryDir))
-            require(eligibility(backup, runtime)) { "备份原生兼容标识或个人文件路径不支持恢复，原有数据未修改" }
+            val runtime = if (includeUserFiles) NativeBackupFingerprint.compute(File(context.applicationInfo.nativeLibraryDir)) else ""
+            require(!includeUserFiles || eligibility(backup, runtime)) { "备份原生兼容标识或个人文件路径不支持恢复，原有数据未修改" }
+            require(includeUserFiles || includeNativeSettings && hasNativeSettings(backup))
             org.fcitx.fcitx5.android.data.learning.FixedPhraseRevision.APP.beginChange().use {
             val pending = PersonalRestoreWriteGate.APP.reserveRestore()
             var filesLease: PersonalRestoreWriteGate.Lease? = null
@@ -41,6 +46,7 @@ object AndroidPersonalFileRestore {
             var nativePauseAttempted = false
             var safeToResume = false
             var committed = false
+            val staging = mutableListOf<File>()
             try {
                 filesLease = pending.awaitQuiescent(30000)
                 nativePauseAttempted = true
@@ -52,8 +58,8 @@ object AndroidPersonalFileRestore {
                     nativeStop.requireStopped()
                 }
                 val checked = prepared.reinspect()
-                require(eligibility(checked, runtime))
-                val sources = selected(checked).map { entry ->
+                require(!includeUserFiles || eligibility(checked, runtime))
+                val sources = (if (includeUserFiles) selected(checked) else emptyList()).map { entry ->
                     PersonalFileRestore.Source(entry.root.id, entry.path,
                         requireNotNull(checked.files["entries/${entry.root.id}/${entry.path}"]), entry.sha256)
                 }
@@ -65,8 +71,14 @@ object AndroidPersonalFileRestore {
                     try { Os.fsync(fd) } finally { Os.close(fd) }
                 }
                 gate.requireStopped()
-                org.fcitx.fcitx5.android.data.learning.NativeLearningStorage.invalidateAfterNativeStop(boot)
-                val result = PersonalFileRestore.restore(sources, requireNotNull(boot.getExternalFilesDir(null)).canonicalFile,
+                val live = requireNotNull(boot.getExternalFilesDir(null)).canonicalFile
+                if (includeUserFiles) org.fcitx.fcitx5.android.data.learning.NativeLearningStorage.invalidateAfterNativeStop(boot)
+                // Preparing text settings never changes live files. Resume on a staging failure.
+                safeToResume = true
+                val settings = if (includeNativeSettings) NativePreferenceFiles.stage(checked, live, incoming.canonicalFile, staging)
+                    else emptyList()
+                safeToResume = false
+                val result = PersonalFileRestore.restore(sources + settings, live,
                     boot.noBackupFilesDir.canonicalFile, incoming.canonicalFile, sync, gate)
                 safeToResume = true
                 committed = true
@@ -80,6 +92,7 @@ object AndroidPersonalFileRestore {
                 if (nativeLease != null && !safeToResume) throw PausedFailure()
                 throw failure
             } finally {
+                for (staged in staging) staged.delete()
                 if (nativeLease == null || safeToResume) {
                     if (filesLease != null) filesLease.releaseAfterVerification()
                     else pending.cancelBeforeApply()

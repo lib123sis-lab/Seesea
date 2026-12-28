@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.voice
 
-import android.content.Context
+import com.k2fsa.sherpa.onnx.VersionInfo
 import timber.log.Timber
-import java.io.File
 
 /**
  * Raised when the native voice engine cannot be used at all.
@@ -14,66 +13,30 @@ import java.io.File
 internal class VoiceEngineLoadException(message: String, cause: Throwable? = null) :
     IllegalStateException(message, cause)
 
-/**
- * Three-way version report for the voice stack: the sherpa JNI library, the sherpa Java classes
- * and the ONNX Runtime shared object the JNI library was linked against.
- *
- * The 2026-11 voice crash chain was a side-load mismatch: the JNI library wanted
- * `libonnxrt117xx.so`, the Java classes jar had no `QnnConfig`, and the panel reported all of it
- * as "model not compatible". This object makes each fact visible in logcat and in the diagnostics
- * export, and lets [VoiceWindow] refuse to enter the native path when the report is not
- * [Snapshot.ok].
- *
- * Versions are build-time constants: the packaged `.so` files carry no readable version marker and
- * the classes jars have no manifest entry, so the report states what the build shipped instead of
- * guessing from the device. The runtime part (JNI load result, `libonnxrt117xx.so` presence,
- * `QnnConfig` presence) is probed for real.
- */
+/** Qwen3-ASR uses sherpa's statically linked runtime. Probe that JNI and its model classes. */
 internal object VoiceEngineReport {
-
-    /** Version of `app/libs/sherpa-onnx-classes-*.jar` and `libsherpa-onnx-jni.so`. */
-    const val SHERPA_VERSION = "2.0.4"
-
-    /** Shared runtime used by VAD and handwriting. Qwen JNI links its own ORT statically. */
-    const val ORT_VERSION = "1.17.1"
-
-    /** Shared runtime for the remaining ONNX components. */
-    const val ORT_LIBRARY = "libonnxrt117xx.so"
-
-    /** Version of the sherpa Java classes jar; must match [SHERPA_VERSION]. */
+    /** Version of app/libs/sherpa-onnx-classes-*.jar. The JNI reports its own version. */
     const val CLASSES_VERSION = "2.0.4"
 
     private const val OK = "ok"
-    private const val QNN_CONFIG_CLASS = "com.k2fsa.sherpa.onnx.QnnConfig"
 
     data class Snapshot(
         val jniResult: String,
         val sherpaVersion: String?,
-        val classesVersion: String?,
-        val ortVersion: String?,
-        val ortLibrary: String,
-        val ortLibraryPresent: Boolean,
         val qnnConfigPresent: Boolean,
+        val qwenConfigPresent: Boolean,
     ) {
-
-        val versionsMatch: Boolean
-            get() = sherpaVersion == SHERPA_VERSION &&
-                classesVersion == CLASSES_VERSION &&
-                ortVersion == ORT_VERSION
-
         val ok: Boolean
-            get() = jniResult == OK && versionsMatch && ortLibraryPresent && qnnConfigPresent
+            get() = jniResult == OK && sherpaVersion == CLASSES_VERSION &&
+                qnnConfigPresent && qwenConfigPresent
 
-        /** One-line form used by logcat and the diagnostics export. */
         val summary: String
             get() = buildString {
                 append("jni=").append(jniResult)
                 append(" sherpa=").append(sherpaVersion ?: "?")
-                append(" classes=").append(classesVersion ?: "?")
-                append(" ort=").append(ortVersion ?: "?")
-                append(" ortLib=").append(ortLibrary)
-                    .append(if (ortLibraryPresent) "(present)" else "(missing)")
+                append(" classes=").append(CLASSES_VERSION)
                 append(" qnn=").append(qnnConfigPresent)
+                append(" qwen=").append(qwenConfigPresent)
                 append(" ok=").append(ok)
             }
 
@@ -81,84 +44,35 @@ internal object VoiceEngineReport {
         fun reason(): String {
             val parts = buildList {
                 if (jniResult != OK) add(jniResult)
-                if (!versionsMatch) {
-                    add(
-                        "version mismatch sherpa=${sherpaVersion ?: "?"} " +
-                            "classes=${classesVersion ?: "?"} ort=${ortVersion ?: "?"} " +
-                            "(expected $SHERPA_VERSION / $CLASSES_VERSION / $ORT_VERSION)"
-                    )
-                }
-                if (!ortLibraryPresent) {
-                    add("$ortLibrary missing from the native library directory")
+                if (jniResult == OK && sherpaVersion != CLASSES_VERSION) {
+                    add("version mismatch sherpa=${sherpaVersion ?: "?"} (expected $CLASSES_VERSION)")
                 }
                 if (!qnnConfigPresent) {
                     add("QnnConfig missing: the sherpa classes jar does not match the JNI library")
                 }
+                if (!qwenConfigPresent) add("OfflineQwen3AsrModelConfig missing from sherpa classes jar")
             }
             return if (parts.isEmpty()) OK else parts.joinToString("; ")
         }
     }
 
-    @Volatile
-    private var cachedJni: String? = null
-
-    @Volatile
-    private var cachedQnn: Boolean? = null
-
-    /**
-     * Full snapshot cache. [snapshot] used to re-probe the native library directory and the class
-     * loader on every call, and [VoiceWindow.prepareModel] calls it on the main thread before every
-     * recording; a slow or failing probe there shows up as a frozen panel, not a crash report.
-     */
-    @Volatile
     private var cachedSnapshot: Snapshot? = null
 
-    /**
-     * Probes the native stack and the packaged configuration.
-     *
-     * [context] lets the ONNX Runtime check use the app's real native library directory; without
-     * it only `java.library.path` is inspected, which on Android normally does not contain the
-     * packaged libraries.
-     */
-    fun snapshot(context: Context): Snapshot {
-        cachedSnapshot?.let { return it }
-        val value = inspectPackagedEngine(context, jniResult())
-        Timber.i("voiceEngine=%s", value.summary)
-        cachedSnapshot = value
-        return value
+    @Synchronized
+    fun snapshot(): Snapshot = cachedSnapshot ?: probe().also {
+        Timber.i("voiceEngine=%s", it.summary)
+        cachedSnapshot = it
     }
 
     /** Forgets the cached JNI/class results so a retry re-runs both probes. */
     @Synchronized
     fun invalidate() {
-        cachedJni = null
-        cachedQnn = null
         cachedSnapshot = null
     }
 
-    /** Export packaged details and any result already recorded by the voice feature. */
-    fun diagnosticsSnapshot(context: Context): Snapshot =
-        cachedSnapshot ?: inspectPackagedEngine(context, cachedJni ?: "not probed")
-
-    private fun inspectPackagedEngine(context: Context?, jni: String): Snapshot =
-        Snapshot(
-            jniResult = jni,
-            sherpaVersion = SHERPA_VERSION,
-            classesVersion = CLASSES_VERSION,
-            ortVersion = ORT_VERSION,
-            ortLibrary = ORT_LIBRARY,
-            ortLibraryPresent = nativeLibraryDirectories(context)
-                .any { dir -> File(dir, ORT_LIBRARY).isFile },
-            qnnConfigPresent = qnnConfigPresent(),
-        )
-
-    @Synchronized
-    private fun jniResult(): String = cachedJni ?: loadJni().also { cachedJni = it }
-
-    @Synchronized
-    private fun qnnConfigPresent(): Boolean = cachedQnn ?: runCatching {
-        Class.forName(QNN_CONFIG_CLASS, false, VoiceEngineReport::class.java.classLoader)
-    }.isSuccess.also { cachedQnn = it }
+    private fun hasClass(name: String): Boolean = runCatching {
+        Class.forName("com.k2fsa.sherpa.onnx.$name", false, VoiceEngineReport::class.java.classLoader)
+    }.isSuccess
 
     // This APK ships only ARM64 sherpa. The ORT constructor faults under the x86
     // native bridge before System.loadLibrary can throw a catchable LinkageError.
@@ -167,16 +81,19 @@ internal object VoiceEngineReport {
 
     fun usesArmTranslation(): Boolean = translatedArm(android.os.Build.SUPPORTED_ABIS?.firstOrNull())
 
-    private fun loadJni(): String = try {
-        if (usesArmTranslation()) "ARM64 voice runtime unavailable under x86 translation"
-        else {
-            System.loadLibrary("sherpa-onnx-jni")
-            OK
+    private fun probe(): Snapshot {
+        val qnn = hasClass("QnnConfig")
+        val qwen = hasClass("OfflineQwen3AsrModelConfig")
+        if (usesArmTranslation()) {
+            return Snapshot("ARM64 voice runtime unavailable under x86 translation", null, qnn, qwen)
         }
-    } catch (error: Throwable) {
-        // LinkageError is the expected shape, but a rejected load can also surface as
-        // SecurityException or ExceptionInInitializerError; all of them mean "engine unusable".
-        describe(error)
+        return try {
+            // Surface a linker error before initializing VersionInfo or OfflineRecognizer.
+            System.loadLibrary("sherpa-onnx-jni")
+            Snapshot(OK, VersionInfo.version.removePrefix("v"), qnn, qwen)
+        } catch (error: Throwable) {
+            Snapshot(describe(error), null, qnn, qwen)
+        }
     }
 
     /** Compact "Class: message" text for a LinkageError; also used for UI details. */
@@ -191,16 +108,5 @@ internal object VoiceEngineReport {
             if (!detail.isNullOrEmpty()) append(": ").append(detail)
         }
     }
-
-    internal fun nativeLibraryDirectories(context: Context? = null): List<String> = buildList {
-        addAll(
-            System.getProperty("java.library.path").orEmpty()
-                .split(File.pathSeparatorChar)
-                .filter { it.isNotBlank() }
-        )
-        context?.applicationInfo?.nativeLibraryDir
-            ?.takeIf { it.isNotBlank() }
-            ?.let { add(it) }
-    }.distinct()
 
 }

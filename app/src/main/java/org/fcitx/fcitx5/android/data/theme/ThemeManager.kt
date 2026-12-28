@@ -442,6 +442,33 @@ object ThemeManager {
 
     private val onChangeListeners = WeakHashSet<OnThemeChangeListener>()
 
+    // A draft only affects the theme being edited. A null colour explicitly previews a reset.
+    // Notify attached keyboards without recreating windows or writing preferences on each frame.
+    private data class ColorDraft(val owner: Any, val name: String, val color: Int?)
+    private var colorDraft: ColorDraft? = null
+    internal val colorListeners = WeakHashSet<OnThemeChangeListener>()
+
+    internal fun primaryColor(context: Context, theme: Theme): Int? {
+        val draft = colorDraft
+        if (draft?.name == theme.name) return draft.color
+        return KeycapStyle.read(context, theme.name).primaryColor
+    }
+
+    internal fun previewColor(owner: Any, theme: Theme, color: Int?) {
+        val old = colorDraft
+        if (old?.owner === owner && old.name == theme.name && old.color == color) return
+        colorDraft = ColorDraft(owner, theme.name, color)
+        if (theme.name == activeTheme.name || old?.name == activeTheme.name)
+            colorListeners.toList().forEach { it.onThemeChange(activeTheme) }
+    }
+
+    internal fun endColorPreview(owner: Any) {
+        val old = colorDraft ?: return
+        if (old.owner !== owner) return
+        colorDraft = null
+        if (old.name == activeTheme.name) colorListeners.toList().forEach { it.onThemeChange(activeTheme) }
+    }
+
     fun addOnChangedListener(listener: OnThemeChangeListener) {
         onChangeListeners.add(listener)
     }
@@ -451,6 +478,7 @@ object ThemeManager {
     }
 
     private fun fireChange() {
+        updateGlass()
         onChangeListeners.toList().forEach { it.onThemeChange(_activeTheme) }
     }
 
@@ -462,10 +490,11 @@ object ThemeManager {
     val prefs = AppPrefs.getInstance().registerProvider(::ThemePrefs)
 
     fun saveTheme(theme: Theme.Custom) {
-        ThemeFilesManager.saveThemeFiles(theme)
-        customThemes.indexOfFirst { it.name == theme.name }.also {
-            if (it >= 0) customThemes[it] = theme else customThemes.add(0, theme)
-        }
+        val index = customThemes.indexOfFirst { it.name == theme.name }
+        val previous = customThemes.getOrNull(index)
+        val labelOnly = previous != null && previous.copy(displayName = theme.displayName) == theme
+        ThemeFilesManager.saveThemeFiles(theme, preserveOrder = labelOnly)
+        if (index >= 0) customThemes[index] = theme else customThemes.add(0, theme)
         if (activeTheme.name == theme.name) {
             activeTheme = evaluateActiveTheme()
         }
@@ -494,6 +523,12 @@ object ThemeManager {
             val next = evaluateActiveTheme()
             if (activeTheme == next) fireChange() else activeTheme = next
         }
+    }
+
+    /** Apply restored appearance settings together and refresh the keyboard once. */
+    internal fun applyRestoredAppearance(update: () -> Unit) = changeAppearance {
+        update()
+        styleRevision++
     }
 
     fun setNormalModeTheme(theme: Theme) = changeAppearance {
@@ -557,7 +592,19 @@ object ThemeManager {
     fun isCharacter(theme: Theme = activeTheme) = isPenguin(theme)
     // System broadcasts and every input session refresh this snapshot.
     // Avoid a PowerManager call for every key, touch and animation frame.
-    val glassActive get() = GlassPolicy.active(prefs.glassEnabled.getValue(),
+    @Volatile private var currentGlass = true
+    private fun updateGlass() {
+        val enabled = appContext.getSharedPreferences("keycap-style", Context.MODE_PRIVATE)
+            .getInt("glass:${_activeTheme.name}", if (prefs.glassEnabled.getValue()) 1 else 0) == 1
+        if (enabled == currentGlass) return
+        currentGlass = enabled
+        // The keyboard and candidate bar share different constraints when glass is active.
+        styleRevision++
+    }
+
+    internal fun glassFor(style: KeycapStyle) = GlassPolicy.active(style.glass,
+        lastSystemState?.second ?: powerSaveMode, Build.VERSION.SDK_INT)
+    val glassActive get() = GlassPolicy.active(currentGlass,
         lastSystemState?.second ?: powerSaveMode, Build.VERSION.SDK_INT)
     val powerSaveMode get()=(appContext.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
     /**
@@ -635,6 +682,7 @@ object ThemeManager {
         // fire all `OnThemeChangedListener`s on theme preferences change
         prefs.registerOnChangeListener(onThemePrefsChange)
         _activeTheme = evaluateActiveTheme()
+        updateGlass()
         ContextCompat.registerReceiver(appContext,powerReceiver,IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),ContextCompat.RECEIVER_EXPORTED)
     }
 

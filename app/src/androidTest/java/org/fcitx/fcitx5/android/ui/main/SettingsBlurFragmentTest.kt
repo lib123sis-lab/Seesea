@@ -92,12 +92,9 @@ class SettingsBlurFragmentTest {
         }
     }
 
-    @Test fun previewDoesNotInsetTheKeyboardInsideAWhiteFrame() {
+    @Test fun settingsLabelsContrastWithTheBackground() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val activity = activityRule.activity
-            val preview = activity.layoutInflater.inflate(
-                org.fcitx.fcitx5.android.R.layout.v2_preview, FrameLayout(activity), false)
-            assertEquals(0, preview.paddingLeft + preview.paddingRight + preview.paddingTop + preview.paddingBottom)
             val label = TextView(activity).currentTextColor
             val surface = activity.getColor(org.fcitx.fcitx5.android.R.color.settings_background)
             assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(label, surface) >= 4.5)
@@ -125,7 +122,8 @@ class SettingsBlurFragmentTest {
                 }
                 assertEquals("Backdrop contains only its own painting layer", 1, target.childCount)
                 assertTrue("The suggestions list remains a foreground sibling", content.parent === root)
-                assertTrue("Suggestions page renders its preference rows", (list.adapter?.itemCount ?: 0) > 0)
+                assertEquals("Three suggestion rows and a correction group with four direct entries",
+                    8, list.adapter?.itemCount)
                 assertTrue("Rows use the shared glass decoration", list.itemDecorationCount >= 1)
                 assertEquals(View.VISIBLE, blur.visibility)
                 manager.beginTransaction().setMaxLifecycle(page, Lifecycle.State.STARTED).commitNow()

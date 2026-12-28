@@ -6,39 +6,33 @@ import android.os.Build
 import android.view.WindowManager
 
 /**
- * Decides whether the current host is likely a split-screen or freeform window.
- *
- * An input method cannot read the target app's task bounds. On Android 11+ the window
- * metrics of the display area are compared with the maximum display metrics; on older
- * versions the configuration width is compared with the tablet's smallest width. Both
- * checks are restricted to tablet-sized screens so phones are never affected.
+ * Only report a constrained display area exposed to the IME. The keyboard's own height
+ * changes with its layout and must never be treated as the target application's height.
  */
 internal object FloatingAutoWindow {
     private const val MIN_TABLET_WIDTH_DP = 600
-    private const val VIEWPORT_RATIO = 0.8f
+    fun constrained(width: Int, height: Int, maxWidth: Int, maxHeight: Int): Boolean {
+        // A rotation can momentarily pair new metrics with old maximum bounds.
+        if (width !in 1..maxWidth || height !in 1..maxHeight) return false
+        return width * 5L < maxWidth * 4L || height * 5L < maxHeight * 4L
+    }
+
+    fun legacyTabletWindow(widthDp: Int, smallestDp: Int): Boolean =
+        smallestDp >= MIN_TABLET_WIDTH_DP && widthDp > 0 && widthDp * 5L < smallestDp * 4L
 
     fun isWindowedHost(context: Context): Boolean {
-        val config = context.resources.configuration
-        if (config.smallestScreenWidthDp < MIN_TABLET_WIDTH_DP) return false
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val windowManager = context.getSystemService(WindowManager::class.java)
-            if (windowManager != null) {
-                val current = windowManager.currentWindowMetrics.bounds
-                val maximum = windowManager.maximumWindowMetrics.bounds
-                val displayWidth = maximum.width().takeIf { it > 0 }
-                    ?: context.resources.displayMetrics.widthPixels
-                val displayHeight = maximum.height().takeIf { it > 0 }
-                    ?: context.resources.displayMetrics.heightPixels
-                if (displayWidth > 0 && displayHeight > 0) {
-                    if (current.width() in 1 until (displayWidth * VIEWPORT_RATIO).toInt()) return true
-                    if (current.height() in 1 until (displayHeight * VIEWPORT_RATIO).toInt()) return true
-                }
-            }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            val config = context.resources.configuration
+            return legacyTabletWindow(config.screenWidthDp, config.smallestScreenWidthDp)
         }
-
-        // Pre-R has no display-area metrics. On a tablet, a configuration width that is
-        // clearly narrower than the smallest width is the conservative split-screen hint.
-        return config.screenWidthDp < config.smallestScreenWidthDp * VIEWPORT_RATIO
+        return try {
+            val manager = context.getSystemService(WindowManager::class.java) ?: return false
+            val current = manager.currentWindowMetrics.bounds
+            val maximum = manager.maximumWindowMetrics.bounds
+            constrained(current.width(), current.height(), maximum.width(), maximum.height())
+        } catch (_: RuntimeException) {
+            // Some vendor IME contexts have no live display during an activity transition.
+            false
+        }
     }
 }

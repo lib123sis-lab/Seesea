@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_sound_title">Key sounds</string>
+    <string name="tone_system">System</string>
+    <string name="tone_adelie">Adélie penguin</string>
+    <string name="tone_spring">Soft bounce</string>
+    <string name="tone_touch">Light touch</string>
+    <string name="tone_wood">Wood tap</string>
+    <string name="tone_click">Key click</string>
+    <string name="tone_chime">Porcelain</string>
+    <string name="tone_drum">Low drum</string>
+    <string name="tone_drop">Droplet</string>
+    <string name="tone_beads">Twin beads</string>
+</resources>

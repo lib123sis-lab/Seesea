@@ -119,8 +119,11 @@ internal class LearningEvidenceObserver(private val service: FcitxInputMethodSer
         val handle = saved ?: return
         if (!handle.dirty() || SystemClock.elapsedRealtime() < nextSaveAttempt) return
         saveDeferred = false
+        // A waiting writer may finish inline in trySend. It already owns the flush
+        // and the hand-off to newer changes, even if it clears saveJob before we resume.
+        val writerActive = saveJob?.isActive == true
         if (immediate) flush.trySend(Unit)
-        if (saveJob?.isActive == true) return
+        if (writerActive) return
         saveJob = service.lifecycleScope.launch {
             try {
                 // One timer only while dirty. Session end requests an immediate flush; idle state has no worker.

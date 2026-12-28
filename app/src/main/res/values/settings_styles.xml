@@ -147,11 +147,4 @@
         <item name="cornerSize">24dp</item>
     </style>
 
-    <!-- Window-only host for dialogs opened from a non-settings screen: keep the real page visible
-         behind the dimmed dialog instead of showing an empty, dimmed gray activity. -->
-    <style name="Theme.FcitxSettingsTheme.Translucent" parent="Theme.FcitxSettingsTheme">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowIsFloating">false</item>
-    </style>
 </resources>

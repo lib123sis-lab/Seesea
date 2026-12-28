@@ -1,6 +1,7 @@
 """Check an assembled Seesea APK against the current tree. Does not sign or publish."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import zipfile
 
@@ -21,9 +22,11 @@ def check(apk):
         names = set(archive.namelist())
         if len(names) != len(archive.infolist()):
             raise ValueError("Ambiguous ZIP entries")
-        libraries = sorted(p for p in names if p.startswith("lib/arm64-v8a/") and p.endswith(".so"))
-        if len(libraries) < 30:
-            raise ValueError("Missing ARM64 libraries")
+        locked = json.loads((ROOT / "tools/native70/lock.json").read_text(encoding="utf-8"))["arm64"]
+        expected_libs = {f"lib/arm64-v8a/{name}" for name in locked}
+        libraries = {p for p in names if p.startswith("lib/") and p.endswith(".so")}
+        if libraries != expected_libs:
+            raise ValueError(f"APK library inventory mismatch: {sorted(libraries ^ expected_libs)}")
         for name in libraries:
             with archive.open(name) as stream:
                 head = stream.read(20)

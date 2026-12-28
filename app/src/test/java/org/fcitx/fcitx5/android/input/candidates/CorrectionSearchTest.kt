@@ -90,6 +90,57 @@ class CorrectionSearchTest {
         assertTrue(fixture.find("meiyiu", { _, _ -> weight }).first().score > slip.score)
     }
 
+    @Test fun exactReadingsAndInitialsDoNotSeedUnrelatedCorrections() {
+        val rows = sequenceOf(
+            "我爱你\two'ai'ni", "我爱我\two'ai'wo", "我也爱你\two'ye'ai'ni",
+            "津津有味\tjin'jin'you'wei", "几内亚湾\tji'nei'ya'wan")
+        val db = CorrectionSearch(rows)
+        for (code in listOf("woaini", "jjyw")) {
+            assertTrue(code, db.find(code, none).isEmpty())
+        }
+        assertEquals("我爱你", db.find("woainii", none).first().word)
+    }
+
+    @Test fun transpositionOutranksAnUnrelatedFrequentNeighbor() {
+        val db = CorrectionSearch(sequenceOf("没有\tmei'you\t\t\t267", "美国\tmei'guo\t\t\t242"))
+        val result = db.find("meiyuo", none)
+        assertEquals("没有", result.first().word)
+        assertTrue(result.first().strong)
+        assertTrue(result.first().substitutions.isEmpty())
+        assertEquals("美国", db.find("meiyuo", { _, _ -> 18 }).first().word)
+    }
+
+    @Test fun aPartialLastSyllableIsNotAStrongDeletion() {
+        val db = CorrectionSearch(sequenceOf("你好\tni'hao\t\t\t156", "你好吗\tni'hao'ma\t\t\t4"))
+        val partial = db.find("nihaom", none)
+        assertEquals("你好吗", partial.first().word)
+        assertFalse(partial.any { it.strong && it.word == "你好" })
+        assertEquals("你好", db.find("nihaoo", none).first().word)
+        assertFalse(db.find("nihaot", none).first().strong)
+    }
+
+    @Test fun aSwapRetainsMoreEvidenceThanDroppingAKeyOnATie() {
+        val db = CorrectionSearch(sequenceOf("下载\txia'zai", "现在\txian'zai"))
+        val hits = db.find("xiaznai", none)
+        assertEquals(listOf("现在", "下载"), hits.map { it.word })
+        assertFalse(hits.first().strong)
+    }
+
+    @Test fun loneDistantReplacementStaysAChoiceNotAnOverride() {
+        val db = CorrectionSearch(sequenceOf("怎样\tzen'yang\t\t\t250"))
+        assertFalse(db.find("zenmang", none).single().strong)
+        assertTrue(db.find("zenmang", { _, _ -> 12 }).single().strong)
+    }
+
+    @Test fun shortMultipleEditsNeedCorroboration() {
+        val db = CorrectionSearch(sequenceOf("努比亚\tnu'bi'ya", "麻烦你\tma'fan'ni", "我明天去上班\two'ming'tian'qu'shang'ban"))
+        for (code in listOf("nibiye", "mawanyi")) {
+            assertTrue(code, db.find(code, none).isEmpty())
+        }
+        assertEquals("努比亚", db.find("nibiye", { i, _ -> if (i == 1) 18 else 0 }).first().word)
+        assertEquals(phrase, db.find("womingtiqnqushangbqn", none).first().word)
+    }
+
     @Test fun boundedAndCancellableOnShippingDictionary() {
         val rows = File("src/main/assets/lexicon/readings.tsv").readLines()
         val db = CorrectionSearch(rows.asSequence())
@@ -106,6 +157,13 @@ class CorrectionSearchTest {
             if (typed.startsWith("womingtiqn") || typed.startsWith("womngtan"))
                 assertEquals(phrase, result.first().word)
             assertEquals(result.size, result.distinctBy { it.word }.size)
+        }
+        for (code in listOf("hewei", "woqu", "woaini", "zhongguo", "shangban", "zhaobudao", "jjyw")) {
+            assertTrue(code, db.find(code, none).isEmpty())
+        }
+        for ((code, word) in mapOf("meiyuo" to "没有", "xiaznai" to "现在",
+                "wyiwei" to "我以为", "dzhaobudao" to "找不到")) {
+            assertEquals(code, word, db.find(code, none).first().word)
         }
         val samples = List(120) { i ->
             val start = System.nanoTime()

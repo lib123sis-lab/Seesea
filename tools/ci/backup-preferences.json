@@ -1,0 +1,2236 @@
+{
+  "version": 1,
+  "review": {
+    "portable": "User preferences and selections. Review export, import checks, reset and restore paths together.",
+    "compatibility": "Engine-specific settings, migration, deprecated or internal read paths. No raw native configuration replay.",
+    "local": "Device identity, permissions, runtime, session, temporary files and unrelated data. Never infer consent from a backup.",
+    "adapter": "Storage adapters, backup code, UI wiring and separate data modules. Check their explicit owner and round-trip tests."
+  },
+  "files": {
+    "FcitxApplication.kt": {
+      "compatibility": [
+        "editor",
+        "key.listOf:\"handwriting-fusion-image-weight\"",
+        "key.listOf:\"handwriting-fusion-track-weight\"",
+        "read.getBoolean:\"handwriting_v1\"",
+        "read.getBoolean:\"retired_models_v2\"",
+        "read.getBoolean:\"verbose_log\"",
+        "read.getString:contentResolver",
+        "store.getDefaultSharedPreferences",
+        "store.getSharedPreferences:\"local_resource_cleanup\"",
+        "write.putBoolean:\"handwriting_v1\"",
+        "write.putBoolean:\"retired_models_v2\""
+      ]
+    },
+    "core/AddonSubconfig.kt": {
+      "compatibility": [
+        "native:savePunctuationConfig",
+        "native:setAddonSubConfig"
+      ]
+    },
+    "core/DebugBus.kt": {
+      "local": [
+        "file.writeText",
+        "file:\"$stem-$suffix.txt\""
+      ]
+    },
+    "core/DefaultFuzzyPinyin.kt": {
+      "compatibility": [
+        "file.writeText"
+      ]
+    },
+    "core/DoublePinyin.kt": {
+      "compatibility": [
+        "native:setAddonConfig",
+        "native:setImConfig"
+      ]
+    },
+    "core/Fcitx.kt": {
+      "compatibility": [
+        "file:\"data/pinyin/dictionaries\"",
+        "store.getDefaultSharedPreferences",
+        "type:SharedPreferences"
+      ]
+    },
+    "core/data/DataManager.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
+    "core/data/PinyinAssets.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
+    "data/KeySounds.kt": {
+      "local": [
+        "read.getString:name"
+      ]
+    },
+    "data/RecentlyUsed.kt": {
+      "local": [
+        "read.getString:type",
+        "store.getSharedPreferences:PREFERENCE_NAME=\"picker_recently_used\"",
+        "write.putString:type"
+      ],
+      "portable": [
+        "read.getBoolean:seededKey=\"$type.seeded\"",
+        "read.getString:pinnedKey=\"$type.pinned\"",
+        "write.putBoolean:seededKey=\"$type.seeded\"",
+        "write.putString:pinnedKey=\"$type.pinned\""
+      ]
+    },
+    "data/backup/AndroidBackupCatalog.kt": {
+      "adapter": [
+        "file:\"data/pinyin/dictionaries\"",
+        "file:\"modular-backups\"",
+        "file:\"user-ranking/selection.log\"",
+        "read.getInt:\"releaseVersion\"",
+        "read.getInt:\"version\"",
+        "read.getLong:\"bytes\"",
+        "read.getString:\"id\"",
+        "read.getString:\"kind\"",
+        "read.getString:\"sha256\"",
+        "read.getString:\"version\""
+      ]
+    },
+    "data/backup/AndroidBackupPreferences.kt": {
+      "adapter": [
+        "store.getSharedPreferences:it",
+        "type:SharedPreferences"
+      ]
+    },
+    "data/backup/AndroidKeyboardSettingsRestore.kt": {
+      "adapter": [
+        "editor",
+        "file.AtomicFile:path",
+        "file:\"keyboard-settings-rollback.json\"",
+        "file:path.path+\".bak\"",
+        "file:path.path+\".new\"",
+        "store.getDefaultSharedPreferences",
+        "store.getSharedPreferences:name",
+        "type:SharedPreferences",
+        "write.putBoolean:key",
+        "write.putFloat:key",
+        "write.putInt:key",
+        "write.putLong:key",
+        "write.putString:key",
+        "write.putStringSet:key"
+      ]
+    },
+    "data/backup/AndroidLearningDataRestore.kt": {
+      "adapter": [
+        "editor",
+        "read.getString:LOCKS=\"locks\"",
+        "read.getString:PINNED=\"nine_key_pinned_candidates\"",
+        "store.getSharedPreferences:INPUT_TOOLS=\"input-tools\"",
+        "store.getSharedPreferences:SEGMENTATION=\"nine-key-segmentation\"",
+        "write.putString:LOCKS=\"locks\"",
+        "write.putString:PINNED=\"nine_key_pinned_candidates\""
+      ]
+    },
+    "data/backup/AndroidPersonalFileRestore.kt": {
+      "adapter": [
+        "file:\"personal-file-restores\""
+      ]
+    },
+    "data/backup/AndroidPortableBackup.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:\"appearance-fonts\"",
+        "store.getSharedPreferences:\"keycap-style\"",
+        "write.putInt:key",
+        "write.putString:id"
+      ]
+    },
+    "data/backup/AndroidThemeBackup.kt": {
+      "adapter": [
+        "file.outputStream",
+        "file.writeBytes",
+        "file:\"theme\""
+      ]
+    },
+    "data/backup/AndroidToolbarSettingsRestore.kt": {
+      "adapter": [
+        "editor",
+        "file.AtomicFile:path",
+        "file:\"toolbar-settings-rollback.json\"",
+        "file:path.path+\".bak\"",
+        "file:path.path+\".new\"",
+        "key.setOf:\"grid-hidden\"",
+        "key.setOf:\"grid-order\"",
+        "key.setOf:\"hidden\"",
+        "key.setOf:\"order\"",
+        "store.getSharedPreferences:it",
+        "type:SharedPreferences",
+        "write.putBoolean:key",
+        "write.putInt:key",
+        "write.putString:key",
+        "write.putStringSet:key"
+      ]
+    },
+    "data/backup/AppPreferencePack.kt": {
+      "adapter": [
+        "editor",
+        "key.BACKUP:\"auto-export\"",
+        "key.RECEIVE:\"nearby-directory\"",
+        "key.remove:HINT=\"folder_hint\"",
+        "key.remove:INHERIT=\"editor.inherit\"",
+        "key.setOf:\"editor.auto\"",
+        "key.setOf:\"editor.from\"",
+        "key.setOf:\"editor.to\"",
+        "read.getString:HINT=\"folder_hint\"",
+        "store.getDefaultSharedPreferences",
+        "store.getSharedPreferences:store"
+      ]
+    },
+    "data/backup/AutoCleanup.kt": {
+      "adapter": [
+        "file:\"local-crash-records\"",
+        "file:\"voice-selftest.log\""
+      ]
+    },
+    "data/backup/AutoExportPrefs.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:FILE=\"auto-export\""
+      ],
+      "local": [
+        "key.remove:CUSTOM_DIR=\"custom_dir\"",
+        "key.remove:LAST_WRITE_ERROR=\"last_write_error\"",
+        "read.getLong:CLEANUP_LAST_RUN=\"cleanup_last_run\"",
+        "read.getLong:LAST_RUN=\"last_run\"",
+        "read.getString:CUSTOM_DIR=\"custom_dir\"",
+        "read.getString:LAST_WRITE_ERROR=\"last_write_error\"",
+        "write.putLong:CLEANUP_LAST_RUN=\"cleanup_last_run\"",
+        "write.putLong:LAST_RUN=\"last_run\"",
+        "write.putString:CUSTOM_DIR=\"custom_dir\"",
+        "write.putString:LAST_WRITE_ERROR=\"last_write_error\""
+      ],
+      "portable": [
+        "read.getBoolean:AUTO_CLEAN=\"auto_clean\"",
+        "read.getBoolean:ENABLED=\"enabled\"",
+        "read.getInt:CLEANUP_INTERVAL_DAYS=\"cleanup_interval_days\"",
+        "read.getInt:CLEANUP_SCOPES=\"cleanup_scopes\"",
+        "read.getInt:RETENTION_DAYS=\"retention_days\"",
+        "read.getString:PERIOD=\"period\"",
+        "write.putBoolean:AUTO_CLEAN=\"auto_clean\"",
+        "write.putBoolean:ENABLED=\"enabled\"",
+        "write.putInt:CLEANUP_INTERVAL_DAYS=\"cleanup_interval_days\"",
+        "write.putInt:CLEANUP_SCOPES=\"cleanup_scopes\"",
+        "write.putInt:RETENTION_DAYS=\"retention_days\"",
+        "write.putString:PERIOD=\"period\""
+      ]
+    },
+    "data/backup/AutoExportRunner.kt": {
+      "adapter": [
+        "editor",
+        "file:\"backups/auto\"",
+        "file:\"fcitx5-auto-$stamp$suffix.zip\"",
+        "file:\"fcitx5-auto-$stamp.zip\"",
+        "file:\"modular-backups\"",
+        "read.getLong:\"written\"",
+        "read.getString:\"chain\"",
+        "read.getString:\"id\"",
+        "read.getString:\"location\"",
+        "read.getString:\"manifest\"",
+        "read.getString:parent.sha256",
+        "store.getSharedPreferences:\"auto-export-checks\"",
+        "write.putLong:\"written\"",
+        "write.putString:\"chain\"",
+        "write.putString:\"id\"",
+        "write.putString:\"location\"",
+        "write.putString:\"manifest\"",
+        "write.putString:hash"
+      ]
+    },
+    "data/backup/BackupChain.kt": {
+      "adapter": [
+        "file.outputStream"
+      ]
+    },
+    "data/backup/BackupExportPreparation.kt": {
+      "adapter": [
+        "file.outputStream",
+        "file.writeBytes",
+        "file:\"archive.zip\""
+      ]
+    },
+    "data/backup/BackupImportPreparation.kt": {
+      "adapter": [
+        "file:\"manifest.json\"",
+        "file:\"metadata.json\""
+      ]
+    },
+    "data/backup/BackupManifest.kt": {
+      "adapter": [
+        "key.APPEARANCE:\"appearance\"",
+        "key.APP_STATE:\"app-state\"",
+        "key.CONFIG:\"config\"",
+        "key.DIAGNOSTICS:\"diagnostics\"",
+        "key.DICT_PACKS:\"dict-packs\"",
+        "key.ENGLISH_USER:\"english-user\"",
+        "key.INPUT_TELEMETRY:\"input-telemetry\"",
+        "key.LEARNING_STATE:\"learning-state\"",
+        "key.MY_DICTIONARY:\"my-dictionary\"",
+        "key.PINNED_CLIPBOARD:\"pinned-clipboard\"",
+        "key.PINNED_IMAGES:\"pinned-images\"",
+        "key.PINYIN_CONFIG:\"pinyin-config\"",
+        "key.PINYIN_USER:\"pinyin-user\"",
+        "key.PREFERENCES:\"preferences\"",
+        "key.RESOURCE_INVENTORY:\"resources\"",
+        "key.THEMES:\"themes\"",
+        "key.USER_DICTIONARIES:\"user-dictionaries\"",
+        "key.USER_RANKING:\"user-ranking\""
+      ]
+    },
+    "data/backup/BackupRestoreApply.java": {
+      "adapter": [
+        "file.FileOutputStream:temporary"
+      ]
+    },
+    "data/backup/BackupRestoreJournal.java": {
+      "adapter": [
+        "file.FileOutputStream:staging"
+      ]
+    },
+    "data/backup/BackupRestoreRollback.java": {
+      "adapter": [
+        "file.FileOutputStream:temporary"
+      ]
+    },
+    "data/backup/BackupRestoreSnapshotCapture.java": {
+      "adapter": [
+        "file.FileOutputStream:target"
+      ]
+    },
+    "data/backup/BackupSchema.kt": {
+      "adapter": [
+        "ui-key:\"entries/${item.root}/${item.path}\""
+      ]
+    },
+    "data/backup/BackupTypingControls.kt": {
+      "adapter": [
+        "key.contains:CorrectionPolicy.MODE=\"typo_fuzzy_mode\"",
+        "read.getBoolean:TypingPreferences.FILTER_KEY=\"filter_offensive_enabled\"",
+        "read.getInt:CorrectionPolicy.CUSTOM=\"typo_pairs\"",
+        "read.getInt:CorrectionPolicy.MODE=\"typo_fuzzy_mode\"",
+        "store.getDefaultSharedPreferences"
+      ]
+    },
+    "data/backup/KeyboardPreferencePack.kt": {
+      "adapter": [
+        "type:SharedPreferences"
+      ]
+    },
+    "data/backup/LegacyBackupPreferences.kt": {
+      "adapter": [
+        "ui-key:\"\""
+      ]
+    },
+    "data/backup/NativePreferenceFiles.kt": {
+      "adapter": [
+        "file.writeText"
+      ]
+    },
+    "data/backup/PersonalFileRestore.java": {
+      "adapter": [
+        "file.FileOutputStream:target"
+      ]
+    },
+    "data/backup/PortableAppearance.kt": {
+      "adapter": [
+        "file:\"appearance-fonts\""
+      ]
+    },
+    "data/backup/PreferencePack.kt": {
+      "adapter": [
+        "store.getSharedPreferences:name",
+        "type:SharedPreferences"
+      ]
+    },
+    "data/clipboard/ClipboardGuard.kt": {
+      "compatibility": [
+        "editor",
+        "read.getBoolean:KEY_SENSITIVE=\"sensitive_marking\"",
+        "store.getSharedPreferences:PREFS=\"clipboard_guard\"",
+        "write.putBoolean:ClipDescription.EXTRA_IS_SENSITIVE",
+        "write.putBoolean:KEY_SENSITIVE=\"sensitive_marking\""
+      ]
+    },
+    "data/clipboard/ClipboardManager.kt": {
+      "compatibility": [
+        "key.remove:LEGACY_RETENTION_DAYS_KEY=\"clipboard_retention_days\"",
+        "read.getInt:LEGACY_RETENTION_DAYS_KEY=\"clipboard_retention_days\""
+      ],
+      "local": [
+        "editor",
+        "key.contains:PENDING_PURGE=\"pending\"",
+        "key.remove:PENDING_PURGE=\"pending\"",
+        "read.getLong:PENDING_PURGE=\"pending\"",
+        "store.databaseBuilder:\"clbdb\"",
+        "store.getDefaultSharedPreferences",
+        "store.getSharedPreferences:\"clipboard-cleanup\"",
+        "type:SharedPreferences",
+        "write.putLong:PENDING_PURGE=\"pending\""
+      ],
+      "portable": [
+        "read.getInt:RETENTION_HOURS_KEY=\"clipboard_retention_hours\"",
+        "write.putInt:RETENTION_HOURS_KEY=\"clipboard_retention_hours\""
+      ]
+    },
+    "data/clipboard/PinnedImageAssets.java": {
+      "adapter": [
+        "file.FileOutputStream:pending"
+      ]
+    },
+    "data/clipboard/PinnedImages.kt": {
+      "adapter": [
+        "file:\"clipboard-pinned/images\"",
+        "store.databaseBuilder:\"pinned-images.db\""
+      ]
+    },
+    "data/clipboard/db/ClipboardDao.kt": {
+      "adapter": [
+        "type:Dao"
+      ]
+    },
+    "data/clipboard/db/ClipboardEntry.kt": {
+      "adapter": [
+        "read.getBoolean:IS_SENSITIVE",
+        "type:Entity"
+      ]
+    },
+    "data/clipboard/db/PinnedImageDatabase.kt": {
+      "local": [
+        "type:Dao",
+        "type:Entity"
+      ]
+    },
+    "data/clipboard/sync/SyncImageStaging.kt": {
+      "local": [
+        "file.FileOutputStream:file"
+      ]
+    },
+    "data/clipboard/sync/SyncImages.kt": {
+      "local": [
+        "file:\"clipboard-sync-staging\"",
+        "file:\"clipboard-sync/images\""
+      ]
+    },
+    "data/contacts/ContactsSuggestion.kt": {
+      "local": [
+        "key.remove:PREF_PERMISSION_ASKED=\"contacts_suggestion_permission_asked\"",
+        "read.getBoolean:PREF_PERMISSION_ASKED=\"contacts_suggestion_permission_asked\"",
+        "read.getLong:idIndex",
+        "read.getString:dataIndex",
+        "read.getString:mimeIndex",
+        "read.getString:nameIndex",
+        "store.getDefaultSharedPreferences",
+        "write.putBoolean:PREF_PERMISSION_ASKED=\"contacts_suggestion_permission_asked\""
+      ],
+      "portable": [
+        "read.getBoolean:PREF_ENABLED=\"contacts_suggestion_enabled\"",
+        "write.putBoolean:PREF_ENABLED=\"contacts_suggestion_enabled\""
+      ]
+    },
+    "data/correction/CorrectionPolicy.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:PREFS=\"candidate_enhancements\"",
+        "type:SharedPreferences"
+      ],
+      "compatibility": [
+        "key.contains:\"native_pairs\"",
+        "key.contains:INITIALIZED=\"correction_defaults_v2\"",
+        "key.contains:LEGACY_MASTER=\"neighbor_correction\"",
+        "key.remove:LEGACY_MASTER=\"neighbor_correction\"",
+        "read.getBoolean:LEGACY_MASTER=\"neighbor_correction\"",
+        "read.getInt:\"native_pairs\"",
+        "read.getString:\"native_$k\"",
+        "write.putBoolean:INITIALIZED=\"correction_defaults_v2\"",
+        "write.putInt:\"native_pairs\"",
+        "write.putString:\"native_$k\""
+      ],
+      "portable": [
+        "key.contains:MODE=\"typo_fuzzy_mode\"",
+        "read.getBoolean:NEAR=\"typo_near\"",
+        "read.getBoolean:SPELL=\"typo_spelling\"",
+        "read.getInt:CUSTOM=\"typo_pairs\"",
+        "read.getInt:MODE=\"typo_fuzzy_mode\"",
+        "write.putBoolean:NEAR=\"typo_near\"",
+        "write.putBoolean:SPELL=\"typo_spelling\"",
+        "write.putInt:CUSTOM=\"typo_pairs\"",
+        "write.putInt:MODE=\"typo_fuzzy_mode\""
+      ]
+    },
+    "data/correction/SpellSuggest.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:PREFS_NAME=\"input-tools\""
+      ],
+      "portable": [
+        "read.getBoolean:PREF_AUTOCORRECT=\"spell_autocorrect\"",
+        "read.getBoolean:PREF_ENABLED=\"spell_suggest_enabled\"",
+        "write.putBoolean:PREF_AUTOCORRECT=\"spell_autocorrect\"",
+        "write.putBoolean:PREF_ENABLED=\"spell_suggest_enabled\""
+      ]
+    },
+    "data/dict/DictionaryFormats.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
+    "data/dict/DictionaryPack.kt": {
+      "adapter": [
+        "file.outputStream"
+      ]
+    },
+    "data/dict/DictionaryPacks.kt": {
+      "adapter": [
+        "file.outputStream",
+        "file:\"active\"",
+        "file:\"dict-packs\"",
+        "file:UUID.randomUUID().toString().replace(\"-\",\"\")+\".dpack\""
+      ]
+    },
+    "data/dict/DictionarySegments.kt": {
+      "local": [
+        "file:UUID.randomUUID().toString().replace(\"-\",\"\")+\".dpack\"",
+        "store.openOrCreateDatabase"
+      ]
+    },
+    "data/dict/UserDictEntry.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:name"
+      ],
+      "portable": [
+        "read.getString:KEY_PAYLOAD=\"entries\"",
+        "write.putString:KEY_PAYLOAD=\"entries\""
+      ]
+    },
+    "data/emoji/RecentEmoji.kt": {
+      "local": [
+        "editor",
+        "key.remove:PREF_KEY=\"emoji_recent\"",
+        "key.remove:PREF_USAGE_KEY=\"emoji_usage\"",
+        "read.getString:PREF_KEY=\"emoji_recent\"",
+        "read.getString:PREF_USAGE_KEY=\"emoji_usage\"",
+        "store.getSharedPreferences:PREF_FILE=\"emoji_recent\"",
+        "type:SharedPreferences",
+        "write.putString:PREF_KEY=\"emoji_recent\"",
+        "write.putString:PREF_USAGE_KEY=\"emoji_usage\""
+      ]
+    },
+    "data/keyboard/KeyboardModeState.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:PREFS=\"language-page-keyboards\"",
+        "type:SharedPreferences"
+      ],
+      "compatibility": [
+        "read.getBoolean:KEY_LEGACY_MAPPED=\"legacy_mapped\"",
+        "store.getSharedPreferences:IME_PREFS=\"input-tools\"",
+        "write.putBoolean:IME_NINE_KEY=\"nine-key\"",
+        "write.putBoolean:KEY_LEGACY_MAPPED=\"legacy_mapped\"",
+        "write.putString:IME_MODE=\"mode\""
+      ],
+      "portable": [
+        "read.getString:KEY_CURRENT=\"current\"",
+        "read.getString:KEY_ENABLED=\"enabled\"",
+        "read.getString:KEY_ORDER=\"order\"",
+        "read.getString:key",
+        "write.putString:KEY_CURRENT=\"current\"",
+        "write.putString:KEY_ENABLED=\"enabled\"",
+        "write.putString:KEY_ORDER=\"order\"",
+        "write.putString:key"
+      ]
+    },
+    "data/keycustom/BarBindings.kt": {
+      "adapter": [
+        "editor"
+      ],
+      "portable": [
+        "write.putString:key"
+      ]
+    },
+    "data/keycustom/KeyBindings.kt": {
+      "adapter": [
+        "editor",
+        "read.getString:id",
+        "read.getString:setting",
+        "write.putString:key.id"
+      ],
+      "portable": [
+        "read.getString:ENTRIES=\"entries\"",
+        "read.getString:PROFILES=\"profiles-v2\"",
+        "read.getString:setting.first",
+        "write.putString:ENTRIES=\"entries\"",
+        "write.putString:KeyModes.PREF=\"key-modes\"",
+        "write.putString:PROFILES=\"profiles-v2\"",
+        "write.putString:setting.first"
+      ]
+    },
+    "data/keycustom/KeyCatalog.kt": {
+      "local": [
+        "read.getString:it",
+        "read.getString:it.labelRes",
+        "read.getString:res"
+      ]
+    },
+    "data/keycustom/KeyCustomStore.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:PREFS=\"key_customizations\"",
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "read.getString:KEY_TABLE=\"entries\"",
+        "write.putString:KEY_TABLE=\"entries\""
+      ]
+    },
+    "data/learning/LearningDataExport.kt": {
+      "adapter": [
+        "file.writeText",
+        "file:\"learning-data-${archive.exportedAt}$suffix.json\""
+      ]
+    },
+    "data/learning/LearningDataImport.kt": {
+      "adapter": [
+        "file.writeBytes",
+        "file:\".\"",
+        "file:target.name+\".bak\""
+      ]
+    },
+    "data/learning/LearningEvidenceStorage.kt": {
+      "adapter": [
+        "file.AtomicFile:path"
+      ]
+    },
+    "data/lexicon/LexiconInstaller.kt": {
+      "local": [
+        "file.AtomicFile:file"
+      ]
+    },
+    "data/lexicon/hotword/HotwordPackInstaller.kt": {
+      "local": [
+        "file.outputStream",
+        "file.writeText"
+      ]
+    },
+    "data/lexicon/ninekey/NineKeyPackInstaller.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
+    "data/lexicon/ninekey/NineKeyPackReceipt.kt": {
+      "local": [
+        "file.writeText"
+      ]
+    },
+    "data/lexicon/pack/LexiconPackImporter.kt": {
+      "local": [
+        "file.outputStream",
+        "file.writeBytes"
+      ]
+    },
+    "data/lm/LmCache.kt": {
+      "local": [
+        "file.bufferedWriter",
+        "file:\"cache-lm.tsv\"",
+        "file:\"lm\"",
+        "file:target.name+\".tmp\""
+      ]
+    },
+    "data/lm/RankingAssets.kt": {
+      "local": [
+        "file:\"lm\""
+      ]
+    },
+    "data/localsend/LocalSendIdentityStore.kt": {
+      "local": [
+        "file.outputStream",
+        "file.writeBytes"
+      ]
+    },
+    "data/localsend/LocalSendOutbox.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
+    "data/localsend/LocalSendScanner.kt": {
+      "local": [
+        "file.appendText"
+      ]
+    },
+    "data/localsend/LocalSendServer.kt": {
+      "local": [
+        "file.FileOutputStream:staged"
+      ]
+    },
+    "data/localsend/LocalSendService.kt": {
+      "local": [
+        "editor",
+        "file.writeText",
+        "file:\"localsend\"",
+        "file:\"localsend-out-\"+java.util.UUID.randomUUID()",
+        "file:\"received\"",
+        "read.getString:\"secret\"",
+        "store.getSharedPreferences:\"localsend-resume\"",
+        "write.putString:\"secret\""
+      ]
+    },
+    "data/localsend/LocalSendSettings.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:PREFS=\"localsend\""
+      ],
+      "compatibility": [
+        "key.contains:\"enabled\"",
+        "key.contains:\"hotspot_auto\"",
+        "key.remove:\"enabled\"",
+        "key.remove:\"hotspot_auto\""
+      ],
+      "portable": [
+        "read.getBoolean:\"save_history\"",
+        "read.getBoolean:KEY_ALLOWED=\"nearby_allowed\"",
+        "read.getString:KEY_ALIAS=\"alias\"",
+        "write.putBoolean:\"save_history\"",
+        "write.putBoolean:KEY_ALLOWED=\"nearby_allowed\"",
+        "write.putString:KEY_ALIAS=\"alias\""
+      ]
+    },
+    "data/localsend/LocalSendTransferLog.kt": {
+      "local": [
+        "file.writeText",
+        "file:\"$LOG_FILE.tmp\"",
+        "file:\"received\"",
+        "file:\"retry\""
+      ]
+    },
+    "data/localsend/ReceivedDownloads.kt": {
+      "local": [
+        "editor",
+        "file.outputStream",
+        "file:\"${n++}-${source.name}\"",
+        "file:\"Seesea\"",
+        "read.getString:\"label\"",
+        "read.getString:\"tree\"",
+        "read.getString:key",
+        "store.getSharedPreferences:\"nearby-directory\"",
+        "store.getSharedPreferences:\"received-exports\"",
+        "write.putString:\"label\"",
+        "write.putString:\"tree\"",
+        "write.putString:key"
+      ]
+    },
+    "data/localsend/ReceivedFileNotifier.kt": {
+      "local": [
+        "editor",
+        "read.getBoolean:PERMISSION_ASKED=\"post-notifications-asked\"",
+        "read.getString:text.textRes",
+        "read.getString:text.titleRes",
+        "store.getSharedPreferences:PERMISSION_PREFS=\"localsend-notifications\"",
+        "write.putBoolean:PERMISSION_ASKED=\"post-notifications-asked\""
+      ]
+    },
+    "data/macro/KeyMacroStore.kt": {
+      "compatibility": [
+        "editor",
+        "read.getBoolean:KEY_ENABLED=\"enabled\"",
+        "read.getString:KEY_MACROS=\"macros\"",
+        "read.getStringSet:KEY_DISABLED_TRIGGERS=\"disabled_triggers\"",
+        "store.getSharedPreferences:PREFERENCES_NAME=\"key_macros\"",
+        "type:SharedPreferences",
+        "write.putBoolean:KEY_ENABLED=\"enabled\"",
+        "write.putString:KEY_MACROS=\"macros\"",
+        "write.putStringSet:KEY_DISABLED_TRIGGERS=\"disabled_triggers\""
+      ]
+    },
+    "data/pinyin/DictionaryArchive.java": {
+      "local": [
+        "file.FileOutputStream:output"
+      ]
+    },
+    "data/pinyin/DictionaryTextEditor.java": {
+      "local": [
+        "file.FileOutputStream:output"
+      ]
+    },
+    "data/pinyin/GamePackStore.java": {
+      "local": [
+        "file.FileOutputStream:journalTemp",
+        "file.FileOutputStream:receiptTemp",
+        "file.FileOutputStream:temp"
+      ]
+    },
+    "data/pinyin/ImportedDictionaryEditor.kt": {
+      "local": [
+        "file.AtomicFile:target",
+        "file.FileOutputStream:staged"
+      ]
+    },
+    "data/pinyin/KbkyFirstCandidateMigration.kt": {
+      "compatibility": [
+        "editor",
+        "read.getBoolean:APPLIED=\"applied_v1\"",
+        "store.getSharedPreferences:PREFS=\"pinyin-kbky-migration\"",
+        "write.putBoolean:APPLIED=\"applied_v1\""
+      ]
+    },
+    "data/pinyin/LegacySymbolPins.kt": {
+      "compatibility": [
+        "editor",
+        "file.AtomicFile:file",
+        "file:\"pinyin/customphrase\"",
+        "file:file.path+\".bak\"",
+        "read.getBoolean:done=\"retired-symbol-seed-v1\"",
+        "store.getSharedPreferences:\"phrase-migrations\"",
+        "write.putBoolean:done=\"retired-symbol-seed-v1\""
+      ]
+    },
+    "data/pinyin/PinyinDictManager.kt": {
+      "local": [
+        "file:\"bundled-wusong.dict\"",
+        "file:\"data/pinyin/dictionaries\"",
+        "file:\"usr/share/fcitx5/pinyin/dictionaries\"",
+        "file:raw.name+\".dict\"",
+        "file:raw.name+\".dict.disable\""
+      ]
+    },
+    "data/pinyin/PublicDictionaryFiles.java": {
+      "local": [
+        "file.FileOutputStream:staged"
+      ]
+    },
+    "data/pinyin/dict/LibIMEDictionary.kt": {
+      "local": [
+        "file.writeText"
+      ]
+    },
+    "data/pinyin/dict/SougouDictionary.kt": {
+      "local": [
+        "file.writeText"
+      ]
+    },
+    "data/pinyin/dict/TextDictionary.kt": {
+      "local": [
+        "file.writeText"
+      ]
+    },
+    "data/prefs/AppPrefs.kt": {
+      "adapter": [
+        "category:Advanced",
+        "category:Candidates",
+        "category:Clipboard",
+        "category:Internal",
+        "category:Keyboard",
+        "category:Personal",
+        "category:Symbols",
+        "provider:this",
+        "store.getDefaultSharedPreferences",
+        "type:SharedPreferences"
+      ],
+      "compatibility": [
+        "editor",
+        "key.contains:RETIRED_LONG_PRESS=\"keyboard_long_press_delay\"",
+        "key.remove:RETIRED_LONG_PRESS=\"keyboard_long_press_delay\"",
+        "managed.bool:\"nine_key_keyboard\""
+      ],
+      "local": [
+        "key.contains:\"vivo_keypress_workaround\"",
+        "managed.bool:\"composing_host_style\"",
+        "managed.bool:\"editor_info_inspector\"",
+        "managed.bool:\"first_run\"",
+        "managed.bool:\"im_default_order_applied\"",
+        "managed.bool:\"need_notifications\"",
+        "managed.bool:\"verbose_log\"",
+        "managed.string:\"last_picker_type\"",
+        "managed.string:\"last_symbol_layout\"",
+        "managed.switch:\"vivo_keypress_workaround\"",
+        "write.putBoolean:\"vivo_keypress_workaround\""
+      ],
+      "portable": [
+        "managed.PString:\"hidden_candidate_words\"",
+        "managed.PString:KeySound.PREFERENCE=\"key_sound\"",
+        "managed.enumList:\"candidates_window_orientation\"",
+        "managed.enumList:\"default_emoji_skin_tone\"",
+        "managed.enumList:\"expanded_candidate_style\"",
+        "managed.enumList:\"haptic_on_keypress\"",
+        "managed.enumList:\"horizontal_candidate_style\"",
+        "managed.enumList:\"lang_switch_key_behavior\"",
+        "managed.enumList:\"show_candidates_window\"",
+        "managed.enumList:\"sound_on_keypress\"",
+        "managed.enumList:\"space_long_press_behavior\"",
+        "managed.enumList:\"swipe_symbol_behavior\"",
+        "managed.int:\"button_sound_volume\"",
+        "managed.int:\"candidates_window_font_size\"",
+        "managed.int:\"candidates_window_min_width\"",
+        "managed.int:\"candidates_window_padding\"",
+        "managed.int:\"candidates_window_radius\"",
+        "managed.int:\"clipboard_item_timeout\"",
+        "managed.int:\"clipboard_limit\"",
+        "managed.int:\"emoji_size\"",
+        "managed.switch:\"clipboard_enable\"",
+        "managed.switch:\"clipboard_return_after_paste\"",
+        "managed.switch:\"clipboard_suggestion\"",
+        "managed.switch:\"disable_animation\"",
+        "managed.switch:\"expand_keypress_area\"",
+        "managed.switch:\"haptic_on_keyup\"",
+        "managed.switch:\"haptic_on_repeat\"",
+        "managed.switch:\"hide_key_config\"",
+        "managed.switch:\"ignore_system_cursor\"",
+        "managed.switch:\"ignore_system_window_insets\"",
+        "managed.switch:\"keep_keyboard_letters_uppercase\"",
+        "managed.switch:\"keyboard_candidate_pinyin\"",
+        "managed.switch:\"keyboard_number_row\"",
+        "managed.switch:\"popup_on_key_press\"",
+        "managed.switch:\"reset_keyboard_on_focus_change\"",
+        "managed.switch:\"show_lang_switch_key\"",
+        "managed.switch:\"show_voice_input_button\"",
+        "managed.switch:\"toolbar_num_row_on_password\"",
+        "managed.switch:ContactsSuggestion.PREF_ENABLED=\"contacts_suggestion_enabled\"",
+        "managed.twinInt:\"button_vibration_long_press_amplitude\"",
+        "managed.twinInt:\"button_vibration_long_press_milliseconds\"",
+        "managed.twinInt:\"button_vibration_press_amplitude\"",
+        "managed.twinInt:\"button_vibration_press_milliseconds\"",
+        "managed.twinInt:\"candidates_item_padding_horizontal\"",
+        "managed.twinInt:\"candidates_item_padding_vertical\"",
+        "managed.twinInt:\"expanded_candidate_grid_span_count_landscape\"",
+        "managed.twinInt:\"expanded_candidate_grid_span_count_portrait\"",
+        "managed.twinInt:\"keyboard_bottom_padding\"",
+        "managed.twinInt:\"keyboard_bottom_padding_landscape\"",
+        "managed.twinInt:\"keyboard_height_percent\"",
+        "managed.twinInt:\"keyboard_height_percent_landscape\"",
+        "managed.twinInt:\"keyboard_side_padding\"",
+        "managed.twinInt:\"keyboard_side_padding_landscape\""
+      ]
+    },
+    "data/prefs/FuzzyLearningPrefs.kt": {
+      "compatibility": [
+        "editor",
+        "key.remove:KEY_STATE=\"pairs\"",
+        "read.getBoolean:KEY_ENABLED=\"enabled\"",
+        "read.getString:KEY_STATE=\"pairs\"",
+        "store.getSharedPreferences:PREFS=\"fuzzy_learning\"",
+        "write.putBoolean:KEY_ENABLED=\"enabled\"",
+        "write.putString:KEY_STATE=\"pairs\""
+      ]
+    },
+    "data/prefs/LegacyInputModeRestore.kt": {
+      "compatibility": [
+        "editor",
+        "read.getBoolean:LEGACY_NINE_KEY=\"nine-key\"",
+        "read.getString:LEGACY_MODE=\"mode\"",
+        "type:SharedPreferences",
+        "write.putBoolean:LEGACY_NINE_KEY=\"nine-key\"",
+        "write.putString:LEGACY_MODE=\"mode\""
+      ]
+    },
+    "data/prefs/ManagedPreference.kt": {
+      "adapter": [
+        "read.getBoolean:key",
+        "read.getFloat:key",
+        "read.getInt:key",
+        "read.getString:key",
+        "type:SharedPreferences",
+        "write.putBoolean:key",
+        "write.putFloat:key",
+        "write.putInt:key",
+        "write.putString:key"
+      ]
+    },
+    "data/prefs/ManagedPreferenceCategory.kt": {
+      "adapter": [
+        "managed.PBool:key",
+        "managed.PInt:key",
+        "managed.PInt:secondaryKey",
+        "managed.PStringLike:key",
+        "managed.list:key",
+        "type:SharedPreferences"
+      ]
+    },
+    "data/prefs/ManagedPreferenceInternal.kt": {
+      "adapter": [
+        "managed.PBool:key",
+        "managed.PFloat:key",
+        "managed.PInt:key",
+        "managed.PString:key",
+        "managed.PStringLike:key",
+        "type:SharedPreferences"
+      ]
+    },
+    "data/prefs/NineKeyPrefs.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:FILE=\"input-tools\""
+      ],
+      "portable": [
+        "key.AUTO:\"auto\"",
+        "key.SEGMENTS:\"segments\"",
+        "key.SYMBOLS:\"symbols\"",
+        "read.getBoolean:KEY_DEFER_PREWARM=\"nine_key_deferred_prewarm\"",
+        "read.getBoolean:KEY_DIRECT_DIGITS=\"nine_key_direct_digits\"",
+        "read.getBoolean:KEY_DP_SENTENCES=\"nine_key_dp_sentences\"",
+        "read.getBoolean:KEY_FUZZY=\"nine_key_fuzzy\"",
+        "read.getBoolean:KEY_SENTENCE_CANDIDATES=\"nine_key_sentence_candidates\"",
+        "read.getBoolean:KEY_SHARDED_ALL=\"nine_key_sharded_all\"",
+        "read.getBoolean:KEY_SPLIT_ALTERNATIVES=\"nine_key_split_alternatives\"",
+        "read.getString:KEY_SIDE_COLUMN_MODE=\"nine_key_side_column_mode\"",
+        "write.putBoolean:KEY_DEFER_PREWARM=\"nine_key_deferred_prewarm\"",
+        "write.putBoolean:KEY_DIRECT_DIGITS=\"nine_key_direct_digits\"",
+        "write.putBoolean:KEY_DP_SENTENCES=\"nine_key_dp_sentences\"",
+        "write.putBoolean:KEY_FUZZY=\"nine_key_fuzzy\"",
+        "write.putBoolean:KEY_SENTENCE_CANDIDATES=\"nine_key_sentence_candidates\"",
+        "write.putBoolean:KEY_SHARDED_ALL=\"nine_key_sharded_all\"",
+        "write.putBoolean:KEY_SPLIT_ALTERNATIVES=\"nine_key_split_alternatives\"",
+        "write.putString:KEY_SIDE_COLUMN_MODE=\"nine_key_side_column_mode\""
+      ]
+    },
+    "data/prefs/PowerSavePrefs.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:PREFS=\"power-save-settings\""
+      ],
+      "portable": [
+        "read.getBoolean:KEY_DISABLE_ANIMATIONS=\"disable_animations\"",
+        "write.putBoolean:KEY_DISABLE_ANIMATIONS=\"disable_animations\""
+      ]
+    },
+    "data/prefs/ToolbarPreferenceStore.kt": {
+      "adapter": [
+        "store.getSharedPreferences:\"input-toolbar\"",
+        "type:SharedPreferences"
+      ]
+    },
+    "data/prefs/TypingPreferences.kt": {
+      "adapter": [
+        "store.getSharedPreferences:STORE=\"input-tools\""
+      ],
+      "portable": [
+        "read.getBoolean:EMOJI_RECOMMEND=\"emoji-recommend-enabled\""
+      ]
+    },
+    "data/prefs/V060RequestedDefaults.kt": {
+      "compatibility": [
+        "editor",
+        "key.remove:\"character_interaction_hint\"",
+        "read.getBoolean:APPEARANCE_APPLIED=\"v060_requested_appearance_applied\"",
+        "read.getBoolean:ENGLISH_APPLIED=\"v060_requested_english_hint_applied\"",
+        "type:SharedPreferences",
+        "write.putBoolean:\"glass_enabled\"",
+        "write.putBoolean:\"key_border\"",
+        "write.putBoolean:\"key_ripple_effect\"",
+        "write.putBoolean:APPEARANCE_APPLIED=\"v060_requested_appearance_applied\"",
+        "write.putBoolean:ENGLISH_APPLIED=\"v060_requested_english_hint_applied\""
+      ]
+    },
+    "data/punctuation/PunctuationManager.kt": {
+      "compatibility": [
+        "native:savePunctuationConfig"
+      ]
+    },
+    "data/ranking/CandidateRanker.kt": {
+      "compatibility": [
+        "editor",
+        "read.getBoolean:PREF_KEY=\"telemetry_ranking\"",
+        "store.getSharedPreferences:PREF_FILE=\"candidate_enhancements\"",
+        "write.putBoolean:PREF_KEY=\"telemetry_ranking\""
+      ]
+    },
+    "data/ranking/FuzzyPreference.kt": {
+      "local": [
+        "editor",
+        "key.FINAL_AN_ANG:\"final_an_ang\"",
+        "key.FINAL_EN_ENG:\"final_en_eng\"",
+        "key.FINAL_IN_ING:\"final_in_ing\"",
+        "key.INITIAL_CH_C:\"initial_ch_c\"",
+        "key.INITIAL_N_L:\"initial_n_l\"",
+        "key.INITIAL_SH_S:\"initial_sh_s\"",
+        "key.INITIAL_ZH_Z:\"initial_zh_z\"",
+        "read.getString:FuzzyLearningPrefs.KEY_STATE=\"pairs\"",
+        "store.getSharedPreferences:FuzzyLearningPrefs.PREFS=\"fuzzy_learning\"",
+        "write.persistLocked",
+        "write.putString:FuzzyLearningPrefs.KEY_STATE=\"pairs\""
+      ]
+    },
+    "data/ranking/LearningAliasStore.kt": {
+      "local": [
+        "file.writeText",
+        "file:\"user-ranking\""
+      ]
+    },
+    "data/ranking/LearningMemory.kt": {
+      "local": [
+        "file.writeText",
+        "file:\"personal.tsv\"",
+        "file:\"user-ranking\"",
+        "file:file.name+\".tmp\""
+      ]
+    },
+    "data/ranking/UserCandidateRanker.kt": {
+      "adapter": [
+        "file.writeText",
+        "file:\"selections.tsv\"",
+        "file:\"skips.tsv\"",
+        "file:\"usage.tsv\"",
+        "file:\"user-ranking\"",
+        "file:file.name+\".tmp\""
+      ]
+    },
+    "data/resources/FilePackManager.java": {
+      "local": [
+        "file.FileOutputStream:newFile(stage,\"installed.properties\")",
+        "file.FileOutputStream:target"
+      ]
+    },
+    "data/style/StyleProfileStore.kt": {
+      "local": [
+        "editor",
+        "read.getString:StyleProfile.KEY=\"profile\"",
+        "store.getSharedPreferences:StyleProfile.PREFS=\"style_profile\"",
+        "write.putString:StyleProfile.KEY=\"profile\""
+      ]
+    },
+    "data/table/TableManager.kt": {
+      "local": [
+        "file.outputStream",
+        "file:\"data/inputmethod\"",
+        "file:\"data/table\"",
+        "file:confFile.name.removeSuffix(\".in\")"
+      ]
+    },
+    "data/table/dict/LibIMEDictionary.kt": {
+      "local": [
+        "file.writeText"
+      ]
+    },
+    "data/table/dict/TextDictionary.kt": {
+      "local": [
+        "file.writeText"
+      ]
+    },
+    "data/telemetry/InputTelemetry.kt": {
+      "adapter": [
+        "editor",
+        "file.appendText",
+        "file.writeText",
+        "file:file.name+\".tmp\"",
+        "read.getBoolean:PREF_ENABLED=\"input_telemetry_enabled\"",
+        "store.getSharedPreferences:PREFS_NAME=\"input-telemetry\"",
+        "write.putBoolean:PREF_ENABLED=\"input_telemetry_enabled\""
+      ]
+    },
+    "data/theme/AppearanceFonts.kt": {
+      "adapter": [
+        "editor",
+        "file.outputStream",
+        "read.getString:id",
+        "store.getSharedPreferences:\"appearance-fonts\"",
+        "write.putString:id"
+      ],
+      "portable": [
+        "file:\"appearance-fonts\"",
+        "key.remove:ACTIVE=\"active\"",
+        "read.getString:ACTIVE=\"active\"",
+        "write.putString:ACTIVE=\"active\""
+      ]
+    },
+    "data/theme/CandidateBarBackgroundStore.kt": {
+      "adapter": [
+        "editor",
+        "file.AtomicFile:File(context.filesDir,\"candidate-bar-background.png\")",
+        "file.AtomicFile:File.createTempFile(\"candidate-bar-\",\".png\",context.filesDir)",
+        "store.getSharedPreferences:\"candidate-bar-surface\""
+      ],
+      "local": [
+        "read.getString:\"image-operation-id\"",
+        "read.getString:\"revision\"",
+        "write.putString:\"image-operation-id\"",
+        "write.putString:\"revision\""
+      ],
+      "portable": [
+        "file:\"candidate-bar-background.png\""
+      ]
+    },
+    "data/theme/CharacterExtensionAssets.kt": {
+      "local": [
+        "read.getLong:\"durationMs\""
+      ]
+    },
+    "data/theme/CharacterScenePreferences.kt": {
+      "compatibility": [
+        "editor",
+        "key.listOf:\"character_sleep_end\"",
+        "key.listOf:\"character_sleep_start\"",
+        "key.remove:MODE=\"character_scene_mode\"",
+        "read.getInt:key",
+        "read.getString:MODE=\"character_scene_mode\"",
+        "type:SharedPreferences"
+      ]
+    },
+    "data/theme/KeycapStyle.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:\"keycap-style\""
+      ],
+      "compatibility": [
+        "key.remove:\"glassBlur:$name\"",
+        "key.remove:\"sceneryPhoto:$name\""
+      ],
+      "portable": [
+        "key.remove:\"blur:$name\"",
+        "key.remove:\"brightness:$name\"",
+        "key.remove:\"celestialMotion:$name\"",
+        "key.remove:\"gradientMotion:$name\"",
+        "key.remove:\"opacity:$name\"",
+        "key.remove:\"photoBlur:$name\"",
+        "key.remove:\"photoMotion:$name\"",
+        "key.remove:\"primaryColorIndex:$name\"",
+        "key.remove:\"roundness:$name\"",
+        "key.remove:\"tintColor$index:$name\"",
+        "key.remove:\"tintRich$index:$name\"",
+        "key.remove:\"tintShade$index:$name\"",
+        "key.remove:\"tone:$name\"",
+        "key.remove:\"waterMotion:$name\"",
+        "read.getInt:\"$prefix$index:$name\"",
+        "read.getInt:\"blur:$name\"",
+        "read.getInt:\"brightness:$name\"",
+        "read.getInt:\"celestialMotion:$name\"",
+        "read.getInt:\"glass:$name\"",
+        "read.getInt:\"gradientMotion:$name\"",
+        "read.getInt:\"opacity:$name\"",
+        "read.getInt:\"photoBlur:$name\"",
+        "read.getInt:\"photoMotion:$name\"",
+        "read.getInt:\"primaryColorIndex:$name\"",
+        "read.getInt:\"roundness:$name\"",
+        "read.getInt:\"tone:$name\"",
+        "read.getInt:\"waterMotion:$name\"",
+        "write.putInt:\"blur:$name\"",
+        "write.putInt:\"brightness:$name\"",
+        "write.putInt:\"celestialMotion:$name\"",
+        "write.putInt:\"glass:$name\"",
+        "write.putInt:\"gradientMotion:$name\"",
+        "write.putInt:\"opacity:$name\"",
+        "write.putInt:\"photoBlur:$name\"",
+        "write.putInt:\"photoMotion:$name\"",
+        "write.putInt:\"primaryColorIndex:$name\"",
+        "write.putInt:\"roundness:$name\"",
+        "write.putInt:\"tintColor$index:$name\"",
+        "write.putInt:\"tintRich$index:$name\"",
+        "write.putInt:\"tintShade$index:$name\"",
+        "write.putInt:\"tone:$name\"",
+        "write.putInt:\"waterMotion:$name\""
+      ]
+    },
+    "data/theme/ManagedThemePreference.kt": {
+      "adapter": [
+        "read.getString:key",
+        "type:SharedPreferences",
+        "write.putString:key"
+      ]
+    },
+    "data/theme/MascotArtworkView.kt": {
+      "local": [
+        "key.contains:\"dark_mode_theme\"",
+        "key.contains:\"follow_system_dark_mode\"",
+        "key.contains:\"light_mode_theme\"",
+        "key.contains:\"normal_mode_theme\"",
+        "read.getBoolean:\"disable_animation\"",
+        "read.getBoolean:\"mascot_actions\"",
+        "read.getBoolean:\"penguin_animation\"",
+        "read.getBoolean:\"penguin_theme_enabled\"",
+        "read.getFloat:context.contentResolver",
+        "read.getString:\"mascot_tap_action\"",
+        "read.getString:\"mascot_theme\"",
+        "store.getDefaultSharedPreferences",
+        "type:SharedPreferences"
+      ]
+    },
+    "data/theme/MascotAtlasCache.kt": {
+      "local": [
+        "read.getInt:\"height\"",
+        "read.getInt:\"width\""
+      ]
+    },
+    "data/theme/PenguinAvatarView.kt": {
+      "local": [
+        "read.getFloat:context.contentResolver"
+      ]
+    },
+    "data/theme/ThemeFilesManager.kt": {
+      "adapter": [
+        "file.writeText",
+        "file:\"$themeName-cropped.png\"",
+        "file:\"$themeName-src\"",
+        "file:\"theme\"",
+        "file:theme.name+\".json\""
+      ]
+    },
+    "data/theme/ThemeManager.kt": {
+      "adapter": [
+        "provider:ThemePrefs",
+        "read.getInt:\"glass:${_activeTheme.name}\"",
+        "store.getDefaultSharedPreferences",
+        "store.getSharedPreferences:\"keycap-style\""
+      ]
+    },
+    "data/theme/ThemePrefs.kt": {
+      "adapter": [
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "managed.ManagedThemePreference:\"normal_mode_theme\"",
+        "managed.ManagedThemePreference:key",
+        "managed.PString:\"appearance_family\"",
+        "managed.enumList:\"keyboard_font_family\"",
+        "managed.enumList:\"mascot_tap_action\"",
+        "managed.enumList:\"mascot_theme\"",
+        "managed.enumList:\"navbar_background\"",
+        "managed.enumList:\"original_theme_appearance\"",
+        "managed.enumList:\"penguin_appearance\"",
+        "managed.enumList:\"punctuation_position\"",
+        "managed.int:\"clipboard_entry_radius\"",
+        "managed.int:\"key_radius\"",
+        "managed.int:\"keyboard_font_color\"",
+        "managed.int:\"keyboard_font_percent\"",
+        "managed.switch:\"follow_system_dark_mode\"",
+        "managed.switch:\"glass_enabled\"",
+        "managed.switch:\"key_border\"",
+        "managed.switch:\"key_border_stroke\"",
+        "managed.switch:\"key_ripple_effect\"",
+        "managed.switch:\"mascot_actions\"",
+        "managed.switch:\"penguin_animation\"",
+        "managed.switch:\"penguin_theme_enabled\"",
+        "managed.themePreference:\"dark_mode_theme\"",
+        "managed.themePreference:\"light_mode_theme\"",
+        "managed.twinInt:\"key_horizontal_margin\"",
+        "managed.twinInt:\"key_horizontal_margin_landscape\"",
+        "managed.twinInt:\"key_vertical_margin\"",
+        "managed.twinInt:\"key_vertical_margin_landscape\"",
+        "read.getString:\"mascot_theme\"",
+        "write.putBoolean:p.key",
+        "write.putString:\"mascot_theme\""
+      ]
+    },
+    "data/theme/ThemeVideoImporter.kt": {
+      "adapter": [
+        "file.AtomicFile:File(bg.croppedFilePath)",
+        "file.outputStream"
+      ]
+    },
+    "data/translation/HyHistory.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:\"hy-languages\""
+      ],
+      "local": [
+        "file.AtomicFile:File(app.noBackupFilesDir,\"translation-history.json\")",
+        "file:\"translation-history.json\""
+      ],
+      "portable": [
+        "read.getBoolean:ENABLED=\"recent_translation_enabled\"",
+        "write.putBoolean:ENABLED=\"recent_translation_enabled\""
+      ]
+    },
+    "data/translation/HyOptions.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:\"hy-languages\"",
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "read.getBoolean:\"auto\"",
+        "read.getBoolean:\"editor.auto\"",
+        "read.getInt:\"editor.from\"",
+        "read.getInt:\"editor.to\"",
+        "read.getInt:\"from\"",
+        "read.getInt:\"to\"",
+        "read.getString:\"editor.order\"",
+        "read.getString:\"order\"",
+        "read.getStringSet:\"enabled\"",
+        "write.putBoolean:\"editor.auto\"",
+        "write.putInt:\"editor.from\"",
+        "write.putInt:\"editor.to\"",
+        "write.putInt:\"from\"",
+        "write.putInt:\"to\"",
+        "write.putString:\"editor.order\"",
+        "write.putString:\"order\"",
+        "write.putStringSet:\"enabled\""
+      ]
+    },
+    "data/translation/HyService.kt": {
+      "local": [
+        "write.putString:TEXT=\"text\""
+      ]
+    },
+    "data/update/ApkTransfer.kt": {
+      "local": [
+        "file.writeBytes"
+      ]
+    },
+    "data/update/ReleaseTransport.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
+    "data/update/UpdateCheckJob.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:\"release_checks\""
+      ],
+      "local": [
+        "key.remove:AVAILABLE_FOR=\"available_for\"",
+        "key.remove:PENDING=\"pending_release\"",
+        "read.getInt:AVAILABLE_FOR=\"available_for\"",
+        "write.putInt:AVAILABLE_FOR=\"available_for\"",
+        "write.putString:PENDING=\"pending_release\""
+      ],
+      "portable": [
+        "key.contains:DAYS=\"days\"",
+        "key.contains:ENABLED=\"enabled\"",
+        "read.getBoolean:ENABLED=\"enabled\"",
+        "read.getInt:DAYS=\"days\"",
+        "write.putBoolean:ENABLED=\"enabled\"",
+        "write.putInt:DAYS=\"days\""
+      ]
+    },
+    "data/update/UpdateDownloads.kt": {
+      "local": [
+        "editor",
+        "file:\"Seesea\"",
+        "file:\"updates\"",
+        "store.getSharedPreferences:\"update_downloads\"",
+        "write.putString:name=\"Seesea-$code-$sha-\""
+      ]
+    },
+    "data/update/UpdatePlan.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
+    "data/voice/VoicePackModels.kt": {
+      "local": [
+        "file:\"voice-models\""
+      ]
+    },
+    "design/MotionSpec.kt": {
+      "local": [
+        "read.getFloat:context.contentResolver"
+      ]
+    },
+    "input/FcitxInputMethodService.kt": {
+      "adapter": [
+        "read.getString:\"mode\"",
+        "store.getSharedPreferences:\"input-tools\"",
+        "store.getSharedPreferences:org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.PREFS",
+        "type:SharedPreferences"
+      ]
+    },
+    "input/InputToolPreferences.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:TypingPreferences.STORE=\"input-tools\""
+      ],
+      "local": [
+        "key.VOICE_EN:\"voice-en-enabled\"",
+        "read.getLong:tool.key+\"-revision\"",
+        "write.putLong:tool.key+\"-revision\""
+      ],
+      "portable": [
+        "key.HANDWRITING:\"handwriting-enabled\"",
+        "key.VOICE_CN:\"voice-cn-enabled\"",
+        "read.getBoolean:HANDWRITING_ON_KEYBOARD=\"handwriting-on-keyboard\"",
+        "read.getBoolean:tool.key",
+        "read.getFloat:KEYBOARD_HEIGHT_SCALE=\"keyboardHeightScale\"",
+        "write.putBoolean:EMOJI_RECOMMEND=\"emoji-recommend-enabled\"",
+        "write.putBoolean:HANDWRITING_ON_KEYBOARD=\"handwriting-on-keyboard\"",
+        "write.putBoolean:tool.key",
+        "write.putFloat:KEYBOARD_HEIGHT_SCALE=\"keyboardHeightScale\""
+      ]
+    },
+    "input/InputView.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:FloatingLayoutProfiles.PREFS=\"tablet-ime-layout\"",
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "read.getFloat:handPrefix+\"height\"",
+        "read.getFloat:handPrefix+\"width\"",
+        "write.putFloat:handPrefix+\"height\"",
+        "write.putFloat:handPrefix+\"width\""
+      ]
+    },
+    "input/KeyboardInkController.kt": {
+      "local": [
+        "type:SharedPreferences"
+      ]
+    },
+    "input/StartupWorkPolicy.kt": {
+      "local": [
+        "key.CHARACTER_WELCOME:\"welcome\"",
+        "key.CONFIGURE_WINDOW:\"configureWindow\"",
+        "key.ENSURE_VIEW:\"view\"",
+        "key.FEEDBACK_SYSTEM_PREFS:\"feedback\"",
+        "key.INPUT_DEVICE_EVAL:\"inputDevice\"",
+        "key.INPUT_VIEW_START:\"startInput\"",
+        "key.NAVBAR_REFRESH:\"navbar\"",
+        "key.THEME_SYSTEM_STATE:\"theme\""
+      ]
+    },
+    "input/adaptive/CompactKeyboard.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:PREFS=\"compact-keyboard\""
+      ],
+      "portable": [
+        "key.remove:\"app:$packageName\"",
+        "read.getBoolean:\"auto-window\"",
+        "read.getBoolean:\"lock-size\"",
+        "read.getString:\"app:$packageName\"",
+        "read.getString:\"mode\"",
+        "read.getString:\"side\"",
+        "read.getStringSet:\"apps\"",
+        "write.putBoolean:\"auto-window\"",
+        "write.putBoolean:\"lock-size\"",
+        "write.putString:\"app:$packageName\"",
+        "write.putString:\"mode\"",
+        "write.putString:\"side\"",
+        "write.putStringSet:\"apps\""
+      ]
+    },
+    "input/adaptive/FloatingLayoutPreferences.kt": {
+      "adapter": [
+        "editor",
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "write.putBoolean:key",
+        "write.putFloat:key",
+        "write.putInt:key"
+      ]
+    },
+    "input/bar/SystemCandidateBlurController.kt": {
+      "local": [
+        "type:SharedPreferences"
+      ]
+    },
+    "input/bar/ui/idle/ButtonsBarUi.kt": {
+      "adapter": [
+        "read.getString:mode.labelRes",
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "key.remove:\"ink-mode\"",
+        "key.remove:\"more\"",
+        "key.remove:\"penguin\"",
+        "key.remove:\"translation\""
+      ]
+    },
+    "input/candidates/AdaptiveCorrection.kt": {
+      "local": [
+        "editor",
+        "read.getInt:key=\"$a$b\"",
+        "read.getLong:\"day_$key\"",
+        "store.getSharedPreferences:PREFS=\"local_typing_slips\"",
+        "ui-key:\"$a$b\"",
+        "write.putInt:key=\"$a$b\"",
+        "write.putLong:\"day_$key\""
+      ]
+    },
+    "input/candidates/EnglishHabit.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:PREF_FILE=\"input-tools\""
+      ],
+      "portable": [
+        "key.contains:\"://\"",
+        "read.getBoolean:PREF_KEY=\"english_sentence_habits\"",
+        "write.putBoolean:PREF_KEY=\"english_sentence_habits\""
+      ]
+    },
+    "input/candidates/FuzzyRecall.kt": {
+      "compatibility": [
+        "editor",
+        "key.contains:\"p$id\"",
+        "key.contains:\"p${id xor 1}\"",
+        "read.getInt:\"p$id\"",
+        "read.getLong:\"d$id\"",
+        "store.getSharedPreferences:DIRECTIONS=\"local_fuzzy_direction\"",
+        "write.putInt:\"p$id\"",
+        "write.putLong:\"d$id\""
+      ]
+    },
+    "input/candidates/HiddenCandidates.kt": {
+      "adapter": [
+        "editor",
+        "type:SharedPreferences"
+      ],
+      "compatibility": [
+        "key.remove:LEGACY_BACKUP=\"filter_offensive_backup\"",
+        "read.getString:LEGACY_BACKUP=\"filter_offensive_backup\""
+      ],
+      "portable": [
+        "read.getBoolean:FILTER_KEY=\"filter_offensive_enabled\""
+      ]
+    },
+    "input/candidates/NineKeyLexicon.kt": {
+      "local": [
+        "file:\"data/pinyin/customphrase\""
+      ]
+    },
+    "input/candidates/NineKeySegmentationPrefs.kt": {
+      "adapter": [
+        "store.getSharedPreferences:FILE=\"nine-key-segmentation\""
+      ],
+      "portable": [
+        "read.getString:KEY_LOCKS=\"locks\"",
+        "write.putString:KEY_LOCKS=\"locks\""
+      ]
+    },
+    "input/candidates/PinnedCandidates.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:\"input-tools\""
+      ],
+      "portable": [
+        "read.getString:KEY_PINNED=\"nine_key_pinned_candidates\"",
+        "write.putString:KEY_PINNED=\"nine_key_pinned_candidates\""
+      ]
+    },
+    "input/candidates/horizontal/CandidateSelectionController.kt": {
+      "local": [
+        "key.contains:\"forget\"",
+        "key.contains:\"忘\""
+      ]
+    },
+    "input/candidates/horizontal/HorizontalCandidateComponent.kt": {
+      "adapter": [
+        "store.getSharedPreferences:CandidateEnhancements.PREF_FILE=\"candidate_enhancements\"",
+        "store.getSharedPreferences:SpellSuggest.PREFS_NAME=\"input-tools\"",
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "read.getString:it"
+      ]
+    },
+    "input/candidates/horizontal/StripCandidateQueries.kt": {
+      "local": [
+        "read.getBoolean:CandidateEnhancements.PREF_CONTEXT_SCORING=\"context_scoring\"",
+        "read.getBoolean:CandidateEnhancements.PREF_PREFER_PHRASE=\"prefer_phrase\"",
+        "read.getBoolean:PREF_SENTENCE_DECODE=\"sentence_decode\"",
+        "store.getSharedPreferences:CandidateEnhancements.PREF_FILE=\"candidate_enhancements\"",
+        "type:SharedPreferences"
+      ]
+    },
+    "input/candidates/horizontal/StripContactQueries.kt": {
+      "local": [
+        "read.getBoolean:CandidateEnhancements.PREF_UNIFIED_SOURCES=\"unified_sources\""
+      ]
+    },
+    "input/clipboard/ClipboardSceneryView.kt": {
+      "local": [
+        "read.getBoolean:\"disable_animation\"",
+        "read.getBoolean:\"penguin_animation\"",
+        "read.getFloat:context.contentResolver",
+        "store.getDefaultSharedPreferences",
+        "type:SharedPreferences"
+      ]
+    },
+    "input/handwriting/HandwritingPreferences.kt": {
+      "compatibility": [
+        "read.getBoolean:KEY_OVERLAY_WRITING=\"handwriting-overlay-writing\"",
+        "read.getBoolean:KEY_PREPROCESS=\"handwriting_preprocess\"",
+        "read.getBoolean:KEY_RERANK_ENABLED=\"handwriting-rerank-enabled\"",
+        "read.getFloat:\"handwriting-rerank-w1\"",
+        "read.getFloat:\"handwriting-rerank-w2\"",
+        "read.getFloat:\"handwriting-rerank-w3\"",
+        "store.getSharedPreferences:\"input-tools\""
+      ]
+    },
+    "input/handwriting/HandwritingWindow.kt": {
+      "local": [
+        "read.getFloat:\"handwriting-fusion-image-weight\"",
+        "read.getFloat:\"handwriting-fusion-track-weight\"",
+        "type:SharedPreferences"
+      ]
+    },
+    "input/handwriting/KeyboardHandwritingOverlay.kt": {
+      "local": [
+        "read.getString:res",
+        "type:SharedPreferences"
+      ]
+    },
+    "input/handwriting/OfflineRecognition.kt": {
+      "local": [
+        "read.getBoolean:InputToolPreferences.Tool.HANDWRITING.key",
+        "read.getBoolean:key",
+        "type:SharedPreferences"
+      ]
+    },
+    "input/keyboard/KeyView.kt": {
+      "local": [
+        "read.getString:label"
+      ]
+    },
+    "input/keyboard/KeyboardHeightDragPolicy.kt": {
+      "adapter": [
+        "editor",
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "read.getFloat:KEY=\"keyboardHeightDragRatio\"",
+        "write.putFloat:KEY=\"keyboardHeightDragRatio\""
+      ]
+    },
+    "input/keyboard/NineKeySentenceKeyboard.kt": {
+      "adapter": [
+        "store.getSharedPreferences:CandidateEnhancements.PREF_FILE=\"candidate_enhancements\""
+      ],
+      "local": [
+        "read.getBoolean:CandidateEnhancements.PREF_CONTEXT_SCORING=\"context_scoring\""
+      ]
+    },
+    "input/keyboard/NineKeySideColumn.kt": {
+      "adapter": [
+        "store.getSharedPreferences:PREFS=\"nine-key-side-column\""
+      ],
+      "portable": [
+        "read.getInt:KEY_WIDTH_DP=\"width_dp\"",
+        "write.putInt:KEY_WIDTH_DP=\"width_dp\""
+      ]
+    },
+    "input/keyboard/TextKeyboard.kt": {
+      "adapter": [
+        "store.getSharedPreferences:\"language-page-keyboards\""
+      ],
+      "portable": [
+        "read.getString:\"current\""
+      ]
+    },
+    "input/modes/InputModeController.kt": {
+      "adapter": [
+        "read.getString:keyboard.labelRes",
+        "read.getString:requireNotNull(SeeseaKeyboard.ofId(it)).labelRes"
+      ],
+      "portable": [
+        "native:setEnabledIme",
+        "read.getString:BarBindings.PAIR=\"layout_pair\""
+      ]
+    },
+    "input/modes/KeyboardPickerDialog.kt": {
+      "adapter": [
+        "store.getSharedPreferences:KeyboardPickerPanel.PREFS=\"language-page-keyboards\""
+      ],
+      "portable": [
+        "read.getString:keyboard.titleRes()"
+      ]
+    },
+    "input/modes/KeyboardPickerPanel.kt": {
+      "adapter": [
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "key.ENGLISH:\"english\"",
+        "key.FRENCH:\"fr\"",
+        "key.GERMAN:\"de\"",
+        "key.HANDWRITING:\"handwriting\"",
+        "key.JAPANESE:\"ja\"",
+        "key.KOREAN:\"ko\"",
+        "key.MICROSOFT:\"sp_ms\"",
+        "key.PINYIN_26:\"pinyin_26\"",
+        "key.PINYIN_9:\"pinyin_9\"",
+        "key.RUSSIAN:\"ru\"",
+        "key.STROKE:\"stroke\"",
+        "key.WUBI:\"wubi\"",
+        "key.XIAOHE:\"sp_xiaohe\"",
+        "key.ZIRANMA:\"sp_ziranma\"",
+        "read.getString:KEY_CURRENT=\"current\"",
+        "read.getString:KEY_ENABLED=\"enabled\"",
+        "read.getString:KEY_ORDER=\"order\""
+      ]
+    },
+    "input/picker/StickerAssets.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
+    "input/picker/StickerRecentStore.kt": {
+      "local": [
+        "read.getString:Key=\"recent\"",
+        "store.getSharedPreferences:PreferenceName=\"picker_sticker_recent\"",
+        "write.putString:Key=\"recent\""
+      ]
+    },
+    "input/status/StatusAreaWindow.kt": {
+      "local": [
+        "read.getString:modes.currentChineseLayout().labelRes",
+        "type:SharedPreferences"
+      ]
+    },
+    "input/toolbar/LiftBar.kt": {
+      "adapter": [
+        "editor",
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "read.getBoolean:InputToolPreferences.HANDWRITING_ON_KEYBOARD=\"handwriting-on-keyboard\"",
+        "write.putInt:if(landscape)LiftTools.LANDSCAPEelseLiftTools.PORTRAIT"
+      ]
+    },
+    "input/toolbar/LiftTools.kt": {
+      "adapter": [
+        "editor"
+      ],
+      "portable": [
+        "key.remove:ToolbarLayout.IME_SETTINGS_ID=\"system-settings\"",
+        "read.getInt:key",
+        "read.getString:INK_CENTER=\"ink-center\"",
+        "read.getString:if(left)LEFTelseRIGHT",
+        "write.putString:when(startLeft){null->INK_CENTER;true->LEFT;false->RIGHT}"
+      ]
+    },
+    "input/toolbar/ToolbarPreferences.kt": {
+      "adapter": [
+        "editor",
+        "type:SharedPreferences"
+      ],
+      "compatibility": [
+        "read.getBoolean:\"hy-tool\"",
+        "read.getBoolean:\"layout-v2\"",
+        "write.putBoolean:\"hy-tool\"",
+        "write.putBoolean:\"layout-v2\""
+      ],
+      "portable": [
+        "key.remove:\"autoAfterCommit\"",
+        "key.remove:\"grid-hidden\"",
+        "key.remove:\"grid-order\"",
+        "key.remove:\"hidden\"",
+        "key.remove:\"order\"",
+        "read.getBoolean:\"autoAfterCommit\"",
+        "read.getString:\"grid-order\"",
+        "read.getString:\"order\"",
+        "read.getString:it",
+        "read.getString:key",
+        "read.getStringSet:\"grid-hidden\"",
+        "read.getStringSet:\"hidden\"",
+        "read.getStringSet:hiddenKey",
+        "read.getStringSet:key",
+        "write.putString:\"grid-order\"",
+        "write.putString:\"order\"",
+        "write.putString:key",
+        "write.putStringSet:entry.hiddenKey",
+        "write.putStringSet:hiddenKey",
+        "write.putStringSet:key"
+      ]
+    },
+    "input/translation/TranslationClient.kt": {
+      "local": [
+        "write.putString:HyService.TEXT=\"text\""
+      ]
+    },
+    "input/translation/TranslationPanel.kt": {
+      "adapter": [
+        "editor",
+        "read.getString:id"
+      ],
+      "portable": [
+        "write.putBoolean:\"auto\"",
+        "write.putInt:\"from\"",
+        "write.putInt:\"to\""
+      ]
+    },
+    "input/voice/PinyinHomophoneCorrector.kt": {
+      "compatibility": [
+        "read.getBoolean:KEY_BIGRAM=\"bigram-enabled\"",
+        "store.getSharedPreferences:context.packageName+\"_preferences\""
+      ]
+    },
+    "input/voice/SherpaVoiceModels.kt": {
+      "local": [
+        "file:\"qwen3-asr-sherpa\"",
+        "file:\"voice\""
+      ]
+    },
+    "input/voice/VoiceQualityPreferences.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:FILE=\"voice-quality\""
+      ],
+      "compatibility": [
+        "read.getBoolean:KEY_NEURAL_PUNCTUATION=\"neural-punctuation\""
+      ],
+      "portable": [
+        "read.getBoolean:\"auto-punctuation\"",
+        "write.putBoolean:\"auto-punctuation\""
+      ]
+    },
+    "input/voice/VoiceWindow.kt": {
+      "local": [
+        "read.getString:VoiceFailurePlan.messageRes(VoiceFailureKind.PERMISSION)",
+        "read.getString:VoiceFailurePlan.messageRes(kind)",
+        "type:SharedPreferences"
+      ]
+    },
+    "ui/clipboard/ClipboardShareActivity.kt": {
+      "local": [
+        "editor",
+        "read.getFloat:contentResolver",
+        "read.getString:PREF_LAST_PEER=\"last_send_peer\"",
+        "store.getSharedPreferences:PREF_UI=\"clipboard-sync-ui\"",
+        "write.putString:PREF_LAST_PEER=\"last_send_peer\""
+      ]
+    },
+    "ui/main/CropImageActivity.kt": {
+      "local": [
+        "file.outputStream",
+        "write.putString:\"selected_image\""
+      ]
+    },
+    "ui/main/DeveloperSupportSheet.kt": {
+      "local": [
+        "write.putString:\"channel\""
+      ]
+    },
+    "ui/main/MainActivity.kt": {
+      "local": [
+        "store.getDefaultSharedPreferences",
+        "type:SharedPreferences"
+      ]
+    },
+    "ui/main/MainFragment.kt": {
+      "local": [
+        "type:SharedPreferences",
+        "ui-key:\"home_masthead\"",
+        "ui-key:\"home_set_default_ime\""
+      ]
+    },
+    "ui/main/RecentEntries.kt": {
+      "local": [
+        "editor",
+        "key.remove:KEY=\"order\"",
+        "read.getString:KEY=\"order\"",
+        "store.getSharedPreferences:PREFS=\"main-recent-shortcuts\"",
+        "write.putString:KEY=\"order\""
+      ]
+    },
+    "ui/main/UpdatePrompt.kt": {
+      "local": [
+        "editor",
+        "key.remove:UpdateChecks.PENDING=\"pending_release\"",
+        "read.getString:UpdateChecks.PENDING=\"pending_release\"",
+        "type:SharedPreferences"
+      ]
+    },
+    "ui/main/modified/MyEditTextPreferenceDialogFragment.kt": {
+      "local": [
+        "write.putString:ARG_KEY"
+      ]
+    },
+    "ui/main/modified/MyListPreferenceDialogFragment.kt": {
+      "local": [
+        "write.putString:ARG_KEY"
+      ]
+    },
+    "ui/main/settings/AppLanguage.kt": {
+      "adapter": [
+        "editor",
+        "store.getDefaultSharedPreferences"
+      ],
+      "portable": [
+        "read.getString:KEY=\"app_language\"",
+        "write.putString:KEY=\"app_language\""
+      ]
+    },
+    "ui/main/settings/AppLicensesFragment.kt": {
+      "local": [
+        "read.getString:entry.note"
+      ]
+    },
+    "ui/main/settings/ClipboardPageFragment.kt": {
+      "adapter": [
+        "ui-key:\"manual_suggestion\""
+      ]
+    },
+    "ui/main/settings/CorrectionPreferences.kt": {
+      "adapter": [
+        "editor",
+        "read.getBoolean:id",
+        "write.putBoolean:id"
+      ],
+      "portable": [
+        "key.contains:Policy.CUSTOM",
+        "read.getBoolean:Policy.NEAR",
+        "read.getBoolean:Policy.SPELL",
+        "read.getInt:Policy.CUSTOM",
+        "read.getInt:Policy.MODE",
+        "write.putInt:Policy.CUSTOM",
+        "write.putInt:Policy.MODE"
+      ]
+    },
+    "ui/main/settings/DialogSeekBarPreference.kt": {
+      "adapter": [
+        "read.getString:labelRes",
+        "write.persistInt:value"
+      ]
+    },
+    "ui/main/settings/DictionaryEntriesDialog.kt": {
+      "local": [
+        "write.putString:\"file\""
+      ]
+    },
+    "ui/main/settings/EmojiSettingsFragment.kt": {
+      "adapter": [
+        "ui-key:\"default_emoji_skin_tone\""
+      ]
+    },
+    "ui/main/settings/FcitxKeyPreference.kt": {
+      "adapter": [
+        "read.getString:index",
+        "write.persistString:value"
+      ]
+    },
+    "ui/main/settings/FcitxRawConfigStore.kt": {
+      "compatibility": [
+        "type:PreferenceDataStore"
+      ]
+    },
+    "ui/main/settings/LanguageAndInputFragment.kt": {
+      "adapter": [
+        "native:setEnabledIme",
+        "read.getString:it.titleRes()",
+        "read.getString:mode.descriptionRes()",
+        "read.getString:mode.titleRes()",
+        "type:SharedPreferences"
+      ]
+    },
+    "ui/main/settings/LinkSyncFragment.kt": {
+      "adapter": [
+        "read.getLong:column",
+        "read.getString:cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)",
+        "read.getString:id",
+        "ui-key:\"link_sync_self_name\"",
+        "ui-key:\"nearby_downloads\"",
+        "ui-key:\"nearby_master\""
+      ]
+    },
+    "ui/main/settings/ManagedPreferenceRenderer.kt": {
+      "adapter": [
+        "read.getString:it",
+        "read.getString:item.label",
+        "read.getString:item.secondaryLabel"
+      ]
+    },
+    "ui/main/settings/PersonalDictionaryFragment.kt": {
+      "adapter": [
+        "read.getString:type"
+      ]
+    },
+    "ui/main/settings/PersonalPhraseEditor.kt": {
+      "adapter": [
+        "file:\"data/pinyin/customphrase\""
+      ]
+    },
+    "ui/main/settings/PreferenceScreenFactory.kt": {
+      "adapter": [
+        "key.contains:\"Key\"",
+        "type:PreferenceDataStore"
+      ]
+    },
+    "ui/main/settings/SuggestionsFragment.kt": {
+      "adapter": [
+        "editor",
+        "store.getDefaultSharedPreferences"
+      ],
+      "portable": [
+        "read.getBoolean:HiddenCandidates.FILTER_KEY",
+        "ui-key:\"suggestions_filter_offensive\"",
+        "write.putBoolean:HiddenCandidates.FILTER_KEY"
+      ]
+    },
+    "ui/main/settings/TranslationSettingsFragment.kt": {
+      "local": [
+        "read.getString:error",
+        "read.getString:label"
+      ]
+    },
+    "ui/main/settings/TwinSeekBarPreference.kt": {
+      "adapter": [
+        "read.getInt:key",
+        "read.getInt:secondaryKey=\"\"",
+        "write.persistValues:primary",
+        "write.putInt:key",
+        "write.putInt:secondaryKey=\"\""
+      ]
+    },
+    "ui/main/settings/VoiceModelsFragment.kt": {
+      "adapter": [
+        "ui-key:\"voice_auto_punctuation\"",
+        "ui-key:\"voice_enabled\""
+      ]
+    },
+    "ui/main/settings/addon/AddonConfigFragment.kt": {
+      "compatibility": [
+        "native:setAddonConfig"
+      ]
+    },
+    "ui/main/settings/behavior/BackupRestoreFragment.kt": {
+      "adapter": [
+        "store.getSharedPreferences:RestoredFolder.BACKUP.store",
+        "type:SharedPreferences",
+        "ui-key:\"auto_export\"",
+        "ui-key:\"auto_export_location\"",
+        "ui-key:\"auto_export_location_reset\"",
+        "ui-key:\"auto_export_period\"",
+        "ui-key:\"auto_export_retention\""
+      ]
+    },
+    "ui/main/settings/behavior/KeyCustomEditor.kt": {
+      "adapter": [
+        "read.getString:BarBindings.PAIR=\"layout_pair\"",
+        "ui-key:\"key_custom\""
+      ]
+    },
+    "ui/main/settings/behavior/KeyMapView.kt": {
+      "local": [
+        "read.getString:label"
+      ]
+    },
+    "ui/main/settings/behavior/KeyOptions.kt": {
+      "adapter": [
+        "read.getString:it"
+      ]
+    },
+    "ui/main/settings/behavior/KeyboardLayoutFragment.kt": {
+      "adapter": [
+        "ui-key:\"layout_page_note\"",
+        "ui-key:\"layout_page_preview\"",
+        "ui-key:\"layout_page_segment\""
+      ]
+    },
+    "ui/main/settings/behavior/KeyboardSettingsFragment.kt": {
+      "adapter": [
+        "ui-key:\"key_sound_picker\""
+      ]
+    },
+    "ui/main/settings/behavior/ModularBackupExport.kt": {
+      "adapter": [
+        "write.putString:\"modular-backup-export-token\""
+      ]
+    },
+    "ui/main/settings/behavior/ModularBackupImport.kt": {
+      "adapter": [
+        "file:\"modular-imports\"",
+        "read.getString:BackupRestoreFailure.message(kind)",
+        "read.getString:parent.sha256",
+        "store.getSharedPreferences:\"auto-export-checks\""
+      ]
+    },
+    "ui/main/settings/global/GlobalConfigFragment.kt": {
+      "compatibility": [
+        "native:setGlobalConfig"
+      ]
+    },
+    "ui/main/settings/im/InputMethodConfigPageFragment.kt": {
+      "compatibility": [
+        "key.contains:\"Key\"",
+        "native:setImConfig"
+      ]
+    },
+    "ui/main/settings/im/InputMethodListFragment.kt": {
+      "compatibility": [
+        "native:setEnabledIme"
+      ]
+    },
+    "ui/main/settings/theme/CustomThemeActivity.kt": {
+      "local": [
+        "file.outputStream",
+        "read.getBoolean:\"awaitingPhoto\"",
+        "read.getBoolean:\"videoPlaying\"",
+        "write.putBoolean:\"awaitingPhoto\"",
+        "write.putBoolean:\"videoPlaying\"",
+        "write.putString:\"pendingVideo\""
+      ]
+    },
+    "ui/main/settings/theme/FontLibraryFragment.kt": {
+      "local": [
+        "read.getString:family.stringRes",
+        "write.persist:current.roundToInt()",
+        "write.persist:slider.value.roundToInt()"
+      ]
+    },
+    "ui/main/settings/theme/ThemeAdjustmentControls.kt": {
+      "local": [
+        "read.getString:id",
+        "read.getString:label"
+      ]
+    },
+    "ui/main/settings/theme/ThemeFeatureArt.kt": {
+      "local": [
+        "read.getInt:\"height\"",
+        "read.getInt:\"width\""
+      ]
+    },
+    "ui/main/settings/theme/ThemeGalleryControls.kt": {
+      "local": [
+        "read.getString:family.stringRes",
+        "read.getString:labels[index]",
+        "read.getString:section.detail"
+      ]
+    },
+    "ui/main/settings/theme/ThemeListFragment.kt": {
+      "local": [
+        "read.getLong:\"candidate-image-generation\"",
+        "read.getString:\"candidate-image-id\"",
+        "read.getString:\"candidate-image-process\"",
+        "read.getString:\"themeSection\"",
+        "read.getString:id",
+        "write.putLong:\"candidate-image-generation\"",
+        "write.putString:\"candidate-image-id\"",
+        "write.putString:\"candidate-image-process\""
+      ]
+    },
+    "utils/AtomicFiles.kt": {
+      "local": [
+        "file.FileOutputStream:temp",
+        "file.writeBytes"
+      ]
+    },
+    "utils/DraftRecoveryStore.kt": {
+      "local": [
+        "editor",
+        "key.contains:KEY_TEXT=\"text\"",
+        "key.remove:KEY_SAVED_AT=\"saved_at\"",
+        "key.remove:KEY_TEXT=\"text\"",
+        "read.getLong:KEY_SAVED_AT=\"saved_at\"",
+        "read.getString:KEY_TEXT=\"text\"",
+        "store.getSharedPreferences:PREFS=\"draft_recovery\"",
+        "write.putLong:KEY_SAVED_AT=\"saved_at\"",
+        "write.putString:KEY_TEXT=\"text\""
+      ]
+    },
+    "utils/PreferenceScreen.kt": {
+      "local": [
+        "read.getString:it",
+        "read.getString:title"
+      ]
+    },
+    "utils/RetiredDiagnostics.kt": {
+      "compatibility": [
+        "editor",
+        "key.listOf:\"last_crash_time\"",
+        "key.listOf:\"local_crash_recording_enabled\"",
+        "key.listOf:\"local_crash_retention_hours\"",
+        "key.listOf:\"local_diagnostics_last_exit_timestamp\"",
+        "store.getDefaultSharedPreferences"
+      ]
+    },
+    "utils/SafeZipExtractor.java": {
+      "local": [
+        "file.FileOutputStream:file"
+      ]
+    }
+  }
+}

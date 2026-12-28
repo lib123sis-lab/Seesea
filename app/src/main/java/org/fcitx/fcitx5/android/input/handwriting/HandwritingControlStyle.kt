@@ -23,8 +23,9 @@ internal object HandwritingControlStyle {
         button.backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
         theme.bind(button) { view, palette ->
             view.backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-            view.iconTint = ColorStateList.valueOf(palette.keyTextColor)
-            view.setTextColor(palette.keyTextColor)
+            val color = ThemeManager.prefs.fontInk(palette.keyTextColor)
+            view.iconTint = ColorStateList.valueOf(color)
+            view.setTextColor(color)
         }
     }
 }

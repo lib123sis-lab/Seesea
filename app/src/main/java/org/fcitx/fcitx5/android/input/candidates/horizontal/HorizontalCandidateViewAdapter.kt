@@ -107,8 +107,9 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CandidateViewHolder {
         val ui = CandidateItemUi(parent.context, theme)
         ui.root.apply {
-            // The strip applies its density-specific padding when binding this holder.
-            minimumWidth = dp(DesignTokens.Size.touchTarget)
+            val horizontal = dp(DesignTokens.Spacing.candidateChip)
+            setPadding(horizontal, 0, horizontal, 0)
+            minimumWidth = dp(DesignTokens.Size.candidateMinWidth)
             layoutParams = FlexboxLayoutManager.LayoutParams(wrapContent, matchParent)
         }
         return CandidateViewHolder(ui)
@@ -130,8 +131,7 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
 
     /**
      * U4: give the first chip at least its content width (capped to 60% of the strip) and split
-     * what remains evenly between the other chips. Called after the text is decorated and the
-     * density padding applied, so [CandidateItemUi.contentWidthPx] measures the real chip.
+     * what remains evenly between the other chips. Measure the decorated text with its padding.
      */
     @CallSuper
     fun applyFirstCandidateWidth(holder: CandidateViewHolder, position: Int) {

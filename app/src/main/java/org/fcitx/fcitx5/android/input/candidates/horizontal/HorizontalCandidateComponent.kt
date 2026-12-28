@@ -11,7 +11,6 @@ import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
 
 import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
 import org.fcitx.fcitx5.android.input.ports.CandidatePort
-import org.fcitx.fcitx5.android.data.correction.NeighborCorrection
 import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.input.candidates.expanded.window.BaseExpandedCandidateWindow
@@ -43,7 +42,7 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.ranking.ContextScorer
 import org.fcitx.fcitx5.android.input.candidates.CandidatePageState
 import org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
+import org.fcitx.fcitx5.android.data.prefs.CandidateEnhancements
 import org.fcitx.fcitx5.android.input.bar.CandidateChipType
 import org.fcitx.fcitx5.android.input.bar.CandidateChipTypes
 import org.fcitx.fcitx5.android.input.bar.CandidateEmoji
@@ -54,7 +53,10 @@ import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.BooleanKey.Ex
 import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.TransitionEvent.ExpandedCandidatesUpdated
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
+import org.fcitx.fcitx5.android.input.bar.ControlGestures
 import org.fcitx.fcitx5.android.input.preedit.PreeditComponent
 import org.fcitx.fcitx5.android.input.preedit.PreeditLifecycle
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
@@ -73,8 +75,6 @@ import org.fcitx.fcitx5.android.input.candidates.CandidateMerge
 import org.fcitx.fcitx5.android.input.candidates.CandidateNormalizer
 import org.fcitx.fcitx5.android.input.candidates.CandidateSession
 import org.fcitx.fcitx5.android.input.candidates.CandidateSnapshot
-import org.fcitx.fcitx5.android.input.candidates.SnapshotItem
-import org.fcitx.fcitx5.android.input.candidates.buildSnapshotItems
 import org.fcitx.fcitx5.android.input.candidates.CandidateSourceStats
 import org.fcitx.fcitx5.android.input.candidates.CandidateStripCapacity
 import org.fcitx.fcitx5.android.input.candidates.CandidateSyllableText
@@ -117,45 +117,7 @@ internal const val CORRECTION_CONTEXT_CHARS = 8
 
 /** 二.9：分段候选的分隔组从 1000 起，避开 [CandidateGroups] 已有的 0..4。 */
 internal const val SEGMENT_GROUP_BASE = 1000
-
-/** m02501 A：口语短语注入词使用独立的 aux 负索引区间，点按走 commitAuxiliary。 */
-internal const val CONTRACTION_BASE = -100_900
-// The strip and expanded grid must both dispatch all four pronoun slots through the English editor.
-internal fun isContractionIndex(index: Int): Boolean = index in (CONTRACTION_BASE - 3)..CONTRACTION_BASE
-internal const val PHRASE_INDEX_BASE = -101_000
-internal const val HOTWORD_INDEX_BASE = -102_000
-internal const val SENTENCE_INDEX_BASE = -105_000
-internal const val GENERATED_SENTENCE_INDEX_BASE = -105_100
-
-/** P0-2: how many whole-run sentence chips one frame may add (64 table words would flood it). */
-internal const val MAX_SENTENCE_CHIPS = 8
-internal const val NATIVE_ALTERNATIVE_INDEX_BASE = -105_200
-internal val nativeAlternativeIndices =
-    (NATIVE_ALTERNATIVE_INDEX_BASE - MAX_SENTENCE_CHIPS + 1)..NATIVE_ALTERNATIVE_INDEX_BASE
-internal const val VERIFIED_SENTENCE_PREFIX_INDEX = -105_300
-internal const val SYLLABLE_INDEX_BASE = -106_000
-internal const val INITIAL_INDEX_BASE = SYLLABLE_INDEX_BASE - 900
-
-/** `@` 已上屏时的邮箱后缀行；使用 aux 区（负索引），点击走 commitAuxiliary。 */
-internal const val EMAIL_INDEX_BASE = -107_000
-
-/** v0.5.8：一页最多两枚后缀 chip，两枚各占半行时 `gmail.com`/`outlook.com` 不会被截断。 */
 internal const val MAX_EMAIL_CHIPS_PER_PAGE = 3
-
-/** 学习记忆整词（chenlong → 陈隆）的专用 aux 索引段，仅用于 26 键候选条提位。 */
-internal const val LEARNED_INDEX_BASE = -104_000
-internal const val LEARNED_CANDIDATE_LIMIT = 8
-
-/** 学习式模糊音召回的 aux 索引基址。 */
-internal const val FUZZY_INDEX_BASE = -109_000
-// Separate from the Latin ticket range (-110000..-110099) and emoticon actions.
-internal const val PERSONAL_INDEX_BASE = -120_000
-internal const val COMMON_INDEX_BASE = -115_000
-private const val ADAPTIVE_INDEX_BASE = -115_200
-private const val QUESTION_INDEX_BASE = -115_100
-internal fun isCommonIndex(index: Int) = index in (COMMON_INDEX_BASE - 51)..COMMON_INDEX_BASE ||
-    index in (QUESTION_INDEX_BASE - 1)..QUESTION_INDEX_BASE ||
-    index in (ADAPTIVE_INDEX_BASE - 2)..ADAPTIVE_INDEX_BASE
 
 internal const val PREF_SENTENCE_DECODE = "sentence_decode"
 
@@ -176,7 +138,7 @@ class HorizontalCandidateComponent :
         override val context: Context get() = this@HorizontalCandidateComponent.context
         override val service: FcitxInputMethodService get() = this@HorizontalCandidateComponent.service
         override val preeditComponent: PreeditComponent get() = this@HorizontalCandidateComponent.preeditComponent
-        override val chipDensityPrefs: android.content.SharedPreferences get() = this@HorizontalCandidateComponent.chipDensityPrefs
+        override val enhancementPrefs: android.content.SharedPreferences get() = this@HorizontalCandidateComponent.enhancementPrefs
         override val contactsProvider: () -> List<Pair<String, String>> get() = this@HorizontalCandidateComponent.contactsProvider
         override val engineTotal: Int get() = this@HorizontalCandidateComponent.engineTotal
         override val engineBaseTexts: Array<String> get() = this@HorizontalCandidateComponent.engineBaseTexts
@@ -260,6 +222,7 @@ class HorizontalCandidateComponent :
         }
         preeditRemainder.onTypingKey(key)
         preeditComponent.previewTypedKey(key, ::requestRender)
+        if (preeditComponent.awaitingTypedKeys && panelPreedit.isEmpty()) requestRender()
         checkPreviewPage()
     }
 
@@ -282,6 +245,8 @@ class HorizontalCandidateComponent :
     })
 
     private val selection: CandidateSelectionController = CandidateSelectionController(object : CandidateSelectionController.Host {
+        override fun candidateText(index: Int, raw: String) =
+            this@HorizontalCandidateComponent.candidateText(index, raw)
         override val previewAhead get() = preeditComponent.awaitingSuffix(panelPreedit)
         override val context: Context get() = this@HorizontalCandidateComponent.context
         override val view: RecyclerView get() = this@HorizontalCandidateComponent.view
@@ -319,7 +284,11 @@ class HorizontalCandidateComponent :
         override fun clearOffer() { this@HorizontalCandidateComponent.contextualUnitOffer = null }
     }, queries, ::clearEmojiExpiry, paging)
 
-    internal fun selectLocalPinyinHead() = selection.selectLocalPinyinHead()
+    internal fun selectLocalPinyinHead(): Boolean {
+        if (panelPreedit.isEmpty()) return false
+        if (publication.code != panelPreedit) flushStripForSpace()
+        return publication.code == panelPreedit && selection.selectLocalPinyinHead()
+    }
     internal fun selectEditedPhrase(phrase: String) = selection.selectEditedPhrase(phrase)
     override fun selectionAction(index: Int, text: String) = selection.selectionAction(index, text)
 
@@ -381,9 +350,9 @@ class HorizontalCandidateComponent :
         } else renderCandidates()
     }
 
-    /** Space may follow digit publication before the strip's own frame callback. */
-    fun flushNineKeyForSpace() {
-        if (!renderScheduled || NineKeyLocalCandidates.code().isNullOrEmpty()) return
+    /** Space may arrive after the new spelling but before the strip's frame callback. */
+    internal fun flushStripForSpace() {
+        if (!renderScheduled) return
         view.removeCallbacks(renderFrame)
         renderFrame.run()
     }
@@ -403,8 +372,7 @@ class HorizontalCandidateComponent :
     private var lastRenderTotal = 0
 
     /** G82: 上一次真正渲染进 adapter 的页码，用来在翻页时把列表滚回第一枚。 */
-    private var lastRenderedStripPage = 0
-    private var lastRenderedStripCode = ""
+    private val publication = StripPublication()
 
     /** R1: code of the strip currently rendered, used to record and boost personal choices. */
     private var lastCode: String = ""
@@ -417,7 +385,7 @@ class HorizontalCandidateComponent :
      * 与九键的 -1-position 区间分开，避免点到候选栏时误走 NineKeyLocalCandidates.commit。
      */
     private val auxIndexBase = -100_000
-    private val emojiAuxIndex = -99_999
+    private val emojiAuxIndex = EMOJI_AUX_INDEX
 
     /**
      * G13：上屏词的 emoji 建议 chip。独立下标，与简拼/纠错 aux 区间、拼音 emoji 建议
@@ -476,10 +444,8 @@ class HorizontalCandidateComponent :
 
     private val spellChipColor = 0xFFF43146.toInt()
 
-    private var chipDensity = CandidateChipDensity.COMFORTABLE
-
-    private val chipDensityPrefs
-        get() = context.getSharedPreferences(CandidateChipDensity.PREF_FILE, Context.MODE_PRIVATE)
+    private val enhancementPrefs
+        get() = context.getSharedPreferences(CandidateEnhancements.PREF_FILE, Context.MODE_PRIVATE)
 
     /** 二.7：😊 入口 chip 上显示的最近表情（只读快照，取用时从偏好读一次）。 */
     private var recentEmoji: List<String> = emptyList()
@@ -521,13 +487,13 @@ class HorizontalCandidateComponent :
     }
 
     @Volatile private var candidateRevision = 0L
-    private var boundRevision = -1L
     /** The IME view can hide without a new editor session; never carry suggestions across it. */
     internal fun onEditorHidden() {
         queryFrame.reset()
         preeditComponent.clearPendingKeys()
         touchGate.end()
         queries.clearCorrections()
+        queries.contextPreviousText = null
         clearEmojiExpiry()
     }
 
@@ -544,9 +510,6 @@ class HorizontalCandidateComponent :
         passwordField = PasswordFieldPolicy.isPassword(info)
         NineKeyLocalCandidates.clear()
         recentEmoji = runCatching { RecentEmoji.recent(context) }.getOrDefault(emptyList())
-        chipDensity = CandidateChipDensity.fromRaw(
-            chipDensityPrefs.getString(CandidateChipDensity.PREF_KEY, null)
-        )
         resetComposition()
     }
 
@@ -586,10 +549,7 @@ class HorizontalCandidateComponent :
         clearEnginePage()
         gridQuality = null
         gridDefer = null
-        lastSnapshotTexts = emptyArray()
-        lastSnapshotIndices = IntArray(0)
-        lastSnapshotItems = emptyList()
-        lastSnapshotTotal = 0
+        publication.clear()
         emitRemainderIfChanged()
         requestRender()
     }
@@ -602,17 +562,29 @@ class HorizontalCandidateComponent :
         engineTotal = 0
     }
 
-    override fun onStatusAreaUpdate(actions: Array<org.fcitx.fcitx5.android.core.Action>) {
-        if (NineKeyScript.update(actions) && NineKeyLocalCandidates.hasLocalChips()) {
-            adapter.notifyDataSetChanged()
-        }
+    internal fun onScriptChanged() {
+        // Rebuild mixed rows whose labels may now coincide, and rebind surviving tickets.
+        if (panelPreedit.isNotEmpty()) requestRender()
+        if (adapter.itemCount > 0) adapter.notifyDataSetChanged()
+    }
+
+    internal fun nineKeySelection(index: Int, raw: String) = selection.nineKeySelection(index, raw)
+
+    internal fun candidateText(index: Int, raw: String): String {
+        if (!NineKeyScript.isTraditional || englishMode || t9EnglishActive()) return raw
+        val literal = queries.contacts.isLiteral(raw) || ranking.chipTypeOf(index, raw) == CandidateChipType.CONTACT
+        return NineKeyScript.candidate(context, raw, index, literal)
     }
 
     override fun onImeUpdate(ime: org.fcitx.fcitx5.android.core.InputMethodEntry) {
         val nextEnglish = ime.languageCode?.startsWith("en") == true
         englishMode = nextEnglish
         doublePinyin = ime.uniqueName == "shuangpin"
-        if (nextEnglish || doublePinyin) queryFrame.reset()
+        if (nextEnglish || doublePinyin) {
+            queryFrame.reset()
+            queries.contextPreviousText = null
+            queries.clearCandidateRefinements()
+        }
         if (doublePinyin) {
             queries.clearCorrections()
             queries.contacts.clearContacts()
@@ -689,6 +661,7 @@ class HorizontalCandidateComponent :
             stableStrip.reset()
             paging.resetDeepCandidates()
             queries.clearCandidateRefinements()
+            if (newPreedit.isEmpty()) queries.contextPreviousText = null
             requestRender()
             paging.stripPage = 0
             paging.pendingEnginePage = null
@@ -779,25 +752,9 @@ class HorizontalCandidateComponent :
      * used to collapse the window the instant it opened.
      */
     private var lastLaidOutStripTexts = emptySet<String>()
-    private var lastSnapshotTexts: Array<String> = emptyArray()
-    private var lastSnapshotIndices: IntArray = IntArray(0)
-
-    /**
-     * m02745: the typed description of the same frame. [snapshot] is the single source of truth
-     * the expanded window consumes; it is filled by the exact arrays written to the adapter.
-     */
-    private var lastSnapshotItems: List<SnapshotItem> = emptyList()
-
-    /**
-     * S1: the single owner of "what is on the strip right now".
-     *
-     * Every render opens a new session; a tap must present the token of the render it saw.
-     * Anything older is stale and is never allowed to reach the editor.
-     */
-    private val candidateSession = CandidateSession()
-
-    @Volatile
-    private var lastSnapshotTotal: Int = 0
+    private val lastSnapshotTexts get() = publication.frame.texts
+    private val lastSnapshotIndices get() = publication.frame.ids
+    private val candidateSession get() = publication.session
 
     private var qualityCode = ""
     private var gridQuality: ((String) -> Boolean)? = null
@@ -817,7 +774,7 @@ class HorizontalCandidateComponent :
     internal fun snapshot(): CandidateSnapshot = CandidateSnapshot(
         preedit = lastCode,
         remainder = ExpandedDedup.pinyinQuery(PreeditRemainder.afterLastHanzi(panelPreedit)),
-        items = lastSnapshotItems,
+        items = publication.frame.items,
     )
 
     /**
@@ -829,6 +786,7 @@ class HorizontalCandidateComponent :
 
     /** Use the current strip page and exclude only chips whose complete text is on screen. */
     internal fun visibleStripTexts(): Set<String> {
+        if (wordMode != HandleMode.ENABLED) return emptySet()
         val first = layoutManager.findFirstCompletelyVisibleItemPosition()
         val last = layoutManager.findLastCompletelyVisibleItemPosition()
         if (first < 0 || last < first) return emptySet()
@@ -852,7 +810,7 @@ class HorizontalCandidateComponent :
 
     fun snapshotIndices(): List<Int> = lastSnapshotIndices.toList()
 
-    fun snapshotTotal(): Int = lastSnapshotTotal
+    fun snapshotTotal(): Int = publication.frame.total
 
     /**
      * v0.5.8：邮箱后缀行是否正在显示。展开窗据此绕过拼音噪声过滤——`@` 上屏后引擎
@@ -866,7 +824,7 @@ class HorizontalCandidateComponent :
 
     /** v0.5.8：完整后缀对应的原生下标；点击仍按 `index <= auxIndexBase` 走 commitAuxiliary。 */
     internal fun emailChipIndices(): IntArray =
-        IntArray(paging.emailPageChips.size) { EMAIL_INDEX_BASE - it }
+        StripPublication.emailIndices(paging.emailPageChips.size)
 
     fun resyncExpandedOffset() {
         if (!view.isAttachedToWindow || view.windowToken == null) return
@@ -879,6 +837,8 @@ class HorizontalCandidateComponent :
      * strip show the arrow but open an empty engine pager (engine total is 0 for nine-key runs).
      */
     private fun expandedOffset(childCount: Int): Int {
+        // Hidden chips still occupy layout slots, but the grid must include their candidates.
+        if (wordMode != HandleMode.ENABLED) return 0
         val local = NineKeyLocalCandidates.expandedTexts()
         // Only pure keyboard-owned runs need the clamp; when the engine also has a pager, its
         // offset must stay in sync with what the strip already shows.
@@ -903,7 +863,8 @@ class HorizontalCandidateComponent :
                 nineKeyLocalActive = true,
                 localExpandedCount = localTexts.size,
                 engineTotal = total,
-                stripCount = stripCount
+                stripCount = stripCount,
+                wordMode = wordMode
             )
         } else {
             total > 0 || (stripCount > 0 &&
@@ -948,13 +909,15 @@ class HorizontalCandidateComponent :
                 // 三.1: typed chips are drawn with a short prefix + type color; `expected` stays
                 // raw so tap, pin, favorite and the expanded window never see the prefix.
                 val type = ranking.chipTypeOf(index, expected)
+                val displayed = candidateText(index, expected)
+                holder.itemView.contentDescription = "$displayed ${position + 1}/$itemCount"
                 // Item 39: over-long words are shortened for the chip; the full text stays in
                 // `expected` and is restored by the long-press menu header.
                 holder.ui.text.text = if (index == NineKeyLocalCandidates.PLACEHOLDER_INDEX) {
                     // The pending spelling has no selection ticket. Show its complete live form.
                     expected
                 } else CandidateChipTypes.decorate(
-                    CandidateSyllableText.ellipsize(NineKeyScript.label(context, expected)), type
+                    CandidateSyllableText.ellipsize(displayed), type
                 )
                 val textColor = if (type == CandidateChipType.SPELL) {
                     // G6：置信度越高越实（1.0/0.8/0.5 → 100%/91%/80% 不透明度），
@@ -966,7 +929,6 @@ class HorizontalCandidateComponent :
                 }
                 holder.ui.text.paint.isFakeBoldText = false
                 holder.ui.text.setTextColor(ThemeManager.prefs.fontInk(textColor))
-                StripPresentation.applyChipDensity(holder.itemView, expected, chipDensity)
                 if (type != CandidateChipType.NORMAL) {
                     val label = StripPresentation.chipTypeLabelRes(type)?.let { context.getString(it) }
                     // G6：纠错 chip 把置信度同时写进无障碍描述（拼写建议 置信度 80%），
@@ -1017,6 +979,7 @@ class HorizontalCandidateComponent :
     }
 
     private val wordRegion = KeyRef("bar", "words")
+    private val wordMode by lazy(LazyThreadSafetyMode.NONE) { KeyBindings.handleMode(context, wordRegion) }
 
     private fun wordPressCurrent() = touchGate.matches(
         service.inputSessionId, service.directEditGeneration, panelPreedit,
@@ -1108,6 +1071,8 @@ class HorizontalCandidateComponent :
     override val view by lazy {
         object : RecyclerView(context) {
             override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                // Disabling a ViewGroup alone does not prevent dispatch to its children.
+                if (wordMode == HandleMode.OFF) return true
                 val action = ev.actionMasked
                 if (action == MotionEvent.ACTION_DOWN) {
                     touchGate.begin(service.inputSessionId, service.directEditGeneration, panelPreedit,
@@ -1156,7 +1121,7 @@ class HorizontalCandidateComponent :
             override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
                 super.onSizeChanged(w, h, oldw, oldh)
                 if (fillStyle == AutoFillWidth && paging.emailPageChips.isEmpty()) {
-                    val maxSpanCount = maxSpanCountPref.getValue().coerceAtLeast(if (chipDensity == CandidateChipDensity.COMPACT) 6 else 5)
+                    val maxSpanCount = maxSpanCountPref.getValue().coerceAtLeast(CandidateChipBudget.COMPACT_SPANS)
                     layoutMinWidth = w / maxSpanCount - dividerDrawable.intrinsicWidth
                 }
                 // U4: the per-position widths depend on the real strip width. Publish it and
@@ -1181,6 +1146,7 @@ class HorizontalCandidateComponent :
 
         }.apply {
             id = R.id.candidate_view
+            ControlGestures.applyMode(this, wordMode)
             itemAnimator = null
             adapter = this@HorizontalCandidateComponent.adapter
             layoutManager = this@HorizontalCandidateComponent.layoutManager
@@ -1242,9 +1208,15 @@ class HorizontalCandidateComponent :
         return out
     }
 
+    private fun StripEntries.removeHidden() {
+        if (words.none(HiddenCandidates::isHidden)) return
+        val visible = HiddenCandidates.visible(words, ids)
+        replace(visible.texts, visible.nativeIndices)
+    }
+
     private fun renderCandidates() {
         // Do not bind a prefix page to the complete spelling already painted by the keyboard.
-        if (!englishMode && !preeditHadCommittedPart && panelPreedit.isNotEmpty() &&
+        if (!englishMode && !preeditHadCommittedPart &&
             preeditComponent.awaitingSuffix(panelPreedit)) {
             // A delayed prefix cannot be selected. Do not publish a snapshot
             // or a selection ticket until the native spelling catches up.
@@ -1294,14 +1266,6 @@ class HorizontalCandidateComponent :
         val local = org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex.insert(
             CandidateVariantCollapse.collapse(localTexts, attested = attested), localShortcuts
         )
-        // G79：九键本地词由键盘直接发布，引擎 total 为 0。容量上限若只看引擎，`capacity()`
-        // 会因为 max=0 返回 0，条内分页就拿不到「每页能放几个」的口径；把本地条数并入上限后，
-        // 纯本地串也能得到 `min(width / 64dp, local.size)`。
-        // v0.5.8：这只是「按 64dp 一个位」算出的基础容量，后面还要用候选字数下限抬一次
-        val density = CandidateChipDensity.fromRaw(chipDensityPrefs.getString(CandidateChipDensity.PREF_KEY, null))
-        val densityChanged = chipDensity != density
-        chipDensity = density
-        val compactStrip = density == CandidateChipDensity.COMPACT
         // m02287: the strip must render the same layered order as the expanded window.
         // Without this the bar kept the raw engine order (hangzhou -> 含 first) even when the
         // ranker had already scored 杭州 higher for the dropdown.
@@ -1487,51 +1451,34 @@ class HorizontalCandidateComponent :
             paging.emailPageCount = 1
             paging.emailPageChips = emptyList()
         }
-        var finalTexts: Array<String>
-        var finalIndices: IntArray
-        if (emailShown) {
-            val pageChips = EmailChipPaging.slice(emailChips, emailPageSize, paging.emailPage)
-            finalTexts = pageChips.toTypedArray()
-            // 索引按全局位置算，翻页后同一个后缀的 index 不变，点击仍能提交正确文本。
-            val pageStart = paging.emailPage * emailPageSize
-            finalIndices = IntArray(pageChips.size) { EMAIL_INDEX_BASE - pageStart - it }
-        } else {
-            finalTexts = displayTexts
-            finalIndices = displayIndices
-        }
+        val entries = if (emailShown) {
+            val chips = EmailChipPaging.slice(emailChips, emailPageSize, paging.emailPage)
+            StripEntries(chips.toTypedArray(), StripPublication.emailIndices(chips.size, paging.emailPage * emailPageSize))
+        } else StripEntries(displayTexts, displayIndices)
         // 26 键整词简拼（kfzjsw → 孔夫子旧书网）：引擎也可能凑出同一串，但常被更长的
         // 错误切分挤到后面。此时把简拼命中提到首位，用户至少能第一眼看到它。
         val promotedAbbrev = if (
             !t9EnglishActive() && panelPreedit.length >= 5 &&
             panelPreedit.all { it in 'a'..'z' }
         ) {
-            queries.abbrevHits.firstOrNull { it in finalTexts }
+            queries.abbrevHits.firstOrNull { it in entries.words }
         } else {
             null
         }
-        if (promotedAbbrev != null && finalTexts.isNotEmpty() && finalTexts[0] != promotedAbbrev) {
-            val moved = StripPromotion.move(finalTexts, finalIndices, finalTexts.indexOf(promotedAbbrev), 0)
-            finalTexts = moved.first
-            finalIndices = moved.second
+        if (promotedAbbrev != null && entries.words.isNotEmpty() && entries.words[0] != promotedAbbrev) {
+            entries.promote(entries.words.indexOf(promotedAbbrev), 0)
         }
         // v0.5.8：文本里没有任何可见字符的候选（空串、纯空格、零宽连接符、孤立组合符）会在
         // 候选条上画成一枚「几乎空白」的 chip，还把真正的首候选顶到第二位。这里统一剔除，
         // texts/indices 同步裁剪，点击仍然提交用户看到的那一枚。邮箱后缀行有分页/总数口径，
         // 不参与（后缀常量本身都可见）。
-        if (!emailShown) {
-            val (visibleTexts, visibleIndices) =
-                CandidateChipText.dropInvisible(finalTexts, finalIndices)
-            finalTexts = visibleTexts
-            finalIndices = visibleIndices
-        }
+        if (!emailShown) entries.replace(CandidateChipText.dropInvisible(entries.words, entries.ids))
         if (!emailShown && !englishMode && !t9EnglishActive() && !preeditHadCommittedPart &&
             LatinCandidates.safeComposition(latinRawPreedit, panelPreedit, service.appliedHostComposition(), latinPanelVisible())
         ) {
-            val (promotedTexts, promotedIndices) = LatinCandidates.promoteDictionaryBacked(
-                finalTexts, finalIndices, ranking.latinDictionaryBacked
-            )
-            finalTexts = promotedTexts
-            finalIndices = promotedIndices
+            entries.replace(LatinCandidates.promoteDictionaryBacked(
+                entries.words, entries.ids, ranking.latinDictionaryBacked
+            ))
         }
         var trustedHead: String? = null
         var mixedTail: String? = null
@@ -1552,7 +1499,8 @@ class HorizontalCandidateComponent :
             val code = ranking.phraseCode().replace("'", "").replace(" ", "")
             if (code.length >= 2) {
                 val readings = org.fcitx.fcitx5.android.input.candidates.CommonReadings.current
-                val app = if (code.length in 3..4 && !englishMode && local.isEmpty() && !SingleSyllableChars.hasReading(code))
+                val exactRow = if (code.length <= 6) SingleSyllableChars.exactCharactersIfReady(code) else emptyList()
+                val app = if (code.length in 3..4 && !englishMode && local.isEmpty() && exactRow?.isEmpty() == true)
                     readings.appInitial(code, HotwordCandidates.prominentApps()) else null
                 val correctionPolicy = CorrectionPolicy.read(context)
                 val allowCorrection = correctionPolicy.near
@@ -1600,22 +1548,22 @@ class HorizontalCandidateComponent :
                                 word in readings.exactWords(code[1].toString() + code[0] + code.substring(2))
                         }
                     }
-                    val first = finalTexts.firstOrNull()
+                    val first = entries.words.firstOrNull()
                     val protect = first != null && ((baseReadings !== compactReadings &&
                         first.length >= 4 && first !in matches.exact &&
                         matches.exact.singleOrNull()?.endsWith("吗") != true) || first == userFirst || first == explicitPin ||
                         (first == promotedPhrase && (first.length >= code.length || matches.priorityInitials.isEmpty())) ||
                         isFavorite(first) ||
                         ((completeSyllable || !matches.prefixOnly(first)) &&
-                            finalIndices.first() in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE))
+                            entries.ids.first() in learnedIndices))
                     if (!protect && local.isEmpty() && !completeSyllable) {
                         wholePhrase = matches.wholePhrase(code)?.takeUnless(HiddenCandidates::isHidden)
                         if (wholePhrase?.length == code.length && matches.exact.isEmpty()) {
                             matchingInitials = matches.abbreviated
                         }
                     }
-                    val oldPositions = HashMap<String, Int>(finalTexts.size * 2)
-                    finalTexts.forEachIndexed { index, word -> oldPositions.putIfAbsent(word, index) }
+                    val oldPositions = HashMap<String, Int>(entries.words.size * 2)
+                    entries.words.forEachIndexed { index, word -> oldPositions.putIfAbsent(word, index) }
                     val original = if (!protect && !englishMode && local.isEmpty() &&
                         NineKeyLocalCandidates.preedit() == null && matches.exact.any { it.length == 2 } &&
                         code.all { it in 'a'..'z' }
@@ -1628,46 +1576,45 @@ class HorizontalCandidateComponent :
                         val endings = segmentation?.substringAfter(' ')
                             ?.let { SingleSyllableChars.exactCharactersIfReady(it) }.orEmpty()
                         ReadingPresentation.twoSyllableChoices(
-                            finalTexts, finalIndices, matches.exact, allowed, endings, code,
+                            entries.words, entries.ids, matches.exact, allowed, endings, code,
                             ::isFavorite, { RemainderCandidateFilter.pinyinOf(it) }
                         ) { ticket ->
                             ticket in nativeAlternativeIndices ||
-                                ticket in (GENERATED_SENTENCE_INDEX_BASE - MAX_SENTENCE_CHIPS + 1)..GENERATED_SENTENCE_INDEX_BASE ||
+                                ticket in generatedIndices ||
                                 ticket in (SYLLABLE_INDEX_BASE - 999)..SYLLABLE_INDEX_BASE ||
                                 ticket in (FUZZY_INDEX_BASE - 999)..FUZZY_INDEX_BASE ||
                                 ranking.auxChipTypes[ticket] == CandidateChipType.SPELL
                         }
-                    } else finalTexts.asList()
+                    } else entries.words.asList()
                     val partialLeader = if (!protect && !englishMode && local.isEmpty() && app == null)
                         completion?.takeIf { code.length > it.lastStart }?.word ?:
                             readings.partialLeader(code, matches, original.firstOrNull()) else null
                     val rankedReadings = ReadingPresentation.merge(
-                        matches, original, oldPositions, finalIndices, COMMON_INDEX_BASE,
-                        protect, matches.correction != null && SingleSyllableChars.hasReading(code),
+                        matches, original, oldPositions, entries.ids, COMMON_INDEX_BASE,
+                        protect, matches.correction != null && !exactRow.isNullOrEmpty(),
                         if (!englishMode && code.all { it in 'a'..'z' } && local.isEmpty()) code else "", partialLeader, allowCorrection,
                         secondary = mixedTail ?: completion?.takeIf { code.length <= it.lastStart }?.word
                     )
-                    finalTexts = rankedReadings.first
-                    finalIndices = rankedReadings.second
-                    val winner = finalTexts.firstOrNull()
+                    entries.replace(rankedReadings)
+                    val winner = entries.words.firstOrNull()
                     if (winner != null && (protect || winner == app || winner == partialLeader ||
                             (matches.contextual && winner == matches.abbreviated.firstOrNull()) ||
                             winner in matches.exact || winner in matches.priorityInitials || winner == matches.correction)) trustedHead = winner
                 }
                 // Fill the tail only. Reuse the whole-reading path and reserve slots
                 // 20..51, outside the 26-key exact/initial/mixed/typo range (5+6+4+5).
-                if (!paging.deepActive && paging.stripPage == 0 && !SingleSyllableChars.hasReading(code)) {
-                    val tail = if (code.length == 2) readings.letterTail(code, finalTexts)
+                if (!paging.deepActive && paging.stripPage == 0 && exactRow?.isEmpty() == true) {
+                    val tail = if (code.length == 2) readings.letterTail(code, entries.words)
                         else frame.lookups.words(code)
                     if (local.isEmpty() && code.length >= 3) packedReadings = tail
                     verified = ReadingPresentation.withFullReading(verified, tail, code)
                     if (local.isEmpty() && trustedHead == null && matches.exact.isEmpty())
-                        fullBackup = ReadingPresentation.backupFor(code, finalTexts.firstOrNull(), tail)
+                        fullBackup = ReadingPresentation.backupFor(code, entries.words.firstOrNull(), tail)
                     if (tail.isNotEmpty() || matches.gridOnly.isNotEmpty()) {
-                        val extra = ReadingPresentation.supplement(tail, matches.gridOnly, finalTexts, HiddenCandidates::isHidden)
+                        val extra = ReadingPresentation.supplement(tail, matches.gridOnly, entries.words, HiddenCandidates::isHidden)
                         if (extra.isNotEmpty()) {
-                            finalTexts = finalTexts + extra
-                            finalIndices = finalIndices + IntArray(extra.size) { COMMON_INDEX_BASE - 20 - it }
+                            entries.replace(entries.words + extra,
+                                entries.ids + IntArray(extra.size) { COMMON_INDEX_BASE - 20 - it })
                         }
                     }
                 }
@@ -1677,19 +1624,13 @@ class HorizontalCandidateComponent :
         // idle row; tapping it appends the result only after the service revalidates the editor.
         val arithmeticOffer = if (panelPreedit.isEmpty() && !emailShown) service.currentArithmeticOffer() else null
         if (arithmeticOffer != null) {
-            finalTexts = arrayOf(arithmeticOffer.result)
-            finalIndices = intArrayOf(arithmeticCommittedIndex)
+            entries.replace(arrayOf(arithmeticOffer.result), intArrayOf(arithmeticCommittedIndex))
         }
         contextualUnitOffer = if (!emailShown && !t9EnglishActive() && local.isEmpty()) {
             service.contextualUnitOffer(panelPreedit)
         } else null
         contextualUnitOffer?.unit?.display?.let { unit ->
-            if (unit !in finalTexts) {
-                val position = minOf(1, finalTexts.size)
-                finalTexts = finalTexts.copyOfRange(0, position) + unit + finalTexts.copyOfRange(position, finalTexts.size)
-                finalIndices = finalIndices.copyOfRange(0, position) + contextualUnitIndex +
-                    finalIndices.copyOfRange(position, finalIndices.size)
-            }
+            if (unit !in entries.words) entries.insert(minOf(1, entries.words.size), unit, contextualUnitIndex)
         }
         if (!emailShown && !englishMode && !t9EnglishActive() &&
             !preeditHadCommittedPart && !PasswordFieldPolicy.isPassword(service.currentInputEditorInfo) &&
@@ -1698,37 +1639,23 @@ class HorizontalCandidateComponent :
             val digits = NineKeyLocalCandidates.code().takeIf {
                 NineKeyLocalCandidates.preedit() != null
             }
-            val face = KaomojiSuggestions.match(panelPreedit, digits, finalTexts)
-            if (face != null) {
-                val (withFace, withIndices) = KaomojiSuggestions.place(finalTexts, finalIndices, face)
-                finalTexts = withFace
-                finalIndices = withIndices
-            }
+            val face = KaomojiSuggestions.match(panelPreedit, digits, entries.words)
+            if (face != null) entries.replace(KaomojiSuggestions.place(entries.words, entries.ids, face))
         }
         // G13：刚上屏的词若与某个 emoji 有稳定关联，就在这一条候选的末尾补一枚建议 chip。
         // 只追加、绝不插队，所以中文/英文/预测候选的位次不变；已有 emoji chip 时整条不出。
         if (!emailShown && arithmeticOffer == null) {
-            val recommendation = recommendEmojiChip(finalTexts, finalIndices)
-            if (recommendation != null) {
-                finalTexts = finalTexts + recommendation
-                finalIndices = finalIndices + emojiRecommendIndex
+            recommendEmojiChip(entries.words, entries.ids)?.let {
+                entries.insert(entries.words.size, it, emojiRecommendIndex)
             }
         }
-        // v0.5.8：邮箱后缀行一页只显示 emailPageSize 个，但 total 仍报完整 8 个，展开箭头
-        // （engineTotal > stripCount）才会出现，展开窗也能拿到全部 8 个后缀。
         // Shortcuts, decoded sentences and auxiliary words can enter after engine filtering.
-        if (finalTexts.any(HiddenCandidates::isHidden)) {
-            val visible = HiddenCandidates.visible(finalTexts, finalIndices)
-            finalTexts = visible.texts
-            finalIndices = visible.nativeIndices
-        }
+        entries.removeHidden()
         if (panelPreedit.length >= 6 && !englishMode && !t9EnglishActive() && local.isEmpty() &&
             !emailShown && !preeditHadCommittedPart && arithmeticOffer == null &&
             !paging.deepActive && paging.stripPage == 0 && !passwordFieldNow()
         ) {
-            val ordered = StripPromotion.repeatBackups(panelPreedit, finalTexts, finalIndices)
-            finalTexts = ordered.first
-            finalIndices = ordered.second
+            entries.replace(StripPromotion.repeatBackups(panelPreedit, entries.words, entries.ids))
         }
         // Apply explicit positions last, after context, emoji and spell suggestions.
         // The dropdown mirrors this snapshot. Never reuse a native prefix ticket for
@@ -1737,17 +1664,15 @@ class HorizontalCandidateComponent :
             preeditHadCommittedPart || PasswordFieldPolicy.isPassword(service.currentInputEditorInfo)
         ) emptyList() else if (localShortcuts.isNotEmpty()) {
             // Side-column selection already restricted these to a specific pronunciation.
-            val visible = finalTexts.toHashSet()
+            val visible = entries.words.toHashSet()
             localShortcuts.filter { it.value in visible }
         } else userShortcuts.personal(ranking.phraseCode()).filterNot {
             it.value == committedWord || HiddenCandidates.isHidden(it.value)
         }
         if (personal.isNotEmpty()) {
-            val placed = org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex.place(
-                finalTexts, finalIndices, personal, if (localShortcuts.isEmpty()) PERSONAL_INDEX_BASE else null
-            )
-            finalTexts = placed.first
-            finalIndices = placed.second
+            entries.replace(org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex.place(
+                entries.words, entries.ids, personal, if (localShortcuts.isEmpty()) PERSONAL_INDEX_BASE else null
+            ))
         }
         if (englishMode && !t9EnglishActive() && !emailShown &&
             EnglishHabit.permitted(true, true, service.currentInputEditorInfo?.inputType)) {
@@ -1755,14 +1680,14 @@ class HorizontalCandidateComponent :
             val offers = EnglishContractions.offers(raw).filterNot {
                 HiddenCandidates.isHidden(it)
             }
-            if (offers.isNotEmpty() && finalTexts.firstOrNull()?.equals(raw, true) == true) {
-                val remaining = finalTexts.indices.drop(1).filter { j ->
-                    val candidate = finalTexts[j]
+            if (offers.isNotEmpty() && entries.words.firstOrNull()?.equals(raw, true) == true) {
+                val remaining = entries.words.indices.drop(1).filter { j ->
+                    val candidate = entries.words[j]
                     offers.none { it.equals(candidate, true) } &&
                         !(raw.equals("you", true) && candidate.lowercase() in setOf("youd", "youl", "youp"))
                 }
-                val expanded = arrayListOf(finalTexts.first())
-                val tickets = arrayListOf(finalIndices.first())
+                val expanded = arrayListOf(entries.words.first())
+                val tickets = arrayListOf(entries.ids.first())
                 for ((offset, word) in offers.withIndex()) {
                     val ticket = CONTRACTION_BASE - offset
                     expanded.add(word)
@@ -1770,52 +1695,46 @@ class HorizontalCandidateComponent :
                     ranking.auxChipTypes[ticket] = CandidateChipType.ENGLISH
                 }
                 for (j in remaining) {
-                    expanded.add(finalTexts[j])
-                    tickets.add(finalIndices[j])
+                    expanded.add(entries.words[j])
+                    tickets.add(entries.ids[j])
                 }
-                finalTexts = expanded.toTypedArray()
-                finalIndices = tickets.toIntArray()
+                entries.replace(expanded.toTypedArray(), tickets.toIntArray())
             }
         }
         if (panelPreedit.isNotEmpty() && !englishMode && !t9EnglishActive() && local.isEmpty() &&
             NineKeyLocalCandidates.preedit() == null && !preeditHadCommittedPart && !emailShown &&
             personal.isEmpty() && explicitPin == null && userFirst == null &&
             placeholder == null && !passwordFieldNow() && paging.stripPage == 0 && !paging.deepActive) {
-            finalTexts = finalTexts.copyOf()
-            finalIndices = finalIndices.copyOf()
+            entries.detach()
             val visible = if (layoutManager.findFirstVisibleItemPosition() == 0)
                 layoutManager.findLastCompletelyVisibleItemPosition() + 1 else 0
-            stableStrip.apply(panelPreedit, engineBaseTexts, finalTexts, finalIndices, visible, trustedHead)
+            stableStrip.apply(panelPreedit, engineBaseTexts, entries.words, entries.ids, visible, trustedHead)
             ReadingPresentation.preferMatchingPrefixes(
-                panelPreedit, finalTexts, finalIndices, RemainderCandidateFilter::pinyinOf, ::isFavorite,
-                (GENERATED_SENTENCE_INDEX_BASE - MAX_SENTENCE_CHIPS + 1)..GENERATED_SENTENCE_INDEX_BASE, verified
+                panelPreedit, entries.words, entries.ids, RemainderCandidateFilter::pinyinOf, ::isFavorite,
+                generatedIndices, verified
             )
-            fullBackup?.let { ReadingPresentation.reserveBackup(it, finalTexts, finalIndices, ::isFavorite) }
-            if (panelPreedit.length == 1 && panelPreedit[0] in 'a'..'z' && finalTexts.size > 3 &&
-                !SingleSyllableChars.hasReading(panelPreedit) && !isFavorite(finalTexts[2])
+            fullBackup?.let { ReadingPresentation.reserveBackup(it, entries.words, entries.ids, ::isFavorite) }
+            if (panelPreedit.length == 1 && panelPreedit[0] in 'a'..'z' && entries.words.size > 3 &&
+                SingleSyllableChars.exactCharactersIfReady(panelPreedit)?.isEmpty() == true && !isFavorite(entries.words[2])
             ) {
-                val pool = finalTexts.take(12)
+                val pool = entries.words.take(12)
                 val balanced = org.fcitx.fcitx5.android.input.candidates.CommonReadings.current.balancePrefix(pool)
                 if (balanced !== pool) {
                     val from = pool.indexOf(balanced[2])
-                    val ticket = finalIndices[from]
-                    finalTexts.copyInto(finalTexts, 3, 2, from)
-                    finalIndices.copyInto(finalIndices, 3, 2, from)
-                    finalTexts[2] = balanced[2]
-                    finalIndices[2] = ticket
+                    val ticket = entries.ids[from]
+                    entries.words.copyInto(entries.words, 3, 2, from)
+                    entries.ids.copyInto(entries.ids, 3, 2, from)
+                    entries.words[2] = balanced[2]
+                    entries.ids[2] = ticket
                 }
             }
         } else stableStrip.reset()
         val trackSegment = !englishMode && !emailShown && !t9EnglishActive() && !passwordFieldNow() &&
             NineKeyLocalCandidates.preedit() == null && panelPreedit.isNotBlank()
         if (!trackSegment) continuation.clear()
-        else if (preeditHadCommittedPart && finalTexts.isNotEmpty() && !isFavorite(finalTexts[0])) {
-            val pos = continuation.match(panelPreedit, finalTexts, finalIndices)
-            if (pos > 0) {
-                val moved = StripPromotion.move(finalTexts, finalIndices, pos, 0)
-                finalTexts = moved.first
-                finalIndices = moved.second
-            }
+        else if (preeditHadCommittedPart && entries.words.isNotEmpty() && !isFavorite(entries.words[0])) {
+            val pos = continuation.match(panelPreedit, entries.words, entries.ids)
+            if (pos > 0) entries.promote(pos, 0)
         }
         val singleInitial = panelPreedit.singleOrNull()?.takeIf {
             it in 'a'..'z' && !englishMode && !t9EnglishActive() && local.isEmpty() &&
@@ -1824,54 +1743,48 @@ class HorizontalCandidateComponent :
                 (it !in "iuv" || (personal.isEmpty() && userFirst == null))
         }
         if (singleInitial != null) {
-            val filled = InitialCandidateStrip.fill(singleInitial, finalTexts, finalIndices,
-                INITIAL_INDEX_BASE) { HiddenCandidates.isHidden(it) }
-            finalTexts = filled.first
-            finalIndices = filled.second
+            entries.replace(InitialCandidateStrip.fill(singleInitial, entries.words, entries.ids,
+                INITIAL_INDEX_BASE, HiddenCandidates::isHidden))
         }
         if (local.isEmpty() && !englishMode && !t9EnglishActive() && !emailShown &&
             arithmeticOffer == null && !preeditHadCommittedPart && paging.stripPage == 0 && personal.isEmpty() &&
             explicitPin == null && !passwordFieldNow() && PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) {
-            val move = UserCandidateRanker.get(context).sharedMove(finalTexts.asList(), ranking.phraseCode())
+            val move = UserCandidateRanker.get(context).sharedMove(entries.words.asList(), ranking.phraseCode())
             if (move != null) {
                 val (from, requested) = move
-                val to = if (requested == 0 && finalTexts[from].length == 1 &&
-                    finalTexts.first() in verified && finalTexts.first().startsWith(finalTexts[from]) &&
-                    !SingleSyllableChars.hasReading(panelPreedit)) 1 else requested
-                val promoted = StripPromotion.move(finalTexts, finalIndices, from, to)
-                finalTexts = promoted.first
-                finalIndices = promoted.second
+                val to = if (requested == 0 && entries.words[from].length == 1 &&
+                    entries.words.first() in verified && entries.words.first().startsWith(entries.words[from]) &&
+                    SingleSyllableChars.exactCharactersIfReady(panelPreedit)?.isEmpty() == true) 1 else requested
+                entries.promote(from, to)
             }
         }
         if (local.isEmpty() && !englishMode && !preeditHadCommittedPart && personal.isEmpty() &&
             promotedPhrase == null && !emailShown && !t9EnglishActive() &&
-            (finalIndices.firstOrNull() ?: 0) in (auxIndexBase - 999)..auxIndexBase)
-            ReadingPresentation.deferOverlongGuess(panelPreedit, finalTexts, finalIndices, ::isFavorite,
+            (entries.ids.firstOrNull() ?: 0) in (auxIndexBase - 999)..auxIndexBase)
+            ReadingPresentation.deferOverlongGuess(panelPreedit, entries.words, entries.ids, ::isFavorite,
                 SingleSyllableChars::exactCharactersIfReady)
         if (!emailShown && !preeditHadCommittedPart && !passwordFieldNow()) {
             val key = pinCode()
             val first = frame.lookups.pins(key).firstOrNull()
             if (first != null && !HiddenCandidates.isHidden(first) &&
-                finalTexts.firstOrNull() != first) {
+                entries.words.firstOrNull() != first) {
                 val fallback = if (NineKeyLocalCandidates.code() != null) -1 else PERSONAL_INDEX_BASE
-                val promoted = CandidateMenuPolicy.promote(finalTexts, finalIndices, first, fallback)
-                finalTexts = promoted.first
-                finalIndices = promoted.second
+                entries.replace(CandidateMenuPolicy.promote(entries.words, entries.ids, first, fallback))
             }
         }
         val literalInput = trackSegment && !preeditHadCommittedPart && placeholder == null
         val whole = literalInput && SingleSyllableChars.preferLiteralReading(panelPreedit)
         // Shared eligibility keeps partial selections, user choices and deep pages
         // out of the automatic full-reading passes.
-        val rankLiteral = literalInput && !whole && local.isEmpty() && !paging.deepActive &&
+        val canCheckSegments = trackSegment && placeholder == null && local.isEmpty() && !paging.deepActive &&
             personal.isEmpty() && userFirst == null && explicitPin == null
+        val rankLiteral = canCheckSegments && !preeditHadCommittedPart && !whole
         val rankFirstPage = rankLiteral && paging.stripPage == 0
-        val generated = (GENERATED_SENTENCE_INDEX_BASE - MAX_SENTENCE_CHIPS + 1)..GENERATED_SENTENCE_INDEX_BASE
         val firstReading = if (whole) panelPreedit else if (literalInput && verified.isNotEmpty())
             org.fcitx.fcitx5.android.input.candidates.CommonReadings.current
                 .readingOf(verified.first(), panelPreedit)?.substringBefore(' ') else null
         if (firstReading != null) {
-            val literal = ReadingPresentation.literalSyllable(panelPreedit, finalTexts, finalIndices, verified,
+            val literal = ReadingPresentation.literalSyllable(panelPreedit, entries.words, entries.ids, verified,
                 SingleSyllableChars.exactCharactersIfReady(firstReading).orEmpty(), whole,
                 { word, ticket ->
                     word == explicitPin || isFavorite(word) || personal.any { it.value == word } ||
@@ -1880,434 +1793,89 @@ class HorizontalCandidateComponent :
                     if (frame.full?.pinyinOf(word)?.replace("'", "") == panelPreedit)
                         panelPreedit else null
                 })
-            finalTexts = literal.first
-            finalIndices = literal.second
+            entries.replace(literal)
         }
         // Stability and prefix passes may have restored a stale shorter native head.
         // Reuse the original ticket for an existing word so taps consume the right input.
         if (rankFirstPage) {
             // Full readings of any length can outrank a single native prefix.
-            val shortExact = if (panelPreedit.length >= 4 && finalTexts.firstOrNull()?.length == 1)
+            val shortExact = if (panelPreedit.length >= 4 && entries.words.firstOrNull()?.length == 1)
                 verified.firstOrNull { it.length >= 2 && !HiddenCandidates.isHidden(it) } else null
             (wholePhrase ?: shortExact)?.let { phrase ->
-                val head = finalTexts.firstOrNull()
+                val head = entries.words.firstOrNull()
                 val wrongInitials = head != null && matchingInitials.isNotEmpty() &&
                     head.length == phrase.length && head !in matchingInitials &&
                     (RemainderCandidateFilter.initialsMismatch(head, ranking.phraseCode().replace("'", "").replace(" ", "")) ||
                         (phrase in matchingInitials && frame.full?.pinyinOf(head) == null))
-                val compound = head != null && finalIndices.firstOrNull()?.let { it >= 0 } == true &&
-                    ExactPhrasePromotion.preferCompound(head, phrase, finalTexts, verified) { word ->
+                val compound = head != null && entries.ids.firstOrNull()?.let { it >= 0 } == true &&
+                    ExactPhrasePromotion.preferCompound(head, phrase, entries.words, verified) { word ->
                         frame.full?.pinyinOf(word) != null
                     }
                 if ((head == null || ((head.length < phrase.length || wrongInitials || compound) && !isFavorite(head))) &&
-                    finalIndices.firstOrNull() !in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE) {
-                    val promoted = ExactPhrasePromotion.promote(finalTexts, finalIndices, phrase, PHRASE_INDEX_BASE)
-                    finalTexts = promoted.first
-                    finalIndices = promoted.second
+                    entries.ids.firstOrNull() !in learnedIndices) {
+                    entries.replace(ExactPhrasePromotion.promote(entries.words, entries.ids, phrase, PHRASE_INDEX_BASE))
                 }
             }
             val full = frame.full
-            val ticket = finalIndices.firstOrNull()
+            val ticket = entries.ids.firstOrNull()
             if (full != null && ticket != null && promotedPhrase == null &&
-                ticket !in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE &&
+                ticket !in learnedIndices &&
                 ranking.auxChipTypes[ticket] != CandidateChipType.CONTACT &&
-                finalTexts.first() != trustedHead && !isFavorite(finalTexts.first())) {
-                val ranked = FullSpellingOrder.apply(panelPreedit, finalTexts, finalIndices, verified,
-                    frame.lookups::words, HiddenCandidates::isHidden)
-                finalTexts = ranked.first
-                finalIndices = ranked.second
+                entries.words.first() != trustedHead && !isFavorite(entries.words.first())) {
+                entries.replace(FullSpellingOrder.apply(panelPreedit, entries.words, entries.ids, verified,
+                    frame.lookups::words, HiddenCandidates::isHidden))
             }
         }
         // Recheck after stable prefix restoration, even when the exact leader is already correct.
-        if (rankFirstPage) {
-            val order = org.fcitx.fcitx5.android.input.candidates.CandidateQuality.order(
-                finalTexts.asList(), verified, { finalIndices[it] in generated },
-                { finalIndices[it] >= 0 || finalIndices[it] in nativeAlternativeIndices },
-                { isFavorite(finalTexts[it]) || ranking.auxChipTypes[finalIndices[it]] == CandidateChipType.CONTACT })
-            if (order != null) {
-                finalTexts = Array(order.size) { finalTexts[order[it]] }
-                finalIndices = IntArray(order.size) { finalIndices[order[it]] }
+        val quality = if (rankLiteral || (canCheckSegments && panelPreedit.length in 3..48 &&
+                (preeditHadCommittedPart || entries.words.firstOrNull()?.length == 3) && entries.words.size > 2)) {
+            StripReadingQuality(panelPreedit, verified, favorites, ranking.auxChipTypes, frame.full).also {
+                it.rank(entries, rankLiteral, rankFirstPage, preeditHadCommittedPart,
+                    publication.code, queries::sentenceScores)
+                if (rankLiteral) it.checkBackups(entries, mixedTail, mixedWord, mixedReading, mixedPenultimate)
             }
+        } else null
+        qualityCode = panelPreedit
+        gridQuality = quality?.reject
+        gridDefer = quality?.defer
+        var segmentWeak = quality?.weakSegment
 
-        }
-        gridQuality = null
-        gridDefer = null
-        var segmentWeak: ((String) -> Boolean)? = null
-        var staleReading: ((String) -> Boolean)? = null
-        if (rankLiteral && panelPreedit.length in 9..48 &&
-            panelPreedit.last() in "ng" && panelPreedit.all { it in 'a'..'z' } && finalTexts.size > 1) {
-            val guard = LongReadingGuard(panelPreedit, RemainderCandidateFilter::pinyinOf,
-                SingleSyllableChars::exactCharactersIfReady)
-            val pins = favorites
-            val protectedWords = verified.toSet() + pins
-            val keep = guard.order(finalTexts.asList(), { i ->
-                finalIndices[i] >= 0 && finalTexts[i] !in protectedWords && !isFavorite(finalTexts[i])
-            }, { it in verified || RemainderCandidateFilter.pinyinOf(it) == panelPreedit }, lastRenderedStripCode)
-            if (keep != null) {
-                finalTexts = Array(keep.size) { finalTexts[keep[it]] }
-                finalIndices = IntArray(keep.size) { finalIndices[keep[it]] }
-            }
-            val best = finalTexts.firstOrNull()
-            if (keep != null || (best != null && best.length >= 4 &&
-                (best in verified || RemainderCandidateFilter.pinyinOf(best) == panelPreedit))) {
-                staleReading = { word -> word !in protectedWords && guard.stale(word) }
-            }
-        }
-        if (trackSegment && placeholder == null && local.isEmpty() && !paging.deepActive &&
-            panelPreedit.length in 3..48 && panelPreedit.all { it in 'a'..'z' } &&
-            (preeditHadCommittedPart || finalTexts.firstOrNull()?.length == 3) &&
-            personal.isEmpty() && userFirst == null && explicitPin == null && finalTexts.size > 2) {
-            val lookup = frame.full?.readyWordLookup()
-            if (lookup != null) {
-                val boundary = org.fcitx.fcitx5.android.input.candidates.CompositionQuality(
-                    finalTexts.first(), false, verified, lookup)
-                val pins = favorites
-                val full = frame.full
-                val code = panelPreedit
-                val motion = finalTexts.first().let { it.length == 3 && it[0] in "去来回到" &&
-                    code.length >= 6 && code.any { letter -> letter in "aeiouv" } && lookup(it.substring(1)) }
-                val winner = finalTexts.first()
-                val endings = if (winner.length in 3..16 && code.length > winner.length &&
-                    code.length >= 5 && code.any { it in "aeiouv" }) {
-                    val last = winner.last().toString()
-                    (minOf(6, code.length - winner.length + 1) downTo 1).firstNotNullOfOrNull { size ->
-                        SingleSyllableChars.exactCharactersIfReady(code.takeLast(size))?.takeIf { last in it }
-                    }.orEmpty()
-                } else emptyList()
-                fun weak(text: String): Boolean {
-                    if (text in pins || text in verified) return false
-                    if (boundary.weakSegment(text) || boundary.weakCompletion(text, endings)) return true
-                    if (!motion || text.length != 2 || !lookup(text)) return false
-                    val spelling = full?.pinyinOf(text)?.replace("'", "") ?: return false
-                    return !code.startsWith(spelling)
-                }
-                qualityCode = code
-                gridDefer = ::weak
-                if (preeditHadCommittedPart || motion) segmentWeak = ::weak
-                val order = org.fcitx.fcitx5.android.input.candidates.BackupPriority.order(
-                    finalTexts.size, { i -> i > 0 && (finalIndices[i] >= 0 ||
-                        finalIndices[i] in nativeAlternativeIndices || isCommonIndex(finalIndices[i])) &&
-                        finalTexts[i] !in pins && ranking.auxChipTypes[finalIndices[i]] != CandidateChipType.CONTACT }
-                ) { weak(finalTexts[it]) }
-                if (order != null) {
-                    finalTexts = Array(order.size) { finalTexts[order[it]] }
-                    finalIndices = IntArray(order.size) { finalIndices[order[it]] }
-                }
-            }
-        }
-        if (rankLiteral && panelPreedit.length in 3..48 && panelPreedit.all { it in 'a'..'z' }) {
-            val head = finalTexts.firstOrNull().orEmpty()
-            val initials = panelPreedit.length in 3..8 && head.length == panelPreedit.length &&
-                panelPreedit.none { it in "aeiouv" } && verified.isEmpty()
-            val known = frame.full?.readyWordLookup()
-            if (known != null && (head.length in 3..32 || head.length == 2 && head[0] == head[1]) && head.all { it in '㐀'..'鿿' } &&
-                (initials || head in verified || head.length >= 4)) {
-                val quality = org.fcitx.fcitx5.android.input.candidates.CompositionQuality(
-                    head, initials, verified, known)
-                val kept = quality.indices(finalTexts.asList()) { i ->
-                    val id = finalIndices[i]
-                    (id >= 0 || id in generated || id in nativeAlternativeIndices) && !isFavorite(finalTexts[i])
-                }
-                if (kept != null) {
-                    finalTexts = Array(kept.size) { finalTexts[kept[it]] }
-                    finalIndices = IntArray(kept.size) { finalIndices[kept[it]] }
-                }
-                // Keep pins, learned entries, contacts, actions and the current winner fixed.
-                val pinned = favorites
-                fun movable(i: Int): Boolean {
-                    val id = finalIndices[i]
-                    return i > 0 && (id >= 0 || id in generated || id in nativeAlternativeIndices || isCommonIndex(id)) &&
-                        finalTexts[i] !in pinned && !isFavorite(finalTexts[i]) && ranking.auxChipTypes[id] != CandidateChipType.CONTACT
-                }
-                val initialCode = panelPreedit.takeIf { initials && ('n' in it || 'l' in it) }
-                val typedCode = panelPreedit
-                val ending = if (head.length >= 4 && typedCode.length >= 9 && !initials)
-                    org.fcitx.fcitx5.android.input.candidates.CommonReadings.current.continuation(typedCode)
-                        ?.takeIf { it.word == head }?.let {
-                            ReadingBoundary(head, it.reading.split(' '), SingleSyllableChars::exactCharactersIfReady,
-                                verified.toSet() + head) { w ->
-                                known(w) || org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(w)
-                            }
-                        } else null
-                fun deferBackup(word: String): Boolean = quality.defer(word) ||
-                    ending?.shortenedEnding(word, typedCode) == true ||
-                    (initialCode != null && ReadingBoundary.initialConflict(initialCode, head, word,
-                        conflicts = SingleSyllableChars::conflictingInitial))
-                val prioritized = org.fcitx.fcitx5.android.input.candidates.BackupPriority.order(
-                    finalTexts.size, ::movable
-                ) { deferBackup(finalTexts[it]) }
-                if (prioritized != null) {
-                    finalTexts = Array(prioritized.size) { finalTexts[prioritized[it]] }
-                    finalIndices = IntArray(prioritized.size) { finalIndices[prioritized[it]] }
-                }
-                for (slot in 1..2) {
-                    val from = quality.prefixSlot(finalTexts.asList(), slot) { i ->
-                        finalIndices[i] >= 0 && !isFavorite(finalTexts[i])
-                    } ?: continue
-                    val promoted = StripPromotion.move(finalTexts, finalIndices, from, slot)
-                    finalTexts = promoted.first
-                    finalIndices = promoted.second
-                }
-                if (head.length in 4..16 && paging.stripPage == 0) {
-                    fun comparable(i: Int): Boolean {
-                        val id = finalIndices[i]
-                        return i > 0 && finalTexts[i].length == head.length &&
-                            (id >= 0 || id in generated || id in nativeAlternativeIndices) &&
-                            finalTexts[i] !in verified && !isFavorite(finalTexts[i]) &&
-                            !quality.speculativeInitial(finalTexts[i]) && !quality.weakSplice(finalTexts[i])
-                    }
-                    val pool = (1 until minOf(finalTexts.size, 24)).asSequence()
-                        .filter(::comparable).map { finalTexts[it] }.distinct().take(12).toList()
-                    val scores = queries.sentenceScores(panelPreedit, pool)
-                    val order = org.fcitx.fcitx5.android.input.candidates.sentence.SentenceBackupOrder.order(
-                        finalTexts.asList(), scores, ::comparable)
-                    if (order != null) {
-                        finalTexts = Array(order.size) { finalTexts[order[it]] }
-                        finalIndices = IntArray(order.size) { finalIndices[order[it]] }
-                    }
-                }
-                qualityCode = panelPreedit
-                val retained = finalTexts.toHashSet()
-                gridQuality = { word -> word !in retained && quality.reject(word) }
-                val protected = finalTexts.indices.filterNot(::movable).mapTo(mutableSetOf()) { finalTexts[it] }
-                val earlier = gridDefer
-                gridDefer = { word -> word !in protected && word !in pinned &&
-                    (earlier?.invoke(word) == true || deferBackup(word)) }
-            }
-        }
-        staleReading?.let { stale ->
-            val previous = gridQuality
-            val retained = finalTexts.toHashSet()
-            qualityCode = panelPreedit
-            gridQuality = { word -> word !in retained && (stale(word) || previous?.invoke(word) == true) }
-        }
-        if (literalInput && local.isEmpty() && !whole && !paging.deepActive &&
-            panelPreedit.length in 5..39 && panelPreedit.all { it in 'a'..'z' } &&
-            personal.isEmpty() && userFirst == null && explicitPin == null && finalTexts.isNotEmpty()) {
-            val db = org.fcitx.fcitx5.android.input.candidates.CommonReadings.current
-            val exact = db.exactWords(panelPreedit)
-            val continuation = db.continuation(panelPreedit)?.takeIf { it.word in finalTexts }
-            val syllables = exact.firstOrNull()?.let { db.readingOf(it, panelPreedit) }?.split(' ')
-                ?: continuation?.takeIf { panelPreedit.length >= it.lastStart &&
-                    it.reading.replace(" ", "").startsWith(panelPreedit) }?.reading?.split(' ').orEmpty()
-            val shared = if (continuation == null && exact.isEmpty()) db.sharedEndings(panelPreedit) else emptyList()
-            val suggestion = continuation?.word ?: mixedTail?.takeIf { it in finalTexts }
-            val mixedRunner = mixedWord?.takeIf { it == finalTexts.getOrNull(1) }
-            if (suggestion != null || syllables.size >= 3 || shared.isNotEmpty() || mixedRunner != null) {
-                val pins = favorites
-                val preserve = pins + exact + verified
-                val lead = finalTexts.first()
-                val tags = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
-                val known = frame.full?.readyWordLookup()
-                val probe = ReadingBoundary(suggestion, syllables, SingleSyllableChars::exactCharactersIfReady, preserve)
-                val weakShared = known != null && shared.isNotEmpty() &&
-                    ReadingBoundary.weakLead(lead, shared, { tags.posOf(it) == "a" }, { tags.has(it) || known(it) })
-                if (known != null && lead !in preserve && !isFavorite(lead) && finalTexts.size > 1 &&
-                    finalIndices.first() !in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE &&
-                    ranking.auxChipTypes[finalIndices.first()] != CandidateChipType.CONTACT &&
-                    (weakShared ||
-                        (mixedRunner != null && mixedReading != null && !known(lead) && !tags.has(lead) &&
-                            (ReadingBoundary.mismatchedMixedEdge(panelPreedit, lead, mixedRunner, mixedReading,
-                                SingleSyllableChars::exactCharactersIfReady) ||
-                                ReadingBoundary.initialConflict(panelPreedit, mixedRunner, lead, mixedReading,
-                                    SingleSyllableChars::conflictingInitial)) &&
-                            !org.fcitx.fcitx5.android.input.candidates.CandidateQuality.supported(lead)) ||
-                        (mixedTail != null && suggestion == mixedTail &&
-                            ((probe.redundantTail(lead) && !known(lead) && !tags.has(lead)) ||
-                                ReadingBoundary.weakMixedLead(lead, mixedTail, { tags.has(it) || known(it) },
-                                    org.fcitx.fcitx5.android.input.candidates.CandidateQuality::supported,
-                                    mixedPenultimate, SingleSyllableChars::exactCharactersIfReady))) ||
-                        (suggestion != null && lead.length == 4 && tags.posOf(lead.take(2)) == "a" &&
-                            !known(lead) && probe.conflicts(lead)))) {
-                    var end = 0
-                    while (end < finalTexts.lastIndex) {
-                        val next = finalTexts[end + 1]
-                        if (next in pins || isFavorite(next) || (next !in shared && next != suggestion && next != mixedRunner)) break
-                        end++
-                    }
-                    // Retain the literal ticket behind the leading choices, without moving pins.
-                    if (weakShared && end > 0) {
-                        while (end < minOf(5, finalTexts.lastIndex) && finalIndices[end + 1] >= 0 &&
-                            finalTexts[end + 1] !in pins && !isFavorite(finalTexts[end + 1])) end++
-                    }
-                    if (end > 0) {
-                        val ticket = finalIndices.first()
-                        finalTexts.copyInto(finalTexts, 0, 1, end + 1)
-                        finalIndices.copyInto(finalIndices, 0, 1, end + 1)
-                        finalTexts[end] = lead
-                        finalIndices[end] = ticket
-                    }
-                }
-                val head = finalTexts.first()
-                val stem = if (weakShared && head in shared) lead.take(2) else null
-                val tails = if (head in exact && head.length == 4 && syllables.size == 4)
-                    db.exactWords(syllables[2] + syllables[3]) else emptyList()
-                val indexedHead = head.takeIf { known != null && tails.isNotEmpty() && it.takeLast(2) in tails }
-                val fence = ReadingBoundary(suggestion, syllables, SingleSyllableChars::exactCharactersIfReady,
-                    preserve + head, stem, indexedHead) { word ->
-                    word in tails || tags.has(word) || known?.invoke(word) == true
-                }
-                val kept = finalTexts.indices.filter { i ->
-                    val id = finalIndices[i]
-                    val auxiliary = id in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE ||
-                        ranking.auxChipTypes[id] == CandidateChipType.CONTACT
-                    auxiliary || isFavorite(finalTexts[i]) || !fence.conflicts(finalTexts[i])
-                }
-                if (kept.size < finalTexts.size) {
-                    finalTexts = Array(kept.size) { finalTexts[kept[it]] }
-                    finalIndices = IntArray(kept.size) { finalIndices[kept[it]] }
-                }
-                val prior = gridQuality
-                qualityCode = panelPreedit
-                gridQuality = { word -> fence.conflicts(word) || prior?.invoke(word) == true }
-            }
-        }
-        // A credible two-character word is a better backup than a novel pairing of
-        // two independently plausible characters. Preserve all tickets and pin slots.
-        if (literalInput && !whole && !paging.deepActive && local.isEmpty() &&
-            panelPreedit.length in 4..12 && panelPreedit.all { it in 'a'..'z' } &&
-            finalTexts.firstOrNull()?.length == 2 && personal.isEmpty() && userFirst == null &&
-            explicitPin == null && finalTexts.size >= 3) {
-            val tags = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
-            val known = frame.full?.readyWordLookup()
-            val model = org.fcitx.fcitx5.android.data.lm.WordBigramProvider.get()?.takeIf { it.isLoaded }
-            if (known != null && (tags.has(finalTexts[0]) || finalTexts[0] in verified)) {
-                val order = org.fcitx.fcitx5.android.input.candidates.BackupPriority.order(
-                    minOf(24, finalTexts.size),
-                    { i -> i > 0 && finalIndices[i] >= 0 && !isFavorite(finalTexts[i]) }
-                ) { i ->
-                    val w = finalTexts[i]
-                    i > 0 && w.length == 2 && w[0] != w[1] && w.all { it in '㐀'..'鿿' } &&
-                        w !in verified && !tags.has(w) && !known(w) &&
-                        (model?.bigram(w.take(1), w.takeLast(1)) ?: 0f) >= 0f
-                }
-                if (order != null) {
-                    finalTexts = Array(finalTexts.size) { finalTexts[order.getOrNull(it) ?: it] }
-                    finalIndices = IntArray(finalIndices.size) { finalIndices[order.getOrNull(it) ?: it] }
-                }
-            }
-        }
-        var questionActive = false
+        // Only request corrections when eligible. Passing false also cancels an older query.
+        fun newCorrections() = StripCorrections(panelPreedit, verified, favorites, ranking.auxChipTypes,
+            frame.full, frame.lookups, promotedPhrase).also { it.defer = gridDefer }
+        var corrections: StripCorrections? = null
         if (literalInput && !whole && local.isEmpty() && !paging.deepActive && personal.isEmpty() &&
-            finalTexts.isNotEmpty() &&
-            panelPreedit.length in 5..26 && (panelPreedit.first() in "znsmgch" || "wanyi" in panelPreedit) &&
+            entries.words.isNotEmpty() && panelPreedit.length in 5..26 &&
+            (panelPreedit.first() in "znsmgch" || "wanyi" in panelPreedit) &&
             !passwordFieldNow() && queries.sentenceDecodeEnabled()) {
-            val full = frame.full
-            val known = full?.readyWordLookup()
-            val tags = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
-            if (known != null) {
-                val grammar = org.fcitx.fcitx5.android.input.candidates.QuestionReadings
-                fun words(key: String) = frame.lookups.words(key)
-                val reading = grammar.completedMeasure(panelPreedit, finalTexts.first(), ::words)
-                    ?: grammar.conversion(panelPreedit, ::words, tags::posOf)
-                    ?: grammar.analyze(panelPreedit, CorrectionPolicy.read(context).near, ::words,
-                        known, tags::posOf, NeighborCorrection::adjacent)
-                val choice = reading?.let { if (it.alternative?.let(HiddenCandidates::isHidden) == true)
-                    it.copy(alternative = null) else it }
-                if (choice != null && !HiddenCandidates.isHidden(choice.word)) {
-                    val protected = favorites.toMutableSet()
-                    for (i in finalTexts.indices) {
-                        val id = finalIndices[i]
-                        if (id <= PERSONAL_INDEX_BASE ||
-                            id in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE ||
-                            ranking.auxChipTypes[id] == CandidateChipType.CONTACT || isFavorite(finalTexts[i]))
-                            protected.add(finalTexts[i])
-                    }
-                    if (choice.canOrder(finalTexts.first(), finalTexts.first() in protected, promotedPhrase, verified)) {
-                        fun weak(w: String) = choice.weak(w) && w !in protected && !known(w) && !tags.has(w)
-                        val ranked = choice.rank(finalTexts, finalIndices, QUESTION_INDEX_BASE, ::weak)
-                        finalTexts = ranked.first
-                        finalIndices = ranked.second
-                        questionActive = true
-                        val previous = gridDefer
-                        qualityCode = panelPreedit
-                        gridDefer = { w -> w != choice.word && w != choice.alternative &&
-                            w !in protected && (weak(w) || previous?.invoke(w) == true) }
-                    }
-                }
-            }
+            corrections = newCorrections()
+            corrections.question(entries) { CorrectionPolicy.read(context).near }
         }
-        // Look up the entire spelling even when the native page has a prefix
-        // or a low-quality sentence. Never replace a selection or a pinned word.
-        val suggestions = queries.corrections(panelPreedit, trackSegment && !preeditHadCommittedPart &&
-            !questionActive && !whole && local.isEmpty() && !paging.deepActive &&
-            personal.isEmpty() && userFirst == null && explicitPin == null && promotedPhrase == null)
-        if (suggestions.isNotEmpty() && finalTexts.isNotEmpty()) {
-            val head = finalTexts.first()
-            val ticket = finalIndices.first()
-            val full = frame.full
-            val known = full?.readyWordLookup()
-            val protected = verified.isNotEmpty() || head in matchingInitials || head == trustedHead ||
-                isFavorite(head) || ticket <= PERSONAL_INDEX_BASE ||
-                ticket in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE ||
-                ranking.auxChipTypes[ticket] == CandidateChipType.CONTACT ||
-                frame.lookups.words(panelPreedit).isNotEmpty() ||
-                (head.length > 1 && RemainderCandidateFilter.pinyinOf(head) == panelPreedit &&
-                    (known?.invoke(head) == true || org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(head)))
-            val hits = suggestions.filterNot { HiddenCandidates.isHidden(it.word) || isFavorite(it.word) }
-            val pick = hits.firstOrNull()
-            if (pick != null && (!protected || pick.strong || panelPreedit.length >= 4)) {
-                val position = when {
-                    placeholder != null -> 0
-                    pick.abbreviated && panelPreedit.length in 4..5 && verified.isEmpty() &&
-                        panelPreedit.none { it in "aeiouv" } && pick.edits == 1 -> 1
-                    protected -> minOf(3, finalTexts.size)
-                    pick.strong -> 0
-                    panelPreedit.length >= 6 -> 1
-                    else -> minOf(3, finalTexts.size)
-                }
-                val items = finalTexts.indices.filter { finalIndices[it] != NineKeyLocalCandidates.PLACEHOLDER_INDEX }
-                    .map { finalTexts[it] to finalIndices[it] }.toMutableList()
-                val count = if (protected && panelPreedit.length > 4 || pick.strong) 1 else 2
-                for ((slot, hit) in hits.take(count).withIndex()) {
-                    val at = minOf(position + slot, items.size)
-                    val old = items.indexOfFirst { it.first == hit.word }
-                    if (old in 0..at || (old >= 0 && (finalIndices[old] <= PERSONAL_INDEX_BASE ||
-                        ranking.auxChipTypes[finalIndices[old]] == CandidateChipType.CONTACT))) continue
-                    val entry = if (old >= 0) items.removeAt(old) else hit.word to (ADAPTIVE_INDEX_BASE - slot)
-                    items.add(at, entry)
-                    questionActive = true
-                }
-                if (pick.strong && items.firstOrNull()?.first == pick.word && !protected) {
-                    val previous = gridDefer
-                    val retained = hits.mapTo(mutableSetOf()) { it.word }
-                    items.filter { (word, id) ->
-                        isFavorite(word) || id <= PERSONAL_INDEX_BASE ||
-                            id in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE ||
-                            ranking.auxChipTypes[id] == CandidateChipType.CONTACT
-                    }.forEach { retained.add(it.first) }
-                    val tags = org.fcitx.fcitx5.android.data.ranking.JiebaPos.current
-                    fun weak(word: String) = word !in retained && word.length >= pick.word.length &&
-                        word.all { it in '㐀'..'鿿' } && known?.invoke(word) == false && !tags.has(word)
-                    val later = items.filter { weak(it.first) }
-                    if (later.isNotEmpty()) {
-                        items.removeAll(later.toSet())
-                        items.addAll(later)
-                    }
-                    qualityCode = panelPreedit
-                    gridDefer = { word -> word !in retained && (weak(word) || previous?.invoke(word) == true) }
-                }
-                finalTexts = Array(items.size) { items[it].first }
-                finalIndices = IntArray(items.size) { items[it].second }
-            }
+        val suggestions = queries.corrections(panelPreedit, trackSegment && !doublePinyin &&
+            arithmeticOffer == null && !preeditHadCommittedPart && corrections?.active != true &&
+            !whole && local.isEmpty() && !paging.deepActive && personal.isEmpty() && userFirst == null && explicitPin == null)
+        if (suggestions.isNotEmpty()) {
+            if (corrections == null) corrections = newCorrections()
+            corrections.apply(entries, suggestions, rankFirstPage, matchingInitials, trustedHead)
         }
+        var questionActive = corrections?.active == true
+        if (corrections != null) gridDefer = corrections.defer
         // A duplicated keystroke can also produce a native fragment plus an echo of
         // its last character. Discard only that unverified echo, never a real reduplication.
-        val echoLeader = finalTexts.firstOrNull()
+        val echoLeader = entries.words.firstOrNull()
         if (echoLeader != null && echoLeader.length >= 2 && local.isEmpty() && panelPreedit.length in 5..32 &&
             !englishMode && !preeditHadCommittedPart && !paging.deepActive &&
             panelPreedit.indices.any { it > 0 && panelPreedit[it] == panelPreedit[it - 1] }) {
             val leader = echoLeader
             val echo = leader + leader.last()
-            val index = finalTexts.indexOf(echo)
-            if (index > 0 && finalIndices[index] >= 0 && echo !in verified && !isFavorite(echo) &&
+            val index = entries.words.indexOf(echo)
+            if (index > 0 && entries.ids[index] >= 0 && echo !in verified && !isFavorite(echo) &&
                 echo != userFirst && echo != explicitPin && echo != promotedPhrase &&
                 !org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(echo) &&
                 frame.full?.readyWordLookup()?.invoke(echo) != true &&
                 CorrectionPolicy.read(context).spelling &&
-                AdaptiveCorrection.accidentalEcho(panelPreedit,leader,echo,RemainderCandidateFilter.pinyinOf(leader))) {
-                finalTexts = Array(finalTexts.size - 1) { finalTexts[if (it < index) it else it + 1] }
-                finalIndices = IntArray(finalIndices.size - 1) { finalIndices[if (it < index) it else it + 1] }
+                AdaptiveCorrection.accidentalEcho(panelPreedit, leader, echo, RemainderCandidateFilter.pinyinOf(leader))) {
+                entries.removeAt(index)
                 val earlier = gridDefer
                 gridDefer = { word -> word == echo || earlier?.invoke(word) == true }
                 qualityCode = panelPreedit
@@ -2316,21 +1884,18 @@ class HorizontalCandidateComponent :
         // A two-key syllable must not be interpreted as two initials by the
         // full-pinyin correction layer. Keep native click indices with the words.
         if (doublePinyin && panelPreedit.isNotEmpty() && !emailShown && arithmeticOffer == null) {
-            val native = DoublePinyinStrip.nativeChoices(engineTexts, engineIndices, committedWord)
-            finalTexts = native.first
-            finalIndices = native.second
+            entries.replace(DoublePinyinStrip.nativeChoices(engineTexts, engineIndices, committedWord))
             gridDefer = null
             qualityCode = ""
             segmentWeak = null
         }
         // Resolve the visible backups once after segment, context and question reranking.
         if (rankFirstPage && !doublePinyin && !questionActive) {
-            if (finalTexts.isNotEmpty() && (finalTexts[0] in verified || finalIndices[0] in generated) &&
+            if (entries.words.isNotEmpty() && (entries.words[0] in verified || entries.ids[0] in generatedIndices) &&
                 panelPreedit.length in 5..40 && panelPreedit.all { it in 'a'..'z' }) {
                 val confirmed = verified + packedReadings
-                finalTexts = finalTexts.copyOf()
-                finalIndices = finalIndices.copyOf()
-                ReadingPresentation.preferUsableBackups(finalTexts, finalIndices, confirmed, generated,
+                entries.detach()
+                ReadingPresentation.preferUsableBackups(entries.words, entries.ids, confirmed, generatedIndices,
                     ::isFavorite) { word ->
                     RemainderCandidateFilter.pinyinOf(word)?.let { it.isNotEmpty() && panelPreedit.startsWith(it) } == true
                 }
@@ -2338,49 +1903,32 @@ class HorizontalCandidateComponent :
         }
         if ((whole || (literalInput && panelPreedit == "a")) && !doublePinyin && !paging.deepActive && local.isEmpty() &&
             personal.isEmpty() && userFirst == null && explicitPin == null &&
-            finalTexts.size > 1 && !isFavorite(finalTexts.first()) && paging.stripPage == 0) {
-            val choices = finalTexts.asList()
+            entries.words.size > 1 && !isFavorite(entries.words.first()) && paging.stripPage == 0) {
+            val choices = entries.words.asList()
             val repeated = if (PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo))
                 UserCandidateRanker.get(context).repeatedSelection(panelPreedit, choices.filter { it.length == 1 })
             else null
             val preferred = ReadingContext.syllableHead(panelPreedit, choices, repeated, queries.contextPreviousText)
-            val slot = if (preferred == null) -1 else finalTexts.indexOf(preferred)
-            if (slot > 0) {
-                val ticket = finalIndices[slot]
-                finalTexts = finalTexts.copyOf()
-                finalIndices = finalIndices.copyOf()
-                finalTexts.copyInto(finalTexts, 1, 0, slot)
-                finalIndices.copyInto(finalIndices, 1, 0, slot)
-                finalTexts[0] = requireNotNull(preferred)
-                finalIndices[0] = ticket
-            }
-        }
-        if (rankFirstPage && !doublePinyin && queries.preferPhraseEnabled() && panelPreedit.length >= 4 &&
-            finalTexts.firstOrNull()?.length == 1 && !isFavorite(finalTexts.first())) {
-            val complete = CommonPhrases.lookup(panelPreedit).firstOrNull {
-                it.length > 1 && !HiddenCandidates.isHidden(it)
-            }
-                ?: verified.firstOrNull { it.length >= 2 && !HiddenCandidates.isHidden(it) }
-            if (complete != null) {
-                val restored = ExactPhrasePromotion.promote(finalTexts, finalIndices, complete, PHRASE_INDEX_BASE)
-                finalTexts = restored.first
-                finalIndices = restored.second
-            }
+            val slot = if (preferred == null) -1 else entries.words.indexOf(preferred)
+            if (slot > 0) entries.promote(slot, 0)
         }
         if (rankFirstPage && !doublePinyin) {
+            if (queries.preferPhraseEnabled() && panelPreedit.length >= 4 &&
+                entries.words.firstOrNull()?.length == 1 && !isFavorite(entries.words.first())) {
+                val complete = CommonPhrases.lookup(panelPreedit).firstOrNull {
+                    it.length > 1 && !HiddenCandidates.isHidden(it)
+                } ?: verified.firstOrNull { it.length >= 2 && !HiddenCandidates.isHidden(it) }
+                if (complete != null)
+                    entries.replace(ExactPhrasePromotion.promote(entries.words, entries.ids, complete, PHRASE_INDEX_BASE))
+            }
             val alternative = when (panelPreedit) {
                 "nani" -> "纳尼"
                 else -> ExactPhrasePromotion.neighborParticle(panelPreedit)?.takeIf { CorrectionPolicy.read(context).near }
             }
-            if (alternative != null && !HiddenCandidates.isHidden(alternative) && finalTexts.isNotEmpty()) {
-                val placed = ExactPhrasePromotion.placeAlternative(finalTexts, finalIndices, alternative)
-                finalTexts = placed.first
-                finalIndices = placed.second
+            if (alternative != null && !HiddenCandidates.isHidden(alternative) && entries.words.isNotEmpty()) {
+                entries.replace(ExactPhrasePromotion.placeAlternative(entries.words, entries.ids, alternative))
             }
-        }
-        // Apply after native restoration and context moves, just before the strip snapshot.
-        if (rankFirstPage && !doublePinyin) {
-            val page = FullSpellingOrder.finish(panelPreedit, finalTexts, finalIndices, verified, packedReadings,
+            val page = FullSpellingOrder.finish(panelPreedit, entries.words, entries.ids, verified, packedReadings,
                 { word, id -> isFavorite(word) || ranking.auxChipTypes[id] == CandidateChipType.CONTACT },
                 RemainderCandidateFilter::pinyinOf)
             if (page.deferred.isNotEmpty()) {
@@ -2389,65 +1937,42 @@ class HorizontalCandidateComponent :
                 gridDefer = { it in deferred || prior?.invoke(it) == true }
                 qualityCode = panelPreedit
             }
-            finalTexts = page.words
-            finalIndices = page.ids
-        }
-        // A short strip fits only two long phrases. Keep both curated spellings
-        // together before restoring user selections. Move the live ticket with its word.
-        val pair = priorityPair
-        if (rankFirstPage && !doublePinyin && pair != null && finalTexts.firstOrNull() == pair.first &&
-            !HiddenCandidates.isHidden(pair.second) && isCommonIndex(priorityTicket)) {
-            if (pair.second !in finalTexts) {
-                finalTexts += pair.second
-                finalIndices += priorityTicket
+            entries.replace(page.words, page.ids)
+            val pair = priorityPair
+            if (pair != null && entries.words.firstOrNull() == pair.first &&
+                !HiddenCandidates.isHidden(pair.second) && isCommonIndex(priorityTicket)) {
+                if (pair.second !in entries.words) entries.insert(entries.words.size, pair.second, priorityTicket)
+                ReadingPresentation.reserveBackup(pair.second, entries.words, entries.ids, ::isFavorite)
             }
-            ReadingPresentation.reserveBackup(pair.second, finalTexts, finalIndices, ::isFavorite)
         }
-        // Run after semantic pruning. Reuse a live ticket from this same revision only.
-        val availableTexts = finalTexts
+        // Restore user slots last, with live engine indices from this revision.
+        val reserved = corrections?.reserve(entries, gridDefer) == true
+        if (reserved) {
+            if (placeholder != null) lastCode = panelPreedit
+            questionActive = true
+            gridDefer = corrections?.defer
+        }
         val slots = if (rankFirstPage && !doublePinyin && arithmeticOffer == null &&
             PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo))
             UserCandidateRanker.get(context).selectionSlots(lastCode) {
-                it in availableTexts || it in texts
+                it in entries.words || it in texts
             } else null
-        if (slots != null) {
-            for (slot in 0..1) {
-                val word = (if (slot == 0) slots.first else slots.visible) ?: continue
-                if (HiddenCandidates.isHidden(word)) continue
-                val at = finalTexts.indexOf(word)
-                if (at in 0..slot) continue
-                if (at < 0) {
-                    val original = texts.indexOf(word)
-                    if (original !in nativeIndices.indices) continue
-                    finalTexts += word
-                    finalIndices += nativeIndices[original]
-                }
-                val from = if (at < 0) finalTexts.lastIndex else at
-                if (from > slot) {
-                    val moved = StripPromotion.move(finalTexts, finalIndices, from, slot)
-                    finalTexts = moved.first
-                    finalIndices = moved.second
-                }
-            }
-        }
+        if (slots != null) entries.restoreSelections(slots.first, slots.visible, texts, nativeIndices, HiddenCandidates::isHidden)
         // The literal-syllable and stable passes can move a semantic emoji
         // behind every Han character. Retain the original commit ticket.
         if (literalInput && !doublePinyin && !paging.deepActive && paging.stripPage == 0 &&
             personal.isEmpty() && !passwordFieldNow()) {
-            val index = finalIndices.indexOf(emojiAuxIndex)
-            val slot = if (slots?.visible != null) 2 else 1
-            if (index > slot) {
-                val moved = StripPromotion.move(finalTexts, finalIndices, index, slot)
-                finalTexts = moved.first
-                finalIndices = moved.second
-            }
+            val index = entries.ids.indexOf(emojiAuxIndex)
+            val slot = if (slots?.visible != null || reserved) 2 else 1
+            if (index > slot) entries.promote(index, slot)
         }
         // Late spelling, personal and stable-strip promotions can introduce new words.
-        if (finalTexts.any(HiddenCandidates::isHidden)) {
-            val filtered = HiddenCandidates.visible(finalTexts, finalIndices)
-            finalTexts = filtered.texts
-            finalIndices = filtered.nativeIndices
+        entries.removeHidden()
+        if (NineKeyScript.isTraditional && !englishMode && !t9EnglishActive() && local.isEmpty()) {
+            entries.dedupeMixedScript(::candidateText)
         }
+        val finalTexts = entries.words
+        val finalIndices = entries.ids
         stableStrip.displayed(panelPreedit, finalTexts)
         if (trackSegment && !preeditHadCommittedPart)
             continuation.update(panelPreedit, "", finalTexts.firstOrNull())
@@ -2463,7 +1988,7 @@ class HorizontalCandidateComponent :
         // Item 44: counts only, no candidate text.
         CandidateSourceStats.record(local.size, engineTexts.size, pinnedCandidates.size)
         val displayCount = finalTexts.size
-        val maxSpanCount = maxSpanCountPref.getValue().coerceAtLeast(if (chipDensity == CandidateChipDensity.COMPACT) 6 else 5)
+        val maxSpanCount = maxSpanCountPref.getValue().coerceAtLeast(CandidateChipBudget.COMPACT_SPANS)
         when (fillStyle) {
             NeverFillWidth -> {
                 layoutMinWidth = 0
@@ -2486,34 +2011,13 @@ class HorizontalCandidateComponent :
                 layoutFlexGrow = 1f
             }
         }
-        // S1: this render becomes the live session. Placeholder chips are not committable, so they
-        // are kept out; every real chip remembers which source produced it.
-        runCatching {
-            val items = finalTexts.indices
-                .filter { finalIndices[it] != NineKeyLocalCandidates.PLACEHOLDER_INDEX }
-                .map { idx ->
-                    val origin = if (idx < local.size) {
-                        CandidateSession.Origin.NINE_KEY_LOCAL
-                    } else {
-                        CandidateSession.Origin.ENGINE
-                    }
-                    CandidateSession.Item(finalTexts[idx], origin, idx)
-                }
-            candidateSession.begin(
-                NineKeyLocalCandidates.code(),
-                NineKeyLocalCandidates.preedit(),
-                items
-            )
-        }.onFailure { e ->
-            timber.log.Timber.w(e, "publish candidate session failed")
-        }
         // G79：指示器的分母必须与这一帧真正交给 adapter 的分页口径一致。邮箱后缀行有自己的
         // 每页条数（56dp），其余行用上面的引擎/本地容量。
         val defaultCapacity = if (emailShown) {
             emailPageSize.coerceAtLeast(1)
         } else {
             CandidateChipBudget.visibleCount(
-                view.width, context.resources.displayMetrics.density, compactStrip,
+                view.width, context.resources.displayMetrics.density,
                 finalTexts.firstOrNull().orEmpty(), finalTexts.size,
                 engineTotal.coerceAtLeast(engineTexts.size).coerceAtLeast(local.size)
             )
@@ -2525,29 +2029,16 @@ class HorizontalCandidateComponent :
                 defaultCapacity, finalTexts.size
             ) { i ->
                 val id = finalIndices[i]
-                (id >= 0 || id in nativeAlternativeIndices || isCommonIndex(id)) &&
+                !(reserved && id in (ADAPTIVE_INDEX_BASE - 1)..ADAPTIVE_INDEX_BASE) &&
+                    (id >= 0 || id in nativeAlternativeIndices || isCommonIndex(id)) &&
                     ranking.auxChipTypes[id] != CandidateChipType.CONTACT && weak(finalTexts[i])
             }
         } ?: defaultCapacity
-        if (stripCapacity != paging.stripPageCapacity) paging.stripPage = 0
-        paging.stripPageCapacity = stripCapacity
-        paging.stripPage = paging.stripPage.coerceIn(
-            0,
-            CandidateStripPaging.pageCount(paging.stripPageItems, paging.stripPageCapacity) - 1
-        )
-        // G82：折叠态只把当前页交给 adapter；session/snapshot/展开窗仍用完整列表（见下）。
-        val stripRange = StripPageSlice.slice(paging.stripPageItems, paging.stripPageCapacity, paging.stripPage)
-        var stripPageTexts: Array<String>
-        var stripPageIndices: IntArray
-        if (emailShown) {
-            // 邮箱后缀行已经由 EmailChipPaging 切好一页，不再二次切。
-            stripPageTexts = finalTexts
-            stripPageIndices = finalIndices
+        val stripRange = paging.preparePage(stripCapacity)
+        val page = if (emailShown) {
+            StripEntries(finalTexts, finalIndices)
         } else if (paging.deepActive) {
-            paging.deepPage = paging.deepPage.coerceIn(0, CandidateStripPaging.pageCount(paging.deepTexts.size, paging.stripPageCapacity) - 1)
-            val range = StripPageSlice.slice(paging.deepTexts.size, paging.stripPageCapacity, paging.deepPage)
-            stripPageTexts = paging.deepTexts.copyOfRange(range.first, range.last + 1)
-            stripPageIndices = paging.deepIndices.copyOfRange(range.first, range.last + 1)
+            StripPublication.slice(paging.deepTexts, paging.deepIndices, stripRange)
         } else {
             val presentation = queries.nativeSentenceAlternatives
             val focus = if (slots == null && !questionActive && singleInitial == null && personal.isEmpty() && paging.stripPage == 0 && !englishMode && !preeditHadCommittedPart &&
@@ -2559,67 +2050,46 @@ class HorizontalCandidateComponent :
                     finalTexts.indices.asSequence().filter { finalIndices[it] >= 0 }.map { finalTexts[it] },
                 )
             } else null
-            if (focus == null) {
-                stripPageTexts = finalTexts.copyOfRange(stripRange.first, stripRange.last + 1)
-                stripPageIndices = finalIndices.copyOfRange(stripRange.first, stripRange.last + 1)
-            } else {
-                // The dropdown still publishes every entry and original selection index.
-                val keep = stripRange.filter { i ->
-                    val learned = finalIndices[i] in
-                        (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE
-                    i == 0 || finalTexts[i] in focus || finalTexts[i] in verified || learned ||
-                        finalIndices[i] == emojiAuxIndex || isCommonIndex(finalIndices[i]) || isFavorite(finalTexts[i])
-                }
+            if (focus == null) StripPublication.slice(finalTexts, finalIndices, stripRange)
+            else {
                 val prefix = presentation.verifiedPrefix?.takeIf {
                     !HiddenCandidates.isHidden(it.text) && service.canCommitVerifiedSentencePrefix(it)
                 }
-                val words = keep.map { finalTexts[it] to finalIndices[it] }.toMutableList()
-                if (prefix != null) {
-                    words.removeAll { it.first == prefix.text }
-                    val anchor = words.indexOfFirst { it.first == presentation.anchor }
-                    val next = anchor + 1
-                    val correction = words.getOrNull(next)?.second?.let(::isCommonIndex) == true
-                    if (anchor >= 0)
-                        words.add(if (correction) next + 1 else next, prefix.text to VERIFIED_SENTENCE_PREFIX_INDEX)
-                }
-                stripPageTexts = words.map { it.first }.toTypedArray()
-                stripPageIndices = words.map { it.second }.toIntArray()
+                StripPublication.focusedPage(finalTexts, finalIndices, stripRange, focus, verified,
+                    presentation.anchor, prefix?.text, ::isFavorite)
             }
         }
         // Adaptive spelling chips also set questionActive. They must not bypass
         // backup checks when the original full reading still owns the first slot.
         if (literalInput && !doublePinyin && !paging.deepActive && paging.stripPage == 0 &&
-            stripPageTexts.size >= 3 && (stripPageTexts.first() in verified || stripPageTexts.first() == swappedHead)) {
+            page.words.size >= 3 && (page.words.first() in verified || page.words.first() == swappedHead)) {
             val full = frame.full
             val keep = org.fcitx.fcitx5.android.input.candidates.BackupPriority.compoundSlots(
-                panelPreedit.replace("'", "").replace(" ", ""), stripPageTexts, verified,
+                panelPreedit.replace("'", "").replace(" ", ""), page.words, verified,
                 { i ->
-                    val id = stripPageIndices[i]
-                    id in (LEARNED_INDEX_BASE - LEARNED_CANDIDATE_LIMIT + 1)..LEARNED_INDEX_BASE ||
+                    val id = page.ids[i]
+                    (reserved && id in (ADAPTIVE_INDEX_BASE - 1)..ADAPTIVE_INDEX_BASE) ||
+                        id in learnedIndices ||
                         id <= PERSONAL_INDEX_BASE || id in (QUESTION_INDEX_BASE - 1)..QUESTION_INDEX_BASE ||
-                        ranking.auxChipTypes[id] == CandidateChipType.CONTACT || stripPageTexts[i] == userFirst ||
-                        stripPageTexts[i] == explicitPin || stripPageTexts[i] == slots?.first ||
-                        stripPageTexts[i] == slots?.visible || isFavorite(stripPageTexts[i])
+                        ranking.auxChipTypes[id] == CandidateChipType.CONTACT || page.words[i] == userFirst ||
+                        page.words[i] == explicitPin || page.words[i] == slots?.first ||
+                        page.words[i] == slots?.visible || isFavorite(page.words[i])
                 },
                 { w -> full?.pinyinOf(w) ?: RemainderCandidateFilter.pinyinOf(w) },
                 { w -> full?.pinyinOf(w) != null || org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(w) ||
                     org.fcitx.fcitx5.android.input.candidates.CandidateQuality.supported(w) },
-                repairedInitial = stripPageTexts.first() == swappedHead)
-            if (keep != null) {
-                stripPageTexts = Array(keep.size) { stripPageTexts[keep[it]] }
-                stripPageIndices = IntArray(keep.size) { stripPageIndices[keep[it]] }
-            }
+                repairedInitial = page.words.first() == swappedHead)
+            if (keep != null) page.select(keep)
         }
-        if (rankFirstPage && !doublePinyin && stripPageTexts.size == 1 && stripPageTexts[0] in verified) {
+        if (rankFirstPage && !doublePinyin && page.words.size == 1 && page.words[0] in verified) {
             val stem = org.fcitx.fcitx5.android.input.candidates.BackupPriority.stemTicket(
-                stripPageTexts[0], engineBaseTexts, engineBaseIndices, HiddenCandidates::isHidden)
-            if (stem != null) {
-                stripPageTexts += engineBaseTexts[stem]
-                stripPageIndices += engineBaseIndices[stem]
-            }
+                page.words[0], engineBaseTexts, engineBaseIndices, HiddenCandidates::isHidden)
+            if (stem != null) page.insert(page.words.size, engineBaseTexts[stem], engineBaseIndices[stem])
         }
         // U4: equal-slot auto-fill is exactly what squeezed a long first candidate; switch that
         // style to content-aware widths. The email page keeps its fixed 56dp cells.
+        val stripPageTexts = page.words
+        val stripPageIndices = page.ids
         val hasVerifiedPrefix = VERIFIED_SENTENCE_PREFIX_INDEX in stripPageIndices
         val prefixLayoutChanged = hasVerifiedPrefix != (VERIFIED_SENTENCE_PREFIX_INDEX in adapter.nativeIndices)
         if (hasVerifiedPrefix) {
@@ -2630,24 +2100,17 @@ class HorizontalCandidateComponent :
         adapter.perPositionWidth = fillStyle == AutoFillWidth && !emailShown && !hasVerifiedPrefix
         val headChanged = adapter.candidates.firstOrNull() != stripPageTexts.firstOrNull()
         // DiffUtil may reuse unchanged rows across engine revisions. Renew their click tickets.
-        val renewTickets = boundRevision != candidateRevision
-        boundRevision = candidateRevision
-        adapter.updateCandidates(stripPageTexts, total, stripPageIndices, rebindWidths = densityChanged || prefixLayoutChanged || renewTickets)
+        publication.publish(finalTexts, finalIndices, total, emailChips, local.size,
+            NineKeyLocalCandidates.code(), NineKeyLocalCandidates.preedit(), ranking::snapshotLayerOf)
+        val renewTickets = publication.renewTickets(candidateRevision)
+        adapter.updateCandidates(stripPageTexts, total, stripPageIndices, rebindWidths = prefixLayoutChanged || renewTickets)
         // §12 M-33：展开箭头按「翻页总量 vs 当前页条数」判断，和 ◀ ▶ 用同一份数据。
         // 之前用 view.childCount 在 post 里算，RecyclerView 还没挂子项时恒 0，箭头永远不出。
         publishExpandState(maxOf(adapter.total, stripPageTexts.size), stripPageTexts.size)
         // The layout can retain a later candidate as its scroll anchor across adapter diffs.
         // A new composition or a changed head must expose the first candidate again.
-        if (paging.stripPage != lastRenderedStripPage ||
-            (!paging.deepActive && !emailShown && (lastCode != lastRenderedStripCode || headChanged))
-        ) {
-            view.scrollToPosition(0)
-        }
-        lastRenderedStripPage = paging.stripPage
-        lastRenderedStripCode = lastCode
-        // 把简拼命提到首位后，横向列表可能仍停在旧的滚动偏移上（首屏看不到第 0 项）；
-        // 这里把列表滚回开头，保证 kfzjsw → 孔夫子旧书网 第一眼可见。
-        if (promotedAbbrev != null) view.scrollToPosition(0)
+        if (publication.anchorAtStart(lastCode, paging.stripPage, !paging.deepActive && !emailShown, headChanged) ||
+            promotedAbbrev != null) view.scrollToPosition(0)
         // 二.9: segmented chips keep their section order on the strip; give each section its own
         // separator group so the user sees "段1候选 | 段2候选" instead of one flat run.
         val segmentGroups = segmentGroupsByWord()
@@ -2667,23 +2130,6 @@ class HorizontalCandidateComponent :
             }
         })
         StripPresentation.announceStrip(view, stripPageTexts)
-        // The expanded window mirrors this snapshot: the strip may show keyboard-owned nine-key
-        // chips the engine knows nothing about, and re-querying the engine then yields a blank
-        // window. Keeping the rendered set makes the window agree with what the user sees.
-        // v0.5.8：邮箱后缀行只渲染一页，但展开窗必须看到全部 8 个，所以 snapshot 用完整列表，
-        // 不跟着 finalTexts 的可见切片走。
-        val snapshotTexts = if (emailShown) emailChips.toTypedArray() else finalTexts
-        val snapshotIndices = if (emailShown) {
-            IntArray(emailChips.size) { EMAIL_INDEX_BASE - it }
-        } else {
-            finalIndices
-        }
-        lastSnapshotTexts = snapshotTexts
-        lastSnapshotIndices = snapshotIndices
-        lastSnapshotTotal = if (emailShown) max(total, emailChips.size) else total
-        lastSnapshotItems = buildSnapshotItems(snapshotTexts, snapshotIndices) { text, index ->
-            ranking.snapshotLayerOf(text, index)
-        }
         // not sure why empty candidates won't trigger `FlexboxLayoutManager#onLayoutCompleted()`
         if (displayCount == 0) {
             refreshExpanded(0)

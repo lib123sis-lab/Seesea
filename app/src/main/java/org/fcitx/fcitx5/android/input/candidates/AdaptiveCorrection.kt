@@ -10,10 +10,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
+import org.fcitx.fcitx5.android.data.lm.WordBigramProvider
 
 internal object AdaptiveCorrection {
     data class Hit(val word: String, val target: String, val score: Int, val edits: Int,
-                   val substitutions: List<Int>, val strong: Boolean, val abbreviated: Boolean)
+                   val substitutions: List<Int>, val strong: Boolean, val abbreviated: Boolean,
+                   val contextBackup: Boolean = false)
 
     @Volatile private var index: CorrectionSearch? = null
     private const val PREFS = "local_typing_slips"
@@ -32,7 +34,7 @@ internal object AdaptiveCorrection {
         ?.takeLast(12)?.ifBlank { null }
 
     fun install(rows: List<String>) {
-        index = CorrectionSearch(rows.asSequence())
+        index = CorrectionSearch(rows.asSequence()) { WordBigramProvider.get()?.takeIf { it.isLoaded } }
     }
 
     fun suggest(code: String, weights: (Int, Char) -> Int, previous: String?,

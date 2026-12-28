@@ -5,12 +5,36 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import org.junit.Assert.assertEquals
+import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragPolicy.EdgeIntent
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyboardHeightDragPolicyTest {
 
     private val baseline = 1200
+
+    @Test fun topEdgeLeavesTapsHorizontalSwipesAndLongPressesToTheOriginalControl() {
+        fun intent(dx: Float, dy: Float, ms: Long = 60) =
+            KeyboardHeightDragPolicy.edgeIntent(dx, dy, 10, ms, 400)
+        assertEquals(EdgeIntent.WAIT, intent(1f, -9f))
+        assertEquals(EdgeIntent.PASS, intent(-70f, 14f))
+        assertEquals(EdgeIntent.PASS, intent(14f, -14f))
+        assertEquals(EdgeIntent.PASS, intent(0f, -50f, 400))
+        assertEquals(EdgeIntent.PASS, intent(Float.NaN, -30f))
+        assertEquals(EdgeIntent.RESIZE, intent(2f, 12f))
+        assertEquals(EdgeIntent.RESIZE, intent(-5f, -25f))
+    }
+
+    @Test
+    fun glassGripStraddlesSeamWithoutAnExtraRowEvenAtFractionalDensities() {
+        for (hit in listOf(10, 15, 26, 30, 35)) {
+            val top = KeyboardHeightDragPolicy.stripTopPx(true, hit)
+            assertEquals(0, KeyboardHeightDragPolicy.stripHeightPx(true, hit))
+            assertTrue(kotlin.math.abs((hit + top) + top) <= 1)
+            assertEquals(hit, KeyboardHeightDragPolicy.stripHeightPx(false, hit))
+            assertEquals(0, KeyboardHeightDragPolicy.stripTopPx(false, hit))
+        }
+    }
 
     @Test
     fun bandIsOrderedAndHoldsTheDefault() {

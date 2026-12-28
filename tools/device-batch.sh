@@ -26,7 +26,7 @@ SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Set ANDROID_HOME}}
 ADB="$SDK/platform-tools/adb.exe"
 EVIDENCE=${EVIDENCE:-"$ROOT/../P0-audit-20261202/evidence/device-$(date +%Y%m%d-%H%M%S)"}
 
-# —— 设备坐标（1216x2640 / density 2.75，vivo V2419A；换机请重新量）——
+# —— 设备坐标（1216x2640 / density 2.75，Android；换机请重新量）——
 COORD_SEARCH_FIELD="600 500"     # 系统设置搜索框（打开键盘用）
 COORD_LAYOUT_BTN="457 1790"      # 候选栏上的「九/26」按钮
 COORD_KEY_A="105 2152"           # 26 键 a

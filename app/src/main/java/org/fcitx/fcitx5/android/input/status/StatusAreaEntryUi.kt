@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.status
 
+import org.fcitx.fcitx5.android.input.toolbar.LiftTools
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 
@@ -109,9 +110,8 @@ class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : U
         if (entry.icon != 0) {
             icon.visibility = View.VISIBLE
             textIcon.visibility = View.GONE
-            icon.imageDrawable = ctx.drawable(entry.icon)!!.apply {
-                setTint(contentColor)
-            }
+            icon.imageDrawable = if (entry.stableId == "penguin") LiftTools.characterIcon(ctx, contentColor)
+                else ctx.drawable(entry.icon)!!.mutate().apply { setTint(contentColor) }
         } else {
             icon.visibility = View.GONE
             textIcon.visibility = View.VISIBLE

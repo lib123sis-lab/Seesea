@@ -16,6 +16,26 @@ internal object FloatingKeyboardPlacement {
         val width get() = right - left
         val height get() = bottom - top
     }
+
+    /** Keep the wide resize targets along the unused bottom rail. Across the keys and
+     * toolbar only the outer rim may intercept a swipe, leaving edge keys usable. */
+    fun resizeEdges(x: Float, y: Float, width: Int, height: Int, handle: Rect, rim: Int, rail: Int): Int {
+        if (x !in 0f..width.toFloat() || y !in 0f..height.toFloat()) return 0
+        if (x in handle.left..handle.right && y in handle.top..handle.bottom) return 0
+        val inRail = y >= handle.top
+        val edge = if (inRail) rail else rim
+        val horizontal = when {
+            x <= edge && x <= width - x -> 1
+            width - x <= edge -> 2
+            else -> 0
+        }
+        val vertical = when {
+            y <= rim && y <= height - y -> 4
+            height - y <= edge -> 8
+            else -> 0
+        }
+        return horizontal or vertical
+    }
     // The opposite edge remains fixed; resizing never pushes the candidate row offscreen.
     fun resize(start: Rect, edges: Int, dx: Float, dy: Float,
                viewportWidth: Float, minY: Float, maxY: Float,

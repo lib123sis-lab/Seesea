@@ -11,7 +11,6 @@ import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.candidates.CandidateViewHolder
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
-import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
 import org.fcitx.fcitx5.android.input.candidates.expanded.CandidateGrid
 import org.fcitx.fcitx5.android.input.candidates.expanded.ExpandedCandidateLayout
 import org.fcitx.fcitx5.android.input.candidates.expanded.GridPagingCandidateViewAdapter
@@ -21,28 +20,17 @@ import org.fcitx.fcitx5.android.input.candidates.expanded.decoration.GridDecorat
 class GridExpandedCandidateWindow :
     BaseExpandedCandidateWindow<GridExpandedCandidateWindow>() {
 
-    /**
-     * D: one rendering model for every list. Portrait phones always lay the grid out in
-     * an even number of span units, so the paged grid, the strip mirror and the
-     * nine-key mirror cannot disagree; landscape keeps the user's grid preference.
-     */
-    private val gridSpanCount: Int
-        get() = if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            CandidateGrid.PORTRAIT_COLUMNS
-        } else if (NineKeyLocalCandidates.preedit() != null ||
-            NineKeyLocalCandidates.texts().isNotEmpty()
-        ) {
-            // S4-5: the nine-key expanded grid uses the density preset's column count.
-            NineKeyPrefs.expandedDensity(context).columns
-        } else {
-            AppPrefs.getInstance().keyboard.expandedCandidateGridSpanCountLandscape.getValue()
-                .coerceAtLeast(CandidateGrid.MIN_COLUMNS)
+    /** Portrait and nine-key use the same four-cell grid. Other landscape layouts can fit more. */
+    override val preferredColumns: Int
+        get() {
+            if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT ||
+                NineKeyLocalCandidates.preedit() != null || NineKeyLocalCandidates.texts().isNotEmpty()
+            ) return CandidateGrid.WORD_UNITS
+            val columns = AppPrefs.getInstance().keyboard.expandedCandidateGridSpanCountLandscape.getValue()
+            return maxOf(CandidateGrid.WORD_UNITS, columns * CandidateGrid.MIN_WORD_UNITS)
         }
 
-    override val preferredColumns: Int
-        get() = maxOf(CandidateGrid.WORD_UNITS, gridSpanCount * CandidateGrid.MIN_WORD_UNITS)
-
-    /** Item 153: an orientation or grid-pref change must reach a window that is already built. */
+    /** An existing window can reattach in a different orientation. */
     override fun onAttached() {
         super.onAttached()
         val target = preferredColumns

@@ -26,6 +26,21 @@ class TypingPressOrderTest {
         }
     }
 
+    @Test fun ordinaryJIsImmediateAndCustomizedJFlushesBeforeTheNextLetter() {
+        with(MultiTaps()) {
+            assertEquals(null, tap('j'))
+            assertEquals("j", result.toString())
+        }
+        with(MultiTaps(2)) {
+            val timer = requireNotNull(tap('j'))
+            assertEquals("", result.toString())
+            queue.beforeDown(Any())
+            queue.begin().finish { result.append('i') }
+            timer.run()
+            assertEquals("ji", result.toString())
+        }
+    }
+
     @Test fun configuredDoubleDoesNotPreemptTripleAndStaleTimersCannotFlushIt() = with(MultiTaps(2, 3)) {
         val first = requireNotNull(tap())
         val second = requireNotNull(tap())

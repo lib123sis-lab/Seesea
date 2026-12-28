@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.TextUtils
 import org.fcitx.fcitx5.android.design.MotionSpec
 import android.util.TypedValue
 import android.view.Gravity
@@ -23,39 +24,38 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.DialogFragment
 import org.fcitx.fcitx5.android.data.theme.KeycapStyle
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.CelestialBackdrop
 import org.fcitx.fcitx5.android.data.theme.SceneryPhoto
+import org.fcitx.fcitx5.android.data.theme.hasGradient
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.ui.common.settingsFill
 
 /**
  * Full-screen, throw-away preview of one theme.
  *
- * Keep edits local until the user taps Apply.
+ * Appearance stays local until Apply.
  */
 class ThemePreviewDialog : DialogFragment() {
 
     companion object {
         private const val ARG_THEME = "theme"
-        private const val ARG_LABEL = "label"
         private const val TAG = "ThemePreview"
 
-        fun show(fragment: ThemeListFragment, theme: Theme, label: String? = null) {
+        fun show(fragment: ThemeListFragment, theme: Theme) {
             ThemePreviewDialog().apply {
                 arguments = Bundle().apply {
                     putParcelable(ARG_THEME, theme)
-                    putString(ARG_LABEL, label)
                 }
             }.show(fragment.childFragmentManager, TAG)
         }
     }
 
     private lateinit var baseTheme: Theme
-    private var displayLabel: String? = null
 
     private var styleDraft = KeycapStyle()
 
@@ -64,9 +64,18 @@ class ThemePreviewDialog : DialogFragment() {
     private lateinit var previewWrapper: FrameLayout
 
     private var previewPending = false
+    private val colorOwner = Any()
+    private var paintEditor: ((Int) -> Unit)? = null
+    private fun syncColor() {
+        val color = styleDraft.primaryColor
+        ThemeManager.previewColor(colorOwner, baseTheme, color)
+        paintEditor?.invoke(color ?: baseTheme.accentKeyBackgroundColor)
+    }
+
     private val renderDraft = Runnable {
         previewPending = false
         previewUi.previewKeycaps(styleDraft)
+        syncColor()
     }
 
     private val density get() = resources.displayMetrics.density
@@ -84,21 +93,14 @@ class ThemePreviewDialog : DialogFragment() {
             return
         }
         baseTheme = ThemeManager.characterPreview(baseTheme)
-        // A personal theme's stored name is a stable id (usually a UUID), not a label. Carry the
-        // gallery label across so the preview never shows that internal id to the user.
-        displayLabel = requireArguments().getString(ARG_LABEL)
-        styleDraft = savedInstanceState?.getIntArray("draft:${baseTheme.name}")?.let {
-            KeycapStyle(it[0], it[1], it[2], it[3], it[4], it.getOrNull(5) ?: 0, it.getOrNull(6) == 1, it.getOrNull(7) == 1, it.getOrNull(8) == 1, it.getOrNull(9) == 1)
-        } ?: KeycapStyle.read(requireContext(), baseTheme.name)
+        styleDraft = savedInstanceState?.getIntArray("draft:${baseTheme.name}")?.let { KeycapStyle.fromState(it) }
+            ?: KeycapStyle.read(requireContext(), baseTheme.name)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putParcelable(ARG_THEME, baseTheme)
-        with(styleDraft) {
-            outState.putIntArray("draft:${baseTheme.name}", intArrayOf(blur, opacity, roundness, brightness, photoBlur, tone, if (celestialMotion) 1 else 0,
-                if (sceneryPhoto) 1 else 0, if (waterMotion) 1 else 0, if (photoMotion) 1 else 0))
-        }
+        outState.putIntArray("draft:${baseTheme.name}", styleDraft.toState())
     }
 
 
@@ -148,10 +150,10 @@ class ThemePreviewDialog : DialogFragment() {
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            if (org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive) {
+            if (ThemeManager.glassActive) {
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
-                    androidx.core.graphics.ColorUtils.blendARGB(surface, primary, .10f), surface,
-                    androidx.core.graphics.ColorUtils.blendARGB(surface, primary, .06f)))
+                    ColorUtils.blendARGB(surface, primary, .10f), surface,
+                    ColorUtils.blendARGB(surface, primary, .06f)))
             } else setBackgroundColor(surface)
             setPadding(dp(16), dp(8), dp(16), dp(16))
         }
@@ -161,8 +163,23 @@ class ThemePreviewDialog : DialogFragment() {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(48)
         }
-        val title = text(displayLabel ?: ThemeLabels.of(ctx, baseTheme), 18f, onSurface, bold = true)
+        val label = ThemeLabels.of(ctx, baseTheme)
+        val title = text(label, 18f, onSurface, bold = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
         header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(text(getString(R.string.cap_reset), 14f, primary).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            setPaddingRelative(dp(12), 0, dp(4), 0)
+            setOnClickListener {
+                styleDraft = KeycapStyle()
+                refreshControls?.invoke()
+                previewUi.previewKeycaps(styleDraft)
+                syncColor()
+            }
+        })
         root.addView(header)
 
         val sideBySide = resources.configuration.run { screenWidthDp >= 840 || (screenHeightDp < 520 && screenWidthDp >= 520) }
@@ -199,70 +216,43 @@ class ThemePreviewDialog : DialogFragment() {
 
         val controls = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(4))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = GradientDrawable().apply {
+                settingsFill(ctx, ContextCompat.getColor(ctx, R.color.settings_header))
+                cornerRadius = dp(22).toFloat()
+            }
         }
-        controls.addView(text(getString(R.string.theme_preview_hint), 13f, onSurfaceVariant).apply {
-            setPadding(0, 0, 0, dp(8))
-        })
-
 
         val binders = mutableListOf<() -> Unit>()
         refreshControls = { binders.forEach { it() } }
+        val gradient = baseTheme.hasGradient
         val universe = CelestialBackdrop.isUniverse(baseTheme)
-        if (universe || SceneryPhoto.supported(baseTheme)) {
-            val choices = com.google.android.material.button.MaterialButtonToggleGroup(ctx).apply {
-                isSingleSelection = true
-                isSelectionRequired = true
+        if (gradient || universe || (SceneryPhoto.supported(baseTheme) && SceneryPhoto.hasWater(baseTheme.name))) {
+            fun motionEnabled() = when {
+                gradient -> styleDraft.gradientMotion
+                universe -> styleDraft.celestialMotion
+                else -> styleDraft.waterMotion
             }
-            fun option(title: Int): Int {
-                val button = com.google.android.material.button.MaterialButton(ctx, null,
-                    com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                    id = android.view.View.generateViewId()
-                    setText(title)
-                    minHeight = dp(48)
+            val motionLabel = when {
+                gradient -> R.string.theme_gradient_motion
+                universe -> R.string.theme_celestial_motion
+                else -> R.string.theme_water_motion
+            }
+            val motion = ThemeAdjustmentControls.toggle(controls, motionLabel, onSurface, motionEnabled())
+            motion.setOnCheckedChangeListener { _, enabled ->
+                if (motionEnabled() == enabled) return@setOnCheckedChangeListener
+                styleDraft = when {
+                    gradient -> styleDraft.copy(gradientMotion = enabled)
+                    universe -> styleDraft.copy(celestialMotion = enabled)
+                    else -> styleDraft.copy(waterMotion = enabled)
                 }
-                choices.addView(button, LinearLayout.LayoutParams(0, -2, 1f))
-                return button.id
+                previewUi.previewKeycaps(styleDraft)
             }
-            val solid = option(R.string.theme_deck_color)
-            val photo = option(R.string.theme_deck_photo)
-            controls.addView(choices, LinearLayout.LayoutParams(-1, -2))
-            fun motionEnabled() = if (universe) styleDraft.celestialMotion else styleDraft.waterMotion
-            val motion = if (universe || SceneryPhoto.hasWater(baseTheme.name)) {
-                com.google.android.material.materialswitch.MaterialSwitch(ctx).apply {
-                    setText(if (universe) R.string.theme_celestial_motion else R.string.theme_water_motion)
-                    setTextColor(onSurface)
-                    textSize = 15f
-                    minHeight = dp(48)
-                    setOnCheckedChangeListener { _, enabled ->
-                        if (motionEnabled() != enabled) {
-                            styleDraft = if (universe) styleDraft.copy(celestialMotion = enabled)
-                            else styleDraft.copy(waterMotion = enabled)
-                            previewUi.previewKeycaps(styleDraft)
-                        }
-                    }
-                    controls.addView(this, LinearLayout.LayoutParams(-1, -2))
-                }
-            } else null
-            fun syncPhoto() {
-                choices.check(if (styleDraft.sceneryPhoto) photo else solid)
-                motion?.visibility = if (styleDraft.sceneryPhoto) android.view.View.VISIBLE else android.view.View.GONE
-                motion?.isChecked = motionEnabled()
-            }
-            choices.addOnButtonCheckedListener { _, id, checked ->
-                if (checked && styleDraft.sceneryPhoto != (id == photo)) {
-                    styleDraft = styleDraft.copy(sceneryPhoto = id == photo,
-                        celestialMotion = id == photo && styleDraft.celestialMotion)
-                    syncPhoto()
-                    previewUi.previewKeycaps(styleDraft)
-                }
-            }
-            syncPhoto()
-            binders.add { syncPhoto() }
+            binders.add { motion.isChecked = motionEnabled() }
         }
         (baseTheme as? Theme.Custom)?.takeIf { it.backgroundImage?.videoLoop == true }?.let { custom ->
             val video = VideoRangeControls(ctx) { start, end ->
-                val updated = custom.copy(backgroundImage = custom.backgroundImage?.copy(
+                val updated = (baseTheme as Theme.Custom).copy(backgroundImage = custom.backgroundImage?.copy(
                     videoStartMs = start, videoEndMs = end))
                 baseTheme = updated
                 previewUi.previewVideo(updated, styleDraft)
@@ -278,7 +268,10 @@ class ThemePreviewDialog : DialogFragment() {
             }
         }
 
-        val scrolling = android.widget.ScrollView(ctx).apply { addView(controls) }
+        val scrolling = android.widget.ScrollView(ctx).apply {
+            if (sideBySide) setPaddingRelative(dp(12), 0, 0, 0) else setPadding(0, dp(8), 0, 0)
+            addView(controls)
+        }
         content.addView(scrolling, if (sideBySide) LinearLayout.LayoutParams(0, -1, 1f)
             else LinearLayout.LayoutParams(-1, 0, 1.25f))
 
@@ -301,6 +294,21 @@ class ThemePreviewDialog : DialogFragment() {
         buttons.addView(cancel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
         buttons.addView(apply, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(buttons)
+        var painted: Int? = null
+        paintEditor = { seed ->
+            if (painted != seed) {
+                painted = seed
+                val accent = org.fcitx.fcitx5.android.ui.common.ContrastCheck.readableTint(seed, surface)
+                ThemeAdjustmentControls.tintControls(controls, accent, surface)
+                (header.getChildAt(1) as TextView).setTextColor(accent)
+                (apply.background as GradientDrawable).setColor(accent)
+                apply.setTextColor(ThemeContrast.readableOn(accent, onPrimary))
+                val wash = org.fcitx.fcitx5.android.ui.common.ContrastCheck.mix(surface, seed, 9)
+                if (root.background is GradientDrawable) {
+                    (root.background as GradientDrawable).colors = intArrayOf(wash, surface, wash)
+                } else root.setBackgroundColor(wash)
+            }
+        }
 
         return root
     }
@@ -359,10 +367,13 @@ class ThemePreviewDialog : DialogFragment() {
         previewUi.previewKeycaps(styleDraft)
         previewWrapper.addView(previewUi.root, FrameLayout.LayoutParams(-1, -1))
         refreshControls?.invoke()
+        syncColor()
         fitPreview()
     }
 
     override fun onDestroyView() {
+        ThemeManager.endColorPreview(colorOwner)
+        paintEditor = null
         ThemeManager.removeOnChangedListener(appearanceListener)
         refreshControls = null
         if (this::previewHost.isInitialized) {
@@ -418,6 +429,9 @@ class ThemePreviewDialog : DialogFragment() {
     }
 
     override fun onStop() {
+        previewHost.removeCallbacks(renderDraft)
+        previewPending = false
+        ThemeManager.endColorPreview(colorOwner)
         entrance.finish()
         super.onStop()
     }
@@ -429,6 +443,7 @@ class ThemePreviewDialog : DialogFragment() {
             setWindowAnimations(if (MotionSpec.reduceMotion(decorView.context)) 0 else R.style.ThemeEditorMotion)
         }
         super.onStart()
+        syncColor()
         if (this::baseTheme.isInitialized && ThemeManager.isCharacter(baseTheme)) {
             ThemeManager.addOnChangedListener(appearanceListener)
             syncCharacterPreview()

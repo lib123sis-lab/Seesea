@@ -103,13 +103,17 @@ internal object CandidateNormalizer {
     }
 
     /** Normalize once. Copy on the first duplicate, retaining the original native/auxiliary IDs. */
-    fun dedupeIndexed(texts: Array<String>, ids: IntArray): Pair<Array<String>, IntArray> {
-        if (texts.size < 2 || texts.size != ids.size) return texts to ids
+    fun dedupeIndexed(
+        texts: Array<String>, ids: IntArray, committed: String? = null
+    ): Pair<Array<String>, IntArray> {
+        if (texts.size != ids.size || texts.isEmpty()) return texts to ids
+        if (texts.size == 1) return if (texts[0] == committed) emptyArray<String>() to intArrayOf() else texts to ids
         val seen = HashSet<String>(texts.size * 2)
         var positions: IntArray? = null
         var size = 0
         for (i in texts.indices) {
-            if (seen.add(key(texts[i]))) {
+            // Deduplicate before suppressing the committed word, including equivalent spellings.
+            if (seen.add(key(texts[i])) && texts[i] != committed) {
                 positions?.set(size, i)
                 size++
             } else if (positions == null) {

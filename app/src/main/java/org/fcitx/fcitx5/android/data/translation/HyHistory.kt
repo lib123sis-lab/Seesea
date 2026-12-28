@@ -40,14 +40,18 @@ internal object HyHistory {
 
     internal fun ordered(rows: List<HyRecord>) = rows.sortedByDescending { it.pinned }
 
-    private const val ENABLED = "recent_translation_enabled"
+    internal const val ENABLED = "recent_translation_enabled"
     private fun preferences(ctx: Context) = ctx.getSharedPreferences("hy-languages", Context.MODE_PRIVATE)
     fun enabled(ctx: Context) = preferences(ctx).getBoolean(ENABLED, true)
 
     @Synchronized fun setEnabled(ctx: Context, enabled: Boolean) {
         preferences(ctx).edit().putBoolean(ENABLED, enabled).apply()
+        refresh(ctx)
+    }
+
+    @Synchronized fun refresh(ctx: Context) {
         generation++
-        if (enabled) load(ctx) else state.value = emptyList()
+        if (enabled(ctx)) load(ctx) else state.value = emptyList()
     }
 
     fun load(ctx: Context) {

@@ -12,6 +12,7 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.InputFeedbacks.InputFeedbackMode
+import org.fcitx.fcitx5.android.data.KeySound
 import org.fcitx.fcitx5.android.data.contacts.ContactsSuggestion
 import org.fcitx.fcitx5.android.utils.DeviceUtil
 import org.fcitx.fcitx5.android.utils.appContext
@@ -80,6 +81,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
     inner class Keyboard : ManagedPreferenceCategory(R.string.virtual_keyboard, sharedPreferences) {
         val showNumberRow = switch(R.string.v2_numbers, "keyboard_number_row", false)
+        val candidatePinyin = switch(R.string.v2_candidate_pinyin, "keyboard_candidate_pinyin", false)
         val hapticOnKeyPress =
             enumList(
                 R.string.button_haptic_feedback,
@@ -142,6 +144,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             "sound_on_keypress",
             InputFeedbackMode.FollowingSystem
         )
+        val keySound = ManagedPreference.PString(sharedPreferences, KeySound.PREFERENCE, "").apply { register() }
         val soundOnKeyPressVolume = int(
             R.string.button_sound_volume,
             "button_sound_volume",
@@ -171,15 +174,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             R.string.swipe_symbol_behavior,
             "swipe_symbol_behavior",
             SwipeSymbolDirection.Down
-        )
-        val longPressDelay = int(
-            R.string.keyboard_long_press_delay,
-            "keyboard_long_press_delay",
-            300,
-            100,
-            700,
-            "ms",
-            10
         )
         val spaceKeyLongPressBehavior = enumList(
             R.string.space_long_press_behavior,
@@ -428,6 +422,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val ctx = appContext.createDeviceProtectedStorageContext()
         val sp = PreferenceManager.getDefaultSharedPreferences(ctx)
         sp.edit {
+            remove(RETIRED_LONG_PRESS)
             listOf(
                 internal.verboseLog,
                 internal.editorInfoInspector,
@@ -450,7 +445,12 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
     }
 
     companion object {
+        private const val RETIRED_LONG_PRESS = "keyboard_long_press_delay"
         private var instance: AppPrefs? = null
+
+        internal fun clearRetiredTiming(prefs: SharedPreferences) {
+            if (prefs.contains(RETIRED_LONG_PRESS)) prefs.edit().remove(RETIRED_LONG_PRESS).apply()
+        }
 
         /**
          * MUST call before use
@@ -458,6 +458,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         fun init(sharedPreferences: SharedPreferences) {
             if (instance != null)
                 return
+            clearRetiredTiming(sharedPreferences)
             instance = AppPrefs(sharedPreferences)
             sharedPreferences.registerOnSharedPreferenceChangeListener(getInstance().onSharedPreferenceChangeListener)
         }

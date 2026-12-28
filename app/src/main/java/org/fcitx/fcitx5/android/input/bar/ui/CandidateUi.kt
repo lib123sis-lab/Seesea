@@ -8,7 +8,12 @@ import android.content.Context
 import android.view.View
 import android.widget.LinearLayout
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
+import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.bar.ControlGestures
 import org.fcitx.fcitx5.android.design.DesignTokens
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.after
@@ -21,7 +26,7 @@ import splitties.views.dsl.constraintlayout.startOfParent
 import splitties.views.dsl.core.Ui
 import splitties.views.dsl.core.add
 
-class CandidateUi(override val ctx: Context, theme: Theme, private val horizontalView: View) : Ui {
+class CandidateUi(override val ctx: Context, internal val theme: Theme, private val horizontalView: View) : Ui {
     internal companion object {
         const val TOOLBAR_DP = 44
         const val EXPAND_DP = 40
@@ -36,6 +41,7 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
         contentDescription = ctx.getString(R.string.i18n_m2_bar_show_toolbar)
     }
 
+    private val expandMode = KeyBindings.handleMode(ctx, KeyRef("bar", "expand"))
     val expandButton = ToolButton(ctx, R.drawable.ic_baseline_expand_more_24, theme).apply {
         id = R.id.expand_candidate_btn
         visibility = View.INVISIBLE
@@ -57,7 +63,8 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
         // INVISIBLE keeps both the candidate measurements and the page offset intact.
         horizontalView.visibility = if (show) View.INVISIBLE else View.VISIBLE
         tools.visibility = if (show) View.VISIBLE else View.INVISIBLE
-        toolbarButton.isSelected = show
+        // The character toolbar keeps the dots unfilled, including with a custom accent.
+        toolbarButton.isSelected = show && !ThemeManager.isCharacter(theme)
         toolbarButton.contentDescription = ctx.getString(
             if (show) R.string.i18n_m2_bar_return_candidates else R.string.i18n_m2_bar_show_toolbar)
     }
@@ -96,9 +103,8 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
         // 常驻槽位：alpha 控制显隐，但视图本身必须 VISIBLE，否则 INVISIBLE 的槽位
         // 既画不出来也收不到点击（M-32 展开入口因此打不开面板）。
         expandButton.visibility = View.VISIBLE
-        expandButton.alpha = if (show) 1f else 0f
-        expandButton.isEnabled = show
-        expandButton.isClickable = show
+        ControlGestures.applyMode(expandButton, if (show) expandMode else HandleMode.OFF)
+        expandButton.isClickable = expandButton.isEnabled
     }
 
     /**

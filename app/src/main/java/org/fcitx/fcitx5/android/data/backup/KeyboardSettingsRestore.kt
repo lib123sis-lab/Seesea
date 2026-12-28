@@ -12,6 +12,8 @@ object KeyboardSettingsRestore {
         internal val values: Map<String, Any>,
         internal val legacyMode: LegacyInputModeRestore.Plan?,
         internal val controls: Map<String, Any> = emptyMap(),
+        internal val portable: Map<String, Map<String, Any>> = emptyMap(),
+        internal val reset: Set<String> = emptySet(),
     )
     class Failure(val rolledBack: Boolean) : Exception(if (rolledBack) "输入设置未恢复，原设置已保留或回退。"
         else "输入设置恢复和回退未能确认，请重新打开设置检查；个人词库未修改。")
@@ -19,15 +21,18 @@ object KeyboardSettingsRestore {
     fun decode(bytes: ByteArray, allRules: Map<String, Map<String, BackupPreferenceRules.Rule>>, keys: Set<String>): Plan =
         plan(BackupPreferenceRules.decode(bytes, allRules), keys)
 
-    internal fun plan(decoded: Map<String, Map<String, Any>>, keys: Set<String>): Plan {
+    internal fun plan(decoded: Map<String, Map<String, Any>>, keys: Set<String>,
+                      portable: Map<String, Map<String, Any>> = emptyMap()): Plan {
         val values = decoded["default"].orEmpty().filterKeys { it in keys }
         val tools = decoded[LegacyInputModeRestore.INPUT_TOOLS].orEmpty()
-        val legacyMode = LegacyInputModeRestore.plan(tools)
+        val legacyMode = if (org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.PREFS in portable) null
+            else LegacyInputModeRestore.plan(tools)
         val controls = decoded[BackupTypingControls.STORE].orEmpty()
-        require(values.isNotEmpty() || legacyMode != null || controls.isNotEmpty()) {
+        val reset = PortablePreferences.resets(decoded, "default", keys)
+        require(values.isNotEmpty() || legacyMode != null || controls.isNotEmpty() || portable.isNotEmpty() || reset.isNotEmpty()) {
             "备份不含可恢复的输入设置"
         }
-        return Plan(values.toMap(), legacyMode, controls)
+        return Plan(values.toMap(), legacyMode, controls, portable, reset)
     }
 
     @Serializable private data class Snapshot(val missing: List<String>, val values: String)
@@ -44,12 +49,12 @@ object KeyboardSettingsRestore {
         plan: Plan,
         store: ToolbarSettingsRestore.Store,
         additional: Map<String, ToolbarSettingsRestore.Store> = emptyMap(),
-        writes: Map<String, Map<String, Any>> = emptyMap(),
+        writes: Map<String, Map<String, Any?>> = emptyMap(),
         modeKeys: Map<String, Set<String>> = emptyMap(),
         selectMode: () -> Boolean = { true }
     ): Int {
         val stores = additional + ("default" to store)
-        val incoming = writes + ("default" to (plan.values + writes["default"].orEmpty()))
+        val incoming = writes + ("default" to (plan.reset.associateWith { null } + plan.values + writes["default"].orEmpty()))
         val touched = (incoming.keys + modeKeys.keys).associateWith {
             incoming[it].orEmpty().keys + modeKeys[it].orEmpty()
         }.filterValues { it.isNotEmpty() }
@@ -77,13 +82,13 @@ object KeyboardSettingsRestore {
                 if (values.isEmpty()) continue
                 attempted.add(name)
                 val target = stores.getValue(name)
-                check(target.commit(values) && target.read(values.keys) == values)
+                check(target.commit(values) && target.read(values.keys) == values.filterValues { it != null })
             }
             if (plan.legacyMode != null) {
                 attempted.addAll(modeKeys.keys)
                 check(selectMode())
             }
-            return plan.values.size + plan.controls.size +
+            return plan.values.size + plan.reset.size + plan.controls.size + plan.portable.values.sumOf { it.size } +
                 (if (plan.legacyMode == null) 0 else 1)
         } catch (_: Exception) {
             var restored = true

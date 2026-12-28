@@ -20,6 +20,19 @@ class CandidateBarPlacementTest {
     private val stripHeight = 40
 
     @Test
+    fun localPreeditNeverMovesIntoTheCandidateBand() {
+        for (bits in 0..15) {
+            val signals = StripHostSignals(bits and 1 != 0, bits and 2 != 0, bits and 4 != 0, bits and 8 != 0)
+            val hostRenders = signals.fullscreenExtract || (signals.browserTextField && signals.uriVariation)
+            assertEquals(hostRenders, CandidateBarPlacement.resolve(signals).insideKeyboard)
+            for (floating in listOf(false, true)) for (height in listOf(-1, 0, stripHeight)) {
+                val expected = StripPreeditLayout(height.coerceAtLeast(0), 0, floating || !hostRenders, 0)
+                assertEquals(expected, CandidateBarPlacement.preeditLayout(signals, height, floating))
+            }
+        }
+    }
+
+    @Test
     fun normalHostKeepsStripAboveKeyboard() {
         val result = CandidateBarPlacement.resolve(StripHostSignals())
 

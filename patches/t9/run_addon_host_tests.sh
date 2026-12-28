@@ -3,8 +3,8 @@ set -euo pipefail
 ulimit -c 0
 stage=/root/t9-native-20261022
 base=/root/c2-native-pinned-20261021
-windows=/mnt/c/Users/lib12/Documents/Codex/2026-10-13/v0-5-7-android-material-3-2/work
-repo="$windows/repo-v058"
+windows="${FCITX_TEST_WORKSPACE:-$(cd "$(dirname "$0")/../../.." && pwd)}"
+repo="$(cd "$(dirname "$0")/../.." && pwd)"
 assets="${FCITX_TEST_ASSETS:-$repo/app/src/main/assets}"
 mkdir -p "$stage/addons"
 cp -a "$windows/t9-native-source-20261022/addons/." "$stage/addons/"

@@ -18,22 +18,17 @@ import org.fcitx.fcitx5.android.data.translation.HyPrompt
 
 internal class PillLanguageOrder(private val names: List<String>, active: List<Int>, private val selectable: Boolean = true,
     private val current: Int? = null, private val pick: ((Int) -> Unit)? = null,
-    private val changed: (() -> Unit)? = null) :
+    private val changed: ((Set<String>) -> Unit)? = null) :
     RecyclerView.Adapter<PillLanguageOrder.Row>() {
     private val selected = active.toMutableList()
     private val all = HyPrompt.languages
     private fun rows() = selected + all.indices.filterNot { it in selected }
     fun tags() = selected.mapTo(linkedSetOf()) { all[it] }
-    fun reset() {
-        selected.clear()
-        selected.addAll(if (selectable) HyPrompt.defaults.map { all.indexOf(it) } else all.indices.toList())
-        notifyDataSetChanged()
-    }
     fun move(from: Int, to: Int): Boolean {
         if (from !in selected.indices || to !in selected.indices || from == to) return false
         selected.add(to, selected.removeAt(from))
         notifyItemMoved(from, to)
-        changed?.invoke()
+        changed?.invoke(tags())
         return true
     }
     private val helper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
@@ -103,8 +98,18 @@ internal class PillLanguageOrder(private val names: List<String>, active: List<I
             setOnCheckedChangeListener(null)
             isChecked = id in selected
             setOnCheckedChangeListener { _, yes ->
+                if (yes == (id in selected)) return@setOnCheckedChangeListener
+                if (!yes && selected.size <= 2) {
+                    isChecked = true
+                    android.widget.Toast.makeText(context, R.string.hy_few, android.widget.Toast.LENGTH_SHORT).show()
+                    return@setOnCheckedChangeListener
+                }
+                val from = rows().indexOf(id)
                 if (yes) selected.add(id) else selected.remove(id)
-                notifyDataSetChanged()
+                val to = rows().indexOf(id)
+                if (from != to) notifyItemMoved(from, to)
+                notifyItemChanged(to)
+                changed?.invoke(tags())
             }
         }
         row.handle.visibility = if (id in selected) View.VISIBLE else View.INVISIBLE

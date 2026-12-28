@@ -25,10 +25,17 @@ class KeyboardAppearanceRegressionTest {
         try {
             toggle("active")
             assertEquals("中國123abc", NineKeyScript.output(ctx, "中国123abc"))
+            assertTrue(NineKeyScript.isTraditional)
+            assertEquals("中國輸入法", NineKeyScript.candidate(ctx, "中国输入法", -115_000))
+            assertEquals("→學習漢字", NineKeyScript.candidate(ctx, "→学习汉字", -100_001))
+            assertEquals("中国输入法", NineKeyScript.candidate(ctx, "中国输入法", -100_001, verbatim = true))
+            assertFalse(NineKeyScript.update(emptyArray()))
+            assertTrue(NineKeyScript.isTraditional)
         } finally {
             toggle("inactive")
         }
         assertEquals("中国", NineKeyScript.output(ctx, "中国"))
+        assertEquals("学习汉字", NineKeyScript.candidate(ctx, "学习汉字", -104_000))
     }
 
     @Test fun glyphsRemainVisibleAfterFaceAndSizeChanges() = runner.runOnMainSync {

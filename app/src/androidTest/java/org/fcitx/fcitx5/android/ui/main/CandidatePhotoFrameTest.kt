@@ -4,9 +4,15 @@ package org.fcitx.fcitx5.android.ui.main
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.MotionEvent
+import android.view.View
+import androidx.core.view.children
 import androidx.test.platform.app.InstrumentationRegistry
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.candidates.CandidateLabel
+import org.fcitx.fcitx5.android.ui.main.settings.theme.candidatePreviewRow
 import org.junit.Assert.*
 import org.junit.Test
+import splitties.dimensions.dp
 
 class CandidatePhotoFrameTest {
     private val runner get() = InstrumentationRegistry.getInstrumentation()
@@ -77,18 +83,18 @@ class CandidatePhotoFrameTest {
         source.recycle()
     }
 
-    @Test fun previewClipsPhotoAndTextTogetherWithoutASecondBacking() = runner.runOnMainSync {
+    @Test fun themePreviewUsesCompactCandidatesAndReflowsWhenResized() = runner.runOnMainSync {
         val ctx = runner.targetContext
-        val box = android.widget.FrameLayout(ctx)
-        box.setBackgroundColor(Color.GRAY)
-        val holder = androidx.preference.PreferenceViewHolder.createInstanceForTests(box)
-        org.fcitx.fcitx5.android.ui.main.settings.behavior.TypingPreview(ctx).onBindViewHolder(holder)
-        assertNull(box.background)
-        assertEquals(1, box.childCount)
-        val strip = box.getChildAt(0) as android.widget.FrameLayout
-        assertTrue(strip.clipToOutline)
-        assertTrue(strip.getChildAt(0) is org.fcitx.fcitx5.android.input.bar.CandidateBarBackgroundView)
-        assertFalse(strip.getChildAt(0).clipToOutline)
+        val words = listOf("一", "二", "三", "四", "五", "六", "七", "八")
+        val row = candidatePreviewRow(ctx, ThemeManager.activeTheme, words)
+        fun labels(width: Int): List<String> {
+            row.measure(View.MeasureSpec.makeMeasureSpec(ctx.dp(width), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(ctx.dp(48), View.MeasureSpec.EXACTLY))
+            return row.children.filterIsInstance<CandidateLabel>().map { it.text.toString() }.toList()
+        }
+        assertEquals(words.take(6), labels(320))
+        assertEquals(words, labels(700))
+        assertEquals(words.take(6), labels(320))
     }
 
     @Test fun secondRotationDuringDecodePreservesFraming() = runner.runOnMainSync {

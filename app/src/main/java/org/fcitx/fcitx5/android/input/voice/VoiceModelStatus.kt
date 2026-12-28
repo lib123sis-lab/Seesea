@@ -40,7 +40,7 @@ internal object VoiceModelStatus {
         data class EngineLoadFailed(val reason: String) : State
     }
 
-    /** Streaming zipformer model for [language] (`filesDir/voice/<lang>-sherpa`). */
+    /** Compatibility check for an extracted Qwen3-ASR model. */
     fun streaming(directory: File, language: String): State =
         inspect(directory, SherpaVoiceModels.files(language).map { it.local to it.bytes })
 

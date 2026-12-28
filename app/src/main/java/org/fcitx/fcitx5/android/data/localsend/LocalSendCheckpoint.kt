@@ -14,6 +14,10 @@ import javax.crypto.spec.SecretKeySpec
 internal object LocalSendCheckpoint {
     const val MIN_BYTES = 1024L * 1024
     private const val TTL = 24L * 60 * 60 * 1000
+    // Windows can round a fresh exFAT write up to the next two-second boundary.
+    // Account for that only on the future side. Expiry remains 24 hours.
+    private const val MAX_WRITE_ROUNDING_MS = 2_000L
+    private val validAge = -MAX_WRITE_ROUNDING_MS..TTL
     private val hex = Regex("[0-9a-f]{64}")
     private val writing = mutableSetOf<File>()
 
@@ -48,7 +52,7 @@ internal object LocalSendCheckpoint {
         if (!dir.isDirectory || dir.canonicalFile != File(requireNotNull(root.absoluteFile.parentFile).canonicalFile, dir.name)) return
         dir.canonicalFile.listFiles()?.forEach {
             if (it !in writing && it.name.endsWith(".part") && hex.matches(it.name.removeSuffix(".part")) &&
-                it.isFile && it.canonicalFile == it && now - it.lastModified() !in 0L..TTL) it.delete()
+                it.isFile && it.canonicalFile == it && now - it.lastModified() !in validAge) it.delete()
         }
     }
 

@@ -14,6 +14,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.keycustom.BindingCodec
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
@@ -23,6 +24,7 @@ import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.keycustom.TapSequence
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
+import org.fcitx.fcitx5.android.input.keyboard.KeyGesturePolicy
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef
@@ -42,7 +44,7 @@ internal class ControlGestures(
 ) {
     private val slop = ViewConfiguration.get(service).scaledTouchSlop
     private val density = service.resources.displayMetrics.density
-    private val threshold = maxOf(slop.toFloat(), density * 18f)
+    private val threshold = BarGesturePolicy.threshold(slop, density)
     // The deadline must still release a deferred candidate row when its child is recycled.
     private val timer by lazy(LazyThreadSafetyMode.NONE) { Handler(Looper.getMainLooper()) }
     private var waiting: Target? = null
@@ -76,11 +78,15 @@ internal class ControlGestures(
     }
 
     /** A slide ending on a tool is equivalent to one tap, including its reassigned action. */
-    fun slideTap(key: KeyRef, original: (KeyGesture) -> Unit) {
+    fun slideTap(key: KeyRef, beforeCustom: () -> Unit, original: (KeyGesture) -> Unit) {
+        if (KeyBindings.handleMode(service, key) == HandleMode.OFF) return
         when (val binding = KeyBindings.forKey(service, key)[KeyGesture.TAP]) {
             null -> original(KeyGesture.TAP)
             is KeyBinding.Original -> original(binding.gesture)
-            else -> dispatch(binding)
+            else -> {
+                beforeCustom()
+                dispatch(binding)
+            }
         }
     }
 
@@ -122,6 +128,43 @@ internal class ControlGestures(
         return mode
     }
 
+    companion object {
+        /** Preserve geometry for blind taps. A tiny non-zero alpha keeps invisible controls
+         * reachable with TalkBack while rounding to zero at 8-bit display precision. */
+        internal fun applyMode(view: View, mode: HandleMode, face: View = view) {
+            view.isEnabled = mode != HandleMode.OFF
+            view.importantForAccessibility = if (view.isEnabled) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            face.alpha = when (mode) {
+                HandleMode.ENABLED -> 1f
+                HandleMode.HIDDEN -> .001f
+                HandleMode.OFF -> 0f
+            }
+        }
+
+        private fun pressTool(view: View) {
+            InputFeedbacks.hapticFeedback(view)
+            InputFeedbacks.soundEffect(InputFeedbacks.SoundEffect.Standard)
+        }
+
+        private fun useKeyboardFeedback(view: View) {
+            // A forwarded performClick must not play Android's click sound after the original press.
+            view.isSoundEffectsEnabled = false
+            view.isHapticFeedbackEnabled = false
+        }
+
+        /** Plain controls without a gesture binding, such as the page key and translation speaker. */
+        @SuppressLint("ClickableViewAccessibility")
+        fun bindPlainTool(view: View) {
+            if (view is CustomGestureView) return // Already handles its own touch feedback.
+            useKeyboardFeedback(view)
+            view.setOnTouchListener { target, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) pressTool(target)
+                false
+            }
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     fun bind(
         view: View,
@@ -134,8 +177,13 @@ internal class ControlGestures(
         slide: CandidateToolRow? = null,
         beforeCustom: (() -> Unit)? = null,
         onSettled: (() -> Unit)? = null,
-        handleSlop: Int? = null
+        handleSlop: Int? = null,
+        itemContent: View? = null
     ) {
+        // The handles own a separate indicator. The whole word strip, including its dividers
+        // and pager, applies the mode once instead of re-reading it for every recycled chip.
+        if (handleSlop == null && key != words)
+            applyMode(view, KeyBindings.handleMode(view.context, key), itemContent ?: view)
         view.setOnTouchListener(Target(view, key, original, native, capture, current, finish, slide, beforeCustom, onSettled, handleSlop))
         // Grips filter out drag gestures. Shortcuts supply their own name when their icon changes.
         if (handleSlop != null || key in BindingCodec.liftKeys) return
@@ -147,6 +195,11 @@ internal class ControlGestures(
         }
         val rules = KeyBindings.forKey(view.context, key)
         if (rules.isEmpty()) return
+        if (itemContent != null) {
+            // The grid adapter restores the native name on every bind. Keep its item delegate.
+            view.contentDescription = KeyDescriptions.describe(view.context, key, view.contentDescription, rules)
+            return
+        }
         // Layout, appearance and expand/collapse labels can change after binding. Read the
         // current label at announcement time so the custom gestures never replace those updates.
         ViewCompat.setAccessibilityDelegate(view, object : AccessibilityDelegateCompat() {
@@ -170,6 +223,11 @@ internal class ControlGestures(
         val onSettled: (() -> Unit)?,
         val handleSlop: Int?
     ) : View.OnTouchListener {
+        private val tool = BarGesturePolicy.isToolKey(key)
+        init {
+            if (tool) useKeyboardFeedback(view)
+        }
+
         private var map = emptyMap<KeyGesture, KeyBinding>()
         private var taps: TapSequence? = null
         private var deadline = 0L
@@ -228,7 +286,9 @@ internal class ControlGestures(
             val cell = IntArray(2).also { view.getLocationOnScreen(it) }
             val left = cell[0] - origin[0] + offset[0]
             val top = cell[1] - origin[1] + offset[1]
-            val rect = Rect(left, top, left + view.width, top + view.height)
+            val visible = Rect()
+            if (!view.getGlobalVisibleRect(visible)) return
+            val rect = Rect(left, top, left + visible.width(), top + visible.height())
             val keyboard = KeyDef.Popup.Keyboard(items.first(), items.toTypedArray())
             symbolsId = View.generateViewId()
             popup.listener.onPopupAction(PopupAction.ShowKeyboardAction(symbolsId, keyboard, rect))
@@ -345,7 +405,11 @@ internal class ControlGestures(
                         TapSequence(bindings, nativeDouble = key.layout == "bar" && key.id == "t-penguin")
                     else null
                 }
-                if (slide == null && map.isEmpty()) return native?.invoke(e) ?: false
+                // CustomGestureView emits feedback itself only when DOWN reaches it. Taps,
+                // slides and shortcut forwarding can all finish on a different control.
+                val intercepted = slide != null || map.isNotEmpty()
+                if (tool && (intercepted || view !is CustomGestureView)) pressTool(view)
+                if (!intercepted) return native?.invoke(e) ?: false
                 tracking = true
                 owner = e.getPointerId(0)
                 fired = false
@@ -364,7 +428,7 @@ internal class ControlGestures(
                 // if a hold wins. A tap never reaches native UP, so it cannot click twice.
                 if (handleSlop != null) view.onTouchEvent(e)
                 if (KeyGesture.HOLD in map || (handleSlop == null && (view.isLongClickable || original != null))) {
-                    view.postDelayed(hold, CustomGestureView.longPressDelay.toLong())
+                    view.postDelayed(hold, KeyGesturePolicy.LONG_PRESS_MS)
                 }
                 return true
             }

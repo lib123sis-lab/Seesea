@@ -214,19 +214,6 @@ class KeyboardModeStore(
     private fun storedList(key: String): List<String> =
         prefs.getString(key, null).orEmpty().split(',').map(String::trim).filter(String::isNotEmpty)
 
-    /** 完整顺序：保留旧顺序，补上缺失的兼容模式（旧版本只有两项时也不会吞掉其它项）。 */
-    private fun normalizeOrder(stored: List<String>): List<String> {
-        val ordered = stored.mapNotNull(KeyboardMode::of).map { it.id }.distinct()
-        return ordered + KeyboardMode.compatible.map { it.id }.filter { it !in ordered }
-    }
-
-    /** 启用集合：过滤非法/重复，空则回退到全部可用项，并保持 [order] 的相对次序。 */
-    private fun normalizeEnabled(stored: List<String>, order: List<String>): List<String> {
-        val requested = stored.mapNotNull(KeyboardMode::of).map { it.id }.distinct()
-        if (requested.isEmpty()) return order.filter { KeyboardMode.of(it)?.defaultEnabled == true }
-        return order.filter { it in requested }
-    }
-
     /** 把已启用项按新次序写回完整顺序，未启用项保持原位。 */
     private fun mergeOrder(order: List<String>, enabled: List<String>): String {
         val enabledSlots = order.withIndex().filter { it.value in enabled }.map { it.index }
@@ -254,6 +241,21 @@ class KeyboardModeStore(
         const val IME_PREFS = "input-tools"
         const val IME_MODE = "mode"
         const val IME_NINE_KEY = "nine-key"
+
+        internal fun compatibleIds(ids: List<String>) =
+            ids.mapNotNull(KeyboardMode::of).map { it.id }.distinct()
+
+        /** Preserve the saved order and append modes added by the current build. */
+        internal fun normalizeOrder(stored: List<String>): List<String> {
+            val ordered = compatibleIds(stored)
+            return ordered + KeyboardMode.compatible.map { it.id }.filter { it !in ordered }
+        }
+
+        internal fun normalizeEnabled(stored: List<String>, order: List<String>): List<String> {
+            val requested = compatibleIds(stored)
+            if (requested.isEmpty()) return order.filter { KeyboardMode.of(it)?.defaultEnabled == true }
+            return order.filter { it in requested }
+        }
 
         fun of(context: Context): KeyboardModeStore {
             val app = context.applicationContext

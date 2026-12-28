@@ -14,7 +14,17 @@ public final class PersonalFileRestore {
         public final String root, path, sha256;
         public final File file;
         public Source(String root, String path, File file, String sha256) {
-            if (!root.equals("pinyin-user") && !root.equals("user-dictionaries") && !root.equals("english-user"))
+            this(root, path, file, sha256, false);
+        }
+        static Source nativeSetting(String root, String path, File file) throws IOException {
+            return new Source(root, path, file, BackupRestoreIntegrityScanner.digest(file, new long[]{0L}), true);
+        }
+        private Source(String root, String path, File file, String sha256, boolean setting) {
+            boolean allowed = setting ? (root.equals("config") && path.equals("config")) ||
+                    root.equals("native-conf") || root.equals("punctuation") ||
+                    (root.equals("pinyin-config") && path.equals("symbols"))
+                    : root.equals("pinyin-user") || root.equals("user-dictionaries") || root.equals("english-user");
+            if (!allowed)
                 throw new IllegalArgumentException("只能恢复个人词库和学习文件");
             BackupRestoreJournal.validatePath(root, path);
             if (!sha256.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("Invalid payload digest");

@@ -70,6 +70,7 @@ class AndroidBackupRestoreRulesTest {
           {"store":"default","key":"enabled","type":"boolean","value":"true"},
           {"store":"default","key":"api-token","type":"string","value":"ignored"},
           {"store":"input-tools","key":"handwriting-pause-ms","type":"long","value":"1800"},
+          {"store":"input-tools","key":"nine_key_expanded_density","type":"string","value":"comfortable"},
           {"store":"input-tools","key":"mode","type":"string","value":"RETIRED"},
           {"store":"input-toolbar","key":"lift-portrait","type":"integer","value":"9999"},
           {"store":"input-toolbar","key":"grid-order","type":"string","value":"broken"},
@@ -78,7 +79,9 @@ class AndroidBackupRestoreRulesTest {
           {"store":"input-toolbar","key":"order","type":"string","value":"[]"},
           {"store":"input-toolbar","key":"order","type":"string","value":"[]"},
           {"store":"input-toolbar","key":"hidden","type":"invalid","value":{}},
-          {"store":"typing-controls","key":"density","type":"future","value":"new"}
+          {"store":"typing-controls","key":"filter","type":"future","value":"new"},
+          {"store":"typing-controls","key":"density","type":"string","value":"comfortable"},
+          {"store":"candidate_enhancements","key":"chip_density","type":"string","value":"compact"}
         ]}""".toByteArray()
         val admitted = BackupPreferenceRules.decode(raw, rules, skipUnknown = true)
         assertEquals(mapOf("default" to mapOf("enabled" to true), "input-toolbar" to mapOf("autoAfterCommit" to false)), admitted)

@@ -13,6 +13,30 @@ import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 
 internal typealias KeyRules = Map<KeySlot, KeyBinding>
 
+/** Only simulate actions that stay inside this editor. New tools open their binding by default. */
+internal enum class PreviewTool {
+    CONFIGURE, MODE, PAIR, CHARACTER, INK, SCRIPT, MORE, SELECT_ALL, UNDO, CLEAR, NEWLINE, EDIT_HINT;
+
+    companion object {
+        fun resolve(binding: String): PreviewTool {
+            if (binding.startsWith(KeyCommands.MODE_PREFIX)) return MODE
+            return when (KeyCommands.target(binding).removePrefix("lift:")) {
+                "layout" -> PAIR
+                "penguin" -> CHARACTER
+                ToolbarLayout.INK_ID -> INK
+                KeyCommands.SCRIPT, "script" -> SCRIPT
+                ToolbarLayout.MORE_ID -> MORE
+                KeyCommands.SELECT_ALL -> SELECT_ALL
+                KeyCommands.UNDO -> UNDO
+                KeyCommands.CLEAR -> CLEAR
+                KeyCommands.NEWLINE -> NEWLINE
+                KeyCommands.SEND, KeyCommands.SEARCH, KeyCommands.DONE_NEXT -> EDIT_HINT
+                else -> CONFIGURE
+            }
+        }
+    }
+}
+
 internal enum class KeyActionGroup {
     TOOLS, EDIT, KEYBOARD, TEXT;
 
@@ -22,7 +46,8 @@ internal enum class KeyActionGroup {
 
         fun forTool(id: String) = when {
             id.startsWith("edit:") -> EDIT
-            id.startsWith("keyboard:") || id == "layout" || id == ToolbarLayout.INK_ID -> KEYBOARD
+            id.startsWith("keyboard:") || id == "layout" || id == ToolbarLayout.INK_ID ||
+                id.removePrefix("lift:") == ToolbarLayout.COMPACT_ID -> KEYBOARD
             else -> TOOLS
         }
     }

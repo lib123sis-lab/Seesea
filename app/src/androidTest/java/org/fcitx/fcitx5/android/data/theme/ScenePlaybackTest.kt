@@ -23,7 +23,7 @@ class ScenePlaybackTest {
                 parent.addView(host, FrameLayout.LayoutParams(-1, 750, android.view.Gravity.CENTER))
                 activity.setContentView(parent)
             }
-            val style = KeycapStyle(sceneryPhoto = true, waterMotion = true, celestialMotion = true)
+            val style = KeycapStyle(waterMotion = true, celestialMotion = true)
             fun pixels(): IntArray {
                 val screen = runner.uiAutomation.takeScreenshot()
                 val data = IntArray(14400)

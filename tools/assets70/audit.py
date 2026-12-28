@@ -27,6 +27,7 @@ REQUIRED = {
     "licenses/OFL-Noto-Serif-CJK.txt", "licenses/OFL-LXGW-WenKai.txt", "fonts/SOURCES.txt",
     "translation/Hy-MT2-LICENSE.txt", "translation/SEESEA-NOTICE.txt",
     "handwriting/SOURCES.txt", "handwriting/PADDLE-LICENSE-APACHE-2.0.txt",
+    "handwriting/ORT-LICENSE-MIT.txt", "licenses/onnxruntime-1.22.0-ThirdPartyNotices.txt",
     "handwriting/TEGAKI-LICENSE-LGPL-2.1.txt", "handwriting/ZINNIA-LICENSE-BSD.txt",
     "dictionaries/LICENSE-GPL-3.0.txt", "dictionaries/SOURCES.md", "theme/credits.txt",
     "translation/Hy-MT2-1.8B-1.25Bit.gguf", "lexicon/full.slx",

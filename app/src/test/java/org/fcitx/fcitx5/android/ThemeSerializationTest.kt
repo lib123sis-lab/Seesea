@@ -12,6 +12,17 @@ import org.junit.Assert
 import org.junit.Test
 
 class ThemeSerializationTest {
+    @Test fun labelRoundTripKeepsStableIdentityAndOriginalFiles() {
+        val original = ThemePreset.TransparentDark.deriveCustomBackground("id", "crop", "src")
+        Assert.assertFalse(original.toJson().contains("displayName"))
+        Assert.assertNull(original.toJson().toCustomTheme().first.displayName)
+        val renamed = original.copy(displayName = "夜航 · 远山 🌙")
+        val (restored, migrated) = renamed.toJson().toCustomTheme()
+        Assert.assertFalse(migrated)
+        Assert.assertEquals(renamed, restored)
+        Assert.assertEquals(original, restored.copy(displayName = null))
+    }
+
 
     private fun Theme.Custom.toJson() = Json.encodeToString(CustomThemeSerializer, this)
     private fun String.toCustomTheme() =

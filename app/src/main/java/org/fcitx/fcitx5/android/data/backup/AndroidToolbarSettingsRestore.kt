@@ -6,6 +6,7 @@ import org.fcitx.fcitx5.android.data.keycustom.BarBindings
 import org.fcitx.fcitx5.android.data.keycustom.BindingCodec
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyModes
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
 import android.content.SharedPreferences
 import android.os.Looper
@@ -28,6 +29,9 @@ object AndroidToolbarSettingsRestore {
     internal val customRules = mapOf(
         KeyBindings.ENTRIES to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
             importString = BindingCodec::importEntries, predicate = { raw -> BindingCodec.valid(raw as String) }),
+        KeyModes.PREF to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+            importString = KeyModes::importModes,
+            predicate = { raw -> runCatching { KeyModes.decode(raw as String) }.isSuccess }),
         KeyBindings.PROFILES to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
             importString = BindingCodec::importProfiles,
             predicate = { raw -> runCatching { BindingCodec.decodeProfiles(raw as String) }.isSuccess }),
@@ -59,7 +63,7 @@ object AndroidToolbarSettingsRestore {
         ).plus(ToolbarSettingsRestore.liftRules)
     )
 
-    class Plan internal constructor(internal val values: Map<String, Map<String, Any>>) {
+    class Plan internal constructor(internal val values: Map<String, Map<String, Any?>>) {
         internal val size: Int get() = values.values.sumOf { it.size }
     }
 
@@ -68,26 +72,42 @@ object AndroidToolbarSettingsRestore {
     }
 
     internal fun plan(bytes: ByteArray, customOnly: Boolean = false): Plan {
-        val rules = storeRules.filterKeys { (it == CUSTOM) == customOnly }
+        val rules = storeRules +
+            (PortablePreferences.RESETS to AndroidBackupRestoreRules.extras.getValue(PortablePreferences.RESETS))
         return plan(BackupPreferenceRules.decode(bytes, rules, skipUnknown = true), customOnly)
     }
 
     internal fun plan(admitted: Map<String, Map<String, Any>>, customOnly: Boolean = false): Plan {
-        val store = if (customOnly) CUSTOM else INPUT_TOOLBAR
-        val incoming = admitted[store].orEmpty()
+        // KeyBindings.save splits the three single-tap shortcuts into the toolbar file.
+        // Put them back into the same user-facing group as the other gestures.
+        val groups = buildMap {
+            val shortcuts = ToolbarSettingsRestore.bindingKeys
+            val tools = storeRules.getValue(INPUT_TOOLBAR).keys
+            put(INPUT_TOOLBAR, if (customOnly) shortcuts else tools - shortcuts)
+            if (customOnly) put(CUSTOM, customRules.keys)
+        }
+        val edits = groups.mapValues { (store, keys) -> selected(admitted, store, keys) }
+            .filterValues { it.isNotEmpty() }
+        require(edits.isNotEmpty()) { "备份不含可恢复的工具栏设置" }
+        return Plan(edits)
+    }
+
+    private fun selected(admitted: Map<String, Map<String, Any>>, store: String, keys: Set<String>): Map<String, Any?> {
+        val incoming = admitted[store].orEmpty().filterKeys { it in keys }
         val values = incoming.mapNotNull { (key, value) ->
             val allowed = if (key == "grid-order") ToolbarLayout.TOOLS + ToolbarLayout.MANAGER_ID else ToolbarLayout.TOOLS
             val current = when (key) {
                 "order", "grid-order" -> Json.decodeFromString<List<String>>(value as String)
-                    .filter { it in allowed }.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }
+                    .let { ids -> ids.filter { it in allowed }.takeIf { it.isNotEmpty() || ids.isEmpty() } }
+                    ?.let { Json.encodeToString(it) }
                 "hidden", "grid-hidden" -> (value as Set<*>).filterIsInstance<String>()
                     .filter { it in allowed }.toSet().takeIf { it.isNotEmpty() || value.isEmpty() }
                 else -> value
             }
             current?.let { key to it }
         }.toMap()
-        require(values.isNotEmpty()) { "备份不含可恢复的工具栏设置" }
-        return Plan(mapOf(store to values))
+        val reset = PortablePreferences.resets(admitted, store, keys)
+        return reset.associateWith { null } + values
     }
 
     internal fun readPayload(backup: InspectedBackup): ByteArray {
@@ -140,7 +160,7 @@ object AndroidToolbarSettingsRestore {
         try {
             for ((store, values) in touched) {
                 check(commit(prefs.getValue(store), values)) { "工具栏设置写入失败：$store" }
-                check(prefs.getValue(store).all.filterKeys { it in values.keys } == values) {
+                check(prefs.getValue(store).all.filterKeys { it in values.keys } == values.filterValues { it != null }) {
                     "工具栏设置写入后校验失败：$store"
                 }
                 written += plan.values.getValue(store).size

@@ -74,7 +74,9 @@ object BackupExportPreparation {
             checkCancelled()
             // New exports focus on irreplaceable personal data. Keep legacy theme inspection separate.
             val sources = BackupDataCatalog(externalFiles, includeUserDictionaries)
-                .sources(modules, includeLegacyThemes).toMutableList()
+                .sources(modules, includeLegacyThemes).mapNotNull { source ->
+                    NativePreferenceFiles.export(source, directory, diagnosticFiles)
+                }.toMutableList()
             fun generated(root: BackupRoot, name: String, bytes: ByteArray) {
                 val maxBytes = if (root == BackupRoot.MY_DICTIONARY) PortableDictionary.MAX_BYTES else 2 * 1024 * 1024
                 require(bytes.size <= maxBytes) { "备份模块清单过大" }

@@ -1,3 +1,11 @@
+## 0.81（1742）
+
+- 轻点「键盘布局」轮换全尺寸、单手、左右手分区和悬浮，长按直接选择。手机也能拖动悬浮键盘边缘调整大小，还能为指定应用自动启用悬浮键盘。
+- 新增逐字注音，打字和手写候选都能显示带声调的拼音。改进繁体候选与上屏的一致性。拼音纠错选项移到「候选与联想」，新装默认关闭，升级保留原有设置。
+- 不同主题可分别设置液态玻璃和主体色，键盘亮度可调至 150%。渐变主题新增流光动效，水景和宇宙支持动态预览。
+- 可选 10 种按键音色，包括系统键音和阿德利企鹅。按键可逐个启用、隐身或关闭，上滑和斜滑手势更易识别。
+- 翻译药丸的语言勾选和排序立即保存。备份支持音色、键盘布局、主题亮度和语言顺序。修复语音输入时背景消失，统一剪贴板图片和文字的长按操作。
+
 ## 0.80（1722）
 
 - 按键自定义删除动作后，该行立即消失。再次在预览键盘上做同一手势，就能重新设置。
@@ -512,7 +520,7 @@
 - 设置首页：移除「角色与主题」按钮、角色状态行与题记，保留角色插画互动；相关布局与回调一并删除。
 - 文档：新增 `docs/development-v058/iteration18/nine-key-20261022/EXPERIENCE_20261111.md`（32 条：已修 8 / 待真机 4 / 仅建议 18 / 需原生 1）。
 - 验证：`:app:compileDebugKotlin` EXIT=0；`:app:testDebugUnitTest` **640 通过 / 0 失败 / 3 跳过**；`:app:assembleDebug` EXIT=0 → 399,095,619 B，sha256 `32b8aced519e75474c7241c853adba26b333bbb2b25e7a11d4946728f6db4f04`。
-- 边界：真机（V2419A）已确认 5259 显示「可不可以/凌晨旧戏」（`shots-feedback/k2.png`）；最后一键保持、四字母长按、候选点击整词三项因无线调试掉线未回归，代码侧已就绪。
+- 边界：真机已确认 5259 显示「可不可以/凌晨旧戏」（`shots-feedback/k2.png`）；最后一键保持、四字母长按、候选点击整词三项因无线调试掉线未回归，代码侧已就绪。
 
 ## 2026-11-11：九键 kbky 候选显示修复 + 组件管理·多端互联统一 + 0.6.4 出包
 
@@ -1051,7 +1059,7 @@ worktree `work/apk-20261103-handoff`（基于 ac88234）同步本轮改动，bas
 
 源码910489081e5c6ae6eb43a709269e4550aa9948c4，干净源码构建3m43s成功：327项JVM（324通过、3既有跳过，0失败/错误），assembleDebug及AndroidTest Kotlin/Java编译完成。ARM64/0.5.8/452，包名不变，沿用64994435预览签名；满足同证书442等预览的更新身份/版本条件，未设备安装。APK 369879221字节，SHA256 b812c7966eb6a7f31db1d1f2473a9fa468ec9606e224854a416b7a7e5c121327。28库、178描述符资源、签名v2与16KiB对齐审计通过，详见iteration18/preview-452。
 
-本轮设置Material统一、角色反馈、逐步输入练习和可选输入设置恢复进入APK；旧无匹配引擎标识二进制学习迁移、全页面设备视觉/大字体/TalkBack验收仍不标完成。DeepL账户实调继续暂不验证。Private Release已发布：https://github.com/lib123sis-lab/fcitx5-android-private/releases/tag/v0.5.8-preview.452，服务端大小/摘要一致。云CI未运行，Draft PR4不合并。
+本轮设置Material统一、角色反馈、逐步输入练习和可选输入设置恢复进入APK；旧无匹配引擎标识二进制学习迁移、全页面设备视觉/大字体/TalkBack验收仍不标完成。DeepL账户实调继续暂不验证。Private Release已发布：https://github.com/<internal-repo>/releases/tag/v0.5.8-preview.452，服务端大小/摘要一致。云CI未运行，Draft PR4不合并。
 
 ## 2026-10-24：设置Material统一、角色反馈、真实引导练习与可选输入设置恢复
 
@@ -1442,7 +1450,7 @@ APK按用户最新要求转本机SDK/JDK/Gradle和已有稳定签名密钥；And
 
 ## 2026-10-17：preview.5 交付与下一批引导增量
 
-已读取并快进保留 GPT Chat 的 CI 修复（639aca8/b2a3824/18d9a50），未重复构建382。Android/Windows工作流39029112507及原生工作流39029112501均成功；实际Linux187项JVM全部执行通过、零失败/错误/跳过。Actions Artifact额度未宣称恢复；已验证使用受限私有Release交接产物，沿用本地稳定证书重新签名并发布[v0.5.8-preview.5](https://github.com/lib123sis-lab/fcitx5-android-private/releases/tag/v0.5.8-preview.5)。
+已读取并快进保留 GPT Chat 的 CI 修复（639aca8/b2a3824/18d9a50），未重复构建382。Android/Windows工作流39029112507及原生工作流39029112501均成功；实际Linux187项JVM全部执行通过、零失败/错误/跳过。Actions Artifact额度未宣称恢复；已验证使用受限私有Release交接产物，沿用本地稳定证书重新签名并发布v0.5.8-preview.5。
 
 APK源码18d9a50656f7b39adf2c9e19a82c0b579eab02fa，0.5.8/382 ARM64，SHA256 f322dda564c4306f7062c4bf24e9c48a8527718c6d6c17cc89035dd64c50a1a1。签名有效，28库/188资源及1327项非签名载荷摘要核验通过；四附件服务器大小/摘要匹配。同证书372/362/352满足更新身份条件，不能覆盖原0.5.6，未设备安装验证。证据见docs/development-v058/iteration18/preview5-delivery-20261017。
 
@@ -1492,7 +1500,7 @@ APK源码18d9a50656f7b39adf2c9e19a82c0b579eab02fa，0.5.8/382 ARM64，SHA256 f32
 
 ## 2026-10-16：已发布preview.3与下一批源码
 
-私有预览[v0.5.8-preview.3](https://github.com/lib123sis-lab/fcitx5-android-private/releases/tag/v0.5.8-preview.3)源码5c80f98，0.5.8/362 ARM64，SHA256 b0745ee29886f590b645c0b10d54b7035f166ab277e54dce2ec69052745cb67b。干净构建1m25s；28未变库/188资源/v2签名/16KB与源码提交核验通过；四项Release附件的服务器摘要/大小一致。与已发布352同证书满足更新身份，未设备实测，不能覆盖原0.5.6。全部18项仍未完成。
+私有预览v0.5.8-preview.3源码5c80f98，0.5.8/362 ARM64，SHA256 b0745ee29886f590b645c0b10d54b7035f166ab277e54dce2ec69052745cb67b。干净构建1m25s；28未变库/188资源/v2签名/16KB与源码提交核验通过；四项Release附件的服务器摘要/大小一致。与已发布352同证书满足更新身份，未设备实测，不能覆盖原0.5.6。全部18项仍未完成。
 
 下一批未发布源码372新增语言与输入→设为系统默认输入法，复用合法系统页面/选择器并读取真实状态，离页注销广播；不写Secure、不新增权限。Android JVM与仪器编译通过，不代表设备默认设置成功；不属于已发布362。证据见docs/development-v058/iteration18。
 
@@ -1531,7 +1539,7 @@ APK源码18d9a50656f7b39adf2c9e19a82c0b579eab02fa，0.5.8/382 ARM64，SHA256 f32
 
 ## 0.5.8 图文同步预览最终验证（2026-10-15）
 
-私人预览已发布：[v0.5.8-preview.1](https://github.com/lib123sis-lab/fcitx5-android-private/releases/tag/v0.5.8-preview.1)。六项附件均uploaded，服务端大小与SHA256逐项匹配本地交付；证据见docs/development-v058/stage-d-sync/release-upload-verification.json。APK和Windows客户端源提交ebf0a6e；后续文档证据提交不改变安装包。
+私人预览已发布：v0.5.8-preview.1。六项附件均uploaded，服务端大小与SHA256逐项匹配本地交付；证据见docs/development-v058/stage-d-sync/release-upload-verification.json。APK和Windows客户端源提交ebf0a6e；后续文档证据提交不改变安装包。
 
 源码ebf0a6e双CI38668726716/38668726726全部success，Windows子任务也通过。干净APK构建1m22s、32项JVM和57项生产逻辑样本等回归通过；DEX与侧车来源一致，0.5.8/342 ARM64、28未变库/188资源/CRC/16KB/有效开发签名通过。APK SHA256=aa52f0d0195a5cb6dbab237e3d114f01d7066fc04bb146a8700249c699cb9a7b。提供PowerShell7.4+ Windows源码客户端及LGPL许可，不是EXE；原0.5.6证书不匹配不能覆盖，用户跳过真机，未提供真实界面/录音/系统剪贴板/耗电结论。当前仍是阶段预览；日常排序kbky第2、其它语言引擎、组件存储管理和角色进一步交互等未完成。详见docs/development-v058/stage-d-sync/DELIVERY.md。
 

@@ -30,12 +30,13 @@ sealed class StatusAreaEntry(
             Android.Type.Voice -> "voice"
             Android.Type.Handwriting -> "ink-mode"
             Android.Type.DayNight -> ToolbarLayout.NIGHT_ID
-            Android.Type.SystemSettings -> ToolbarLayout.SYSTEM_SETTINGS_ID
+            Android.Type.ImeSettings -> ToolbarLayout.IME_SETTINGS_ID
+            Android.Type.CompactKeyboard -> ToolbarLayout.COMPACT_ID
         }
         is Fcitx -> org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout.actionId(action.icon, action.name)
     }
-    class Android(label: String, icon: Int, val type: Type) :
-        StatusAreaEntry(label, icon, false) {
+    class Android(label: String, icon: Int, val type: Type, active: Boolean = false) :
+        StatusAreaEntry(label, icon, active) {
         enum class Type {
             InputMethod,
             ReloadConfig,
@@ -49,7 +50,8 @@ sealed class StatusAreaEntry(
             Layout,
             Calculator,
             DayNight,
-            SystemSettings,
+            ImeSettings,
+            CompactKeyboard,
             Voice
         }
     }

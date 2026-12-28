@@ -13,10 +13,13 @@ import java.util.zip.ZipInputStream
 class BackupExportPreparationTest {
     @Test fun legacyStyleExportMatchesLiveValuesWithoutChangingStore() {
         val styles = mapOf("opacity:Saturn" to 20, "brightness:Saturn" to 120,
+            "brightness:Moon" to 151, "brightness:Sun" to -1, "opacity:Sun" to 150,
             "celestialMotion:Saturn" to 1, "photoMotion:Saturn" to 3)
-        assertEquals(mapOf("opacity:Saturn" to 35, "brightness:Saturn" to 100,
+        assertEquals(mapOf("opacity:Saturn" to 20, "brightness:Saturn" to 120,
+            "brightness:Moon" to 150, "brightness:Sun" to 0, "opacity:Sun" to 100,
             "celestialMotion:Saturn" to 1, "photoMotion:Saturn" to 0), PortableAppearance.exportStyles(styles))
         assertEquals(20, styles["opacity:Saturn"])
+        assertEquals(151, styles["brightness:Moon"])
     }
 
     @Test fun legacyPositionsAreNormalizedOnlyForExport() {

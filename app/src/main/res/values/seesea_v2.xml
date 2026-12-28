@@ -13,19 +13,15 @@
     <string name="v2_strong">Strong</string>
     <string name="v2_off">Off</string>
     <string name="v2_system">System default</string>
-    <string name="v2_long_press">Long press delay</string>
     <string name="v2_sound">Sound</string>
     <string name="v2_numbers">Number row</string>
+    <string name="v2_candidate_pinyin">Pinyin above each character</string>
     <string name="v2_typo">Pinyin typo tolerance</string>
-    <string name="v2_candidate_examples" translatable="false">不 把 吧 被 并 部 北 本 比 便 半 八 巴 布 贝 波</string>
     <string name="library_emoji">Emoji and symbols</string>
     <string name="library_font">Font, size and color</string>
     <string name="library_preview">The quick brown fox</string>
     <string name="library_confirm">Remove %1$s?</string>
     <string name="library_failed">Unable to remove font</string>
     <string name="library_delete">Remove font</string>
-    <string name="keys_fast">Short</string>
-    <string name="keys_standard">Standard</string>
-    <string name="keys_slow">Long</string>
     <string name="font_scale_title">Text size</string>
 </resources>

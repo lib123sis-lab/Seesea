@@ -5,6 +5,28 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MeasuredCandidateGridTest {
+    @Test fun shortCandidatesUseFourEqualSlotsAndLongWordsKeepTheirSpan() {
+        val units = CandidateGrid.WORD_UNITS
+        val slot = CandidateGrid.packedSpan(30, 240, units)
+        assertEquals(4 * slot, units)
+        val wide = CandidateGrid.packedSpan(115, 240, units)
+        assertEquals(listOf(0, 4, 7), CandidateGrid.rowStarts(
+            listOf(slot, slot, slot, slot, wide, slot, slot, slot), units
+        ))
+    }
+
+    @Test fun rowsFitWholeCellsWithoutShrinkingTallLabelsOrTheTouchTarget() {
+        val layout = ExpandedCandidateLayoutLogic
+        assertEquals(36, layout.minimumRowHeightPx(1f, 28))
+        assertEquals(90, layout.minimumRowHeightPx(2.5f, 80))
+        assertEquals(48, layout.minimumRowHeightPx(1f, 48))
+        val annotated = layout.minimumRowHeightPx(2f, 122)
+        assertEquals(122, annotated)
+        assertEquals(122, layout.fittedRowHeightPx(0, annotated))
+        assertEquals(122, layout.fittedRowHeightPx(80, annotated))
+        assertEquals(130, layout.fittedRowHeightPx(521, annotated))
+    }
+
     @Test fun portraitRowsFitWithAndWithoutReadingColumn() {
         fun rows(width: Int, vararg lengths: Int): List<Int> {
             val spans = lengths.map { CandidateGrid.packedSpan(it * 23 + 7, width, CandidateGrid.WORD_UNITS) }

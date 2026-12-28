@@ -3,7 +3,6 @@
     <!-- Shared -->
     <string name="i18n_dict_cancel">取消</string>
     <string name="i18n_dict_close">關閉</string>
-    <string name="i18n_dict_continue">繼續</string>
     <string name="i18n_dict_search">搜尋</string>
     <string name="i18n_dict_back">返回</string>
     <string name="i18n_dict_save">儲存</string>

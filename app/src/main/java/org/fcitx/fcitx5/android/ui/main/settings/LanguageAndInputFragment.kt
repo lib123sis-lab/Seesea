@@ -25,6 +25,8 @@ import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeSnapshot
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.InputToolPreferences
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.FloatingAppsPicker
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.ui.main.MainViewModel
 import org.fcitx.fcitx5.android.utils.applyNavBarInsetsBottomPadding
@@ -56,6 +58,7 @@ class LanguageAndInputFragment : Fragment() {
     private var engines: List<String> = emptyList()
     private var loadFailed = false
     private var applying = false
+    private var stopObservingLayout: (() -> Unit)? = null
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == KeyboardModeStore.KEY_CURRENT ||
@@ -73,21 +76,38 @@ class LanguageAndInputFragment : Fragment() {
     ): View {
         val ctx = requireContext()
         recycler = RecyclerView(ctx).apply {
-            layoutManager = LinearLayoutManager(ctx)
+            layoutManager = object : LinearLayoutManager(ctx) {
+                // Measure the three floating options even when the previous layout's
+                // taller rows would push them just below the viewport.
+                override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+                    super.calculateExtraLayoutSpace(state, extraLayoutSpace)
+                    extraLayoutSpace[1] = maxOf(extraLayoutSpace[1], height / 2)
+                }
+            }
             itemAnimator = null
             isVerticalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(dp(16), 0, dp(16), dp(24))
+            // A short list must not stretch or pull the toolbar. The layout manager still
+            // scrolls normally for extra keyboards, large text and short windows.
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isNestedScrollingEnabled = false
+            setPadding(dp(16), 0, dp(16), 0)
             applyNavBarInsetsBottomPadding()
         }
         adapter = LanguagePageAdapter(
+            adaptiveRows = true,
             onAction = ::onAction,
             onModeClick = ::applyMode,
-            onModeMore = ::showModeMenu
+            onModeMore = ::showModeMenu,
+            onToggle = { key, checked ->
+                when (key) {
+                    AUTO_WINDOW -> CompactKeyboard.enableWindow(checked)
+                    LOCK_SIZE -> CompactKeyboard.lockSize(checked)
+                }
+            }
         )
         recycler.adapter = adapter
         val touchHelper = ItemTouchHelper(DragCallback())
-        org.fcitx.fcitx5.android.ui.common.balanceTabletRows(recycler) { row ->
+        org.fcitx.fcitx5.android.ui.common.balanceTabletRows(recycler, fitCards = true) { row ->
             (row as? android.view.ViewGroup)?.getChildAt(0)?.takeIf { it.isClickable } ?: row
         }
         touchHelper.attachToRecyclerView(recycler)
@@ -99,11 +119,14 @@ class LanguageAndInputFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         store = KeyboardModeStore.of(requireContext())
         store.addListener(prefsListener)
+        stopObservingLayout = CompactKeyboard.observe { refresh() }
         refresh()
         loadEngines()
     }
 
     override fun onDestroyView() {
+        stopObservingLayout?.invoke()
+        stopObservingLayout = null
         if (::store.isInitialized) store.removeListener(prefsListener)
         super.onDestroyView()
     }
@@ -121,7 +144,10 @@ class LanguageAndInputFragment : Fragment() {
             if (!isAdded || view == null) return@launch
             loadFailed = result.isFailure
             engines = result.getOrElse { emptyList() }
-            if (::adapter.isInitialized) adapter.submit(buildRows())
+            if (::adapter.isInitialized) {
+                val next = buildRows()
+                if (next != adapter.rows) adapter.submit(next)
+            }
         }
     }
 
@@ -167,6 +193,22 @@ class LanguageAndInputFragment : Fragment() {
                 chevron = true
             )
         }
+        rows += LanguageRow.Header(ctx.getString(R.string.compact_keyboard))
+        val size = LanguageRow.KeyboardSize(CompactKeyboard.mode())
+        rows += size
+        if (!size.showFloatingOptions) return rows
+        rows += LanguageRow.Toggle(AUTO_WINDOW, ctx.getString(R.string.compact_auto_window),
+            ctx.getString(R.string.compact_window_hint), CompactKeyboard.windowEnabled())
+        val count = CompactKeyboard.apps().size
+        rows += LanguageRow.Action(
+            id = ACTION_FLOATING_APPS,
+            title = ctx.getString(R.string.compact_apps_picker_title),
+            summary = if (count == 0) ctx.getString(R.string.compact_apps_hint)
+                else ctx.getString(R.string.compact_apps_selected, count),
+            chevron = true
+        )
+        rows += LanguageRow.Toggle(LOCK_SIZE, ctx.getString(R.string.compact_lock_size),
+            ctx.getString(R.string.compact_size_hint), CompactKeyboard.sizeLocked())
         return rows
     }
 
@@ -394,6 +436,7 @@ class LanguageAndInputFragment : Fragment() {
         when (id) {
             ACTION_APP_LANGUAGE -> showLanguageDialog()
             ACTION_ADD_KEYBOARD -> showAddKeyboardDialog()
+            ACTION_FLOATING_APPS -> FloatingAppsPicker.show(requireContext()) {}
         }
     }
 
@@ -468,6 +511,9 @@ class LanguageAndInputFragment : Fragment() {
 
         const val ACTION_APP_LANGUAGE = "app_language"
         const val ACTION_ADD_KEYBOARD = "add_keyboard"
+        const val ACTION_FLOATING_APPS = "floating_apps"
+        const val AUTO_WINDOW = "compact_auto_window"
+        const val LOCK_SIZE = "compact_lock_size"
         const val MENU_UP = 1
         const val MENU_DOWN = 2
         const val MENU_REMOVE = 3

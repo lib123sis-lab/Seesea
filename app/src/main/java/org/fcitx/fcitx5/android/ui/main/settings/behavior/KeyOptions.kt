@@ -9,7 +9,6 @@ import androidx.preference.Preference
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.InputFeedbacks.InputFeedbackMode
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
-import org.fcitx.fcitx5.android.ui.common.glassDialogBuilder
 
 internal object KeyOptions {
     private val prefs get() = AppPrefs.getInstance().keyboard
@@ -94,31 +93,6 @@ internal object KeyOptions {
                 display(value.toInt())
                 if (fromUser && !dragging) applyLevel(value.toInt(), slider)
             }
-        }
-    }
-
-    fun longPress(ctx: Context) = Preference(ctx).apply {
-        key = "v2_long_press"
-        isPersistent = false
-        isIconSpaceReserved = false
-        setTitle(R.string.v2_long_press)
-        val pref = prefs.longPressDelay
-        val labels = arrayOf(R.string.keys_fast, R.string.keys_standard, R.string.keys_slow)
-        val delays = intArrayOf(200, pref.defaultValue, 500)
-        fun index() = when {
-            pref.getValue() < pref.defaultValue -> 0
-            pref.getValue() > pref.defaultValue -> 2
-            else -> 1
-        }
-        setSummary(labels[index()])
-        setOnPreferenceClickListener {
-            glassDialogBuilder(ctx).setTitle(title)
-                .setSingleChoiceItems(labels.map { ctx.getString(it) }.toTypedArray(), index()) { dialog, pos ->
-                    pref.setValue(delays[pos])
-                    setSummary(labels[pos])
-                    dialog.dismiss()
-                }.setNegativeButton(android.R.string.cancel, null).show()
-            true
         }
     }
 }

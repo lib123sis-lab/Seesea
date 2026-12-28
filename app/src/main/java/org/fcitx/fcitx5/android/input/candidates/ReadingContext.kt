@@ -25,18 +25,27 @@ internal object ReadingContext {
         return if (cues.any(tail::endsWith)) null else single
     }
 
-    fun preferred(exact: List<String>, previous: String): String? {
-        val tail = previous.substringAfterLast('\n').substringAfterLast('\r')
+    fun tail(previous: String): String =
+        previous.substringAfterLast('\n').substringAfterLast('\r')
             .trimEnd { it == ' ' || it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }
             .trimEnd { it == ' ' || it in "：:《“「" }
+
+    fun cueLength(word: String, tail: String): Int {
+        var longest = 0
+        for (cue in collocations[word] ?: return 0)
+            if (cue.length > longest && tail.endsWith(cue)) longest = cue.length
+        return longest
+    }
+
+    fun preferred(exact: List<String>, previous: String): String? {
+        val tail = tail(previous)
         var longest = 0
         var preferred: String? = null
         for (word in exact) {
-            for (context in collocations[word].orEmpty()) {
-                if (context.length > longest && tail.endsWith(context)) {
-                    longest = context.length
-                    preferred = word
-                }
+            val length = cueLength(word, tail)
+            if (length > longest) {
+                longest = length
+                preferred = word
             }
         }
         return preferred

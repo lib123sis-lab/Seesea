@@ -13,6 +13,13 @@ public final class KeyboardViewportSizing {
         return baseHeight + (fillLift ? liftHeight : 0);
     }
 
+    /** Keep the keyboard lift through recording, candidates and recovery. In a short
+     * viewport, preserve usable key rows before allocating the remaining lift. */
+    public static int voiceLiftPx(int keyboardLift, int viewport, int inset, int voiceHeight, int minimumKeys) {
+        int spare = viewport - inset - voiceHeight - minimumKeys;
+        return Math.max(0, Math.min(keyboardLift, spare));
+    }
+
     public static final class Size {
         public final int keyboardHeightPx;
         public final int sidePaddingPx;
@@ -40,12 +47,12 @@ public final class KeyboardViewportSizing {
         }
     }
 
-    /** Manual fallback for tablets whose floating target-app bounds the platform
-     * does not expose to InputMethodService. No user height preference is changed. */
+    /** Preserve the tablet defaults but leave horizontal travel on phone-sized windows. */
     public static int compactWidthPx(int displayWidthPx, float density) {
         final long available = Math.max(1, displayWidthPx);
         final float safeDensity = Float.isFinite(density) && density > 0f ? density : 1f;
-        final long minWidth = Math.max(1L, (long) (340f * safeDensity));
+        final long minWidth = Math.min(Math.max(Math.round(280f * safeDensity), available * 80L / 100L),
+            Math.max(1L, Math.round(340f * safeDensity)));
         final long maxWidth = Math.max(minWidth, (long) (560f * safeDensity));
         final long fractional = available * 58L / 100L;
         return (int) Math.min(available, Math.max(Math.min(minWidth, available),

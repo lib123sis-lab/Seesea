@@ -4,10 +4,11 @@
  */
 package org.fcitx.fcitx5.android.input.bar
 
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
+import org.fcitx.fcitx5.android.data.prefs.CandidateEnhancements
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 
 class CandidateStripPolicyTest {
     @org.junit.Test fun liftOnlyCollapsesAnIdleTypingKeyboard() {
@@ -71,6 +72,15 @@ class CandidateStripPolicyTest {
                 stripCount = 1
             )
         )
+    }
+
+    @Test
+    fun hiddenWordStripStillLetsUsersExpandTheOnlyCandidate() {
+        for (mode in listOf(HandleMode.HIDDEN, HandleMode.OFF)) {
+            assertEquals(true, CandidateStripPolicy.showExpandButtonForRun(true, 1, 0, 1, mode))
+            assertEquals(false, CandidateStripPolicy.showExpandButtonForRun(true, 0, 0, 0, mode))
+            assertEquals(true, CandidateStripPolicy.showExpandButtonForRun(false, 0, 1, 1, mode))
+        }
     }
 
     @Test
@@ -157,9 +167,9 @@ class CandidateStripPolicyTest {
     @Test
     fun contextScoringDefaultsOn() {
         // 二.1：开关默认开；设置页写入 false 时关闭。
-        assertEquals(true, CandidateChipDensity.contextScoringEnabled(null))
-        assertEquals(true, CandidateChipDensity.contextScoringEnabled(true))
-        assertEquals(false, CandidateChipDensity.contextScoringEnabled(false))
+        assertEquals(true, CandidateEnhancements.contextScoringEnabled(null))
+        assertEquals(true, CandidateEnhancements.contextScoringEnabled(true))
+        assertEquals(false, CandidateEnhancements.contextScoringEnabled(false))
     }
 
     @Test
@@ -183,10 +193,10 @@ class CandidateStripPolicyTest {
     @Test
     fun preferPhraseDefaultsOnInTheStripPrefsFile() {
         // m03782：精确短语提升的开关沿用 candidate_enhancements/prefer_phrase，默认开启。
-        assertEquals("prefer_phrase", CandidateChipDensity.PREF_PREFER_PHRASE)
-        assertEquals("candidate_enhancements", CandidateChipDensity.PREF_FILE)
-        assertEquals(true, CandidateChipDensity.preferPhraseEnabled(null))
-        assertEquals(true, CandidateChipDensity.preferPhraseEnabled(true))
-        assertEquals(false, CandidateChipDensity.preferPhraseEnabled(false))
+        assertEquals("prefer_phrase", CandidateEnhancements.PREF_PREFER_PHRASE)
+        assertEquals("candidate_enhancements", CandidateEnhancements.PREF_FILE)
+        assertEquals(true, CandidateEnhancements.preferPhraseEnabled(null))
+        assertEquals(true, CandidateEnhancements.preferPhraseEnabled(true))
+        assertEquals(false, CandidateEnhancements.preferPhraseEnabled(false))
     }
 }

@@ -57,7 +57,19 @@ val verifySeeseaLexicon by tasks.registering {
         }
     }
 }
-tasks.named("preBuild") { dependsOn(verifySeeseaLexicon) }
+val verifyBackupCoverage by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Reject unreviewed preference keys or stores before packaging"
+    val python = providers.environmentVariable("SEESEA_PYTHON").orElse(
+        if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    )
+    workingDir(rootDir)
+    inputs.files(fileTree("src/main/java") { include("**/*.kt", "**/*.java") })
+    inputs.files(rootProject.files("tools/ci/check_backup_preferences.py", "tools/ci/backup-preferences.json"))
+    commandLine(python.get(), "-B", "tools/ci/check_backup_preferences.py")
+}
+
+tasks.named("preBuild") { dependsOn(verifySeeseaLexicon, verifyBackupCoverage) }
 
 // Native data is synchronized through a generated descriptor. Recognition
 // models and decorative assets are read directly from APK assets on demand.
@@ -81,9 +93,7 @@ android {
     sourceSets.getByName("main") {
         assets.srcDir(layout.buildDirectory.dir("generated/bundledVoice/assets"))
         assets.srcDir("local-support/assets")
-        // sherpa-onnx 运行时放在 tools/full-voice/jniLibs。
-        // Qwen3-ASR uses the statically linked sherpa-onnx runtime.
-
+        // The Qwen3-ASR JNI library already includes its voice runtime.
         jniLibs.srcDirs("../tools/full-voice/jniLibs")
     }
 
@@ -233,7 +243,6 @@ dependencies {
     implementation(files("libs/onnxruntime-android-classes.jar"))
     implementation(files("libs/bcprov-jdk18on-1.83.jar"))
     implementation(files("libs/sherpa-onnx-classes-2.0.4.jar"))
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
     ksp(project(":codegen"))
     implementation(project(":lib:common"))
     implementation(project(":lib:lexicon"))

@@ -33,6 +33,7 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.popup.PopupComponent
 import org.fcitx.fcitx5.android.input.broadcast.ReturnKeyDrawableComponent
 import org.fcitx.fcitx5.android.input.candidates.CandidateTypography
+import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import android.widget.FrameLayout
@@ -52,6 +53,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
 import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.data.theme.CharacterCoordinator
+import org.fcitx.fcitx5.android.data.theme.CharacterScenePolicy
 import org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes
 import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
 import org.fcitx.fcitx5.android.core.runtime.ModelResidency
@@ -174,8 +176,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
     private var connection: InputConnection? = null
     private var inputSession = -1L
     private var captureRevision = -1L
-    private var pendingPartial by dictation::pendingPartial
-    private var partialScheduled = false
+    private var renderPartial: Runnable? = null
     private var hotwords: List<String> = emptyList()
     private var modelRefreshPending = false
     private val modelInstallListener = VoiceModelInstallListener { onVoiceModelInstalled() }
@@ -198,23 +199,20 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
             duration.postDelayed(this, 1000L - elapsed % 1000L)
         }
     }
-    private val renderPartial = Runnable {
-        partialScheduled = false
-        if (current()) pendingPartial?.let {
-            val display = VoiceTextFormatter.appendPartial(language, completed, it)
-            // Confidence may have changed while the text stayed identical. Avoid triggering
-            // another TextWatcher pass and writing that same preview to the host editor.
-            val currentText = transcript.text
-            if (!android.text.TextUtils.equals(currentText, display)) {
-                // Replace only the unstable tail in our own view. The host still receives a
-                // single owned composing span, never deleteSurroundingText.
-                if (currentText is android.text.Editable) {
-                    val start = VoiceDictationSession.stablePrefix(currentText, display)
-                    currentText.replace(start, currentText.length, display, start, display.length)
-                } else transcript.setText(display, TextView.BufferType.EDITABLE)
-            }
-        }
-        pendingPartial = null
+    // Preserve the decoder text for punctuation and term matching. The displayed
+    // transcript is also the source for the live editor preview and final insertion.
+    private fun displayTranscript(raw: String) =
+        if (VoiceLanguagePolicy.supportsChineseTerms(language)) NineKeyScript.output(context, raw) else raw
+
+    private fun showPartial(raw: String) {
+        val display = displayTranscript(raw)
+        // Updating an identical string would also rewrite the host's composing span.
+        val text = transcript.text
+        if (android.text.TextUtils.equals(text, display)) return
+        if (text is android.text.Editable) {
+            val start = VoiceDictationSession.stablePrefix(text, display)
+            text.replace(start, text.length, display, start, display.length)
+        } else transcript.setText(display, TextView.BufferType.EDITABLE)
     }
 
     companion object {
@@ -224,9 +222,8 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
     }
 
     private fun clearPendingPartial() {
-        if (::transcript.isInitialized) transcript.removeCallbacks(renderPartial)
-        partialScheduled = false
-        pendingPartial = null
+        renderPartial?.let { if (::transcript.isInitialized) transcript.removeCallbacks(it) }
+        dictation.pendingPartial = null
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
@@ -580,7 +577,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
     private val fallbackCandidates: VoiceCandidateRow by lazy {
         VoiceCandidateRow(
             service, { candidateRow }, preeditState, pinyinCandidates, insertionGuard,
-            ::current, ::clearCandidates, ::setCandidateRowVisible,
+            ::current, ::clearCandidates, ::setCandidateRowVisible, theme,
         ) { label, click -> button(label, action = click) }
     }
 
@@ -596,7 +593,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     when(item.title.toString()) {
                         context.getString(R.string.i18n_input_voice_copy_draft) -> { ClipboardGuard.setPrimaryClip(context, android.content.ClipData.newPlainText(context.getString(R.string.i18n_input_voice_draft_clip), transcript.text)); return@setOnMenuItemClickListener true }
                         context.getString(R.string.i18n_input_voice_insert_draft) -> { insertTranscript(); return@setOnMenuItemClickListener true }
-                        context.getString(R.string.i18n_input_voice_restore_recognition) -> { uncorrectedDraft?.let { completed = it; transcript.text = it }; uncorrectedDraft=null; return@setOnMenuItemClickListener true }
+                        context.getString(R.string.i18n_input_voice_restore_recognition) -> { uncorrectedDraft?.let { completed = it; transcript.text = displayTranscript(it) }; uncorrectedDraft=null; return@setOnMenuItemClickListener true }
                     }
                     if (item.title != context.getString(R.string.i18n_input_voice_clear_draft)) {
                         return@setOnMenuItemClickListener false
@@ -610,20 +607,6 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                 };true
             }; show()
         }
-    }
-
-    /**
-     * Apply optional neural punctuation, falling back to deterministic rules once.
-     *
-     * Only the text appended since the previous final segment is punctuated again
-     * ([punctuateFrom]); already finalized text is kept verbatim so a second final result cannot
-     * duplicate or rewrite punctuation that was appended earlier.
-     */
-    private fun finishDraft(punctuateFrom: Int = 0) {
-        completed = VoiceDraftFinalizer.finish(completed, punctuateFrom) {
-            VoiceFinalText.punctuate(context, language, it, hotwords)
-        }
-        transcript.text = completed
     }
 
     /**
@@ -723,7 +706,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                 transcript.text.toString() != original) return@launch
             uncorrectedDraft = original
             completed = terms.text
-            transcript.text = completed
+            transcript.text = displayTranscript(completed)
             status.text = context.getString(R.string.i18n_input_voice_terms_applied, terms.substitutions)
         }
     }
@@ -1000,9 +983,9 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         }
         if (pending == null) attempt.modelReady(VoiceStartupTiming.Source.REUSED)
         closeRecording(keepStartup = true)
-        transcript.text = completed
-        val initialLength = completed.length
-        val token = generation
+        transcript.text = displayTranscript(completed)
+        val draft = VoiceRecordingDraft(dictation, language)
+        val token = draft.token
         fun valid() = current() && token == generation
         val levelListener: (Float) -> Unit = { level ->
             // G107: both live indicators are limited by their own >=66ms uptimeMillis gate;
@@ -1024,32 +1007,29 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                 val decoder = pending ?: QwenVoiceDecoder(requireNotNull(model))
                 OfflineRecorder(decoder, levelListener, voiceVadFactory()).also { speech = it }
             }
+            val render = Runnable { draft.takePreview(current())?.let(::showPartial) }
+            renderPartial = render
             val listener = object : VoiceRecognitionListener {
-                private val decoderResults = VoiceHypotheses(initialLength)
                 private fun append(hypothesis: String) {
                     if (!valid()) return
                     try {
                         clearPendingPartial()
-                        val previous = completed
-                        completed = decoderResults.accept(hypothesis, language, completed) {
-                            VoiceQualityPreferences.autoPunctuation(context)
-                        }
-                        // accept() returns the previous draft unchanged for empty text.
-                        attempt.result(nonEmpty = completed != previous)
-                        transcript.text = completed
+                        val changed = draft.append(hypothesis) { VoiceQualityPreferences.autoPunctuation(context) }
+                        attempt.result(nonEmpty = changed)
+                        transcript.text = displayTranscript(completed)
                     } catch (t: Throwable) {
                         recordVoiceFailure("result", t)
                     }
                 }
+
                 override fun onPartialResult(hypothesis: String?) {
                     if (!valid()) return
                     try {
-                        pendingPartial = decoderResults.preview(hypothesis, pendingPartial) ?: return
-                        // preview() rejects empty, whitespace and repeated hypotheses.
+                        val update = draft.preview(hypothesis)
+                        if (update == VoiceRecordingDraft.Update.IGNORED) return
                         attempt.result(nonEmpty = true)
-                        if (!partialScheduled) {
-                            partialScheduled = true
-                            transcript.postDelayed(renderPartial, AdaptiveInputPolicy.partialUpdateMs)
+                        if (update == VoiceRecordingDraft.Update.SCHEDULE) {
+                            transcript.postDelayed(render, AdaptiveInputPolicy.partialUpdateMs)
                         }
                     } catch (t: Throwable) {
                         recordVoiceFailure("partial", t)
@@ -1065,7 +1045,8 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     if (valid()) {
                         finalizing = true
                         append(hypothesis.orEmpty())
-                        finishDraft(initialLength)
+                        draft.finish { VoiceFinalText.punctuate(context, language, it, hotwords) }
+                        transcript.text = displayTranscript(completed)
                     }
                     reportDroppedFrames()
                     resetRecordUi()
@@ -1080,7 +1061,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                         }
                         return
                     }
-                    val recognized = dictation.hasNewSpeech(initialLength)
+                    val recognized = draft.hasNewSpeech()
                     characterRecognitionResult(token, recognized)
                     status.text = if (!recognized) context.getString(R.string.i18n_input_voice_no_speech)
                         else context.getString(R.string.i18n_input_voice_ending_commit)
@@ -1097,45 +1078,40 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                   }
                 }
                 override fun onError(exception: Exception?) {
-                  if (token != generation) return
-                  try {
+                    if (token != generation) return
                     val error = exception ?: IllegalStateException(context.getString(R.string.i18n_input_voice_recognition_failed))
-                    recordVoiceFailure("decode", error)
-                    val kind = VoiceFailurePlan.kindOf(error)
-                    val stillValid = valid()
-                    pendingPartial?.let { transcript.text = VoiceTextFormatter.appendPartial(language, completed, it) }
-                    reportDroppedFrames()
-                    closeRecording()
-                    if (stillValid && active) {
-                        status.text = if (kind == VoiceFailureKind.ENGINE) {
-                            context.getString(
-                                R.string.i18n_input_voice_fail_engine,
-                                error.message ?: context.getString(R.string.i18n_input_voice_recognition_failed)
-                            )
-                        } else {
-                            context.getString(VoiceFailurePlan.messageRes(kind))
-                        }
-                        showVoiceRecovery(canRetry = true, canCopy = transcript.text.isNotBlank(), kind = kind)
-                    }
-                  } catch (t: Throwable) {
-                    recordVoiceFailure("error-callback", t)
-                    runCatching { closeRecording() }
-                  }
+                    recover(error)
                 }
-                override fun onTimeout() {
-                  if (token != generation) return
-                  try {
-                    val stillValid = valid()
-                    reportDroppedFrames()
-                    closeRecording()
-                    if (stillValid && active) {
-                        status.text = context.getString(R.string.i18n_input_voice_recording_ended_short)
-                        showVoiceRecovery(canRetry = true, canCopy = transcript.text.isNotBlank())
+
+                override fun onTimeout() = recover(null)
+
+                private fun recover(error: Exception?) {
+                    if (token != generation) return
+                    try {
+                        if (error != null) recordVoiceFailure("decode", error)
+                        val kind = error?.let { VoiceFailurePlan.kindOf(it) }
+                        val stillValid = valid()
+                        if (error != null) draft.takePreview(true)?.let(::showPartial)
+                        reportDroppedFrames()
+                        closeRecording()
+                        if (!stillValid || !active) return
+                        val canCopy = transcript.text.isNotBlank()
+                        if (kind == null) {
+                            status.text = context.getString(R.string.i18n_input_voice_recording_ended_short)
+                            showVoiceRecovery(canRetry = true, canCopy = canCopy)
+                        } else {
+                            status.text = if (kind == VoiceFailureKind.ENGINE) {
+                                context.getString(
+                                    R.string.i18n_input_voice_fail_engine,
+                                    error?.message ?: context.getString(R.string.i18n_input_voice_recognition_failed)
+                                )
+                            } else context.getString(VoiceFailurePlan.messageRes(kind))
+                            showVoiceRecovery(canRetry = true, canCopy = canCopy, kind = kind)
+                        }
+                    } catch (t: Throwable) {
+                        recordVoiceFailure(if (error == null) "timeout-callback" else "error-callback", t)
+                        runCatching { if (error == null) resetRecordUi() else closeRecording() }
                     }
-                  } catch (t: Throwable) {
-                    recordVoiceFailure("timeout-callback", t)
-                    runCatching { resetRecordUi() }
-                  }
                 }
             }
             check(recorder.startListening(dictation.listen(::current, listener)))
@@ -1183,24 +1159,34 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         }
     }
 
-    private fun resetRecordUi() {
-        if (!::recordButton.isInitialized) return
-        recordButton.removeCallbacks(recordingLimit)
-        recordButton.removeCallbacks(finalizeWatchdog)
+    private fun stopIndicators() {
+        if (::recordButton.isInitialized) {
+            recordButton.removeCallbacks(recordingLimit)
+            recordButton.removeCallbacks(finalizeWatchdog)
+        }
         if (::duration.isInitialized) {
             duration.removeCallbacks(durationTicker)
             duration.text = "00:00"
         }
         if (::waveform.isInitialized) waveform.clear()
         resetLevelLabel()
-        runCatching { service.endVoiceCaptureForeground() }
-        recording = false
+    }
+
+    private fun restoreRecordButton() {
+        if (!::recordButton.isInitialized) return
         recordButton.text = context.getString(R.string.i18n_input_voice_record)
         recordButton.contentDescription = context.getString(R.string.i18n_input_voice_record_desc)
         recordButton.isEnabled = !loading
-        recordButton.visibility = android.view.View.VISIBLE
-        org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.toolActivity(characterOwner,
-            org.fcitx.fcitx5.android.data.theme.CharacterScenePolicy.Activity.NONE)
+        recordButton.visibility = View.VISIBLE
+    }
+
+    private fun resetRecordUi() {
+        if (!::recordButton.isInitialized) return
+        stopIndicators()
+        runCatching { service.endVoiceCaptureForeground() }
+        recording = false
+        restoreRecordButton()
+        SharedCharacterScenes.toolActivity(characterOwner, CharacterScenePolicy.Activity.NONE)
         if (modelRefreshPending) {
             modelRefreshPending = false
             toolHandler.post { if (!loading && current()) prepareModel() }
@@ -1224,18 +1210,15 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         releaseOutput()
         companionArt?.showPhase(null)
         autoStart.cancel(); insertionGuard.cancel()
-        if(::recordButton.isInitialized)recordButton.removeCallbacks(recordingLimit)
         if (discardDraft) dictation.discard() else dictation.invalidate()
-        clearPendingPartial(); termJob?.cancel(); termJob = null; uncorrectedDraft = null
+        clearPendingPartial()
+        renderPartial = null
+        termJob?.cancel()
+        termJob = null
+        uncorrectedDraft = null
         runCatching { service.endVoiceCaptureForeground() }.onFailure { recordVoiceFailure("foreground", it) }
-        if (::duration.isInitialized) {
-            duration.removeCallbacks(durationTicker)
-            duration.text = "00:00"
-        }
-        if (::waveform.isInitialized) waveform.clear()
-        resetLevelLabel()
+        stopIndicators()
         pendingDecoder = null
-        if (::recordButton.isInitialized) recordButton.removeCallbacks(finalizeWatchdog)
         val oldSpeech = speech
         speech = null
         if (oldSpeech != null) {
@@ -1250,9 +1233,8 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         if (!discardDraft && completed.isNotBlank() && VoiceLanguagePolicy.supportsChineseTerms(language)) {
             normalizeTerms()
         }
-        org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.toolActivity(characterOwner,
-            org.fcitx.fcitx5.android.data.theme.CharacterScenePolicy.Activity.NONE)
-        if (::recordButton.isInitialized) { recordButton.text = context.getString(R.string.i18n_input_voice_record); recordButton.isEnabled = !loading; recordButton.visibility = android.view.View.VISIBLE }
+        SharedCharacterScenes.toolActivity(characterOwner, CharacterScenePolicy.Activity.NONE)
+        restoreRecordButton()
     }
 
     private fun rockTyping() {
@@ -1295,7 +1277,6 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                 if (owner != null) runCatching { VoicePunctuation.release(owner) }
             })
         }
-        clearPendingPartial()
         if (::transcript.isInitialized) transcript.text = ""
         loading = false
     }

@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.data.correction
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.fcitx.fcitx5.android.core.RawConfig
 import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
 
@@ -83,28 +84,53 @@ internal data class CorrectionPolicy(
         val initials = listOf("Z_ZH","C_CH","S_SH","L_N","F_H")
         val finals = listOf("IAN_IANG","UAN_UANG","AN_ANG","EN_ENG","IN_ING")
         val pairs = initials + finals
-        fun prefs(context: Context): android.content.SharedPreferences {
+        private const val INITIALIZED = "correction_defaults_v2"
+
+        fun prefs(context: Context): SharedPreferences {
             val store = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (store.contains(LEGACY_MASTER)) synchronized(this) {
-                if (store.contains(LEGACY_MASTER)) {
-                    val edit = store.edit().remove(LEGACY_MASTER)
-                    if (!store.getBoolean(LEGACY_MASTER, true)) disableAll(edit)
-                    edit.apply()
-                }
+            if (!store.contains(INITIALIZED) || store.contains(LEGACY_MASTER)) initialize(store) {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                info.firstInstallTime > 0L && info.firstInstallTime == info.lastUpdateTime
             }
             return store
         }
 
+        // Absence of a key on an upgrade used to mean "on". In particular an absent
+        // MODE lets nine-key users keep their own fuzzy preference. Never fill it on upgrade.
+        @Synchronized
+        internal fun initialize(store: SharedPreferences, freshInstall: () -> Boolean) {
+            val legacy = store.contains(LEGACY_MASTER)
+            if (store.contains(INITIALIZED) && !legacy) return
+            val edit = store.edit().putBoolean(INITIALIZED, true)
+            if (legacy) {
+                if (!store.getBoolean(LEGACY_MASTER, true)) disableAll(edit)
+                edit.remove(LEGACY_MASTER)
+            } else if (listOf(NEAR, SPELL, MODE, CUSTOM, "native_pairs").none(store::contains) &&
+                freshInstall()) {
+                reset(edit)
+            }
+            edit.apply()
+        }
+
+        fun reset(edit: SharedPreferences.Editor) {
+            disableAll(edit)
+            edit.putInt(CUSTOM, 0)
+        }
+
         // Preserve the user's custom pair mask when migrating a disabled legacy switch.
-        fun disableAll(edit: android.content.SharedPreferences.Editor) {
+        private fun disableAll(edit: SharedPreferences.Editor) {
             edit.putBoolean(NEAR, false).putBoolean(SPELL, false).putInt(MODE, 0)
         }
         fun automaticMask(context: Context): Int = prefs(context).getInt("native_pairs",ALL)
         fun read(context: Context, nine: Boolean = false): CorrectionPolicy {
             val p = prefs(context)
+            return resolve(p, nine && !p.contains(MODE) && !NineKeyPrefs.fuzzy(context))
+        }
+
+        internal fun resolve(p: SharedPreferences, legacyNineDisabled: Boolean = false): CorrectionPolicy {
             val mode = p.getInt(MODE,1)
             val mask = when {
-                mode == 0 || nine && !p.contains(MODE) && !NineKeyPrefs.fuzzy(context) -> 0
+                mode == 0 || legacyNineDisabled -> 0
                 mode == 2 -> p.getInt(CUSTOM,ALL)
                 else -> p.getInt("native_pairs",ALL)
             }
@@ -112,9 +138,10 @@ internal data class CorrectionPolicy(
         }
 
         /** Remember existing native choices once before applying overrides. Never seed unsupported keys. */
-        fun configure(context: Context, cfg: RawConfig): Boolean {
+        fun configure(context: Context, cfg: RawConfig): Boolean = configure(prefs(context), cfg)
+
+        internal fun configure(p: SharedPreferences, cfg: RawConfig): Boolean {
             val f = cfg.findByName("Fuzzy") ?: return false
-            val p = prefs(context)
             val original = pairs.indices.fold(0) { acc, i ->
                 if (f.findByName(pairs[i])?.value.equals("False",true)) acc else acc or (1 shl i)
             }
@@ -125,7 +152,7 @@ internal data class CorrectionPolicy(
                 for (k in extras) f.findByName(k)?.let { save.putString("native_$k",it.value) }
                 save.apply()
             }
-            val state = read(context)
+            val state = resolve(p)
             var changed = false
             for (k in pairs + extras) {
                 val entry = f.findByName(k) ?: continue

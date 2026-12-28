@@ -316,8 +316,12 @@
       "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CursorTouchpad.kt",
       "required": [
         "CursorDragPolicy.intercept(",
-        "private fun isSpaceKey(view: View): Boolean = view is KeyView && view.id == R.id.button_space",
-        "isSpaceKey(view) && inside(view, x, y)",
+        "private fun isSpaceKey(view: View): Boolean = view is KeyView &&",
+        "(view.id == R.id.button_space || view.id == R.id.button_space_right)",
+        "val view = findKeyAt(host, x, y)",
+        "if (view is KeyView) return if (inside(view, x, y)) view else null",
+        "if (view != null && isSpaceKey(view))",
+        "event.eventTime - downAt < KeyGesturePolicy.LONG_PRESS_MS",
         "CursorDragPolicy.SPACE_SWIPE_THRESHOLD_DP",
         "CursorDragPolicy.Route.ENGINE -> service.postFcitxJob",
         "sendKey(KeySym(key), KeyStates.Virtual)",
@@ -376,7 +380,7 @@
     {
       "file": "app/src/main/java/org/fcitx/fcitx5/android/input/keyboard/CustomGestureView.kt",
       "required": [
-        "event.eventTime - pressStartedAt >= longPressDelay",
+        "event.eventTime - pressStartedAt >= KeyGesturePolicy.LONG_PRESS_MS",
         "!heldSpace &&"
       ]
     },

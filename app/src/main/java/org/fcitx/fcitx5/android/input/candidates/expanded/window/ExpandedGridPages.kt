@@ -64,7 +64,7 @@ internal class ExpandedGridPages(
      */
     fun rowsPerPage(): Int {
         val height = candidateLayout.recyclerView.height
-        val rowHeight = candidateLayout.densityRowHeightPx
+        val rowHeight = candidateLayout.rowHeightPx
         if (height <= 0 || rowHeight <= 0) return DEFAULT_ROWS_PER_PAGE
         return (height / rowHeight).coerceAtLeast(1)
     }

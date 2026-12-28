@@ -1,9 +1,42 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android
 import org.fcitx.fcitx5.android.input.adaptive.FloatingKeyboardPlacement as Placement
+import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutProfiles as Profiles
 import org.junit.Assert.*
 import org.junit.Test
 class FloatingKeyboardPlacementTest {
+    @Test fun phoneAndTabletUseTheSameCornerAndLockProtocol() {
+        fun min(width: Int) = Profiles.minimumWidthPx(width) { it }
+        assertEquals(220, min(320))
+        assertEquals(280, min(900))
+        assertEquals(190, min(190))
+        val handle = Placement.Rect(108f, 250f, 172f, 298f)
+        val edges = Placement.resizeEdges(274f, 6f, 280, 298, handle, 9, 28)
+        val next = Placement.resize(Placement.Rect(20f, 0f, 300f, 298f), edges, -100f, 100f,
+            320f, 0f, 640f, min(320).toFloat(), (Profiles.MIN_HEIGHT_DP + 96).toFloat())
+        assertEquals(Placement.Rect(20f, 82f, 240f, 298f), next)
+        val locked = Profiles.lockMeasuredSize(Profiles.Snapshot(), 220, 120)
+        assertEquals(220, locked.widthDp)
+        assertEquals(120, locked.keysHeightDp)
+        assertEquals(0, Placement.resizeEdges(142f, 289f, 280, 298, handle, 9, 28))
+    }
+
+    @Test fun resizeRimLeavesEdgeLettersAndDragGripFree() {
+        val handle = Placement.Rect(108f, 250f, 172f, 298f)
+        fun hit(x: Int, y: Int) = Placement.resizeEdges(x.toFloat(), y.toFloat(), 280, 298, handle, 6, 22)
+        assertEquals(0, hit(14, 70))
+        assertEquals(0, hit(266, 190))
+        assertEquals(0, hit(140, 292))
+        assertEquals(0, hit(-1, 240))
+        assertEquals(1, hit(2, 75))
+        assertEquals(2, hit(278, 190))
+        assertEquals(4, hit(140, 2))
+        assertEquals(5, hit(1, 1))
+        assertEquals(6, hit(279, 1))
+        assertEquals(8, hit(90, 284))
+        assertEquals(9, hit(20, 278))
+        assertEquals(10, hit(260, 278))
+    }
     @Test fun dragClampsAllEdgesAndReservesPreeditAndNavigationOutsideKeyboard() {
         val b=Placement.bounds(2400,1080,1000,500,40,30)
         assertEquals(Placement.Point(700f,550f),b.point(Placement.Position()))

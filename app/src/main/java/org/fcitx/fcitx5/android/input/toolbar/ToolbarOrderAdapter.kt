@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.toolbar
 
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarDrop.canDrop
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarDrop.emptySection
+import org.fcitx.fcitx5.android.input.toolbar.ToolbarDrop.moveToolRow
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -28,17 +31,6 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlin.math.abs
 import org.fcitx.fcitx5.android.R
-
-internal sealed interface ToolbarManagerRow {
-    data class Heading(val name: String) : ToolbarManagerRow
-    data class Entry(
-        val id: String,
-        val name: String,
-        val orderKey: String,
-        val hiddenKey: String,
-        val permanent: Boolean
-    ) : ToolbarManagerRow
-}
 
 /** The two dots share a narrow, full-height drag target. */
 internal class ToolbarDragHandle(context: Context) : View(context) {
@@ -103,7 +95,10 @@ internal class ToolbarOrderAdapter(
     private val excluded: (String) -> Set<String>,
     private val toggle: (ToolbarManagerRow.Entry, Boolean) -> Unit,
     private val reorder: (String, List<String>) -> Unit,
-    private val moveTool: (String, String, Int) -> Unit
+    private val moveTool: (String, String, Int) -> Unit,
+    // Theme wrappers can lose the per-app locale on a keyboard window.
+    private val strings: android.content.res.Resources = context.resources,
+    private val compactKeyboard: ((hold: Boolean) -> Unit)? = null
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private val density = context.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
@@ -127,9 +122,7 @@ internal class ToolbarOrderAdapter(
         }
     }
 
-    private var draggedGroup: String? = null
-    /** 跨面板拖动落点：id → 目标段 + 目标段内下标，等手势结束再落盘。 */
-    private var crossMove: Triple<String, String, Int>? = null
+    private var dragged: ToolbarManagerRow.Entry? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     fun attach(recyclerView: RecyclerView) {
@@ -139,47 +132,43 @@ internal class ToolbarOrderAdapter(
             override fun isItemViewSwipeEnabled() = false
 
             override fun getMovementFlags(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
-                return if (entryAt(viewHolder.bindingAdapterPosition) != null)
+                return if (entryAt(viewHolder.bindingAdapterPosition)?.permanent == false)
                     makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0)
                 else makeMovementFlags(0, 0)
             }
 
             override fun canDropOver(recyclerView: RecyclerView, current: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
-                val source = entryAt(current.bindingAdapterPosition) ?: return false
-                val destination = entryAt(target.bindingAdapterPosition) ?: return false
-                // 「更多」入口固定在主工具栏末尾，「工具栏管理」固定在更多面板末尾，两者都不作为落点。
-                return !destination.permanent && source.id != destination.id
+                return rows.canDrop(current.bindingAdapterPosition, target.bindingAdapterPosition)
             }
 
-            override fun onMove(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
-                val from = viewHolder.bindingAdapterPosition
-                val to = target.bindingAdapterPosition
-                val source = entryAt(from) ?: return false
-                val destination = entryAt(to) ?: return false
-                if (from == to || destination.permanent) return false
-                if (source.orderKey == destination.orderKey) {
-                    if (!moveRow(from, to)) return false
-                    // Keep the cross-panel transfer alive through subsequent moves in
-                    // the destination. Saving only that group leaves a duplicate in main.
-                    if (crossMove?.first == source.id) {
-                        val index = rows.filterIsInstance<ToolbarManagerRow.Entry>()
-                            .filter { it.orderKey == source.orderKey }.indexOfFirst { it.id == source.id }
-                        crossMove = Triple(source.id, source.orderKey, index)
-                    } else {
-                        draggedGroup = source.orderKey
-                    }
-                    return true
-                }
-                crossMove = moveAcross(from, to, source, destination) ?: return false
-                draggedGroup = null
-                return true
+            override fun chooseDropTarget(
+                selected: RecyclerView.ViewHolder,
+                dropTargets: MutableList<RecyclerView.ViewHolder>,
+                curX: Int, curY: Int
+            ): RecyclerView.ViewHolder? {
+                // The default requires dragging past the target edge, which can be off screen.
+                val center = curY + selected.itemView.height / 2
+                return dropTargets.firstOrNull {
+                    rows.getOrNull(it.bindingAdapterPosition) is ToolbarManagerRow.Heading &&
+                        center in it.itemView.top..it.itemView.bottom
+                } ?: super.chooseDropTarget(selected, dropTargets, curX, curY)
             }
+
+            override fun onMove(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder) =
+                moveRow(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
 
             override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
                 super.onSelectedChanged(viewHolder, actionState)
+                // Commit on release, not in clearView after another drag may have begun.
+                if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
+                    val original = dragged
+                    dragged = null
+                    if (original != null) finishMove(original)
+                }
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
+                    dragged = viewHolder?.let { entryAt(it.bindingAdapterPosition) }
                     viewHolder?.itemView?.apply {
                         if (glass) background = glassRow(true)
                         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -192,10 +181,6 @@ internal class ToolbarOrderAdapter(
                 super.clearView(recyclerView, viewHolder)
                 if (glass && viewHolder is EntryHolder) viewHolder.itemView.background = glassRow(false)
                 viewHolder.itemView.animate().scaleX(1f).scaleY(1f).translationZ(0f).setDuration(130).start()
-                crossMove?.let { (id, targetKey, index) -> moveTool(id, targetKey, index) }
-                crossMove = null
-                draggedGroup?.let { save(it) }
-                draggedGroup = null
             }
         }).also { it.attachToRecyclerView(recyclerView) }
     }
@@ -203,59 +188,42 @@ internal class ToolbarOrderAdapter(
     fun replaceRows(newRows: List<ToolbarManagerRow>) {
         rows.clear()
         rows.addAll(newRows)
-        draggedGroup = null
+        dragged = null
         notifyDataSetChanged()
     }
 
     private fun entryAt(position: Int) = rows.getOrNull(position) as? ToolbarManagerRow.Entry
 
     private fun moveRow(from: Int, to: Int): Boolean {
-        val source = entryAt(from) ?: return false
-        if (entryAt(to)?.orderKey != source.orderKey) return false
-        val positions = rows.indices.filter { entryAt(it)?.orderKey == source.orderKey }
-        val group = positions.map { entryAt(it)!! }
-        val ids = ToolbarLayout.move(group.map { it.id }, positions.indexOf(from), positions.indexOf(to))
-        val byId = group.associateBy { it.id }
-        positions.forEachIndexed { index, position -> rows[position] = byId.getValue(ids[index]) }
-        notifyItemMoved(from, to)
+        val inserted = rows.moveToolRow(from, to)
+        if (inserted < 0) return false
+        notifyItemMoved(from, inserted)
         return true
     }
 
-    private fun save(group: String) {
-        reorder(group, rows.filterIsInstance<ToolbarManagerRow.Entry>().filter { it.orderKey == group }.map { it.id })
-    }
-
-    /**
-     * 跨面板拖动：条目换到目标段，立即更新 rows 以便用户继续拖，但落盘延后到手势结束，
-     * 避免一次拖动写几十次偏好。返回 (id, 目标段, 目标段内下标)。
-     */
-    private fun moveAcross(
-        from: Int,
-        to: Int,
-        source: ToolbarManagerRow.Entry,
-        destination: ToolbarManagerRow.Entry
-    ): Triple<String, String, Int>? {
-        val targetKey = destination.orderKey
-        val moved = source.copy(orderKey = targetKey, hiddenKey = destination.hiddenKey, permanent = false)
-        rows.removeAt(from)
-        val anchor = rows.indexOfFirst { (it as? ToolbarManagerRow.Entry)?.id == destination.id }
-        if (anchor < 0) {
-            rows.add(from, source)
-            return null
+    private fun finishMove(original: ToolbarManagerRow.Entry) {
+        val pos = rows.indexOfFirst { it is ToolbarManagerRow.Entry && it.id == original.id }
+        val moved = entryAt(pos) ?: return
+        val ids = rows.filterIsInstance<ToolbarManagerRow.Entry>()
+            .filter { it.orderKey == moved.orderKey }.map { it.id }
+        if (original.orderKey == moved.orderKey) {
+            reorder(moved.orderKey, ids)
+        } else {
+            moveTool(moved.id, moved.orderKey, ids.indexOf(moved.id))
+            // Refresh the empty target and bind the switch to the destination's visibility set.
+            rows.forEachIndexed { i, row ->
+                if (row is ToolbarManagerRow.Heading || i == pos) notifyItemChanged(i)
+            }
         }
-        rows.add(anchor, moved)
-        notifyItemMoved(from, rows.indexOf(moved))
-        val index = rows.filterIsInstance<ToolbarManagerRow.Entry>()
-            .filter { it.orderKey == targetKey }
-            .indexOfFirst { it.id == moved.id }
-        return Triple(moved.id, targetKey, index)
     }
 
     private fun accessibilityMove(holder: EntryHolder, offset: Int): Boolean {
         val from = holder.bindingAdapterPosition
-        val to = from + offset
-        if (!moveRow(from, to)) return false
-        save(entryAt(to)!!.orderKey)
+        val original = entryAt(from) ?: return false
+        val target = generateSequence(from + offset) { it + offset }
+            .takeWhile { it in rows.indices }.firstOrNull { rows.canDrop(from, it) } ?: return false
+        if (!moveRow(from, target)) return false
+        finishMove(original)
         return true
     }
 
@@ -316,7 +284,17 @@ internal class ToolbarOrderAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = rows[position]) {
-            is ToolbarManagerRow.Heading -> (holder.itemView as TextView).text = row.name
+            is ToolbarManagerRow.Heading -> (holder.itemView as TextView).apply {
+                val empty = rows.emptySection(row)
+                text = if (empty) row.name + "  ·  " + strings.getString(R.string.toolbar_drop_here) else row.name
+                minHeight = if (empty) dp(68) else 0
+                gravity = Gravity.CENTER_VERTICAL
+                background = if (empty) GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(ColorUtils.setAlphaComponent(accent, 18))
+                    setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 135), dp(6).toFloat(), dp(4).toFloat())
+                } else null
+            }
             is ToolbarManagerRow.Entry -> {
                 val seed = rows.subList(0, position).count { it is ToolbarManagerRow.Entry }
                 (holder as EntryHolder).setSeed(seed)
@@ -360,8 +338,8 @@ internal class ToolbarOrderAdapter(
                 override fun onViewAttachedToWindow(v: View) = Unit
                 override fun onViewDetachedFromWindow(v: View) = cancelPending()
             })
-            ViewCompat.addAccessibilityAction(handle, handle.context.getString(R.string.i18n_m2_order_move_up)) { _, _ -> accessibilityMove(this, -1) }
-            ViewCompat.addAccessibilityAction(handle, handle.context.getString(R.string.i18n_m2_order_move_down)) { _, _ -> accessibilityMove(this, 1) }
+            ViewCompat.addAccessibilityAction(handle, strings.getString(R.string.i18n_m2_order_move_up)) { _, _ -> accessibilityMove(this, -1) }
+            ViewCompat.addAccessibilityAction(handle, strings.getString(R.string.i18n_m2_order_move_down)) { _, _ -> accessibilityMove(this, 1) }
         }
 
         private fun cancelPending() {
@@ -376,11 +354,26 @@ internal class ToolbarOrderAdapter(
             toggleView.setOnCheckedChangeListener(null)
             toggleView.isChecked = row.permanent || row.id !in excluded(row.hiddenKey)
             toggleView.isEnabled = canToggle
-            toggleView.contentDescription = handle.context.getString(R.string.i18n_m2_order_show, row.name)
+            toggleView.contentDescription = strings.getString(R.string.i18n_m2_order_show, row.name)
             toggleView.setOnCheckedChangeListener { _, checked -> toggle(row, checked) }
+            // Only the label activates the tool. The switch and drag handle retain their own targets.
+            val compact = row.id == ToolbarLayout.COMPACT_ID && compactKeyboard != null
+            title.setOnClickListener(when {
+                compact -> View.OnClickListener { compactKeyboard?.invoke(false) }
+                canToggle -> View.OnClickListener { toggleView.isChecked = !toggleView.isChecked }
+                else -> null
+            })
             title.isClickable = canToggle
-            title.setOnClickListener(if (canToggle) View.OnClickListener { toggleView.isChecked = !toggleView.isChecked } else null)
-            handle.contentDescription = handle.context.getString(R.string.i18n_m2_order_handle_desc, row.name)
+            title.setOnLongClickListener(if (compact) View.OnLongClickListener {
+                compactKeyboard?.invoke(true)
+                true
+            } else null)
+            title.isLongClickable = compact
+            val icon = if (row.id == "penguin") LiftTools.characterIcon(context, ink) else null
+            title.compoundDrawablePadding = if (icon == null) 0 else dp(6)
+            title.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
+            handle.visibility = if (canToggle) View.VISIBLE else View.INVISIBLE
+            handle.contentDescription = strings.getString(R.string.i18n_m2_order_handle_desc, row.name)
         }
     }
 }

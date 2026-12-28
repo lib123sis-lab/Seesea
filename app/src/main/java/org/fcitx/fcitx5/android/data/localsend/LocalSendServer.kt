@@ -416,14 +416,24 @@ class LocalSendServer(
         var transferred = false
         val target: File
         var temp: File? = null
+        // Returning respond(...) inside try flushes the reply before finally runs.
+        // Finish discarding bad bytes first. A resumable partial has already been
+        // handed to the session and cleared from temp, so keep it for retry.
+        fun reject(code: Int) {
+            temp?.let {
+                if (!it.delete() && it.exists()) throw IOException("Cannot remove rejected upload")
+                temp = null
+            }
+            respond(connection, code, EMPTY_JSON)
+        }
         var lastUpdate = System.nanoTime()
         reportProgress(tag, received, total, null)
         try {
             val staged = pending.partial ?: pending.checkpoint ?: File.createTempFile("incoming-", ".part", targetDir)
             temp = staged
             val free = targetDir.usableSpace
-            if (free in 1L until (total - pending.offset)) return respond(connection, 507, EMPTY_JSON)
-            if (staged.length() != pending.offset) return respond(connection, 400, EMPTY_JSON)
+            if (free in 1L until (total - pending.offset)) return reject(507)
+            if (staged.length() != pending.offset) return reject(400)
             if (pending.offset > 0 && digest != null) staged.inputStream().use { prefix ->
                 val bytes = ByteArray(65536)
                 while (true) {
@@ -467,13 +477,12 @@ class LocalSendServer(
                         }, 45_000L)
                     }
                 }
-                return respond(connection, 500, EMPTY_JSON)
+                return reject(500)
             }
             if (digest != null && !LocalSendFingerprint.hex(digest.digest()).equals(declared, true)) {
-                respond(connection, 400, EMPTY_JSON)
-                return
+                return reject(400)
             }
-            if (received != total || staged.length() != total) return respond(connection, 500, EMPTY_JSON)
+            if (received != total || staged.length() != total) return reject(500)
             // Serialize publication with cancellation and other uploads to this private directory.
             target = synchronized(sessions) {
                 if (!running.get() || connection.isClosed || sessions[session.id] !== session) null
@@ -482,7 +491,7 @@ class LocalSendServer(
                     if (!isWithinBrowseRoot(targetDir.canonicalFile, destination.canonicalFile)) null
                     else destination.takeIf { staged.renameTo(it) }
                 }
-            } ?: return respond(connection, 500, EMPTY_JSON)
+            } ?: return reject(500)
             transferred = true
         } finally {
             if (!transferred) temp?.delete()

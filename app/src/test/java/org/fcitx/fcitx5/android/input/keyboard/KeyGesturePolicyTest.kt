@@ -35,12 +35,15 @@ class KeyGesturePolicyTest {
                 val x = dx * density
                 val y = dy * density
                 val gestures = setOf(quadrant)
-                assertEquals(quadrant, KeyGesturePolicy.diagonal(x, y, density, gestures))
+                assertEquals(quadrant, KeyGesturePolicy.diagonalLane(x, y, gestures))
                 assertEquals(quadrant, KeyGesturePolicy.direction(x, y, density, false, gestures))
+                assertNull(KeyGesturePolicy.direction(-x, y, density, false, gestures))
+                assertNull(KeyGesturePolicy.direction(x, -y, density, false, gestures))
+                assertNull(KeyGesturePolicy.direction(x * 0.75f, y * 0.75f, density, true, gestures))
                 assertEquals(quadrant, KeyGesturePolicy.direction(x, y / 2, density, true, gestures))
-                assertNull(KeyGesturePolicy.diagonal(-x, y, density, gestures))
-                assertNull(KeyGesturePolicy.diagonal(x, -y, density, gestures))
-                assertNull(KeyGesturePolicy.diagonal(x, y / 3, density, gestures))
+                assertNull(KeyGesturePolicy.diagonalLane(-x, y, gestures))
+                assertNull(KeyGesturePolicy.diagonalLane(x, -y, gestures))
+                assertNull(KeyGesturePolicy.diagonalLane(x, y / 3, gestures))
             }
         }
     }
@@ -55,7 +58,7 @@ class KeyGesturePolicyTest {
         assertEquals(KeyGesture.LEFT, KeyGesturePolicy.direction(-13f, -2f, 1f, true, diagonal))
         assertEquals(KeyGesture.UP, KeyGesturePolicy.direction(-19f, -30f, 1f, true))
         assertEquals(KeyGesture.UP_LEFT, KeyGesturePolicy.direction(-19f, -30f, 1f, true, diagonal))
-        assertNull(KeyGesturePolicy.diagonal(0f, -24f, 1f, diagonal))
+        assertNull(KeyGesturePolicy.diagonalLane(0f, -24f, diagonal))
     }
 
     @Test fun doubleTimeIsIndependentOfLongPressAndExpiresWithoutAnotherDown() {

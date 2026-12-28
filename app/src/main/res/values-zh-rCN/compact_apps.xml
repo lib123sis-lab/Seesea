@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compact_apps_picker_title">指定应用</string>
+    <string name="compact_apps_search">搜索应用或游戏</string>
+    <string name="compact_apps_selected_only">仅显示已配置（%1$d）</string>
+    <string name="compact_apps_no_selection">所有应用都跟随默认设置</string>
+    <string name="compact_apps_rule_default">跟随默认</string>
+    <string name="compact_apps_rule_always">始终悬浮</string>
+    <string name="compact_apps_rule_window_only">仅小窗时悬浮</string>
+    <string name="compact_apps_rule_never">不自动悬浮</string>
+    <string name="compact_apps_no_matches">没有匹配的应用</string>
+    <string name="compact_apps_unavailable">无法加载应用，请关闭列表后重试。</string>
+</resources>

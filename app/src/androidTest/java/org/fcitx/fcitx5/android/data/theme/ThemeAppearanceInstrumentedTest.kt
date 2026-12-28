@@ -6,14 +6,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PenguinAppearance
+import android.content.Intent
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
+import org.fcitx.fcitx5.android.ui.main.MainActivity
+import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
+import org.fcitx.fcitx5.android.utils.AppUtil
 
 class ThemeAppearanceInstrumentedTest {
-    @Test fun systemSettingsStartsAtAndroidHomeFromIme() {
-        val intent = ToolbarActions.systemSettingsIntent()
-        assertEquals(android.provider.Settings.ACTION_SETTINGS, intent.action)
-        assertTrue(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
-        assertEquals(null, intent.component)
+    @Test fun settingsToolOpensSeeseaHomeFromIme() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        lateinit var launched: Intent
+        val ctx = object : android.content.ContextWrapper(app) {
+            override fun startActivity(intent: Intent) { launched = intent }
+        }
+        AppUtil.launchSettingsHome(ctx)
+        assertEquals(Intent.ACTION_RUN, launched.action)
+        assertTrue(launched.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertEquals(android.content.ComponentName(app, MainActivity::class.java), launched.component)
+        @Suppress("DEPRECATION")
+        assertEquals(SettingsRoute.Index, launched.getParcelableExtra<SettingsRoute>(MainActivity.EXTRA_SETTINGS_ROUTE))
     }
 
     @Test
@@ -36,9 +47,15 @@ class ThemeAppearanceInstrumentedTest {
                 ThemeManager.setAppearance(PenguinAppearance.Auto)
                 val wasDark = ThemeManager.activeTheme.isDark
                 ToolbarActions.toggleAppearance()
-                assertEquals(!wasDark, ThemeManager.activeTheme.isDark)
+                assertEquals(PenguinAppearance.Light, ThemeManager.appearanceMode)
+                assertEquals(false, ThemeManager.activeTheme.isDark)
                 assertEquals(photo.name, ThemeManager.activeTheme.name)
                 ToolbarActions.toggleAppearance()
+                assertEquals(PenguinAppearance.Dark, ThemeManager.appearanceMode)
+                assertTrue(ThemeManager.activeTheme.isDark)
+                ToolbarActions.toggleAppearance()
+                assertEquals(PenguinAppearance.Auto, ThemeManager.appearanceMode)
+                assertTrue(prefs.followSystemDayNightTheme.getValue())
                 assertEquals(wasDark, ThemeManager.activeTheme.isDark)
                 ThemeManager.setAppearance(PenguinAppearance.Light)
                 ThemeManager.cycleAppearance()

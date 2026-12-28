@@ -12,6 +12,8 @@ import android.os.Build
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.fcitx.fcitx5.android.BuildConfig
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.core.FcitxDispatcher
 import org.fcitx.fcitx5.android.core.data.DataManager.dataDir
 import org.fcitx.fcitx5.android.utils.FileUtil
 import org.fcitx.fcitx5.android.utils.appContext
@@ -20,6 +22,7 @@ import org.xmlpull.v1.XmlPullParser
 import timber.log.Timber
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -38,6 +41,10 @@ object DataManager {
     const val PLUGIN_INTENT = "${BuildConfig.APPLICATION_ID}.plugin.MANIFEST"
 
     private val lock = ReentrantLock()
+    private val pinyinAssets = PinyinAssets { staged, target ->
+        // Same-directory rename on Android replaces the old inode without unlinking it first.
+        if (!staged.renameTo(target)) throw IOException("Cannot publish ${target.name}")
+    }
 
     private val json by lazy { Json { prettyPrint = true } }
 
@@ -181,6 +188,19 @@ object DataManager {
 
     fun sync() = lock.withLock {
         synced = false
+        try {
+            syncLocked()
+        } catch (failure: IOException) {
+            // Do not let JNI map an incomplete model. The dispatcher can retry on next startup.
+            Timber.e(failure, "Could not prepare input method assets")
+            throw FcitxDispatcher.StartupDeferred(
+                appContext.getString(R.string.i18n_input_voice_model_failed, appContext.getString(R.string.pinyin_dict)),
+                failure
+            )
+        }
+    }
+
+    private fun syncLocked() {
         loadedPlugins.clear()
         failedPlugins.clear()
 
@@ -235,9 +255,15 @@ object DataManager {
 
         Timber.d("Hierarchy created")
 
+        // Run even when the descriptor has not changed. Generic extraction must never truncate
+        // a checked file in place, including during first install and ordinary updates.
+        pinyinAssets.ensure(dataDir, File(appContext.applicationInfo.sourceDir), oldDescriptor.files, mainDescriptor.files)
+
         // Compute the difference of the created one and the old one
         // Run actions to migrate to the new hierarchy
         DataHierarchy.diff(oldDescriptor, newHierarchy).sortedByDescending { it.ordinal }.forEach {
+            if (it is FileAction.Sourced && it.src == FileSource.Main && it.path in PinyinAssets.paths)
+                return@forEach
             Timber.d("Action: $it")
             when (it) {
                 is FileAction.CreateFile -> {
@@ -269,10 +295,12 @@ object DataManager {
         // Detection, migration and callbacks still run every sync. Only identical metadata
         // avoids serialization/disk writes; missing or unreadable descriptors are repaired.
         if (previousDescriptor != newDescriptor) {
-            destDescriptorFile.bufferedWriter().use {
-                it.write(serializeDataDescriptor(newDescriptor))
+            pinyinAssets.writeAtomically(destDescriptorFile) {
+                it.write(serializeDataDescriptor(newDescriptor).encodeToByteArray())
             }
         }
+        // A previously interrupted metadata write can also be left after a rollback.
+        pinyinAssets.discardStage(destDescriptorFile)
         callbacks.forEach { it() }
         callbacks.clear()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

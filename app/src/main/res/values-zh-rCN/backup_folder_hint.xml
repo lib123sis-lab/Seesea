@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_folder_hint">原文件夹为「%1$s」，点按可重新选择。</string>
+</resources>

@@ -2,15 +2,11 @@
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 import android.content.Context
-import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
-import org.fcitx.fcitx5.android.design.DesignTokens
 import org.fcitx.fcitx5.android.input.bar.CandidateChipType
-import splitties.dimensions.dp
 
 /** Stateless presentation shared by candidate binds and accessibility updates. */
 internal object StripPresentation {
@@ -51,33 +47,4 @@ internal object StripPresentation {
         CandidateChipType.EMOJI -> R.string.candidate_type_emoji
         else -> null
     }
-
-    /**
-     * Compact density tightens spacing while keeping the same candidate text size.
-     */
-    fun applyChipDensity(view: View, text: String, chipDensity: CandidateChipDensity) {
-        val context = view.context
-        val compact = chipDensity == CandidateChipDensity.COMPACT
-        val horizontal = if (compact) {
-            context.dp(DesignTokens.Spacing.xs) + context.dp(DesignTokens.Spacing.xxs)
-        } else {
-            context.resources.configuration.run {
-                when {
-                    fontScale >= 1.3f && screenWidthDp < 360 &&
-                        text.codePointCount(0, text.length) <= 2 ->
-                        context.dp(DesignTokens.Spacing.xs)
-                    screenWidthDp < 360 || text.codePointCount(0, text.length) <= 2 ->
-                        context.dp(DesignTokens.Spacing.sm)
-                    else -> context.dp(DesignTokens.Spacing.candidateChip)
-                }
-            }
-        }
-        view.setPadding(horizontal, 0, horizontal, 0)
-        // Compact also shrinks the touch-target width so more chips fit per screen; comfortable
-        // keeps the adapter's 48dp target.
-        view.minimumWidth = context.dp(
-            if (compact) DesignTokens.Size.candidateMinWidth else DesignTokens.Size.touchTarget
-        )
-    }
-
 }

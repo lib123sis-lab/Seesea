@@ -18,7 +18,7 @@ object DesignTokens {
         const val xxs = 2
         const val xs = 4
         const val sm = 8
-        const val candidateChip = 10
+        const val candidateChip = xs + xxs
         const val md = 12
         const val lg = 16
         const val xl = 24

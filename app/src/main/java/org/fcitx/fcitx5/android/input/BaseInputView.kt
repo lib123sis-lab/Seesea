@@ -22,9 +22,27 @@ abstract class BaseInputView(
     initialTheme: Theme
 ) : ConstraintLayout(service) {
 
-    val theme: Theme=Theme.Runtime(initialTheme)
-    open fun applyTheme(palette:Theme) {
-        (theme as Theme.Runtime).update(palette)
+    private val runtime = Theme.Runtime(initialTheme)
+    val theme: Theme get() = runtime
+
+    init {
+        updatePalette(initialTheme)
+    }
+
+    private val colorListener = ThemeManager.OnThemeChangeListener { updatePalette(it) }
+
+    private fun updatePalette(palette: Theme) {
+        runtime.update(palette, ThemeManager.primaryColor(service, palette))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ThemeManager.colorListeners.add(colorListener)
+        updatePalette(runtime.source)
+    }
+
+    open fun applyTheme(palette: Theme) {
+        updatePalette(palette)
         fun redraw(view:android.view.View) {
             view.invalidate()
             if(view is android.view.ViewGroup) for(i in 0 until view.childCount) redraw(view.getChildAt(i))
@@ -78,6 +96,7 @@ abstract class BaseInputView(
     }
 
     override fun onDetachedFromWindow() {
+        ThemeManager.colorListeners.remove(colorListener)
         handleEvents = false
         super.onDetachedFromWindow()
     }

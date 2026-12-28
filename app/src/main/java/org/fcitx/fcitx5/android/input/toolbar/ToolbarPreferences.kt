@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.DynamicColors
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.ToolbarPreferenceStore
+import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboardPicker
 import org.json.JSONArray
 
 /**
@@ -84,7 +85,8 @@ object ToolbarPreferences {
         "calculator" to context.getString(R.string.i18n_m2_toolbar_calculator),
         "link" to context.getString(R.string.i18n_m2_toolbar_link),
         ToolbarLayout.NIGHT_ID to context.getString(R.string.toolbar_day_night),
-        ToolbarLayout.SYSTEM_SETTINGS_ID to context.getString(R.string.toolbar_system_settings),
+        ToolbarLayout.IME_SETTINGS_ID to context.getString(R.string.keymap_action_settings),
+        ToolbarLayout.COMPACT_ID to context.getString(R.string.compact_keyboard),
         ToolbarLayout.INK_ID to (context.getString(R.string.ink_mode_keyboard) + " / " +
             context.getString(R.string.ink_mode_pad)),
         ToolbarLayout.MANAGER_ID to context.getString(R.string.i18n_m2_toolbar_manager),
@@ -144,14 +146,14 @@ object ToolbarPreferences {
             currentMain, currentGrid, id, targetKey,
             if (anchor == null) destination.size else destination.indexOf(anchor)
         )
+        // Persist ownership and visibility together so observers never see a hidden first item.
+        val hiddenKey = if (targetKey == "grid-order") "grid-hidden" else "hidden"
+        val hidden = prefs.getStringSet(hiddenKey, emptySet()).orEmpty()
         prefs.edit()
             .putString("order", JSONArray(main.asList()).toString())
             .putString("grid-order", JSONArray(grid.asList()).toString())
+            .apply { if (id in hidden) putStringSet(hiddenKey, hidden - id) }
             .apply()
-        // 搬过去就是为了让它出现：目标面板里若还隐藏着这个 id，先解除隐藏。
-        val hiddenKey = if (targetKey == "grid-order") "grid-hidden" else "hidden"
-        val stillHidden = prefs.getStringSet(hiddenKey, emptySet())!!.toMutableSet()
-        if (stillHidden.remove(id)) prefs.edit().putStringSet(hiddenKey, stillHidden).apply()
     }
 
     /**
@@ -177,6 +179,7 @@ object ToolbarPreferences {
     fun showDialog(
         context: Context,
         moreEntries: Map<String, String> = emptyMap(),
+        compactKeyboard: ((hold: Boolean) -> Unit)? = null,
         showDialog: (Dialog) -> Unit
     ) {
         val prefs = preferences(context)
@@ -184,7 +187,7 @@ object ToolbarPreferences {
         val owner = org.fcitx.fcitx5.android.ui.common.materialThemedContext(context, palette)
         val glass = org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive
         val themed = if (glass) owner else DynamicColors.wrapContextIfAvailable(owner)
-        val labels = LinkedHashMap(toolLabels(themed)).apply {
+        val labels = LinkedHashMap(toolLabels(context)).apply {
             putAll(moreEntries.filterKeys { it !in REMOVED && it !in keys })
         }
         val density = themed.resources.displayMetrics.density
@@ -195,7 +198,7 @@ object ToolbarPreferences {
         }
         fun rows(): List<ToolbarManagerRow> = buildList {
             fun section(label: String, ids: List<String>, orderKey: String, hiddenKey: String) {
-                add(ToolbarManagerRow.Heading(label))
+                add(ToolbarManagerRow.Heading(label, orderKey, hiddenKey))
                 ids.filter { available(context, it) }.forEach { id ->
                     add(
                         ToolbarManagerRow.Entry(
@@ -221,6 +224,12 @@ object ToolbarPreferences {
                 "grid-hidden"
             )
         }
+        val dialog = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(themed)
+            .setTitle(context.getString(R.string.i18n_m2_toolbar_title))
+            .setView(content)
+            .setPositiveButton(context.getString(R.string.i18n_m2_toolbar_done), null)
+            .setNeutralButton(context.getString(R.string.i18n_m2_toolbar_restore), null)
+            .create()
         val adapter = ToolbarOrderAdapter(
             themed,
             rows(),
@@ -233,7 +242,14 @@ object ToolbarPreferences {
                 prefs.edit().putStringSet(entry.hiddenKey, excluded).apply()
             },
             reorder = { key, ids -> reorder(context, key, ids) },
-            moveTool = { id, targetKey, index -> moveTool(context, id, targetKey, index) }
+            moveTool = { id, targetKey, index -> moveTool(context, id, targetKey, index) },
+            strings = context.resources,
+            compactKeyboard = { hold ->
+                dialog.dismiss()
+                if (compactKeyboard != null) compactKeyboard(hold)
+                else if (hold) CompactKeyboardPicker.show(context, showDialog)
+                else CompactKeyboardPicker.next()
+            }
         )
         val list = RecyclerView(themed).apply {
             this.adapter = adapter
@@ -243,12 +259,6 @@ object ToolbarPreferences {
         adapter.attach(list)
         // Give the list the remaining space so its last rows remain scrollable on short screens.
         content.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-        val dialog = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(themed)
-            .setTitle(context.getString(R.string.i18n_m2_toolbar_title))
-            .setView(content)
-            .setPositiveButton(context.getString(R.string.i18n_m2_toolbar_done), null)
-            .setNeutralButton(context.getString(R.string.i18n_m2_toolbar_restore), null)
-            .create()
         dialog.setOnShowListener {
             val width = (themed.resources.displayMetrics.widthPixels * .94f).toInt().coerceAtMost(dp(680))
             val height = (themed.resources.displayMetrics.heightPixels * .88f).toInt().coerceAtMost(dp(760))

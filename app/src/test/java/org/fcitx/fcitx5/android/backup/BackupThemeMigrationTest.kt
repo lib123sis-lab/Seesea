@@ -54,6 +54,25 @@ class BackupThemeMigrationTest {
         }
         assertFalse(destination.exists())
     }
+    @Test fun restoreKeepsTitleOutOfPathsAndPreservesId() {
+        val title = "山 / 海 · 旅行"
+        val input = JsonObject(json() + ("displayName" to JsonPrimitive(title)))
+        val plan = BackupThemeMigration.plan(backup(input), temp.root, emptySet(), ::dimensions).single()
+        assertEquals("$name.json", plan.jsonFileName)
+        val restored = Json.decodeFromString(CustomThemeSerializer, plan.jsonBytes.decodeToString())
+        assertEquals(name, restored.name)
+        assertEquals(title, restored.displayName)
+        val background = requireNotNull(restored.backgroundImage)
+        val leaves = setOf(File(background.croppedFilePath).name, File(background.srcFilePath).name)
+        assertEquals(2, leaves.size)
+        assertEquals(leaves, plan.images.keys)
+        for ((leaf, image) in plan.images) {
+            val suffix = image.source.name.removePrefix(name)
+            assertTrue(suffix in setOf("-cropped.png", "-src"))
+            assertEquals("$name-restore-${image.sha256}$suffix", leaf)
+        }
+    }
+
     @Test fun pngOriginalIsRetainedOrRecoveredFromOwnCropOnly() {
         val original = json()
         val bg = original.getValue("backgroundImage").jsonObject

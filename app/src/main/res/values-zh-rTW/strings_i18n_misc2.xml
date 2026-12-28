@@ -15,8 +15,6 @@
     <string name="i18n_m2_bar_send_code_desc">選擇接收驗證碼的裝置</string>
     <string name="i18n_m2_bar_fill_code">填入\n驗證碼</string>
     <string name="i18n_m2_bar_fill_code_desc">在目前輸入欄位填入驗證碼</string>
-    <string name="i18n_m2_bar_character_desc">角色：點按或雙擊互動，長按切換主題</string>
-    <string name="i18n_m2_bar_theme_failed">主題選項開啟失敗，請在輸入法設定中調整</string>
     <string name="i18n_m2_bar_send_failed">無法分享剪貼簿內容，請重新複製後再試。</string>
     <string name="i18n_m2_mode_handwriting_disabled">手寫辨識已停用，請在語言與輸入中啟用。</string>
     <string name="i18n_m2_mode_engine_unavailable">輸入引擎無法使用：%1$s</string>
@@ -35,7 +33,7 @@
     <string name="i18n_m2_toolbar_more">更多</string>
     <string name="i18n_m2_toolbar_voice">語音</string>
     <string name="i18n_m2_toolbar_handwriting">手寫</string>
-    <string name="i18n_m2_toolbar_layout">鍵盤配置</string>
+    <string name="i18n_m2_toolbar_layout">中文鍵盤切換</string>
     <string name="i18n_m2_toolbar_manager">工具列管理</string>
     <string name="i18n_m2_toolbar_main_toolbar">主工具列</string>
     <string name="i18n_m2_toolbar_more_panel">更多面板</string>

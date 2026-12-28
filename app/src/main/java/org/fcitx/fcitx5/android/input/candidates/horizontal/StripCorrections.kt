@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+package org.fcitx.fcitx5.android.input.candidates.horizontal
+
+import org.fcitx.fcitx5.android.data.correction.NeighborCorrection
+import org.fcitx.fcitx5.android.data.ranking.JiebaPos
+import org.fcitx.fcitx5.android.input.bar.CandidateChipType
+import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
+import org.fcitx.fcitx5.android.input.candidates.CorrectionSearch
+import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
+import org.fcitx.fcitx5.android.input.candidates.NineKeyFull
+import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates.PLACEHOLDER_INDEX
+import org.fcitx.fcitx5.android.input.candidates.QuestionReadings
+import org.fcitx.fcitx5.android.input.candidates.RemainderCandidateFilter
+
+/** Apply grammar and spelling suggestions for this frame. Defer ambiguous repairs until
+ * literal readings have been restored, before the final user selection pass. */
+internal class StripCorrections(
+    private val code: String,
+    private val verified: List<String>,
+    private val favorites: Set<String>,
+    private val types: Map<Int, CandidateChipType>,
+    private val full: NineKeyFull?,
+    private val lookups: StripFrameLookups,
+    private val promotedPhrase: String?,
+    private val hidden: (String) -> Boolean = HiddenCandidates::isHidden,
+) {
+    private var backup: AdaptiveCorrection.Hit? = null
+    private var hits = emptyList<AdaptiveCorrection.Hit>()
+    var active = false
+        private set
+    var defer: ((String) -> Boolean)? = null
+
+    private fun protectedChoice(word: String, id: Int) = word in favorites ||
+        id <= PERSONAL_INDEX_BASE || id in learnedIndices || types[id] == CandidateChipType.CONTACT
+
+    fun question(page: StripEntries, near: () -> Boolean) = with(page) {
+        val known = full?.readyWordLookup() ?: return@with
+        val tags = JiebaPos.current
+        val grammar = QuestionReadings
+        val reading = grammar.completedMeasure(code, words.first(), lookups::words)
+            ?: grammar.conversion(code, lookups::words, tags::posOf)
+            ?: grammar.analyze(code, near(), lookups::words, known, tags::posOf, NeighborCorrection::adjacent)
+            ?: return@with
+        if (hidden(reading.word)) return@with
+        val choice = if (reading.alternative?.let(hidden) == true)
+            reading.copy(alternative = null) else reading
+        val protected = favorites.toMutableSet()
+        for (i in words.indices) if (protectedChoice(words[i], ids[i])) protected.add(words[i])
+        if (!choice.canOrder(words.first(), words.first() in protected, promotedPhrase, verified)) return@with
+        fun weak(word: String) = choice.weak(word) && word !in protected && !known(word) && !tags.has(word)
+        replace(choice.rank(words, ids, QUESTION_INDEX_BASE, ::weak))
+        active = true
+        val previous = defer
+        defer = { w -> w != choice.word && w != choice.alternative &&
+            w !in protected && (weak(w) || previous?.invoke(w) == true) }
+    }
+
+    fun apply(
+        page: StripEntries, suggestions: List<AdaptiveCorrection.Hit>,
+        firstPage: Boolean, matchingInitials: List<String>, trustedHead: String?,
+    ) = with(page) {
+        hits = suggestions.filterNot { hidden(it.word) || it.word in favorites }
+        backup = hits.singleOrNull()?.takeIf { it.contextBackup && firstPage }
+        val pick = hits.firstOrNull()?.takeIf { promotedPhrase == null && !it.contextBackup } ?: return@with
+        if (words.isEmpty() || ids.first() == PLACEHOLDER_INDEX) {
+            backup = pick
+            return@with
+        }
+        val head = words.first()
+        val ticket = ids.first()
+        val known = full?.readyWordLookup()
+        val protected = verified.isNotEmpty() || head in matchingInitials || head == trustedHead ||
+            protectedChoice(head, ticket) ||
+            lookups.words(code).isNotEmpty() ||
+            (head.length > 1 && RemainderCandidateFilter.pinyinOf(head) == code &&
+                (known?.invoke(head) == true || JiebaPos.current.has(head)))
+        // The engine may treat a literal split like ni'o as a complete word.
+        // Keep that head, but still allow a tightly aligned gap as a choice.
+        // Exact dictionary readings were already checked by CorrectionSearch.
+        if (!pick.strong && !pick.abbreviated && pick.edits == 2 &&
+            verified.isEmpty() && head !in matchingInitials &&
+            pick.substitutions.isEmpty() && CorrectionSearch.missingPair(code, pick.target) >= 0) {
+            backup = pick
+            return@with
+        }
+        if (protected && !pick.strong && code.length < 4) return@with
+        val position = when {
+            pick.abbreviated && code.length in 4..5 && verified.isEmpty() &&
+                code.none { it in "aeiouv" } && pick.edits == 1 -> 1
+            protected -> minOf(3, words.size)
+            pick.strong -> 0
+            code.length >= 6 -> 1
+            else -> minOf(3, words.size)
+        }
+        val items = ArrayList<Pair<String, Int>>(words.size + 2)
+        for (i in words.indices) if (ids[i] != PLACEHOLDER_INDEX) items.add(words[i] to ids[i])
+        val count = if (protected && code.length > 4 || pick.strong) 1 else 2
+        for (slot in 0 until minOf(count, hits.size)) {
+            val hit = hits[slot]
+            val at = minOf(position + slot, items.size)
+            val old = items.indexOfFirst { it.first == hit.word }
+            if (old in 0..at || (old >= 0 && protectedChoice(hit.word, items[old].second))) continue
+            val entry = if (old >= 0) items.removeAt(old) else hit.word to (ADAPTIVE_INDEX_BASE - slot)
+            items.add(at, entry)
+            active = true
+        }
+        if (pick.strong && items.firstOrNull()?.first == pick.word && !protected) {
+            val previous = defer
+            val retained = hits.mapTo(mutableSetOf()) { it.word }
+            for ((word, id) in items) if (protectedChoice(word, id)) retained.add(word)
+            val tags = JiebaPos.current
+            fun weak(word: String) = word !in retained && word.length >= pick.word.length &&
+                word.all { it in '㐀'..'鿿' } && known?.invoke(word) == false && !tags.has(word)
+            val later = items.filter { weak(it.first) }
+            if (later.isNotEmpty()) {
+                items.removeAll(later.toSet())
+                items.addAll(later)
+            }
+            defer = { word -> word !in retained && (weak(word) || previous?.invoke(word) == true) }
+        }
+        replace(Array(items.size) { items[it].first } to IntArray(items.size) { items[it].second })
+    }
+
+    fun reserve(page: StripEntries, prior: ((String) -> Boolean)?): Boolean = with(page) {
+        val hit = backup ?: return@with false
+        val reserved = CorrectionBackup.place(words, ids, hit.word, ADAPTIVE_INDEX_BASE,
+            PLACEHOLDER_INDEX, hit.contextBackup, protected = ::protectedChoice) ?: return@with false
+        replace(reserved)
+        val accepted = hit.word
+        val twin = hit.takeIf { !it.contextBackup && it.edits == 2 && !it.abbreviated }?.let { first ->
+            hits.firstOrNull { !it.abbreviated && it.edits == 2 &&
+                CorrectionSearch.movedGap(code, first.target, it.target) }
+        }
+        if (twin != null) {
+            CorrectionBackup.place(words, ids, twin.word, ADAPTIVE_INDEX_BASE - 1, PLACEHOLDER_INDEX,
+                false, if (words.first() == accepted) 1 else 2, ::protectedChoice)?.let { replace(it) }
+        }
+        defer = if (prior == null) null else { word -> word != accepted && word != twin?.word && prior(word) }
+        true
+    }
+}

@@ -25,7 +25,10 @@ internal object FullSpellingOrder {
             fun preserve(i: Int) = protected(result.first[i], result.second[i]) ||
                 (i != 0 && result.first[i] in verified)
             val filtered = if (hasDeterminer(code))
-                nounPhrase(code, result.first, result.second, CommonReadings.current::exactWords,
+                nounPhrase(code, result.first, result.second, { key ->
+                    val known = CommonReadings.current.exactWords(key)
+                    if (key == code) known + exact else known
+                },
                     CandidateQuality::supported, ::preserve)
             else questionBackups(code, result.first, result.second, ::preserve)
             if (filtered.first.size < result.first.size)
@@ -72,34 +75,60 @@ internal object FullSpellingOrder {
     private val deviceNouns = setOf("输入法", "中文输入法", "文件夹", "应用程序", "浏览器", "数据库",
         "服务器", "客户端", "处理器", "显示器", "计算器", "充电器", "笔记本", "手机壳", "笔记本电脑")
 
-    fun hasDeterminer(code: String) = code.length >= 8 && determiners.keys.any { code.startsWith(it) }
+    // Only comparison keys for this small grammar. The displayed word and its ticket stay intact,
+    // including region-specific glyphs and user-selected variants.
+    private val nounCharacters = "該這個種輸夾應瀏覽數據庫務戶處顯計電筆記機殼腦書屬"
+        .zip("该这个种输夹应浏览数据库务户处显计电笔记机壳脑书属").toMap()
+
+    private fun nounKey(word: String): String {
+        if (word.none { it in nounCharacters }) return word
+        return buildString(word.length) { word.forEach { append(nounCharacters[it] ?: it) } }
+    }
+
+    fun hasDeterminer(code: String): Boolean {
+        if (code.length < 8) return false
+        val compact = code.replace("'", "").replace(" ", "")
+        return compact.length >= 8 && determiners.keys.any { compact.startsWith(it) }
+    }
 
     fun nounPhrase(code: String, words: Array<String>, ids: IntArray,
                    lookup: (String) -> List<String>, supported: (String) -> Boolean,
                    protected: (Int) -> Boolean): Pair<Array<String>, IntArray> {
         val unchanged = words to ids
-        if (words.size < 2 || words.size != ids.size) return unchanged
-        val start = determiners.entries.firstOrNull { code.startsWith(it.key) } ?: return unchanged
+        if (words.size < 2 || words.size != ids.size || protected(0)) return unchanged
+        val compact = code.replace("'", "").replace(" ", "")
+        val start = determiners.entries.firstOrNull { compact.startsWith(it.key) } ?: return unchanged
         val prefix = start.value
-        val tail = code.substring(start.key.length)
-        val noun = if (tail == "shurufa") "输入法" else
-            lookup(tail).singleOrNull { it in deviceNouns } ?: return unchanged
+        val tail = compact.substring(start.key.length)
+        if (tail.isEmpty()) return unchanged
+        val whole = lookup(compact).mapTo(hashSetOf(), ::nounKey)
+        val noun = if (tail == "shurufa") "输入法" else {
+            val attested = whole.filter { it.startsWith(prefix) }.map { it.drop(prefix.length) }
+                .filter { it in deviceNouns }
+            attested.ifEmpty { lookup(tail).map(::nounKey).filter { it in deviceNouns }.distinct() }
+                .singleOrNull() ?: return unchanged
+        }
         val phrase = prefix + noun
-        val at = words.indexOf(phrase)
-        if (at < 0 || protected(0)) return unchanged
+        val at = words.indexOfFirst { it.length == phrase.length && nounKey(it) == phrase }
+        if (at < 0) return unchanged
         // A completion such as 打开文件夹 cannot consume the literal 该文件夹.
         // Keep attested homophones, native prefixes and same-length verb + noun
         // alternatives such as 改输入法. Defer unsupported whole-run guesses.
-        if (at > 0 && (words[0].length < phrase.length ||
-                words[0].any { it !in '㐀'..'鿿' } || words[0] in lookup(code))) return unchanged
+        val head = nounKey(words[0])
+        if (at > 0 && (head.isEmpty() || (head.length < phrase.length && !phrase.startsWith(head)) ||
+                head.any { it !in '㐀'..'鿿' } || head in whole)) return unchanged
         val keep = buildList {
             add(at)
             for (i in words.indices) {
                 if (i == at) continue
                 val word = words[i]
-                if (word.length < phrase.length || word.any { it !in '㐀'..'鿿' } ||
-                    (word.length == phrase.length && word.endsWith(noun)) ||
-                    protected(i) || (word.length == phrase.length && supported(word))) add(i)
+                if (word.length < phrase.length || word.any { it !in '㐀'..'鿿' } || protected(i)) {
+                    add(i)
+                    continue
+                }
+                val key = nounKey(word)
+                if (key in whole || (word.length == phrase.length &&
+                    (key.endsWith(noun) || supported(word) || (key != word && supported(key))))) add(i)
             }
         }
         if (at == 0 && keep.size == words.size) return unchanged

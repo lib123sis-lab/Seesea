@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import android.graphics.drawable.Drawable
 import android.widget.LinearLayout.LayoutParams
@@ -16,10 +15,9 @@ import android.widget.LinearLayout.LayoutParams
 /** View factory for the rail's selectable segmentation and literal hints. */
 internal class NineKeySplitRows(
     private val context: Context,
-    private val theme: Theme,
     private val gestures: NineKeySideGestures,
-    private val slotBackground: (Int) -> Drawable,
-    private val sideInk: (Boolean) -> Int,
+    private val selectedBackground: () -> Drawable,
+    private val applySideInk: (TextView, Boolean) -> Unit,
     private val setActiveLabel: (TextView) -> Unit,
     private val commitAll: () -> Unit,
     private val select: (String, Int) -> Unit,
@@ -94,7 +92,7 @@ internal class NineKeySplitRows(
         val label = TextView(context).apply {
             text = row.word ?: row.text
             textSize = fontSizeFor(row.syllables)
-            setTextColor(sideInk(active))
+            applySideInk(this, active)
             typeface = Typeface.DEFAULT
             KeyboardTypeface.apply(this)
             gravity = Gravity.CENTER
@@ -105,7 +103,7 @@ internal class NineKeySplitRows(
         holder.addView(label)
         if (active) {
             setActiveLabel(label)
-            holder.background = slotBackground(theme.accentKeyBackgroundColor)
+            holder.background = selectedBackground()
             holder.alpha = 0.7f
             holder.animate().alpha(1f).setDuration(ACTIVE_BG_MS).start()
         } else {
@@ -139,7 +137,7 @@ internal class NineKeySplitRows(
         this.text = text
         textSize = size
         gravity = Gravity.CENTER
-        setTextColor(sideInk(false))
+        applySideInk(this, false)
         typeface = Typeface.DEFAULT
         KeyboardTypeface.apply(this)
         val inset = dp(if (fitHint) 2f else 6f)

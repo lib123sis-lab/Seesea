@@ -9,20 +9,15 @@ import androidx.navigation.NavController
 import androidx.navigation.navOptions
 import org.fcitx.fcitx5.android.R
 
-// Home sections and the licenses page share the longer entrance. Navigation remains synchronous.
-internal val sectionEntryMotion = navOptions {
+private fun pageMotion(enterAnimation: Int) = navOptions {
     anim {
-        enter = R.animator.settings_home_enter
+        enter = enterAnimation
         popEnter = R.animator.settings_return
     }
 }
 
-internal val settingsMotion = navOptions {
-    anim {
-        enter = R.animator.settings_enter
-        popEnter = R.animator.settings_return
-    }
-}
+internal val sectionEntryMotion = pageMotion(R.animator.settings_home_enter)
+internal val settingsMotion = pageMotion(R.animator.settings_enter)
 
 fun <T : Any> NavController.navigateWithAnim(route: T) {
     navigate(route, settingsMotion)

@@ -3,7 +3,6 @@
  */
 package org.fcitx.fcitx5.android.input.candidates.expanded.window
 
-import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import android.view.ViewGroup
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -35,6 +34,7 @@ class StripCandidateListAdapter(
     val columns: Int,
     private val rowHeightPx: Int,
     private val spanForText: ((String) -> Int)? = null,
+    private val candidateText: (Int, String) -> String = { _, raw -> raw },
 ) : RecyclerView.Adapter<CandidateViewHolder>() {
 
     /** Cells of this list, in strip order. */
@@ -63,11 +63,12 @@ class StripCandidateListAdapter(
         holder.ui.resetWordScroll()
         val flex = holder.itemView.layoutParams as? FlexboxLayoutManager.LayoutParams
         if (flex != null && spanForText != null) flex.flexBasisPercent = spanForText.invoke(text).toFloat() / columns
-        holder.ui.text.text = NineKeyScript.label(holder.itemView.context, text)
+        val displayed = candidateText(index, text)
+        holder.ui.text.text = displayed
         holder.text = text
         holder.idx = index
         // Item 161: TalkBack announces the position and the total item count.
-        holder.itemView.contentDescription = "第 ${position + 1} 项，共 ${cells.size} 项：$text"
+        holder.itemView.contentDescription = "$displayed ${position + 1}/${cells.size}"
         holder.itemView.setOnClickListener { onClick(index, text) }
         holder.itemView.setOnLongClickListener {
             onLongClick(index, text, holder.ui)

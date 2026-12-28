@@ -47,7 +47,10 @@ class PopupMenuUi(
         GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             popupFill(theme) { palette -> ColorUtils.compositeColors(
-                palette.keyPressHighlightColor, palette.accentKeyBackgroundColor
+                if (palette is Theme.Runtime && palette.accent != null)
+                    ColorUtils.setAlphaComponent(palette.accentKeyTextColor, 34)
+                else palette.keyPressHighlightColor,
+                palette.accentKeyBackgroundColor
             ) }
         },
         (keySize - ctx.dp(34)) / 2

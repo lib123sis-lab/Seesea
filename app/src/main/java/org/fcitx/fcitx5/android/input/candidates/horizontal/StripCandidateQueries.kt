@@ -13,6 +13,7 @@ import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.candidates.PhoneCompletion
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
+import android.view.inputmethod.InputConnection
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +36,7 @@ import org.fcitx.fcitx5.android.data.ranking.ContextScorer
 import org.fcitx.fcitx5.android.data.ranking.ContextScorerLoader
 import org.fcitx.fcitx5.android.input.candidates.ContextCorrection
 import org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
+import org.fcitx.fcitx5.android.data.prefs.CandidateEnhancements
 import org.fcitx.fcitx5.android.input.bar.CandidateChipType
 import org.fcitx.fcitx5.android.input.bar.CandidateStripPolicy
 import org.fcitx.fcitx5.android.input.bar.UnifiedChipMapping
@@ -66,7 +67,7 @@ internal class StripCandidateQueries(private val host: Host) {
         val context: Context
         val service: FcitxInputMethodService
         val preeditComponent: PreeditComponent
-        val chipDensityPrefs: android.content.SharedPreferences
+        val enhancementPrefs: android.content.SharedPreferences
         val contactsProvider: () -> List<Pair<String, String>>
         val engineTotal: Int
         val engineBaseTexts: Array<String>
@@ -109,18 +110,48 @@ internal class StripCandidateQueries(private val host: Host) {
     /** 二.1：26 键上下文打分。实例懒加载一次，绝不每次按键重新 open 模型。 */
     private var contextScorer: ContextScorer? = null
     private var contextScorerJob: Job? = null
+    private var contextJob: Job? = null
     var contextReadPending = false
     var contextPreviousText: String? = null
         get() {
             if (!contextReadPending) return field
             contextReadPending = false
-            if (!PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) return null
+            if (!PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
+                field = null
+                return null
+            }
+            val service = host.service
+            val connection = service.currentInputConnection ?: return null
+            val code = host.panelPreedit
+            if (!host.englishMode && code.length in 1..6 && code.all { it in 'a'..'z' } &&
+                !host.preeditHadCommittedPart && NineKeyLocalCandidates.preedit() == null) {
+                // Editor IPC may wait for the host UI. Publish native candidates now
+                // and refresh only the same spelling, connection, cursor and session.
+                val owner = service.inputSessionId
+                val movement = service.directEditGeneration
+                val key = service.keyDispatchEpoch
+                contextJob = service.lifecycleScope.launch {
+                    val previous = withContext(Dispatchers.IO) {
+                        runCatching { connection.getTextBeforeCursor(CONTEXT_WINDOW_CHARS, 0)?.toString() }.getOrNull()
+                    }
+                    if (previous.isNullOrBlank() || owner != service.inputSessionId || movement != service.directEditGeneration ||
+                        key != service.keyDispatchEpoch || connection !== service.currentInputConnection ||
+                        code != host.panelPreedit || host.englishMode || !service.isInputViewShown ||
+                        !PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) return@launch
+                    contextJob = null
+                    contextPreviousText = previous
+                    host.requestRender()
+                }
+                return null
+            }
             field = runCatching {
-                host.service.currentInputConnection?.getTextBeforeCursor(CONTEXT_WINDOW_CHARS, 0)?.toString()
+                connection.getTextBeforeCursor(CONTEXT_WINDOW_CHARS, 0)?.toString()
             }.getOrNull()
             return field
         }
         set(value) {
+            contextJob?.cancel()
+            contextJob = null
             contextReadPending = false
             field = value
         }
@@ -136,6 +167,7 @@ internal class StripCandidateQueries(private val host: Host) {
      */
     fun contextCorrectionChip(candidates: List<String>, preedit: String): String? {
         if (preedit.isBlank() || candidates.size < 2) return null
+        if (preedit.length == 1 && SingleSyllableChars.exactCharactersIfReady(preedit) == null) return null
         val table = runCatching { WordBigramProvider.get() }.getOrNull() ?: return null
         if (!table.isLoaded) return null
         val previous = previousWordForCorrection(table, contextPreviousText) ?: return null
@@ -205,45 +237,63 @@ internal class StripCandidateQueries(private val host: Host) {
             nineKeyLocalActive = false
         )
 
+    private class Search(
+        val code: String, val policy: CorrectionPolicy, val editor: InputConnection,
+        val session: Long, val edit: Long, val personal: Boolean, val previous: String?
+    ) {
+        fun matches(other: Search?) = other != null && code == other.code && policy == other.policy &&
+            editor === other.editor && session == other.session && edit == other.edit &&
+            personal == other.personal && previous == other.previous
+    }
+
+    // The panel can prefetch before the bulk event refreshes the cursor window.
+    // The same spelling after a cursor move or with a different cue is a new search.
+    private fun currentSearch(code: String): Search? {
+        val editor = host.service.currentInputConnection ?: return null
+        val policy = CorrectionPolicy.read(host.context)
+        if (!policy.active) return null
+        val personal = PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
+        return Search(code, policy, editor, host.service.inputSessionId, host.service.directEditGeneration,
+            personal, if (personal) AdaptiveCorrection.previousContext(contextPreviousText) else null)
+    }
+
     private var adaptiveJob: Job? = null
-    private var adaptiveCode = ""
-    private var adaptivePolicy: CorrectionPolicy? = null
+    private var adaptiveSearch: Search? = null
     private var adaptiveHits = emptyList<AdaptiveCorrection.Hit>()
 
-    fun hitFor(code: String, word: String) =
-        adaptiveHits.firstOrNull { code == adaptiveCode && it.word == word }
+    fun hitFor(code: String, word: String): AdaptiveCorrection.Hit? {
+        val hit = adaptiveHits.firstOrNull { it.word == word } ?: return null
+        return hit.takeIf { adaptiveSearch?.matches(currentSearch(code)) == true }
+    }
 
     private fun resetSearch() {
         adaptiveJob?.cancel()
         adaptiveJob = null
-        adaptiveCode = ""
+        adaptiveSearch = null
         adaptiveHits = emptyList()
     }
 
     fun corrections(code: String, eligible: Boolean): List<AdaptiveCorrection.Hit> {
         if (!eligible || code.length !in 3..64 || code.any { it !in 'a'..'z' } ||
-            !NeighborCorrection.enabled(host.context)) {
-            if (adaptiveCode.isNotEmpty()) resetSearch()
+            (code.length <= 6 && !SingleSyllableChars.exactCharactersIfReady(code).isNullOrEmpty())) {
+            if (adaptiveSearch != null) resetSearch()
             return emptyList()
         }
-        val policy = CorrectionPolicy.read(host.context,false)
-        if (code == adaptiveCode && adaptivePolicy == policy) return adaptiveHits
-        adaptivePolicy = policy
+        val search = currentSearch(code)
+        if (adaptiveSearch?.matches(search) == true) return adaptiveHits
         resetSearch()
-        adaptiveCode = code
-        val session = host.service.inputSessionId
-        val editGeneration = host.service.directEditGeneration
-        val editor = host.service.currentInputConnection ?: return emptyList()
-        val personal = PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
-        val previous = if (personal) AdaptiveCorrection.previousContext(contextPreviousText) else null
+        if (search == null) return emptyList()
+        adaptiveSearch = search
         adaptiveJob = AdaptiveCorrection.schedule(
-            host.service.lifecycleScope, host.context, code, previous, personal, policy, nine = false
+            host.service.lifecycleScope, host.context, code, search.previous, search.personal, search.policy, nine = false
         ) { suggestions ->
-            if (code != adaptiveCode || code != host.panelPreedit || host.englishMode ||
-                host.preeditHadCommittedPart || session != host.service.inputSessionId ||
-                editGeneration != host.service.directEditGeneration ||
-                personal != PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo) ||
-                editor !== host.service.currentInputConnection || policy != CorrectionPolicy.read(host.context,false)) return@schedule
+            if (adaptiveSearch !== search) return@schedule
+            adaptiveJob = null
+            if (code != host.panelPreedit || host.englishMode || host.t9EnglishActive() ||
+                host.preeditHadCommittedPart || !search.matches(currentSearch(code))) {
+                resetSearch()
+                return@schedule
+            }
             if (suggestions.isNotEmpty()) {
                 adaptiveHits = suggestions
                 host.requestRender()
@@ -458,21 +508,21 @@ internal class StripCandidateQueries(private val host: Host) {
 
     private fun contextScoringEnabled(): Boolean = runCatching {
         val prefs = host.context.getSharedPreferences(
-            CandidateChipDensity.PREF_FILE,
+            CandidateEnhancements.PREF_FILE,
             Context.MODE_PRIVATE
         )
-        prefs.getBoolean(CandidateChipDensity.PREF_CONTEXT_SCORING, true)
+        prefs.getBoolean(CandidateEnhancements.PREF_CONTEXT_SCORING, true)
     }.getOrDefault(true)
 
     /** m03782: exact-code curated phrase promotion, default on (`candidate_enhancements/prefer_phrase`). */
     fun preferPhraseEnabled(): Boolean = runCatching {
-        host.chipDensityPrefs.getBoolean(CandidateChipDensity.PREF_PREFER_PHRASE, true)
+        host.enhancementPrefs.getBoolean(CandidateEnhancements.PREF_PREFER_PHRASE, true)
     }.getOrDefault(true)
 
     /** 26 键整句解码（`ni'hao` -> 你好）：默认开，可在候选与展开里关掉。 */
     fun sentenceDecodeEnabled(): Boolean = runCatching {
         val prefs = host.context.getSharedPreferences(
-            CandidateChipDensity.PREF_FILE,
+            CandidateEnhancements.PREF_FILE,
             Context.MODE_PRIVATE
         )
         prefs.getBoolean(PREF_SENTENCE_DECODE, true)
@@ -538,6 +588,8 @@ internal class StripCandidateQueries(private val host: Host) {
     private var prefixWords: List<String> = emptyList()
 
     fun clearCandidateRefinements() {
+        contextJob?.cancel()
+        contextJob = null
         clearCorrections()
         clearSentenceDecode()
         prefixJob?.cancel()
@@ -546,26 +598,29 @@ internal class StripCandidateQueries(private val host: Host) {
         prefixWords = emptyList()
     }
 
-    fun prefixSyllableWords(query: String): List<String> {
-        if (prefixQuery == query) return prefixWords
+    fun syllableWords(query: String, prefix: Boolean): List<String> {
+        val ticket = if (prefix) "$query*" else query
+        if (prefixQuery == ticket) return prefixWords
         prefixJob?.cancel()
-        prefixQuery = query
-        prefixWords = SingleSyllableChars.frequentLetters(query)
+        prefixQuery = ticket
+        val cold = SingleSyllableChars.exactCharactersIfReady(query) == null
+        prefixWords = if (prefix) SingleSyllableChars.frequentLetters(query) else emptyList()
         val session = host.service.inputSessionId
+        val spelling = host.panelPreedit
         prefixJob = host.service.lifecycleScope.launch {
             val words = try {
-                SingleSyllableChars.charsForPrefix(query, 6)
+                SingleSyllableChars.rankedOnWorker(query, if (prefix) 6 else 24, prefix)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Timber.w(error, "Could not rank single-letter Pinyin candidates")
+                Timber.w(error, "Could not rank single-syllable Pinyin candidates")
                 emptyList()
             }
-            if (host.service.inputSessionId != session || prefixQuery != query || host.panelPreedit != query) {
+            if (host.service.inputSessionId != session || prefixQuery != ticket || host.panelPreedit != spelling) {
                 return@launch
             }
-            val next = InitialCandidateStrip.refine(prefixWords, words)
-            if (next != prefixWords) {
+            val next = if (prefix) InitialCandidateStrip.refine(prefixWords, words) else words
+            if (next != prefixWords || cold && SingleSyllableChars.exactCharactersIfReady(query) != null) {
                 prefixWords = next
                 host.requestRender()
             }

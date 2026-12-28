@@ -5,7 +5,9 @@ import timber.log.Timber
 import java.io.File
 
 /**
- * Seed Fcitx5 Pinyin fuzzy matching only for a fresh user configuration.
+ * Supply the native opt-in baseline for a missing file. CorrectionPolicy captures
+ * it once and applies the actual switches before the engine publishes ON_READY.
+ * Seeding zeros here would permanently empty the automatic mode on first opt-in.
  *
  * Android native-lib.cpp sets FCITX_CONFIG_HOME to <externalFiles>/config;
  * the Pinyin addon reads the package's conf/pinyin.conf under that directory.

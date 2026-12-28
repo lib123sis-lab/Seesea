@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 
 /** Draw only inside the existing deck. A hidden ImageView stops drawing, hence stops the clock. */
 internal class CelestialBackdrop(base: Drawable, body: String, private val asset: String,
-    internal val animate: Boolean = true) :
+    internal val animate: Boolean = true, private val poster: Bitmap? = null) :
     DrawableWrapper(base) {
     companion object {
         // Day/night changes can copy a built-in palette. Match immutable identity only,
@@ -25,7 +25,7 @@ internal class CelestialBackdrop(base: Drawable, body: String, private val asset
             ThemeManager.UniverseThemes.any { it.name == theme.name && it.backgroundAsset == theme.backgroundAsset }
 
         fun enabled(theme: Theme, style: KeycapStyle, allowMotion: Boolean) =
-            allowMotion && style.sceneryPhoto && style.celestialMotion && isUniverse(theme)
+            allowMotion && style.celestialMotion && isUniverse(theme)
     }
 
     private var frameDelay = 42L
@@ -54,8 +54,19 @@ internal class CelestialBackdrop(base: Drawable, body: String, private val asset
     private var elapsed = 0L
     private val frame = Runnable { invalidateSelf() }
 
+    /** Gallery cards share one clock. Never arm the full keyboard's frame callbacks here. */
+    internal fun drawGallery(canvas: Canvas, seconds: Double) {
+        super.draw(canvas)
+        if (poster != null && !bounds.isEmpty) render(canvas, poster, seconds)
+    }
+
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
+        // Static snapshots have no attached host.
+        if (poster != null && !bounds.isEmpty) {
+            render(canvas, poster, 0.0)
+            return
+        }
         val host = callback as? View ?: return
         if (!isVisible || !host.isShown || host.windowVisibility != View.VISIBLE || bounds.isEmpty) return
         if (host is KeyboardBackdropImage && !host.sessionActive) return

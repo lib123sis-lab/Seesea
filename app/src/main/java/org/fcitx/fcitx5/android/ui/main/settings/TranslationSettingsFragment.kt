@@ -88,14 +88,9 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                 refresh()
             }
             if (first) button(body, name(-1), current == -1) { choose(-1) }
-            lateinit var order: PillLanguageOrder
-            order = PillLanguageOrder(options.names, options.editorLanguages, selectable = false,
-                current = current, pick = ::choose, changed = { options.setEditorOrder(order.tags()) })
+            val order = PillLanguageOrder(options.names, options.editorLanguages, selectable = false,
+                current = current, pick = ::choose, changed = options::setEditorOrder)
             body.addView(order.view(dialog.context), LinearLayout.LayoutParams(-1, 0, 1f))
-            body.addView(androidx.appcompat.widget.AppCompatButton(dialog.context).apply {
-                setText(R.string.hy_restore)
-                setOnClickListener { order.reset(); options.setEditorOrder(order.tags()) }
-            })
             dialog.setOnDismissListener { if (modal === dialog) modal = null }
             dialog.setContentView(body)
             body.layoutParams = body.layoutParams.apply { height = (resources.displayMetrics.heightPixels * .78f).toInt() }
@@ -110,7 +105,7 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                 isIconSpaceReserved = false
                 setTitle(R.string.hy_languages)
                 summary = active.joinToString("、") { options.names[it] }
-                setOnPreferenceClickListener { manage(); true }
+                setOnPreferenceClickListener { manage(it); true }
             }
             override fun onBindViewHolder(holder: androidx.preference.PreferenceViewHolder) {
                 super.onBindViewHolder(holder)
@@ -410,35 +405,24 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
     private fun button(body: LinearLayout, name: String, checked: Boolean = false, click: () -> Unit) =
         historyButton(body, name, checked, click)
 
-    private fun manage() {
+    private fun manage(preference: Preference) {
         modal?.dismiss()
         val dialog = BottomSheetDialog(requireContext())
         modal = dialog
         val body = dialog.settingsPanel(R.string.hy_languages)
-        val order = PillLanguageOrder(options.names, options.active)
+        val editorPair = options.editorPair
+        val order = PillLanguageOrder(options.names, options.active, changed = { tags ->
+            options.select(tags)
+            preference.summary = options.active.joinToString("、") { options.names[it] }
+        })
         val list = order.view(dialog.context)
         body.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-        val actions = LinearLayout(dialog.context).apply { gravity = android.view.Gravity.END }
-        body.addView(actions, -1, -2)
-        fun action(label: Int, click: () -> Unit) {
-            actions.addView(androidx.appcompat.widget.AppCompatButton(dialog.context, null,
-                android.R.attr.borderlessButtonStyle).apply {
-                setText(label)
-                isAllCaps = false
-                setOnClickListener { click() }
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+        dialog.setOnDismissListener {
+            if (modal === dialog) modal = null
+            // The editor may still inherit its initial direction from the pill.
+            // Rebind only if that direction changed, leaving a live translation alone on reorder.
+            if (modal == null && isAdded && view != null && options.editorPair != editorPair) refresh()
         }
-        action(R.string.hy_restore) { order.reset() }
-        action(android.R.string.ok) {
-            val tags = order.tags()
-            if (tags.size < 2) Toast.makeText(dialog.context, R.string.hy_few, Toast.LENGTH_SHORT).show()
-            else {
-                options.select(tags)
-                dialog.dismiss()
-                refresh()
-            }
-        }
-        dialog.setOnDismissListener { if (modal === dialog) modal = null }
         dialog.setContentView(body)
         body.layoutParams = body.layoutParams.apply {
             height = (resources.displayMetrics.heightPixels * .78f).toInt()

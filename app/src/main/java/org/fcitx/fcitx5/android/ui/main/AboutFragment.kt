@@ -22,8 +22,8 @@ import org.fcitx.fcitx5.android.utils.LongClickPreference
 import org.fcitx.fcitx5.android.utils.setup
 import org.fcitx.fcitx5.android.utils.addCategory
 import org.fcitx.fcitx5.android.utils.addPreference
-import org.fcitx.fcitx5.android.utils.settingsNavigationSource
 import org.fcitx.fcitx5.android.utils.sectionEntryMotion
+import org.fcitx.fcitx5.android.utils.settingsNavigationSource
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.PreferenceGroup

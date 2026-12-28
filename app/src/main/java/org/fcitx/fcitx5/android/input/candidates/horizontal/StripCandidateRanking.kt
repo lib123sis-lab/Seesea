@@ -406,24 +406,21 @@ internal class StripCandidateRanking(private val host: Host, private val queries
             NineKeyLocalCandidates.preedit() == null
         // Snapshot once for this frame. Never block a cold first keystroke on
         // the worker that owns the reading table's initialization lock.
-        val readingRow = if (lettersOnlyPreedit && exactQuery.length in 1..6)
-            SingleSyllableChars.exactCharactersIfReady(exactQuery).orEmpty() else emptyList()
+        val ready = if (lettersOnlyPreedit && exactQuery.length in 1..6)
+            SingleSyllableChars.exactCharactersIfReady(exactQuery) else emptyList()
+        val readingRow = ready.orEmpty()
         val singleSyllableInput = readingRow.isNotEmpty()
         val exactSyllableHead = LinkedHashMap<String, Int>()
         val exactChars = readingRow.toHashSet()
         if (!host.englishMode && lettersOnlyPreedit && exactQuery.length in 1..6) {
-            val exactSyllableChars = if (singleSyllableInput) {
-                (readingRow.take(12) +
-                    SingleSyllableChars.charsOf(exactQuery, 24)).distinct()
-            } else {
-                emptyList()
-            }
             // A one-letter reading such as n can be both a complete syllable and a prefix.
             // Keep its exact matches first and fill a sparse strip with ranked prefix matches.
-            val syllableChars = if (exactQuery.length == 1 && exactSyllableChars.size < 4) {
-                (exactSyllableChars + queries.prefixSyllableWords(exactQuery)).distinct().take(6)
-            } else {
-                exactSyllableChars
+            val syllableChars = when {
+                exactQuery.length == 1 && readingRow.size < 4 ->
+                    (readingRow + queries.syllableWords(exactQuery, prefix = true)).distinct().take(6)
+                singleSyllableInput || ready == null ->
+                    (readingRow.take(12) + queries.syllableWords(exactQuery, prefix = false)).distinct()
+                else -> emptyList()
             }
             val charSet = syllableChars.toHashSet()
             val keptTexts = ArrayList<String>(texts.size)
@@ -478,12 +475,15 @@ internal class StripCandidateRanking(private val host: Host, private val queries
                 }
             }
         }
-        fun exactReadingOf(text: String): Boolean =
-            frame.exactCache.getOrPut(text) {
+        fun exactReadingOf(text: String): Boolean {
+            // The complete one-letter row already includes polyphones. A lone onset
+            // cannot spell a longer word. Do not open the handwriting table here.
+            if (exactQuery.length == 1) return text in exactChars
+            return frame.exactCache.getOrPut(text) {
                 text in exactChars || RemainderCandidateFilter.pinyinOf(text) == exactQuery
             }
+        }
 
-        val generatedIndices = (GENERATED_SENTENCE_INDEX_BASE - MAX_SENTENCE_CHIPS + 1)..GENERATED_SENTENCE_INDEX_BASE
         // The native engine weighs word context. Once it has an exact longer sentence,
         // assembled alternatives should follow native full and partial candidates.
         var nativeLength = 0

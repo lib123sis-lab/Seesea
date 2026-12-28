@@ -9,6 +9,58 @@ class KeyPreviewParityTest {
     private val a = KeyRef("english", "a")
     private val b = a.copy(id = "b")
 
+    @Test fun shortFlicksAndReleaseHooksKeepTheirRealDirection() {
+        val strokes = listOf(
+            Triple(1, -13, KeyGesture.UP), Triple(-11, -10, KeyGesture.UP_LEFT),
+            Triple(10, -11, KeyGesture.UP_RIGHT), Triple(-11, 12, KeyGesture.DOWN_LEFT),
+            Triple(12, 11, KeyGesture.DOWN_RIGHT)
+        )
+        for (key in listOf(a, KeyRef("pinyin_26", "space"), KeyRef("pinyin_9", "n2"),
+                KeyRef("bar", "dots"), KeyRef("handwriting", "back"))) {
+            for (density in listOf(1f, 2.5f, 4f)) for ((x, y, expected) in strokes) {
+                val slop = (8 * density).toInt()
+                val probe = KeyPreviewGesture(380)
+                probe.down(key, 0, density)
+                probe.move(x * density, y * density, 95, 95, slop)
+                probe.move(0f, 2 * density, 130, 130, slop)
+                assertEquals("$key at $density", expected,
+                    probe.up(key, 0f, 2 * density, 130, density, slop))
+                probe.down(key, 200, density)
+                probe.move(0f, 0f, 40, 240, slop)
+                assertEquals(KeyGesture.TAP, probe.up(key, 0f, 0f, 240, density, slop))
+            }
+        }
+    }
+
+    @Test fun clearDiagonalsCanBeEditedEvenWithAllFourAxesAssigned() {
+        val axes = setOf(KeyGesture.LEFT, KeyGesture.RIGHT, KeyGesture.UP, KeyGesture.DOWN)
+        for (key in listOf(a, KeyRef("bar", "t-voice"), KeyRef("pinyin_26", "space"))) {
+            val probe = KeyPreviewGesture(380)
+            for ((x, y, action) in listOf(
+                Triple(-32f, -27f, KeyGesture.UP_LEFT), Triple(26f, -32f, KeyGesture.UP_RIGHT),
+                Triple(-27f, 32f, KeyGesture.DOWN_LEFT), Triple(32f, 27f, KeyGesture.DOWN_RIGHT)
+            )) {
+                probe.down(key, 0, 1f)
+                probe.move(x, y, 110, 110, 8)
+                assertEquals(action, probe.up(key, x, y, 110, 1f, 8, axes))
+            }
+        }
+    }
+
+    @Test fun lateFirstSampleIsNotAStationaryHoldAndMixedAxesDoNotCreateAPhantomDiagonal() {
+        val probe = KeyPreviewGesture(380)
+        probe.down(a, 0, 1f)
+        probe.move(2f, -36f, 410, 410, 8)
+        assertEquals(KeyGesture.UP, probe.up(a, 2f, -36f, 410, 1f, 8))
+        probe.down(a, 500, 1f)
+        probe.move(2f, -3f, 410, 910, 8)
+        assertEquals(KeyGesture.HOLD, probe.up(a, 2f, -3f, 910, 1f, 8))
+        probe.down(a, 1000, 1f)
+        probe.move(-22f, 0f, 70, 1070, 8)
+        probe.move(0f, -26f, 100, 1100, 8)
+        assertEquals(KeyGesture.UP, probe.up(a, 2f, -4f, 1200, 1f, 8))
+    }
+
     @Test fun changingKeysSettlesThePreviousTapExactlyOnceEvenIfTimerHasNotRun() {
         for (gap in listOf(150L, 259L, 261L)) {
             val probe = KeyPreviewGesture(380)
@@ -116,7 +168,35 @@ class KeyPreviewParityTest {
             assertEquals(PreviewTap.WAIT, route(a, n, setOf(KeyGesture.taps(n))))
         }
         assertEquals(PreviewTap.WAIT, route(KeyRef("bar", "dots"), 1))
+        val compact = KeyRef("bar", "t-compact-keyboard")
+        assertEquals(PreviewTap.SELECT, route(compact, 1))
+        assertEquals(PreviewTap.SELECT, route(compact, 1, setOf(KeyGesture.DOUBLE)))
+        assertEquals(PreviewTap.WAIT, route(compact, 1, setOf(KeyGesture.TAP)))
         assertEquals(PreviewTap.WAIT, route(KeyRef("english", "caps"), 2))
+    }
+
+    @Test fun toolBindingsCannotLeaveTheEditorOrChangeTheActiveKeyboard() {
+        for (tool in listOf("translation", "calculator", "link", "theme", "clipboard", "voice",
+                "settings", "system-settings", "compact-keyboard", "night", "manager", "unknown", KeyCommands.PASTE,
+                KeyCommands.SETTINGS)) {
+            assertEquals(tool, PreviewTool.CONFIGURE, PreviewTool.resolve(tool))
+            assertEquals(tool, PreviewTool.CONFIGURE, PreviewTool.resolve("lift:$tool"))
+            assertEquals(PreviewTap.SELECT, PreviewTap.route(
+                KeySlot(KeyRef("bar", "t-$tool"), KeyGesture.TAP), emptySet(), false, false))
+            for (gesture in listOf(KeyGesture.TAP, KeyGesture.DOUBLE, KeyGesture.taps(3))) {
+                assertEquals(PreviewTap.SELECT, PreviewTap.route(
+                    KeySlot(a, gesture), setOf(gesture), false, false, KeyBinding.Tool(tool)))
+                assertEquals(PreviewTap.SELECT, PreviewTap.route(
+                    KeySlot(KeyRef("bar", "t-$tool"), gesture), setOf(gesture), false, false,
+                    KeyBinding.Tool("lift:$tool")))
+            }
+        }
+        assertEquals(PreviewTool.CONFIGURE, PreviewTool.resolve("lift:penguin"))
+        assertEquals(PreviewTool.CHARACTER, PreviewTool.resolve("penguin"))
+        assertEquals(PreviewTool.MODE, PreviewTool.resolve(KeyCommands.MODE_PREFIX + "english"))
+        assertEquals(PreviewTool.SCRIPT, PreviewTool.resolve("lift:script"))
+        assertEquals(PreviewTool.NEWLINE, PreviewTool.resolve(KeyCommands.NEWLINE))
+        assertEquals(PreviewTool.EDIT_HINT, PreviewTool.resolve(KeyCommands.SEND))
     }
 
     @Test fun fourKeyboardActionsAlwaysFitTwoBalancedRows() {

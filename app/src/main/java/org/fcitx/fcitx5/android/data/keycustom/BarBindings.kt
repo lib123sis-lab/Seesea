@@ -11,7 +11,6 @@ internal object BarBindings {
         "more" -> "handwriting"
         "layout" -> "pair"
         "ink-mode" -> "typing"
-        "penguin" -> "character"
         else -> "none"
     }
     fun validPair(ids: List<String>) = ids.size == 2 && ids[0] != ids[1] && ids.all { it in chinese }

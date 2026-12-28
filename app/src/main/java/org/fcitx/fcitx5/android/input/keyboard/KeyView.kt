@@ -22,6 +22,8 @@ import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -40,6 +42,7 @@ import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PunctuationPosition
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Border
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Variant
+import org.fcitx.fcitx5.android.input.popup.PopupAction
 import org.fcitx.fcitx5.android.design.KeyMotion
 import org.fcitx.fcitx5.android.utils.styledFloat
 import org.fcitx.fcitx5.android.utils.unset
@@ -62,25 +65,55 @@ import kotlin.math.roundToInt
 
 private const val ALT_TEXT_SIZE_SP = 10.666667f
 
+/** Add a soft, contrasting glyph edge at low opacity without bringing back a key surface. */
+internal fun android.widget.TextView.setKeyLegend(ink: Int, opacity: Int) {
+    val color = ThemeManager.prefs.fontInk(ink)
+    setTextColor(color)
+    if (opacity >= 60) {
+        if (shadowRadius > 0f) setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+        return
+    }
+    val shadow = if (androidx.core.graphics.ColorUtils.calculateLuminance(color) > .179)
+        Color.BLACK else Color.WHITE
+    val alpha = (60 - opacity) * 205 / 60
+    setShadowLayer(resources.displayMetrics.density * 1.35f, 0f, 0f,
+        androidx.core.graphics.ColorUtils.setAlphaComponent(shadow, alpha))
+}
+
 abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearance) :
     CustomGestureView(ctx) {
 
     private var keySurface = android.graphics.Color.TRANSPARENT
     private val inkBindings = ArrayList<() -> Unit>(2)
 
+    protected fun android.widget.TextView.setLegend(ink: Int) {
+        setKeyLegend(ink, if (bordered || glass) keycapStyle.opacity else keycapStyle.brightness)
+    }
+
     protected fun bindInk(set: (Int) -> Unit, resolve: (Theme) -> Int) {
         val applyInk = {
-            set(keycapStyle.readableInk(resolve(theme), keySurface,
-                if (bordered) theme.backgroundColor else theme.keyboardColor))
+            // A photo theme's fallback deck can be darker than the visible artwork.
+            // Its normal key ink was chosen for the picture, including when caps disappear.
+            val accent = def.variant == Variant.Accent
+            val deck = when {
+                glass -> theme.keyBackgroundColor
+                bordered -> theme.backgroundColor
+                else -> theme.keyboardColor
+            }
+            val clearAccent = accent && (bordered || glass) && keycapStyle.opacity == 0
+            val original = if (clearAccent) theme.keyTextColor else resolve(theme)
+            val ink = keycapStyle.readableInk(original, keySurface, deck, accent && !clearAccent,
+                dimDeck = !glass && (keycapStyle.opacity < 100 || Color.alpha(keySurface) < 255))
+            set(ink)
         }
         inkBindings.add(applyInk)
         applyInk()
     }
 
-    protected fun ImageView.configure( @DrawableRes src: Int, variant: Variant) = apply {
+    protected fun ImageView.configure(@DrawableRes src: Int, variant: Variant) = apply {
         isClickable = false
         isFocusable = false
-        bindInk({ imageTintList = android.content.res.ColorStateList.valueOf(it) }) { palette ->
+        bindInk({ imageTintList = ColorStateList.valueOf(it) }) { palette ->
             when (variant) {
                 Variant.Normal -> palette.keyTextColor
                 Variant.AltForeground, Variant.Alternative -> palette.altKeyTextColor
@@ -92,12 +125,23 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
 
     private var draftStyle: KeycapStyle? = null
     private var keycapStyle = KeycapStyle.read(ctx, theme.name)
+    protected val glass get() = ThemeManager.glassFor(keycapStyle)
 
     internal fun previewKeycaps(style: KeycapStyle) {
         draftStyle = style
-        if (style == keycapStyle) return
+        val previous = keycapStyle
+        if (style == previous) return
         keycapStyle = style
-        refreshPalette()
+        // Runtime palettes rebind the entire keyboard once when the theme colour changes.
+        if (previous.blur != style.blur || previous.opacity != style.opacity ||
+            previous.roundness != style.roundness || previous.tone != style.tone ||
+            previous.glass != style.glass ||
+            (theme !is Theme.Runtime && previous.primaryColor != style.primaryColor)) {
+            refreshPalette()
+        } else if (!glass && style.brightness != previous.brightness) {
+            // The cap drawable is unchanged. Update only the glyphs and their contrast edges.
+            inkBindings.forEach { it() }
+        }
     }
 
     val bordered: Boolean get() = ThemeManager.prefs.keyBorder.getValue() || ThemeManager.isCharacter(theme)
@@ -123,10 +167,11 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
 
     private val cachedLocation = intArrayOf(0, 0)
     private val cachedBounds = Rect()
-    private var boundsValid = false
     val bounds: Rect
-        get() = cachedBounds.also {
-            if (!boundsValid) updateBounds()
+        get() {
+            // Translation and one-hand resize can both change without laying out this key.
+            updateBounds()
+            return cachedBounds
         }
 
     /**
@@ -183,7 +228,7 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
     protected val surfaceRadius: Float
         get() = when {
             keycapStyle.roundness > 0 -> dp(24f * keycapStyle.roundness / 100f)
-            ThemeManager.glassActive && radius == dp(4f) -> if (functionKey) dp(24f) else dp(11f)
+            glass && radius == dp(4f) -> if (functionKey) dp(24f) else dp(11f)
             theme.iceKeyboardPalette() == null || radius != dp(4f) -> radius
             functionKey -> dp(32f)
             else -> dp(8f)
@@ -202,7 +247,7 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
         appearanceView.background = null
         appearanceView.padding = 0
         // key border
-        if (((bordered || ThemeManager.glassActive) && def.border != Border.Off) || def.border == Border.On) {
+        if (((bordered || glass) && def.border != Border.Off) || def.border == Border.On) {
             val ice = theme.iceKeyboardPalette()
             val baseColor = if (ice != null) when {
                 def.variant == Variant.Accent -> ice.accent
@@ -217,7 +262,7 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
                 Variant.Accent -> theme.accentKeyTextColor
                 Variant.Alternative, Variant.AltForeground -> theme.altKeyTextColor
                 else -> theme.keyTextColor
-            })
+            }, accent = def.variant == Variant.Accent && theme !is Theme.Runtime)
             keySurface = bkgColor
             val borderOrShadowWidth = dp(1)
             // background: key border
@@ -229,14 +274,18 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
                 surfaceRadius, borderOrShadowWidth, hMargin, vMargin
             )
             // Keep glyphs, hit boxes and press masks outside the translucent key surface.
-            val finish = if (ThemeManager.glassActive) {
-                if (keycapStyle.opacity == 100 && def.variant != Variant.Accent) surface.alpha = 170
+            val finish = if (glass) {
                 theme.glassKeySurface(surface, surfaceRadius, dp(1), hMargin, vMargin)
             } else surface
-            appearanceView.background = keycapStyle.decorate(context, finish)
+            val glassFill = if (glass && def.variant != Variant.Accent) 170 else null
+            appearanceView.background = keycapStyle.decorate(context, finish, glassFill)
             // foreground: press highlight or ripple
             setupPressHighlight()
         } else {
+            // The borderless return oval is laid out later, but its icon can bind before layout.
+            if (def.viewId == R.id.button_return) {
+                keySurface = keycapStyle.keyColor(theme.accentKeyBackgroundColor, theme.accentKeyTextColor, accent = theme !is Theme.Runtime)
+            }
             // normal press highlight for keys without special background
             // special background is handled in `onSizeChanged()`
             if (def.border != Border.Special) {
@@ -260,7 +309,7 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
                 addState(
                     intArrayOf(android.R.attr.state_pressed),
                     borderedKeyBackgroundDrawable(
-                        Color.TRANSPARENT, theme.keyShadowColor,
+                        (theme as? Theme.Runtime)?.accent?.highlight ?: Color.TRANSPARENT, theme.keyShadowColor,
                         surfaceRadius, dp(2), hMargin, vMargin
                     )
                 )
@@ -281,16 +330,64 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
         else InsetDrawable(ColorDrawable(color), hMargin, vMargin, hMargin, vMargin)
     }
 
+    private var keyMode = HandleMode.ENABLED
+    private var nativeImportance = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+
+    /** Keep the slot measured. Pointer routing, including the multi-touch path, uses its bounds. */
+    internal fun applyKeyMode(mode: HandleMode) {
+        if (mode == keyMode && mode != HandleMode.OFF) return
+        if (mode == HandleMode.OFF) {
+            if (keyMode != HandleMode.OFF) nativeImportance = importantForAccessibility
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            isEnabled = false
+        } else if (keyMode == HandleMode.OFF) {
+            importantForAccessibility = nativeImportance
+            isEnabled = true
+        }
+        keyMode = mode
+        invalidate()
+    }
+
+    // Hide the complete face, including shortcut hints, without hiding the accessible touch target.
+    override fun dispatchDraw(canvas: Canvas) {
+        if (keyMode == HandleMode.ENABLED) super.dispatchDraw(canvas)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        keyMode == HandleMode.OFF || super.dispatchTouchEvent(event)
+
+    override fun performClick(): Boolean = keyMode != HandleMode.OFF && super.performClick()
+
+    override fun performLongClick(): Boolean = keyMode != HandleMode.OFF && super.performLongClick()
+
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
         appearanceView.alpha = if (enabled) 1f else styledFloat(android.R.attr.disabledAlpha)
     }
 
     fun updateBounds() {
-        val (x, y) = cachedLocation.also { appearanceView.getLocationInWindow(it) }
-        cachedBounds.set(x, y, x + appearanceView.width, y + appearanceView.height)
-        boundsValid = true
+        // The popup lives outside the scaled keyboard. Anchor it to the face at rest
+        // so the key's press animation never shifts the popup under the finger.
+        getLocationInWindow(cachedLocation)
+        var sx = scaleX
+        var sy = scaleY
+        var ancestor = parent
+        while (ancestor is View) {
+            sx *= ancestor.scaleX
+            sy *= ancestor.scaleY
+            ancestor = ancestor.parent
+        }
+        cachedBounds.set(
+            cachedLocation[0] + (appearanceView.left * sx).roundToInt(),
+            cachedLocation[1] + (appearanceView.top * sy).roundToInt(),
+            cachedLocation[0] + (appearanceView.right * sx).roundToInt(),
+            cachedLocation[1] + (appearanceView.bottom * sy).roundToInt()
+        )
     }
+
+    // The popup host converts these face-local distances to window pixels once.
+    internal fun popupFocus(x: Float, y: Float) =
+        PopupAction.ChangeFocusAction(id, x - appearanceView.left, y - appearanceView.top)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (!org.fcitx.fcitx5.android.BuildConfig.DEBUG || !org.fcitx.fcitx5.android.input.G61MeasureProbe.active) {
@@ -306,7 +403,6 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        boundsValid = false
         if (layoutMarginLeft != 0f || layoutMarginRight != 0f) {
             val w = right - left
             val h = bottom - top
@@ -331,9 +427,9 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        if (bordered) return
+        if (bordered || glass) return
         when (def.viewId) {
-            R.id.button_space -> {
+            R.id.button_space, R.id.button_space_right -> {
                 val bkgRadius = dp(3f)
                 val minHeight = dp(26)
                 val hInset = dp(10)
@@ -356,7 +452,7 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
                 val hInset = (w - drawableSize) / 2
                 val vInset = (h - drawableSize) / 2
                 appearanceView.background = insetOvalDrawable(
-                    hInset, vInset, theme.accentKeyBackgroundColor
+                    hInset, vInset, keySurface
                 )
                 appearanceView.padding = 0
                 setupPressHighlight(
@@ -568,7 +664,7 @@ open class TextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.Text) 
         // keep original typeface, apply textStyle only
         setTypeface(typeface, def.textStyle)
         KeyboardTypeface.apply(this)
-        bindInk({ setTextColor(ThemeManager.prefs.fontInk(it)) }) { palette ->
+        bindInk({ setLegend(it) }) { palette ->
             when (def.variant) {
                 Variant.Normal -> palette.keyTextColor
                 Variant.AltForeground, Variant.Alternative -> palette.altKeyTextColor
@@ -622,7 +718,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
         maxLines = 1
         text = def.altText
         textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
-        bindInk({ setTextColor(ThemeManager.prefs.fontInk(it)) }) { palette ->
+        bindInk({ setLegend(it) }) { palette ->
             when (def.variant) {
                 Variant.Normal, Variant.AltForeground, Variant.Alternative -> palette.iceKeyboardPalette()?.secondary ?: palette.altKeyTextColor
                 Variant.Accent -> palette.accentKeyTextColor
@@ -681,7 +777,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
             bottomToBottom = unset; bottomMargin = 0
             // set
             // The nine-key word key has a capsule corner, wider than the digit keys.
-            val glassDigit = pinnedTopRight && ThemeManager.glassActive
+            val glassDigit = pinnedTopRight && glass
             val inset = if (glassDigit) maxOf(dp(5), (surfaceRadius * 0.68f).roundToInt()) else dp(4)
             topToTop = parentId; topMargin = vMargin + if (glassDigit) dp(2) else 0
             leftToLeft = parentId; leftMargin = hMargin

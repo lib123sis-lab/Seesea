@@ -7,6 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WaterCurrentInstrumentedTest {
+    private val periods = mapOf("Sanxia" to 3.6, "Hutiaoxia" to 1.35, "Seine" to 2.1, "Thames" to 2.1)
+
+    private fun currentThemes(): List<Theme.Builtin> {
+        val places = ThemeManager.SceneryThemes + ThemeManager.LandmarkThemes
+        // Anqing uses a recorded clip, not the mesh renderer.
+        val rivers = places.filter { it.name != "Putuo" && SceneryPhoto.hasWater(it.name) }
+        assertEquals(periods.keys, rivers.map { it.name }.toSet())
+        return rivers
+    }
+
     @Test fun scenesStopOnSessionEndAndResumeOnlyOnVisibleHosts() {
         val runner = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
         val activity = runner.startActivitySync(android.content.Intent(runner.targetContext,
@@ -47,40 +57,47 @@ class WaterCurrentInstrumentedTest {
     @Test fun liveCapturesDecodeAsAnimation() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 28)
         val assets = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.assets
-        for (id in listOf("anqing", "guilin", "erhai")) {
-            val source = android.graphics.ImageDecoder.createSource(assets, "theme/scenery/$id-motion.webp")
-            val clip = android.graphics.ImageDecoder.decodeDrawable(source)
-            assertTrue(id, clip is android.graphics.drawable.AnimatedImageDrawable)
-            assertEquals(768, clip.intrinsicWidth)
-        }
+        val anqing = ThemeManager.SceneryThemes.single { it.name == "Putuo" }
+        assertTrue(SceneryPhoto.hasWater(anqing.name))
+        assertEquals("theme/scenery/anqing.webp", anqing.backgroundAsset)
+        val source = android.graphics.ImageDecoder.createSource(assets, "theme/scenery/anqing-motion.webp")
+        val clip = android.graphics.ImageDecoder.decodeDrawable(source)
+        assertTrue(clip is android.graphics.drawable.AnimatedImageDrawable)
+        assertEquals(768, clip.intrinsicWidth)
+        assertEquals(576, clip.intrinsicHeight)
     }
 
     @Test fun foregroundAnchorsDoNotCoverOpenWater() {
-        fun check(scene: String, height: Int, fixed: List<Pair<Int, Int>>, water: List<Pair<Int, Int>>) {
-            val bitmap = Bitmap.createBitmap(768, height, Bitmap.Config.ARGB_8888)
+        // The clip and the sampled gallery cover use different resolutions of the same scene.
+        val anqing = ThemeManager.SceneryThemes.single { it.name == "Putuo" }
+        val cover = requireNotNull(ThemeSceneryBackdrop.previewBitmap(requireNotNull(anqing.backgroundAsset)))
+        for ((width, height) in listOf(768 to 576, cover.width to cover.height)) {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(android.graphics.Color.WHITE)
-            val result = Bitmap.createBitmap(768, height, Bitmap.Config.ARGB_8888)
-            RiverForeground(scene, bitmap).draw(Canvas(result))
-            for ((x, y) in fixed) assertEquals("$scene anchor $x,$y", -1, result.getPixel(x, y))
-            for ((x, y) in water) assertEquals("$scene water $x,$y", 0, result.getPixel(x, y))
+            val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            RiverForeground(bitmap).draw(Canvas(result))
+            fun pixel(x: Int, y: Int) = result.getPixel(x * width / 768, y * height / 576)
+            for ((x, y) in listOf(181 to 371, 667 to 368)) {
+                assertEquals("Anqing hull $x,$y at $width", android.graphics.Color.WHITE, pixel(x, y))
+            }
+            for ((x, y) in listOf(397 to 380, 128 to 491)) {
+                assertEquals("Anqing water $x,$y at $width", android.graphics.Color.TRANSPARENT, pixel(x, y))
+            }
             bitmap.recycle()
             result.recycle()
         }
-        check("Guilin", 612, listOf(541 to 428, 537 to 490, 174 to 473, 507 to 558),
-            listOf(362 to 521, 550 to 559, 736 to 601))
-        check("Erhai", 432, listOf(501 to 390, 80 to 416), listOf(561 to 360))
-        check("Putuo", 576, listOf(181 to 371, 667 to 368), listOf(397 to 380, 128 to 491))
     }
 
     @Test fun currentChangesWaterPixelsAndKeepsSkyStill() {
-        for (name in listOf("Sanxia", "Hutiaoxia", "Qiantang", "Seine", "Thames")) {
-            val theme = ThemeManager.SceneryThemes.first { it.name == name } as Theme.Builtin
-            val src = requireNotNull(ThemeSceneryBackdrop.bitmap(requireNotNull(theme.backgroundAsset)))
-            val water = SceneryPhoto(ColorDrawable(), name, requireNotNull(theme.backgroundAsset), KeycapStyle(), true)
+        for (theme in currentThemes()) {
+            val name = theme.name
+            val asset = requireNotNull(theme.backgroundAsset)
+            val src = requireNotNull(ThemeSceneryBackdrop.bitmap(asset))
+            val water = SceneryPhoto(ColorDrawable(), name, asset, KeycapStyle(), true)
             fun frame(time: Double): IntArray {
                 val bmp = Bitmap.createBitmap(480, 240, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bmp)
-                canvas.scale(480f / (if (name == "Qiantang") 960 else 1440), 240f / (if (name == "Qiantang") 749 else 720))
+                canvas.scale(480f / 1440, 240f / 720)
                 water.drawCurrent(canvas, src, time)
                 val pixels = IntArray(480 * 240)
                 bmp.getPixels(pixels, 0, 480, 0, 0, 480, 240)
@@ -91,7 +108,7 @@ class WaterCurrentInstrumentedTest {
             val b = frame(.45)
             assertArrayEquals("same tick: $name", b, frame(.45))
             assertArrayEquals("rewind: $name", a, frame(0.0))
-            val period = when (name) { "Qiantang" -> 1.8; "Hutiaoxia" -> 1.35; "Seine", "Thames" -> 2.1; else -> 3.6 }
+            val period = periods.getValue(name)
             val before = frame(period - .001)
             val after = frame(period + .001)
             fun change(x: IntArray, y: IntArray) = x.indices.sumOf {
@@ -104,7 +121,7 @@ class WaterCurrentInstrumentedTest {
                 "Hutiaoxia" -> listOf(1050 to 621, 1092 to 648)
                 "Thames" -> listOf(570 to 579, 1074 to 570)
                 "Seine" -> listOf(231 to 633, 318 to 663, 651 to 714)
-                else -> emptyList()
+                else -> error("Missing landmark checks for $name")
             }
             for ((x, y) in landmarks) {
                 assertEquals("$name: masked landmark $x,$y", 0, b[y / 3 * 480 + x / 3])
@@ -143,18 +160,15 @@ class WaterCurrentInstrumentedTest {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val output = java.io.File(context.cacheDir, "water-preview")
         output.mkdirs()
-        for (name in listOf("Sanxia", "Hutiaoxia", "Qiantang", "Seine", "Thames")) {
-            val theme = ThemeManager.SceneryThemes.first { it.name == name } as Theme.Builtin
+        for (theme in currentThemes()) {
+            val name = theme.name
             val asset = requireNotNull(theme.backgroundAsset)
             val src = requireNotNull(ThemeSceneryBackdrop.bitmap(asset))
             val water = SceneryPhoto(ColorDrawable(), name, asset, KeycapStyle(), true)
             val frame = Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(frame)
-            val width = if (name == "Qiantang") 960 else 1440
-            val height = if (name == "Qiantang") 749 else 720
-            canvas.scale(960f / width, 960f / width)
-            canvas.translate(0f, (width * .5f - height) * .5f)
-            val bounds = android.graphics.Rect(0, 0, width, height)
+            canvas.scale(960f / 1440, 480f / 720)
+            val bounds = android.graphics.Rect(0, 0, 1440, 720)
             val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
             repeat(144) { index ->
                 canvas.drawBitmap(src, null, bounds, paint)

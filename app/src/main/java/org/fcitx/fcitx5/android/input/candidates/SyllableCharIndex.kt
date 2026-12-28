@@ -142,11 +142,26 @@ internal class SyllableCharIndex(
 
         /** Keep stable tie order while avoiding repeated model reads from the sort comparator. */
         internal fun rankOnce(chars: Collection<String>, limit: Int, scorer: (String) -> Float): List<String> {
+            if (limit <= 0) return emptyList()
             if (chars.size <= 1) return chars.take(limit)
-            return chars.map { it to scorer(it) }
-                .sortedByDescending { it.second }
-                .take(limit)
-                .map { it.first }
+            // Large pools (e.g. j) only need six winners. Keep a stable descending
+            // window without allocating a pair per character or sorting the whole pool.
+            if (limit > 32) return chars.map { it to scorer(it) }
+                .sortedByDescending { it.second }.take(limit).map { it.first }
+            val capacity = minOf(chars.size, limit)
+            val scores = FloatArray(capacity)
+            val best = ArrayList<String>(capacity)
+            for (word in chars) {
+                val score = scorer(word)
+                var at = best.size
+                while (at > 0 && score.compareTo(scores[at - 1]) > 0) at--
+                if (at == capacity) continue
+                if (best.size == capacity) best.removeAt(capacity - 1)
+                if (at < best.size) scores.copyInto(scores, at + 1, at, best.size)
+                scores[at] = score
+                best.add(at, word)
+            }
+            return best
         }
 
         const val CACHE_SIZE = 64

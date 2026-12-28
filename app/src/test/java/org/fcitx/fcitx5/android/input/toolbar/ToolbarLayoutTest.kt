@@ -8,6 +8,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
+import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 
 /**
  * 工具栏/更多面板的归属逻辑。
@@ -16,17 +18,29 @@ import org.junit.Test
  * 两个问题同时存在了整版。这里用纯函数把两段顺序的解析与搬移钉死。
  */
 class ToolbarLayoutTest {
+    @Test fun inkSelectionTracksTheEffectiveLiftTap() {
+        assertTrue(LiftTools.isInkToggle("ink-mode", null))
+        assertTrue(LiftTools.isInkToggle("ink-mode", KeyBinding.Original(KeyGesture.TAP)))
+        assertTrue(LiftTools.isInkToggle("voice", KeyBinding.Tool("ink-mode")))
+        assertTrue(LiftTools.isInkToggle("voice", KeyBinding.Tool("lift:ink-mode")))
+        assertFalse(LiftTools.isInkToggle("voice", null))
+        assertFalse(LiftTools.isInkToggle("ink-mode", KeyBinding.Tool("voice")))
+        assertFalse(LiftTools.isInkToggle("ink-mode", KeyBinding.Text("ok")))
+        assertFalse(LiftTools.isInkToggle("ink-mode", KeyBinding.Off))
+        assertFalse(LiftTools.isInkToggle("ink-mode", KeyBinding.Original(KeyGesture.HOLD)))
+    }
+
     @Test fun extraToolsUpgradeWithoutChangingMainAndCanMoveBothWays() {
         val savedMain = listOf("voice", "layout", "translation", "calculator")
         val oldGrid = listOf("link", "clipboard", "penguin", "manager")
         val main = ToolbarLayout.mainOrder(savedMain, oldGrid)
         val grid = ToolbarLayout.gridOrder(oldGrid, main)
         assertEquals(savedMain, main)
-        assertEquals(oldGrid.dropLast(1) + listOf("night", "system-settings", "manager"), grid)
+        assertEquals(oldGrid.dropLast(1) + listOf("night", "system-settings", "compact-keyboard", "manager"), grid)
         assertEquals(ToolbarLayout.LIFT_TOOLS.distinct(), ToolbarLayout.LIFT_TOOLS)
         assertTrue("settings" in ToolbarLayout.LIFT_TOOLS)
         assertFalse("settings" in ToolbarLayout.TOOLS)
-        for (id in listOf("night", "system-settings")) {
+        for (id in listOf("night", "system-settings", "compact-keyboard")) {
             assertTrue(id in ToolbarLayout.GRID_DEFAULT)
             assertFalse(id in ToolbarLayout.MAIN_DEFAULT)
             val (pinned, rest) = ToolbarLayout.moveAcross(main, grid, id, "order", 1)
@@ -39,6 +53,17 @@ class ToolbarLayoutTest {
             assertEquals(main, unpinned.toList())
             assertEquals(id, ToolbarLayout.gridOrder(returned.toList(), main).first())
         }
+    }
+    @Test fun existingGridAddsCompactKeyboardOnceAndKeepsAnEmptyMainToolbar() {
+        val old = listOf("night", "calculator", "voice", "system-settings", "ink-mode",
+            "clipboard", "penguin", "link", "translation", "layout", "manager")
+        val main = ToolbarLayout.mainOrder(emptyList(), old)
+        assertTrue(main.isEmpty())
+        val upgraded = ToolbarLayout.gridOrder(old, main)
+        assertEquals(old.dropLast(1) + listOf("compact-keyboard", "manager"), upgraded)
+        assertEquals(upgraded, ToolbarLayout.gridOrder(upgraded, main))
+        assertEquals(upgraded, ToolbarLayout.gridOrder(upgraded + "compact-keyboard", main))
+        assertEquals(setOf("more"), ToolbarLayout.visible(emptySet(), main).toSet())
     }
     @Test fun filteredEditorKeepsCharacterAndHandwritingSlots() {
         val before = listOf("penguin", "clipboard", "ink-mode", "layout")
@@ -57,7 +82,7 @@ class ToolbarLayoutTest {
         assertEquals(main, ToolbarLayout.withInk(main, emptyList(), true))
         val (after, grid) = ToolbarLayout.moveAcross(main, listOf("manager"), "ink-mode", "grid-order", 0)
         assertEquals(old, ToolbarLayout.withInk(after.toList(), grid.toList(), true))
-        assertEquals(listOf("ink-mode", "night", "system-settings", "manager"), ToolbarLayout.gridOrder(grid.toList(), old))
+        assertEquals(listOf("ink-mode", "night", "system-settings", "compact-keyboard", "manager"), ToolbarLayout.gridOrder(grid.toList(), old))
     }
 
     @Test fun layoutSurvivesDragReloadAndMoveBack() {
@@ -96,7 +121,7 @@ class ToolbarLayoutTest {
             listOf("calculator", "clipboard", "link", "manager"),
             main
         )
-        assertEquals(listOf("calculator", "link", "night", "system-settings", "manager"), grid)
+        assertEquals(listOf("calculator", "link", "night", "system-settings", "compact-keyboard", "manager"), grid)
         assertTrue(main.none { it in grid })
     }
 
@@ -104,7 +129,7 @@ class ToolbarLayoutTest {
     fun gridOrderAlwaysEndsWithTheManagerEvenAfterMovingToolsAround() {
         val grid = ToolbarLayout.gridOrder(listOf("manager", "calculator"), emptyList())
         assertEquals("manager", grid.last())
-        assertEquals(listOf("calculator", "night", "system-settings", "manager"), grid)
+        assertEquals(listOf("calculator", "night", "system-settings", "compact-keyboard", "manager"), grid)
     }
 
     @Test

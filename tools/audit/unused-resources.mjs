@@ -91,7 +91,9 @@ for (const key of declared.keys()) {
   // Custom view attributes are referenced as app:attrName="…", not @attr/…; skip them.
   if (type === 'attr') { refsById.set(key, true); continue }
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const re = new RegExp(`(?:R\\.${type}\\.${escaped}\\b|@${type}/${escaped}\\b)`)
+  // A dotted XML style name becomes an underscored R.style field in Kotlin and Java.
+  const field = type === 'style' ? escaped.replaceAll('\\.', '_') : escaped
+  const re = new RegExp(`(?:R\\.${type}\\.${field}\\b|@${type}/${escaped}\\b)`)
   // ViewBinding inflates layouts without a literal R.layout reference.
   const binding = type === 'layout' ? corpus.includes(`${pascal(name)}Binding`) : false
   if (re.test(corpus) || binding) refsById.set(key, true)

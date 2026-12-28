@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.handwriting
 
-import org.fcitx.fcitx5.android.data.pinyin.HandwritingPinyin
-
 import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex
 
@@ -14,11 +12,11 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.bind
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.InputToolPreferences
 import org.fcitx.fcitx5.android.input.PasswordFieldPolicy
@@ -101,16 +99,11 @@ internal class KeyboardHandwritingOverlay(
         opening = current
         active = true
         val recognizer = worker ?: RecognitionWorker(
-            {
-                val app = context.applicationContext
-                HandwritingPinyin.readingMap()
-                NeuralModel(app)
-            }, ContextCompat.getMainExecutor(context)
+            { NeuralModel(context.applicationContext) }, ContextCompat.getMainExecutor(context)
         ).also { worker = it }
         recognizer.activate()
         val newPad = InkPad(context) { onInkChanged() }
-        newPad.applyPalette(theme)
-        newPad.background = null
+        theme.bind(newPad) { ink, palette -> ink.applyPalette(palette, sharedSurface = true) }
         newPad.clipToOutline = false
         newPad.tapTargetAt = { x, y -> tapTargetAt(newPad, x, y) }
         newPad.backspace = InkBackspace(newPad, newPad::hasInk,
@@ -128,6 +121,7 @@ internal class KeyboardHandwritingOverlay(
         val chips = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
         }
         candidates = chips
         val scroll = object : HorizontalScrollView(context) {
@@ -156,7 +150,6 @@ internal class KeyboardHandwritingOverlay(
         return true
     }
 
-    private fun dp(value: Int) = (value * context.resources.displayMetrics.density + 0.5f).toInt()
     private fun message(res: Int) {
         clearCandidates()
         close()
@@ -279,42 +272,32 @@ internal class KeyboardHandwritingOverlay(
         candidates?.apply {
             val engaged = stripTouched || (candidateScroll?.scrollX ?: 0) > 0 ||
                 (0 until childCount).any { getChildAt(it).run { isPressed || isFocused || isAccessibilityFocused } }
-            val originals = words.associateBy { NineKeyScript.output(context, it) }
-            val display = choices.order(service.inputSessionId,
-                PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), originals.keys.toList()) { it }
-            val next = HandwritingFusion.keyboardUpdate(shownWords, display, engaged)
+            // Keep handwriting preferences and previous-character evidence in the recognizer's script.
+            val ordered = choices.order(service.inputSessionId,
+                PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), words) { it }
+            val next = HandwritingFusion.keyboardUpdate(shownWords, ordered, engaged)
+                .distinctBy { NineKeyScript.output(context, it) }
             var kept = 0
             while (kept < minOf(childCount, shownWords.size, next.size) && shownWords[kept] == next[kept]) kept++
             if (childCount > kept) removeViews(kept, childCount - kept)
             if (shownWords.isEmpty()) candidateScroll?.scrollTo(0, 0)
             shownWords = next
             next.drop(kept).forEach { word ->
-                val original = originals[word] ?: word
-                addView(TextView(context).apply {
-                    text = handwritingLabel(word, original)
-                    gravity = Gravity.CENTER
-                    contentDescription = word
-                    minimumWidth = dp(48)
-                    setPadding(dp(12), 0, dp(12), 0)
-                    includeFontPadding = false
-                    maxLines = 2
-                    setTextColor(theme.candidateTextColor)
-                    background = org.fcitx.fcitx5.android.ui.common.candidateSurfaceDrawable(theme, false)
-                    fitHandwritingLabel()
-                    isClickable = true
-                    isFocusable = true
+                addView(handwritingCandidate(context, theme).apply {
+                    text = NineKeyScript.output(context, word)
+                    contentDescription = text
                     setOnClickListener {
                         if (isCurrent(stamp)) {
                             val leader = shownWords.firstOrNull()
                             pad?.clear()
-                            service.commitText(word)
+                            service.commitText(NineKeyScript.output(context, word))
                             choices.selected(service.inputSessionId, service.directEditGeneration,
                                 PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), leader, word)
                             close()
                             if (PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) {
                                 previousSession = service.inputSessionId
                                 previousEdit = service.directEditGeneration
-                                previousWord = original.takeLast(1)
+                                previousWord = word.takeLast(1)
                             }
                         }
                     }
@@ -322,6 +305,15 @@ internal class KeyboardHandwritingOverlay(
             }
         }
         candidateScroll?.let { showStrip(it, shownWords.isNotEmpty()) }
+    }
+
+    fun onScriptChanged() {
+        val row = candidates ?: return
+        shownWords.forEachIndexed { index, word ->
+            val label = row.getChildAt(index) as? android.widget.TextView ?: return@forEachIndexed
+            label.text = NineKeyScript.output(context, word)
+            label.contentDescription = label.text
+        }
     }
 
     fun onEditorStateChanged() {

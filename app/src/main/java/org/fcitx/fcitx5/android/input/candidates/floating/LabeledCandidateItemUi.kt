@@ -12,11 +12,11 @@ import androidx.core.text.buildSpannedString
 import androidx.core.text.color
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.input.candidates.CandidateLabel
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardTypeface
 import org.fcitx.fcitx5.android.ui.common.candidateActionMenu
 import org.fcitx.fcitx5.android.ui.common.candidateSurfaceDrawable
 import splitties.views.dsl.core.Ui
-import splitties.views.dsl.core.textView
 
 class LabeledCandidateItemUi(
     override val ctx: Context,
@@ -26,7 +26,7 @@ class LabeledCandidateItemUi(
 
     private var lastCandidate: Pair<FcitxEvent.Candidate, Boolean>? = null
 
-    override val root = textView {
+    private val label = CandidateLabel(ctx).apply {
         setupTextView(this)
         KeyboardTypeface.apply(this)
         theme.bind(this) { view, palette ->
@@ -39,6 +39,8 @@ class LabeledCandidateItemUi(
             true
         }
     }
+
+    override val root: TextView = label
 
     private var labelFg = 0
     private var fg = 0
@@ -57,6 +59,8 @@ class LabeledCandidateItemUi(
 
     fun update(candidate: FcitxEvent.Candidate, active: Boolean) {
         lastCandidate = candidate to active
+        label.annotateRange(candidate.label.length, candidate.label.length + candidate.text.length)
+        label.setTextColor(fg)
         root.text = buildSpannedString {
             color(labelFg) { append(candidate.label) }
             color(fg) { append(candidate.text) }

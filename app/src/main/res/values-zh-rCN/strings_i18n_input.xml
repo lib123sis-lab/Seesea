@@ -6,7 +6,6 @@
     <string name="i18n_input_hw_language_switch_desc">切换到英语；长按选择输入方式</string>
     <string name="i18n_input_hw_candidates_desc">手写候选，左右滑动查看更多</string>
     <string name="i18n_input_hw_empty_hint">直接写字或词句，停笔识别</string>
-    <string name="i18n_input_hw_cancel">取消</string>
     <string name="i18n_input_hw_draft_prefix">暂存：%1$s；继续写或⋯输入</string>
     <string name="i18n_input_hw_draft_too_long">暂存较长，请先输入已有文字</string>
     <string name="i18n_input_hw_recognizing">识别中…</string>
@@ -37,7 +36,6 @@
     <string name="i18n_input_voice_insert_draft">插入草稿</string>
     <string name="i18n_input_voice_restore_recognition">恢复原识别</string>
     <string name="i18n_input_voice_draft_clip">语音草稿</string>
-    <string name="i18n_input_voice_language_disabled">请在语音设置中启用语音输入。</string>
     <string name="i18n_input_voice_stop_before_confirm">先停止录音，再确认文字。</string>
     <string name="i18n_input_voice_draft_kept">语音草稿已保留。请先选完下方拼音，再点状态栏插入草稿。</string>
     <string name="i18n_input_voice_engine_busy">输入引擎忙，请稍后重试。</string>
@@ -85,11 +83,8 @@
     <string name="i18n_input_clip_send_current_desc">选择附近设备，发送复制的文字或图片</string>
     <string name="i18n_input_clip_mascot_desc">剪贴板角色，点击互动</string>
     <string name="i18n_input_floating_drag_desc">拖动小窗键盘；双击隐藏键盘；长按恢复普通全宽键盘</string>
-    <string name="i18n_input_small_keyboard_desc">切换小窗键盘大小</string>
     <string name="i18n_input_emoji_asset_missing">表情资源缺失</string>
     <string name="i18n_input_picker_recent">最近使用</string>
-    <string name="i18n_input_small_keyboard_restore">恢复标准尺寸键盘</string>
-    <string name="i18n_input_small_keyboard_compact">切换为小尺寸键盘</string>
     <string name="i18n_input_voice_retry">重试</string>
     <string name="i18n_input_voice_draft_copied">草稿已复制</string>
     <string name="i18n_input_voice_level">麦克风电平 %1$s%%</string>

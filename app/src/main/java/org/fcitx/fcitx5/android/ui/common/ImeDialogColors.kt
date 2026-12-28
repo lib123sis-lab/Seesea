@@ -13,12 +13,14 @@ import org.fcitx.fcitx5.android.ui.main.SettingsPalette
 
 /** Resolve at gesture time, even if the IME context outlives a theme change. */
 internal class ImeDialogColors private constructor(palette: SettingsPalette, dark: Boolean) {
-    val accent = palette.accent
+    // Fills can use the exact swatch. Standalone labels must contrast against the dialog surface.
+    val selectedFill = palette.primaryColor ?: palette.accent
+    val accent = palette.primaryColor?.let { palette.menuTone(it, palette.surface) } ?: palette.accent
     val soft = palette.soft
     private val surface = palette.surface
     val ink = if (dark) Color.WHITE else Color.BLACK
     val secondary = ColorUtils.blendARGB(surface, ink, .78f)
-    val onAccent = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= 4.5) Color.WHITE else Color.BLACK
+    val onAccent = if (ColorUtils.calculateContrast(Color.WHITE, selectedFill) >= 4.5) Color.WHITE else Color.BLACK
 
     fun choiceColors(normal: Int = ink) = android.content.res.ColorStateList(
         arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),

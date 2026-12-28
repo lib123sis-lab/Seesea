@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 import org.fcitx.fcitx5.android.input.candidates.PhoneCompletion
+import org.fcitx.fcitx5.android.core.candidates.CandidateKind
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -9,7 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.data.contacts.ContactsCandidateInjector
 import org.fcitx.fcitx5.android.data.contacts.ContactsSuggestion
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
+import org.fcitx.fcitx5.android.data.prefs.CandidateEnhancements
 import org.fcitx.fcitx5.android.input.bar.CandidateChipType
 import org.fcitx.fcitx5.android.input.bar.UnifiedChipMapping
 import org.fcitx.fcitx5.android.input.candidates.UnifiedCandidateSource
@@ -39,6 +40,10 @@ internal class StripContactQueries(private val host: StripCandidateQueries.Host)
     var contactsWords: List<String> = emptyList()
     private var unifiedSource: UnifiedCandidateSource? = null
     var unifiedWords: List<Pair<String, CandidateChipType>> = emptyList()
+    // UnifiedChipMapping shows clipboard text as NORMAL, just like a learned prediction.
+    // Keep its literal provenance when the expanded grid remaps the ticket.
+    private var literalWords: Set<String> = emptySet()
+    fun isLiteral(text: String) = text in literalWords || text in contactsWords
 
     /**
      * G84：号码补全用的联系人 `(显示名, 号码)` 快照。只在 IO 线程刷新，主线程只读；
@@ -57,6 +62,7 @@ internal class StripContactQueries(private val host: StripCandidateQueries.Host)
         contactPhonePairs = emptyList()
         contactsWords = emptyList()
         unifiedWords = emptyList()
+        literalWords = emptySet()
     }
 
     /**
@@ -78,6 +84,7 @@ internal class StripContactQueries(private val host: StripCandidateQueries.Host)
         contactsJob?.cancel()
         contactsWords = emptyList()
         unifiedWords = emptyList()
+        literalWords = emptySet()
         contactsJob = host.service.lifecycleScope.launch {
             val contactEnabled = runCatching { ContactsSuggestion.isEnabled(host.context) }.getOrDefault(false)
             val injector = if (contactEnabled) {
@@ -108,6 +115,9 @@ internal class StripContactQueries(private val host: StripCandidateQueries.Host)
             }
             if (!names.current(ticket, host.service.inputSessionId) || sensitive()) return@launch
             contactsWords = words
+            literalWords = unified.asSequence()
+                .filter { it.kind == CandidateKind.CLIPBOARD || it.kind == CandidateKind.CONTACT }
+                .map { it.text }.toSet()
             unifiedWords = unified.mapNotNull { hit ->
                 UnifiedChipMapping.of(hit.kind)?.let { hit.text to it }
             }
@@ -147,6 +157,6 @@ internal class StripContactQueries(private val host: StripCandidateQueries.Host)
 
     /** 三.3B: unified aux sources default on; they share the strip preference file. */
     private fun unifiedSourcesEnabled(): Boolean = runCatching {
-        host.chipDensityPrefs.getBoolean(CandidateChipDensity.PREF_UNIFIED_SOURCES, true)
+        host.enhancementPrefs.getBoolean(CandidateEnhancements.PREF_UNIFIED_SOURCES, true)
     }.getOrDefault(true)
 }

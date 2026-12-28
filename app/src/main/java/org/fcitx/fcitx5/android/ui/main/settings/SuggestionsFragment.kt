@@ -2,19 +2,10 @@
 package org.fcitx.fcitx5.android.ui.main.settings
 
 import org.fcitx.fcitx5.android.input.InputToolPreferences
-import android.content.Context
-import androidx.preference.Preference
 import org.fcitx.fcitx5.android.utils.navigateWithAnim
 import android.os.Bundle
-import android.view.View
 import androidx.lifecycle.lifecycleScope
-import androidx.preference.ListPreference
-import org.fcitx.fcitx5.android.data.prefs.CandidateChipDensity
-import org.fcitx.fcitx5.android.ui.main.settings.behavior.TypingPreview
-import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceManager
-import androidx.preference.PreferenceViewHolder
-import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
@@ -31,17 +22,7 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 class SuggestionsFragment : PaddingPreferenceFragment() {
     override val compactPreferenceRows = true
 
-    private class HeaderlessCategory(context: Context) : PreferenceCategory(context) {
-        override fun onBindViewHolder(holder: PreferenceViewHolder) {
-            super.onBindViewHolder(holder)
-            holder.itemView.visibility = View.GONE
-            val params = holder.itemView.layoutParams
-                ?: RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, 0)
-            params.height = 0
-            (params as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = 0
-            holder.itemView.layoutParams = params
-        }
-    }
+    private lateinit var corrections: CorrectionPreferences
 
     private fun store(
         read: () -> Boolean,
@@ -54,7 +35,6 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
     private fun asyncSwitch(
         key: String,
         title: Int,
-        summary: Int?,
         store: SwitchStore,
         action: suspend (Boolean) -> Unit,
     ): SeeseaAsyncSwitchPreference = SeeseaAsyncSwitchPreference(requireContext()).apply {
@@ -62,7 +42,6 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
         isIconSpaceReserved = false
         isSingleLineTitle = false
         setTitle(title)
-        summary?.let { setSummary(it) }
         bind(lifecycleScope, key, store, action = action)
     }
 
@@ -71,13 +50,7 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
         val context = requireContext()
         val appContext = context.applicationContext
 
-        val switchGroup = HeaderlessCategory(context).apply {
-            isIconSpaceReserved = false
-            isPersistent = false
-        }
-        preferenceScreen.addPreference(TypingPreview(context))
-        preferenceScreen.addPreference(switchGroup)
-        switchGroup.addPreference(SwitchPreferenceCompat(context).apply {
+        preferenceScreen.addPreference(SwitchPreferenceCompat(context).apply {
             key = contacts.key
             isPersistent = false
             isIconSpaceReserved = false
@@ -97,38 +70,11 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
                 }
             }
         })
-        val density = context.getSharedPreferences(CandidateChipDensity.PREF_FILE, Context.MODE_PRIVATE)
-        switchGroup.addPreference(ListPreference(context).apply {
-            key = CandidateChipDensity.PREF_KEY
-            isPersistent = false
-            isIconSpaceReserved = false
-            setTitle(R.string.candidate_density)
-            entries = arrayOf(getString(R.string.candidate_density_comfortable), getString(R.string.candidate_density_compact))
-            entryValues = CandidateChipDensity.entries.map { it.prefValue }.toTypedArray()
-            value = CandidateChipDensity.fromRaw(density.getString(key, null)).prefValue
-            summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
-            setOnPreferenceChangeListener { _, next ->
-                density.edit().putString(key, next as String).apply()
-                true
-            }
-        })
-        switchGroup.addPreference(Preference(context).apply {
-            key = "suggestions_neighbor"
-            isPersistent = false
-            isIconSpaceReserved = false
-            setTitle(R.string.v2_typo)
-            setSummary(R.string.typo_options)
-            setOnPreferenceClickListener {
-                this@SuggestionsFragment.navigateWithAnim(SettingsRoute.Corrections)
-                true
-            }
-        })
 
-        switchGroup.addPreference(
+        preferenceScreen.addPreference(
             asyncSwitch(
                 key = InputToolPreferences.EMOJI_RECOMMEND,
                 title = R.string.suggestions_emoji_faces,
-                summary = null,
                 store = store(
                     read = { InputToolPreferences.emojiRecommendEnabled(appContext) },
                     write = { InputToolPreferences.setEmojiRecommendEnabled(appContext, it) },
@@ -136,11 +82,10 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
             ) {}
         )
 
-        switchGroup.addPreference(
+        preferenceScreen.addPreference(
             asyncSwitch(
                 key = "suggestions_filter_offensive",
                 title = R.string.suggestions_filter_offensive,
-                summary = null,
                 store = store(
                     read = {
                         PreferenceManager.getDefaultSharedPreferences(appContext).getBoolean(HiddenCandidates.FILTER_KEY, true)
@@ -152,6 +97,9 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
                 ),
             ) { enabled -> HiddenCandidates.setFilterEnabled(enabled) }
         )
+        corrections = CorrectionPreferences(preferenceScreen) {
+            navigateWithAnim(SettingsRoute.FuzzySounds)
+        }
     }
 
     private val contacts get() = AppPrefs.getInstance().candidates.contactsSuggestion
@@ -187,8 +135,8 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
 
     override fun onResume() {
         super.onResume()
-        listView.adapter?.notifyDataSetChanged()
         refreshContacts()
+        corrections.refresh()
         // Pull values written by another settings page (or restored from a backup) into every
         // registered row; this is the hub's "all entries refresh" path, not a write.
         SwitchWriteHub.refreshAll()

@@ -7,31 +7,55 @@ package org.fcitx.fcitx5.android.ui.main.settings.theme
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.util.LruCache
 import android.view.View
+import android.widget.ImageView
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.theme.CelestialBackdrop
+import org.fcitx.fcitx5.android.data.theme.hasGradient
 import org.fcitx.fcitx5.android.data.theme.KeyboardAppearance
-import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.SceneryPhoto
 import org.fcitx.fcitx5.android.data.theme.Theme
-import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.ThemeSceneryBackdrop
+import org.fcitx.fcitx5.android.input.keyboard.KeyboardSizing
 import timber.log.Timber
+import java.io.File
+import kotlin.math.roundToInt
 
-/** Gallery tiles use palette geometry. Photo and character assets retain the full key renderer. */
+/** Cache a complete still, or just the keys for a category card with a moving backdrop. */
 internal object ThemeKeyboardThumbnail {
     fun trim() = cache.evictAll()
 
-    /** Reference keyboard width; a phone keyboard is roughly 360dp wide. */
-    private const val REFERENCE_WIDTH_DP = 360f
+    private data class CacheKey(
+        val appearance: KeyboardAppearance,
+        val width: Int, val height: Int,
+        val displayWidth: Int, val deckHeight: Int, val side: Int, val bottom: Int,
+        val glass: Boolean, val revision: Long, val numberRow: Boolean,
+        val langSwitch: Boolean, val uppercase: Boolean, val configuration: Int,
+        val photoRevision: Long, val motion: Boolean
+    )
 
-    /** Guards against enormous bitmaps on very wide tiles. */
-    private const val MAX_REFERENCE_WIDTH = 1600
-
-    private val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    private val decoders = Semaphore(2)
+    private val cache = object : LruCache<CacheKey, Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: CacheKey, value: Bitmap) = value.byteCount
     }
 
     // Layout used to construct every visible TextKeyboard synchronously. Keep real views
     // on the UI thread, but allow the gallery to paint and process touches between misses.
-    private val queue = linkedMapOf<android.widget.ImageView, () -> Unit>()
+    private val queue = linkedMapOf<ImageView, () -> Unit>()
     private var pending = false
     private fun pump() {
         if (pending || queue.isEmpty()) return
@@ -50,127 +74,148 @@ internal object ThemeKeyboardThumbnail {
         }
     }
 
-    fun cancel(view: android.widget.ImageView) {
-        queue.remove(view)
-        val id = org.fcitx.fcitx5.android.R.id.thumbnail_request
-        (view.getTag(id) as? View.OnAttachStateChangeListener)?.let(view::removeOnAttachStateChangeListener)
-        view.setTag(id, null)
+    fun cancel(view: ImageView) {
+        (view.getTag(R.id.thumbnail_request) as? Request)?.cancel()
+        (view as? GallerySceneView)?.clearScene()
     }
 
-    fun bind(view: android.widget.ImageView, theme: Theme, width: Int, height: Int) {
+    internal fun hasGalleryMotion(theme: Theme): Boolean = theme.hasGradient || CelestialBackdrop.isUniverse(theme) ||
+        (SceneryPhoto.supported(theme) && SceneryPhoto.hasWater(theme.name))
+
+    /** Paused gradients use the static cache and never subscribe to the gallery frame clock. */
+    internal fun animatedGalleryAppearance(saved: KeyboardAppearance): KeyboardAppearance? = when {
+        saved.theme.hasGradient -> saved.takeIf { it.style.gradientMotion }
+        hasGalleryMotion(saved.theme) -> saved.copy(style = saved.style.copy(celestialMotion = true, waterMotion = true))
+        else -> null
+    }
+
+    fun bind(view: ImageView, theme: Theme, width: Int, height: Int) {
         cancel(view)
         if (width <= 0 || height <= 0) return
         val ctx = view.context
-        val appearance = KeyboardAppearance.capture(ctx, theme, ThemeManager.prefs.keyBorder.getValue())
-        val key = "${appearance.border}:${appearance.radius}:${appearance.theme.name}#${appearance.theme.hashCode()}@${width}x$height:${appearance.style.hashCode()}"
-        val cached = cache.get(key)
+        val saved = KeyboardAppearance.capture(ctx, theme, ThemeManager.prefs.keyBorder.getValue())
+        val animated = if (view is GallerySceneView) animatedGalleryAppearance(saved) else null
+        val motion = animated != null
+        val appearance = animated ?: saved
+        val size = KeyboardSizing.preview(ctx)
+        val prefs = AppPrefs.getInstance().keyboard
+        val photo = (appearance.theme as? Theme.Custom)?.backgroundImage
+        val key = CacheKey(appearance, width, height, ctx.resources.displayMetrics.widthPixels,
+            size.keyboardHeightPx, size.sidePaddingPx, size.bottomPaddingPx,
+            ThemeManager.glassFor(appearance.style), ThemeManager.styleRevision, prefs.showNumberRow.getValue(),
+            prefs.showLangSwitchKey.getValue(), prefs.keepLettersUppercase.getValue(),
+            ctx.resources.configuration.hashCode(), photo?.let { File(it.croppedFilePath).lastModified() } ?: 0L,
+            motion)
+        // Cached keys still need a fresh, independently owned renderer after recycling.
+        val cached = if (motion) null else cache.get(key)
         view.setImageBitmap(cached)
-        if (cached != null) return
-        if (appearance.theme !is Theme.Custom && !ThemeManager.isCharacter(appearance.theme)) {
-            val bitmap = drawTile(ctx, appearance, width, height)
-            cache.put(key, bitmap)
-            view.setImageBitmap(bitmap)
-            return
+        if (cached == null) {
+            view.setImageDrawable(ColorDrawable(theme.keyboardColor))
+            val request = Request(view, key)
+            view.setTag(R.id.thumbnail_request, request)
+            view.addOnAttachStateChangeListener(request)
+            if (view.isAttachedToWindow) request.onViewAttachedToWindow(view)
         }
-        val request = object : View.OnAttachStateChangeListener {
-            override fun onViewDetachedFromWindow(v: View) { queue.remove(view) }
-            override fun onViewAttachedToWindow(v: View) {
-                queue[view] = {
-                    view.removeOnAttachStateChangeListener(this)
-                    view.setTag(org.fcitx.fcitx5.android.R.id.thumbnail_request, null)
-                    val bitmap = cache.get(key) ?: try {
-                        renderUncached(ctx, appearance, width, height).also { cache.put(key, it) }
-                    } catch (e: RuntimeException) {
-                        Timber.w(e, "Could not render thumbnail for ${theme.name}")
-                        null
+    }
+
+    private class Request(val view: ImageView, val key: CacheKey) : View.OnAttachStateChangeListener {
+        private var job: Job? = null
+
+        override fun onViewDetachedFromWindow(v: View) {
+            queue.remove(view)
+            job?.cancel()
+            job = null
+        }
+
+        fun cancel() {
+            onViewDetachedFromWindow(view)
+            view.removeOnAttachStateChangeListener(this)
+            view.setTag(R.id.thumbnail_request, null)
+        }
+
+        override fun onViewAttachedToWindow(v: View) {
+            val theme = key.appearance.theme
+            val asset = (theme as? Theme.Builtin)?.backgroundAsset
+            val custom = (theme as? Theme.Custom)?.backgroundImage
+            if (!key.motion) cache.get(key)?.let {
+                cancel()
+                view.setImageBitmap(it)
+                return
+            }
+            if (asset == null && custom == null) {
+                enqueue(scene = if (key.motion && theme.hasGradient)
+                    key.appearance.backdrop(view.context, allowMotion = true) else null)
+                return
+            }
+            // Some dialog windows have no view-tree owner. Detach and rebind cancel this job.
+            val scope = view.findViewTreeLifecycleOwner()?.lifecycleScope ?: CoroutineScope(Dispatchers.Main.immediate)
+            job = scope.launch {
+                decoders.withPermit {
+                    val poster = asset?.let { withContext(Dispatchers.IO) { ThemeSceneryBackdrop.previewBitmap(it) } }
+                    val photo = custom?.let { source ->
+                        withContext(Dispatchers.IO) {
+                            try {
+                                source.toDrawable()
+                            } catch (e: java.io.IOException) {
+                                Timber.w(e, "Could not read the custom keyboard background")
+                                null
+                            } ?: ColorDrawable(theme.keyboardColor)
+                        }
                     }
-                    view.setImageBitmap(bitmap)
+                    val scene = if (key.motion && poster != null) {
+                        key.appearance.backdrop(view.context, allowMotion = true, poster = poster).also {
+                            if (it is SceneryPhoto) withContext(Dispatchers.Default) { it.prepareGallery() }
+                        }
+                    } else null
+                    enqueue(photo, poster, scene, cacheable = (asset == null || poster != null) &&
+                        (custom == null || photo !is ColorDrawable))
                 }
-                pump()
             }
         }
-        view.setTag(org.fcitx.fcitx5.android.R.id.thumbnail_request, request)
-        view.addOnAttachStateChangeListener(request)
-        if (view.isAttachedToWindow) request.onViewAttachedToWindow(view)
+
+        private fun enqueue(photo: Drawable? = null, poster: Bitmap? = null, scene: Drawable? = null,
+            cacheable: Boolean = true) {
+            queue[view] = {
+                cancel()
+                val bitmap = (if (cacheable) cache.get(key) else null) ?: try {
+                    val backdrop = if (scene != null) ColorDrawable(android.graphics.Color.TRANSPARENT)
+                        else key.appearance.backdrop(view.context, photo, poster = poster)
+                    render(view.context, key.appearance.theme, backdrop, key.width, key.height)
+                        .also { if (cacheable) cache.put(key, it) }
+                } catch (e: RuntimeException) {
+                    Timber.w(e, "Could not render keyboard thumbnail")
+                    null
+                }
+                if (bitmap != null) {
+                    view.setImageBitmap(bitmap)
+                    if (scene != null && view is GallerySceneView) {
+                        val ctx = view.context
+                        val height = KeyboardPreviewUi.heightPx(ctx, KeyboardSizing.preview(ctx), key.glass)
+                        view.bindScene(scene, KeyboardPreviewUi.backdropTopPx(ctx, key.glass).toFloat() / height, key.appearance.style)
+                    }
+                }
+            }
+            pump()
+        }
     }
 
-    private fun drawTile(ctx: Context, appearance: KeyboardAppearance, width: Int, height: Int): Bitmap {
-        val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(result)
-        val (theme, style, border) = appearance
-        appearance.backdrop(ctx).apply {
-            setBounds(0, 0, width, height)
+    internal fun render(ctx: Context, theme: Theme, backdrop: Drawable, width: Int, height: Int): Bitmap {
+        val preview = KeyboardPreviewUi(ctx, theme, backdrop)
+        preview.recalculateSize()
+        val w = preview.intrinsicWidth
+        val h = preview.intrinsicHeight
+        val scale = minOf(width.toFloat() / w, height.toFloat() / h)
+        // Draw at the preview's logical resolution without allocating a screen-size bitmap per tile.
+        val bitmap = Bitmap.createBitmap((w * scale).roundToInt().coerceAtLeast(1),
+            (h * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.scale(scale, scale)
+        preview.root.apply {
+            measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            layout(0, 0, w, h)
             draw(canvas)
         }
-        val unit = width / 10f
-        val row = height / 4f
-        val radius = unit * (if (style.roundness > 0) .24f * style.roundness
-            else appearance.radius) / 36f
-        val brush = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = android.graphics.Paint.Align.CENTER
-            textSize = minOf(unit * .55f, row * .48f)
-        }
-        val baseline = -(brush.ascent() + brush.descent()) * .5f
-        fun key(x: Float, y: Int, w: Float, label: String, cap: Int, ink: Int) {
-            val surface = style.keyColor(cap, ink)
-            if (border || w > 1f) {
-                brush.color = surface
-                brush.alpha = brush.alpha * style.opacity / 100
-                canvas.drawRoundRect((x + .06f) * unit, (y + .08f) * row,
-                    (x + w - .06f) * unit, (y + .92f) * row, radius, radius, brush)
-            }
-            brush.color = style.readableInk(ink, surface, theme.keyboardColor)
-            canvas.drawText(label, (x + w * .5f) * unit, (y + .5f) * row + baseline, brush)
-        }
-        fun special(x: Float, y: Int, w: Float, label: String) =
-            key(x, y, w, label, theme.altKeyBackgroundColor, theme.altKeyTextColor)
-        for ((y, letters) in listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").withIndex()) {
-            letters.forEachIndexed { index, c ->
-                key(index + (10 - letters.length) * .5f, y, 1f, c.toString(), theme.keyBackgroundColor, theme.keyTextColor)
-            }
-        }
-        special(0f, 2, 1.5f, "⇧")
-        special(8.5f, 2, 1.5f, "⌫")
-        special(0f, 3, 1.5f, "123")
-        special(1.5f, 3, 1f, ",")
-        special(2.5f, 3, 1f, "◎")
-        key(3.5f, 3, 4f, "", theme.spaceBarColor, theme.keyTextColor)
-        special(7.5f, 3, 1f, ".")
-        key(8.5f, 3, 1.5f, "↵", theme.accentKeyBackgroundColor, theme.accentKeyTextColor)
-        return result
-    }
-
-    private fun renderUncached(ctx: Context, appearance: KeyboardAppearance, width: Int, height: Int): Bitmap {
-        val theme = appearance.theme
-        val density = ctx.resources.displayMetrics.density
-        val referenceWidth = maxOf(width, (REFERENCE_WIDTH_DP * density).toInt())
-            .coerceAtMost(MAX_REFERENCE_WIDTH)
-        // Keep the tile's aspect ratio so the downscale stays uniform and nothing is stretched.
-        val referenceHeight = (referenceWidth.toFloat() * height / width).toInt().coerceAtLeast(1)
-
-        val keyboard = TextKeyboard(ctx, theme)
-        // Mirror the live keyboard lifecycle: TextKeyboard starts with the uppercase labels from
-        // its KeyDef table and only lowercases them in onAttach(). Without this call the gallery
-        // tile shows "Q W E R" while the preview dialog and the real keyboard show "q w e r", i.e.
-        // the thumbnail is no longer a faithful rendering of the theme that will be applied.
-        keyboard.onAttach()
-        keyboard.measure(
-            View.MeasureSpec.makeMeasureSpec(referenceWidth, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(referenceHeight, View.MeasureSpec.EXACTLY)
-        )
-        keyboard.layout(0, 0, keyboard.measuredWidth, keyboard.measuredHeight)
-
-        val full = Bitmap.createBitmap(referenceWidth, referenceHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(full)
-        appearance.backdrop(ctx).apply {
-            setBounds(0, 0, referenceWidth, referenceHeight)
-            draw(canvas)
-        }
-        keyboard.draw(canvas)
-
-        if (referenceWidth == width && referenceHeight == height) return full
-        val scaled = Bitmap.createScaledBitmap(full, width, height, true)
-        if (scaled !== full) full.recycle()
-        return scaled
+        return bitmap
     }
 }

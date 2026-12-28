@@ -10,6 +10,18 @@ class ToolbarSettingsRestoreTest {
         "other" to setOf("untouched"))
     private fun plan(values: Map<String, Any>) = ToolbarSettingsRestore.decode(
         BackupPreferenceValues.encode(mapOf("input-toolbar" to values, "other" to mapOf("untouched" to "SYNTHETIC")), allowed), allowed)
+    @Test fun compactKeyboardSurvivesBothToolbarAndShortcutRestore() {
+        val settings = mapOf("lift-left" to "compact-keyboard", "ink-center" to "compact-keyboard",
+            "grid-order" to """["compact-keyboard","manager"]""", "grid-hidden" to setOf("compact-keyboard"))
+        assertEquals(settings, plan(settings).values)
+        val entries = mapOf("input-toolbar" to settings)
+        val raw = BackupPreferenceValues.encode(entries, allowed)
+        val layout = AndroidToolbarSettingsRestore.plan(raw).values.getValue("input-toolbar")
+        val bindings = AndroidToolbarSettingsRestore.plan(raw, customOnly = true).values.getValue("input-toolbar")
+        assertEquals(setOf("grid-order", "grid-hidden"), layout.keys)
+        assertEquals(setOf("ink-center", "lift-left"), bindings.keys)
+        assertEquals(settings, layout + bindings)
+    }
     @Test fun liftShortcutsUseOnlyToolbarActionsAndBoundedHeights() {
         val settings = mapOf("lift-left" to "settings", "lift-right" to "system-settings",
             "ink-center" to "night", "order" to """["layout","night"]""",

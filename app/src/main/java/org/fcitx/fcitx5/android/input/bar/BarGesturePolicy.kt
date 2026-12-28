@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.bar
 
+import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
+import org.fcitx.fcitx5.android.data.keycustom.KeyRef
+import org.fcitx.fcitx5.android.data.keycustom.TapSequence
 import org.fcitx.fcitx5.android.input.keyboard.KeyGesturePolicy
 import kotlin.math.abs
 
 /** One winning direction per press. Diagonal movement must settle before it can open a tool. */
 internal object BarGesturePolicy {
+    /** Word selection and drag handles keep their own touch policies. */
+    fun isToolKey(key: KeyRef) =
+        key.layout == "bar" && key.id != "words" && !HandleMode.isHandle(key)
+
     fun multiTapEnabled(bindings: Map<KeyGesture, KeyBinding>) =
-        bindings.any { (gesture, binding) -> gesture.tapCount > 1 && binding != KeyBinding.Off }
+        TapSequence.hasBinding(bindings)
 
     /** Never let an imported swipe override a grip's native resize gesture. */
     fun handleBindings(bindings: Map<KeyGesture, KeyBinding>): Map<KeyGesture, KeyBinding> =
@@ -22,18 +29,19 @@ internal object BarGesturePolicy {
     fun handleMoved(dx: Float, dy: Float, tapSlop: Int, dragSlop: Int) =
         abs(dy) >= dragSlop || dx * dx + dy * dy > tapSlop * tapSlop
 
+    private const val SWIPE_DP = 18f
+
+    fun threshold(slop: Int, density: Float) = maxOf(slop.toFloat(), density * SWIPE_DP)
+
     /** Unassigned diagonals retain the native horizontal/vertical behavior. */
     fun direction(
         dx: Float, dy: Float, threshold: Float,
-        changes: Set<KeyGesture> = emptySet(), density: Float = threshold / 18f
-    ): KeyGesture? {
-        if (KeyGesturePolicy.diagonalLane(dx, dy, changes) != null)
-            return KeyGesturePolicy.diagonal(dx, dy, density, changes)
-        if (maxOf(abs(dx), abs(dy)) < threshold) return null
-        if (abs(dx) > abs(dy) * 1.12f) return if (dx < 0) KeyGesture.LEFT else KeyGesture.RIGHT
-        if (abs(dy) > abs(dx) * 1.12f) return if (dy < 0) KeyGesture.UP else KeyGesture.DOWN
-        return null
-    }
+        changes: Set<KeyGesture> = emptySet(), density: Float = threshold / SWIPE_DP
+    ) = KeyGesturePolicy.resolve(
+        dx, dy, density, changes,
+        horizontalMin = threshold, verticalMin = threshold,
+        horizontalRatio = 1.12f, verticalRatio = 1.12f,
+    )
 
     /** Reserve a page control only on narrow strips. Keep the final page balanced. */
     fun columns(width: Int, maxCells: Int, target: Int): Int {

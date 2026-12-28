@@ -109,6 +109,10 @@ public final class BackupRestoreJournal {
             case "english-user": allowed = path.equals("hidden-words.txt"); break;
             case "pinyin-config": allowed = path.equals("sp.dat") || path.equals("symbols"); break;
             case "config": allowed = path.equals("config") || path.equals("profile") || path.equals("conf/pinyin.conf"); break;
+            case "native-conf": allowed = path.equals("pinyin.conf") || path.equals("punctuation.conf") ||
+                path.equals("chttrans.conf") || path.equals("table.conf"); break;
+            case "punctuation": allowed = path.equals("punc.mb.zh_CN") || path.equals("punc.mb.zh_TW") ||
+                path.equals("punc.mb.zh_HK"); break;
             case "preferences": allowed = path.equals("values.json"); break;
             case "user-dictionaries":
                 allowed = path.indexOf('/') < 0 && path.length() <= 160 &&

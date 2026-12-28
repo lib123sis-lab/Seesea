@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FullSpellingOrderTest {
+    @Test fun doublePinyinSuppressesCommittedTextAfterNormalizationWithoutResurrectingVariants() {
+        val (text, ids) = DoublePinyinStrip.nativeChoices(
+            arrayOf("學", "学", "去", "去", "看"), intArrayOf(10, 20, -7, 5, 9000), "學"
+        )
+        assertEquals(listOf("去", "看"), text.toList())
+        assertEquals(listOf(-7, 9000), ids.toList())
+        val empty = DoublePinyinStrip.nativeChoices(arrayOf("去"), intArrayOf(9), "去")
+        assertEquals(0, empty.first.size)
+        assertEquals(0, empty.second.size)
+    }
     private val entries = mapOf("yifu" to listOf("衣服"), "yige" to listOf("一哥", "一个"), "buluo" to listOf("部落", "不落"),
         "xuexiao" to listOf("学校"), "xiaoshuo" to listOf("小说"), "yilai" to listOf("以来"))
 
@@ -23,6 +33,42 @@ class FullSpellingOrderTest {
             words[1] = prefix + "书"
             assertSame(words, FullSpellingOrder.nounPhrase(code, words, tickets, { emptyList() }, { false }) { false }.first)
         }
+    }
+
+    @Test fun traditionalDeterminersMatchTheLiveTicketWithoutRewritingIt() {
+        for ((reading, prefix) in mapOf("ben" to "本", "gai" to "該", "zhege" to "這個",
+            "nage" to "那個", "zhekuan" to "這款", "nakuan" to "那款", "yikuan" to "一款",
+            "yige" to "一個", "zhezhong" to "這種", "nazhong" to "那種")) {
+            val code = "$reading'shu ru fa"
+            assertTrue(FullSpellingOrder.hasDeterminer(code))
+            val words = arrayOf(prefix + "書如法", prefix + "輸入法", prefix + "屬如法", prefix, prefix + "輸入")
+            val ids = intArrayOf(-52, 71, 14, 11, 9)
+            fun order(protect: Int) = FullSpellingOrder.nounPhrase(code, words, ids, { emptyList() },
+                { false }) { it == protect }
+            val page = order(-1)
+            assertEquals(listOf(words[1], words[3], words[4]), page.first.toList())
+            assertArrayEquals(intArrayOf(71, 11, 9), page.second)
+            assertArrayEquals(intArrayOf(71, 14, 11, 9), order(2).second)
+            assertSame(words, order(0).first)
+            words[1] = prefix + "輸"
+            assertSame(words, order(-1).first)
+        }
+    }
+
+    @Test fun traditionalNounRequiresARealTicketEvenWithAnExactReading() {
+        val code = "gailiulanqi"
+        val words = arrayOf("該流覽器", "該瀏覽器", "該", "改瀏覽器")
+        val ids = intArrayOf(20, -115_001, 24, 9)
+        fun order(entries: Map<String, List<String>>) = FullSpellingOrder.nounPhrase(code, words, ids,
+            { entries[it].orEmpty() }, { false }) { false }
+        val whole = mapOf(code to listOf("该浏览器"))
+        assertSame(words, order(emptyMap()).first)
+        assertEquals(listOf("該瀏覽器", "該", "改瀏覽器"), order(whole).first.toList())
+        assertArrayEquals(intArrayOf(-115_001, 24, 9),
+            order(mapOf("liulanqi" to listOf("浏览器", "瀏覽器"))).second)
+        assertSame(words, order(mapOf(code to listOf("该浏览器", "该流览器"))).first)
+        words[1] = "該瀏覽"
+        assertSame(words, order(whole).first)
     }
 
     @Test fun nounPhrasesRetainAttestedAlternativesAndOriginalTickets() {

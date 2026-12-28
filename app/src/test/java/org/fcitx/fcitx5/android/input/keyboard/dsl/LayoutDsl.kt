@@ -73,5 +73,3 @@ fun imageKey(
     doubleTap = doubleTap,
     imageViewId = imageViewId
 )
-
-private const val ONE_THIRD = 0.33333334f

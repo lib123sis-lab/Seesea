@@ -96,23 +96,18 @@ internal object NineKeyLocalCandidates {
     fun code(): String? = code
 
     /** E: move persisted pinned words to the front without recomputing the whole strip. */
-    fun reorderByPinned(pinned: List<String>) {
-        if (pinned.isEmpty() || items.isEmpty()) return
-        val byWord = items.associateBy { it }
-        val head = pinned.mapNotNull { byWord[it] }.distinct()
-        if (head.isEmpty()) return
-        val rest = items.filterNot { it in head }
-        items = head + rest
-        notifyChange()
-    }
+    fun reorderByPinned(pinned: List<String>) = reorderTo(pinned)
 
     /** Optimistic split switch: reorder the already-published page before the next publish. */
     fun reorderTo(order: List<String>) {
         if (order.isEmpty() || items.isEmpty()) return
         val existing = items.toHashSet()
-        val head = order.filter { it in existing }.distinct()
+        val head = order.filterTo(LinkedHashSet()) { it in existing }
         if (head.isEmpty()) return
-        items = head + items.filterNot { it in head }
+        items = buildList {
+            addAll(head)
+            items.filterNotTo(this) { it in head }
+        }
         notifyChange()
     }
 
@@ -177,6 +172,12 @@ internal object NineKeyLocalCandidates {
     @Volatile var shortcuts: List<PinyinCustomPhrase> = emptyList()
         private set
 
+    /** Publish both surfaces before notifying listeners, even when an older deep scan has finished. */
+    fun updatePage(candidates: List<String>, phrases: List<PinyinCustomPhrase>, extra: List<String>,
+                   onCommit: (String) -> Unit) {
+        publish(candidates, false, onCommit, phrases, extra)
+    }
+
     fun update(candidates: List<String>, phrases: List<PinyinCustomPhrase>, onCommit: (String) -> Unit) {
         publish(candidates, false, onCommit, phrases)
     }
@@ -193,9 +194,12 @@ internal object NineKeyLocalCandidates {
     private fun publish(
         candidates: List<String>, prediction: Boolean, onCommit: (String) -> Unit,
         phrases: List<PinyinCustomPhrase> = emptyList(),
+        extra: List<String>? = null,
     ) {
         shortcuts = phrases
         items = candidates
+        if (extra != null) setExpandedExtra(extra)
+        else if (prediction) expandedExtra = emptyList()
         predictionPage = prediction
         if (prediction) {
             literalText = null

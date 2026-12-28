@@ -36,7 +36,7 @@ class KeyCustomizerTest {
             assertEquals(bindings.chinese.take(2), bindings.pair(value))
         }
         val actions = mapOf("more" to "handwriting", "layout" to "pair",
-            "ink-mode" to "typing", "penguin" to "character")
+            "ink-mode" to "typing")
         for (button in bindings.buttons) {
             assertEquals(actions[button] ?: "none", bindings.default(button))
         }

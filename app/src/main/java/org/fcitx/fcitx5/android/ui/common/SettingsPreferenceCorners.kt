@@ -35,7 +35,7 @@ internal class SettingsPreferenceCorners(density: Float) {
         this != null && this !is PreferenceGroup && parent === section && !isStandaloneCard()
 
     private fun Preference.isStandaloneCard(): Boolean =
-            layoutResource == R.layout.settings_about_header || layoutResource == R.layout.v2_preview
+        layoutResource == R.layout.settings_about_header
 
     fun addTo(path: Path, bounds: RectF, edges: Int) {
         path.addRoundRect(bounds, radii[edges], Path.Direction.CW)

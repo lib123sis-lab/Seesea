@@ -44,6 +44,8 @@ public final class BackupRestoreIntegrityScanner {
             case "english-user": return "data/english";
             case "user-dictionaries": return "data/pinyin/dictionaries";
             case "config": return "config";
+            case "native-conf": return "config/conf";
+            case "punctuation": return "data/punctuation";
             case "themes": return "theme";
             // Typed preference restore requires a separate SharedPreferences adapter.
             default: throw new IOException("该恢复模块必须使用专用适配器，禁止文件级恢复");

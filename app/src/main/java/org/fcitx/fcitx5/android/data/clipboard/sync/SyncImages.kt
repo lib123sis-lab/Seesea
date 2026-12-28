@@ -80,7 +80,9 @@ object SyncImages {
             Cached(file,FileProvider.getUriForFile(context,context.packageName+".clipboard-sync.images",file),if(file.extension=="png") "image/png" else "image/jpeg")
         }.orEmpty()
     fun latest(context: Context): Cached? = list(context).firstOrNull()
-    fun copy(context: Context, image: Cached) { ClipboardGuard.setPrimaryClip(context, ClipData.newUri(context.contentResolver,"同步图片",image.uri)) }
+    fun copy(context: Context, image: Cached): Boolean = image.uri != Uri.EMPTY && runCatching {
+        ClipboardGuard.trySetPrimaryClip(context, ClipData.newUri(context.contentResolver, "同步图片", image.uri))
+    }.getOrDefault(false)
     fun apply(context: Context, type: Int, body: ByteArray) {
         if(type==ClipboardPayloadType.TEXT) ClipboardGuard.setPrimaryClip(context, ClipData.newPlainText("同步文本",String(body,Charsets.UTF_8)))
         else error("Images must be staged and published under the receive guard")

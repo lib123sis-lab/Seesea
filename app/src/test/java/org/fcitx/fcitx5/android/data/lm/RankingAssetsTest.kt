@@ -4,14 +4,13 @@ package org.fcitx.fcitx5.android.data.lm
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 class RankingAssetsTest {
     @Test fun apkSliceRemainsReadableAfterClosingDescriptor() {
         val source = generateSequence(File("").absoluteFile) { it.parentFile }
             .map { File(it, "app/src/main/assets/ranking/word-bigram.bin") }.first(File::isFile)
-        val apk = Files.createTempFile("ranking", ".apk").toFile()
-        try {
+        withRankingTestDirectory("ranking-apk") { dir ->
+            val apk = File(dir, "ranking.apk")
             apk.outputStream().use { out ->
                 out.write(ByteArray(127))
                 source.inputStream().use { it.copyTo(out) }
@@ -32,15 +31,12 @@ class RankingAssetsTest {
             }
             assertEquals(0, region.position())
             region.limit(region.limit() - 1)
-            assertFalse(WordBigram.load(region).isLoaded)
-        } finally {
-            apk.delete()
+            WordBigram.load(region).use { assertFalse(it.isLoaded) }
         }
     }
 
     @Test fun retireOnlyKnownCopiesAndLeaveImportedFontsAndLearningIntact() {
-        val root = Files.createTempDirectory("ranking-files").toFile()
-        try {
+        withRankingTestDirectory("ranking-files") { root ->
             val keep = listOf("appearance-font", "appearance-fonts/active", "user-ranking/usage.tsv", "lm/custom")
             val old = listOf("lm/word-trigram.bin", "lm/word-bigram.bin", "lm/word-lm-vocab.txt",
                 "lm/.asset-version", "lm/word-lm-all-int8.onnx")
@@ -65,8 +61,6 @@ class RankingAssetsTest {
             modified.writeBytes(File(assets, modified.name).readBytes().also { it[0] = 0 })
             RankingAssets.retireBigram(root)
             assertTrue(modified.isFile)
-        } finally {
-            root.deleteRecursively()
         }
     }
 }

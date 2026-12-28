@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compact_apps_picker_title">Per-app settings</string>
+    <string name="compact_apps_search">Search apps and games</string>
+    <string name="compact_apps_selected_only">Only apps with custom rules (%1$d)</string>
+    <string name="compact_apps_no_selection">All apps use the default settings</string>
+    <string name="compact_apps_rule_default">Use default settings</string>
+    <string name="compact_apps_rule_always">Always float</string>
+    <string name="compact_apps_rule_window_only">Float only in a small window</string>
+    <string name="compact_apps_rule_never">Never float automatically</string>
+    <string name="compact_apps_no_matches">No matching apps</string>
+    <string name="compact_apps_unavailable">Couldn’t load apps. Close and reopen this list to try again.</string>
+</resources>

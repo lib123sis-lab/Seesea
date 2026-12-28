@@ -15,16 +15,18 @@ import org.junit.Test
  * 组件与 adapter 只负责把结果套到 View 上。
  */
 class CandidateChipBudgetTest {
-    @org.junit.Test fun previewAndKeyboardUseMeasuredContentWidth() {
-        fun slots(width: Int, compact: Boolean, count: Int = 16) =
-            CandidateChipBudget.visibleCount(width, 1f, compact, "不", count)
-        org.junit.Assert.assertEquals(5, slots(320, false))
-        org.junit.Assert.assertEquals(6, slots(320, true))
-        org.junit.Assert.assertEquals(8, slots(528, false))
-        org.junit.Assert.assertEquals(10, slots(528, true))
-        org.junit.Assert.assertEquals(2, slots(320, true, 2))
+    @Test
+    fun compactStripAndThemePreviewShareCapacity() {
+        fun slots(width: Int, first: String = "不", count: Int = 16) =
+            CandidateChipBudget.visibleCount(width, 1f, first, count)
+        assertEquals(6, slots(320))
+        assertEquals(10, slots(528))
+        assertEquals(2, slots(320, count = 2))
+        assertEquals(0, slots(320, count = 0))
+        assertEquals(5, slots(180, "你好"))
+        assertEquals(4, slots(160, "输入法"))
+        assertEquals(3, slots(120, "这是长候选"))
     }
-
 
     @Test
     fun singleCharKeepsFiveSlots() {
