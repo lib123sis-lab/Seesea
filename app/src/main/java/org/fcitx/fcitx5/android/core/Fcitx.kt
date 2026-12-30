@@ -89,8 +89,35 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
         up: Boolean,
         timestamp: Int
     ) = withFcitxContext {
+        deliverKey(key, states, code, up, timestamp)
+        Unit
+    }
+
+    // Only ordinary virtual letters share this non-suspending dispatcher turn.
+    // An IM or status notification invalidates the check, as does leaving the batch.
+    override suspend fun sendLetters(next: () -> FcitxAPI.VirtualLetter?) =
+        withFcitxContext {
+            var checkedActions: Array<Action>? = null
+            var checkedEngine: InputMethodEntry? = null
+            while (true) {
+                val key = next() ?: break
+                val actions = statusAreaActionsCached
+                val engine = inputMethodEntryCached
+                val plain = key.act.length == 1 && key.act[0] in 'a'..'z' && key.states == KeyStates.Virtual
+                val prepared = plain && actions === checkedActions && engine === checkedEngine
+                if (deliverKey(key.act, key.states.states, key.code, false, -1, prepared) && plain) {
+                    checkedActions = actions
+                    checkedEngine = engine
+                } else {
+                    checkedActions = null
+                }
+            }
+        }
+
+    private fun deliverKey(key: String, states: UInt, code: Int, up: Boolean, timestamp: Int,
+                           alreadyPrepared: Boolean = false): Boolean {
         val start = if (BuildConfig.DEBUG) System.nanoTime() else 0L
-        val ready = up || preparePinyinLiteral(key)
+        val ready = up || alreadyPrepared || preparePinyinLiteral(key)
         val prepared = if (BuildConfig.DEBUG) System.nanoTime() else 0L
         if (ready) sendKeyToFcitxString(key, states.toInt(), code, up, timestamp)
         if (BuildConfig.DEBUG) {
@@ -98,6 +125,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             NineKeyPerf.recordMicros("engine.prepare", (prepared - start) / 1000)
             NineKeyPerf.recordMicros("engine.native", (done - prepared) / 1000)
         }
+        return ready
     }
 
     private fun preparePinyinLiteral(key: String): Boolean {
@@ -555,6 +583,11 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
 
     private val dispatcher = FcitxDispatcher(object : FcitxDispatcher.FcitxController {
         override fun nativeStartup() {
+            val started = android.os.SystemClock.elapsedRealtime()
+            fun mark(phase: String) {
+                Timber.i("Startup engine phase=%s elapsedMs=%d", phase,
+                    android.os.SystemClock.elapsedRealtime() - started)
+            }
             // Recover only proven old bytes before DataManager.sync()/JNI.
             // Keep the engine in STARTING for every recheck; the coordinator
             // retains journal/snapshots when any verification step fails.
@@ -597,7 +630,9 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                     cause
                 )
             }
+            mark("recovery")
             DataManager.sync()
+            mark("assets")
             runCatching {
                 org.fcitx.fcitx5.android.data.pinyin.PinyinDictManager.retireExternalDailyCopy()
             }.onFailure { Timber.w(it, "Could not retire historical daily dictionary copy") }
@@ -649,6 +684,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                 check(configureC2Storage(org.fcitx.fcitx5.android.data.learning.NativeLearningStorage.directory(this).absolutePath)) {
                     "本地学习存储无法安全打开，未启动输入引擎"
                 }
+                mark("dictionaries")
                 startupFcitx(
                     locale,
                     dataDir,
@@ -720,6 +756,13 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
     private fun handleFcitxEvent(event: FcitxEvent<*>) {
         when (event) {
             is FcitxEvent.ReadyEvent -> {
+                val nativeReady = android.os.SystemClock.elapsedRealtime()
+                var optionStarted = nativeReady
+                fun optionDone(phase: String) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    Timber.i("Startup engine option=%s elapsedMs=%d", phase, now - optionStarted)
+                    optionStarted = now
+                }
                 // Native configuration is now available. Persist only the requested
                 // editor-hint change; retain every other English/user setting.
                 runCatching {
@@ -735,8 +778,11 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                         }
                     }
                 }.onFailure { Timber.w("Requested English defaults will retry on next engine start") }
+                optionDone("english")
                 CorrectionPolicy.prefs(context).registerOnSharedPreferenceChangeListener(correctionChanges)
-                syncCorrections()
+                optionDone("preferences")
+                syncCorrections(::optionDone)
+                Timber.i("Startup engine applyOptions elapsedMs=%d", android.os.SystemClock.elapsedRealtime() - nativeReady)
                 lifecycleRegistry.postEvent(FcitxLifecycle.Event.ON_READY)
             }
             is FcitxEvent.IMChangeEvent -> inputMethodEntryCached = event.data
@@ -766,14 +812,26 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
         }
     }
 
-    private fun syncCorrections() {
+    private fun syncCorrections(measure: ((String) -> Unit)? = null) {
         runCatching {
             val cfg = getFcitxInputMethodConfig("pinyin")?.findByName("cfg")
+            measure?.invoke("read-pinyin")
             if (cfg?.findByName("Fuzzy") != null) {
-                if (CorrectionPolicy.configure(context,cfg)) setFcitxInputMethodConfig("pinyin",cfg)
+                val changed = CorrectionPolicy.configure(context, cfg)
+                measure?.invoke("compare-pinyin")
+                if (changed) {
+                    setFcitxInputMethodConfig("pinyin", cfg)
+                    measure?.invoke("write-pinyin")
+                }
             } else {
                 val addon = getFcitxAddonConfig("pinyin")?.findByName("cfg") ?: return
-                if (CorrectionPolicy.configure(context,addon)) setFcitxAddonConfig("pinyin",addon)
+                measure?.invoke("read-addon")
+                val changed = CorrectionPolicy.configure(context, addon)
+                measure?.invoke("compare-addon")
+                if (changed) {
+                    setFcitxAddonConfig("pinyin", addon)
+                    measure?.invoke("write-addon")
+                }
             }
         }.onFailure { Timber.w("Pinyin options unavailable until engine restart") }
     }

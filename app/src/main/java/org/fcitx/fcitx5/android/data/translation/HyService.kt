@@ -67,6 +67,7 @@ internal class HyService : Service() {
             val reply = msg.replyTo
             val prompt = msg.data.getString(TEXT).orEmpty()
             val request = msg.arg1
+            val stream = msg.arg2 != FINAL_ONLY
             worker.execute {
                 if (epoch.get() != id) return@execute
                 val result = Message.obtain(null, ERROR, request, 0)
@@ -77,7 +78,7 @@ internal class HyService : Service() {
                     val output = assets.openFd(ASSET).use { asset ->
                         if (asset.length != SIZE) throw java.io.IOException("Unexpected model length")
                         HyNative.translate(asset.parcelFileDescriptor.fd, asset.startOffset, prompt, { epoch.get() == id }) { prefix ->
-                            if (epoch.get() == id) {
+                            if (stream && epoch.get() == id) {
                                 val partial = Message.obtain(null, PARTIAL, request, 0)
                                 partial.data = Bundle().apply { putString(TEXT, prefix) }
                                 runCatching { reply.send(partial) }
@@ -168,6 +169,7 @@ internal class HyService : Service() {
         const val EVICT_IDLE = 8
         const val PREPARE = 9
         const val PARTIAL = 7
+        const val FINAL_ONLY = 1 // RUN arg2
         const val TEXT = "text"
         private const val ASSET = "translation/Hy-MT2-1.8B-1.25Bit.gguf"
         const val SIZE = 398068896L

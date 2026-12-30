@@ -57,7 +57,6 @@ import org.fcitx.fcitx5.android.data.theme.CharacterScenePolicy
 import org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes
 import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
 import org.fcitx.fcitx5.android.core.runtime.ModelResidency
-import org.fcitx.fcitx5.android.data.translation.HyRewrite
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.theme
@@ -627,6 +626,29 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
 
     private var dismissChoices: (() -> Unit)? = null
 
+    /** A finished recorder can still be draining the capture thread. Transfer
+     * ownership before starting the smaller translation model on tight devices.
+     * Keep the live editor span and both immediately selectable choices intact. */
+    private fun releaseForTranslation(ready: () -> Unit) {
+        val used = model
+        if (used == null || !VoiceMemoryGuard.conserve(VoiceMemoryGuard.headroom(service))) {
+            ready()
+            return
+        }
+        val recorder = speech
+        val owner = punctuationToken
+        model = null
+        warmToken = null
+        speech = null
+        punctuationToken = null
+        fun release() = Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, Runnable {
+            runCatching { used.release() }
+            if (owner != null) runCatching { VoicePunctuation.release(owner) }
+            toolHandler.post { ready() }
+        })
+        if (recorder == null) release() else recorder.shutdown(::release)
+    }
+
     private fun reviewOrInsert(original: String, revised: String, prefix: String) {
         val source = displayTranscript(original)
         val suggestion = displayTranscript(revised)
@@ -672,19 +694,26 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
             if (inline) windows.onAdditionalHeightChanged?.invoke()
         }
         translator?.let { client ->
-            panel.retry = {
-                panel.pending()
-                client.start(tail) { value ->
-                    if (token == generation && current() && finalizing && panel.parent === parent) {
+            fun visible() = token == generation && current() && finalizing && panel.parent === parent
+            fun translate() {
+                client.start(tail, preview = { partial ->
+                    if (visible()) panel.preview(displayTranscript(prefix + partial))
+                }) { value ->
+                    if (visible()) {
                         roundTrip = value?.let { prefix + it }
-                        if (value != null && HyRewrite.checked(tail, value) != value) {
+                        if (value != null && SpokenChinese.needsReview(tail, value)) {
                             panel.flagMeaningChange()
                         }
                         panel.finish(roundTrip?.let(::displayTranscript))
                     }
                 }
             }
-            panel.retry?.invoke()
+            panel.retry = {
+                panel.pending()
+                translate()
+            }
+            panel.pending()
+            releaseForTranslation { if (visible()) translate() }
         }
         if (inline) windows.onAdditionalHeightChanged?.invoke()
     }
@@ -1150,23 +1179,37 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     } else {
                         val baseline = completed
                         val displayed = transcript.text.toString()
-                        val local = runCatching {
-                            SpeechEditor.draft(originalTail, VoiceQualityPreferences.autoPunctuation(context))
-                        }.getOrDefault(originalTail)
-                        SpeechEditor.review(service.lifecycleScope, context.applicationContext, local) { revised ->
-                            if (!valid() || recording || !finalizing || completed != baseline ||
-                                transcript.text.toString() != displayed) return@review
-                            if (revised == originalTail) {
-                                insertTranscript()
-                                return@review
+                        val prefix = untouched.dropLast(originalTail.length)
+                        val punctuation = VoiceQualityPreferences.autoPunctuation(context)
+                        fun stillEditing() = valid() && !recording && finalizing &&
+                            completed == baseline && transcript.text.toString() == displayed
+                        service.lifecycleScope.launch {
+                            val local = withContext(Dispatchers.Default) {
+                                runCatching { SpeechEditor.draft(originalTail, punctuation) }
+                                    .getOrDefault(originalTail)
                             }
-                            val suggestion = runCatching {
+                            if (!stillEditing()) return@launch
+                            SpeechEditor.review(service.lifecycleScope, context.applicationContext, local) { revised ->
+                                if (!stillEditing()) return@review
+                                if (revised == originalTail) {
+                                    insertTranscript()
+                                    return@review
+                                }
+                                val suggestion = runCatching {
                                     val formatted = if ('\n' in revised) {
                                         VoiceHotwordNormalizer.normalize(revised, hotwords)
                                     } else VoiceFinalText.punctuate(context, language, revised, hotwords)
-                                    untouched.dropLast(originalTail.length) + formatted
-                            }.getOrDefault(baseline)
-                            reviewOrInsert(baseline, suggestion, untouched.dropLast(originalTail.length))
+                                    prefix + formatted
+                                }.getOrDefault(baseline)
+                                try {
+                                    reviewOrInsert(baseline, suggestion, prefix)
+                                } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
+                                    recordVoiceFailure("review", e)
+                                    releaseOutput()
+                                    showVoiceRecovery(canRetry = true, canCopy = transcript.text.isNotBlank())
+                                }
+                            }
                         }
                     }
                   } catch (t: Throwable) {

@@ -4,6 +4,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FullSpellingOrderTest {
+    @Test fun exactPairsRetainTheirTicketsAheadOfFuzzyHeads() {
+        val words = arrayOf("心曲", "星期五", "兴趣", "性趣", "星区")
+        val ids = intArrayOf(-115002, 3, 17, -115020, 8)
+        fun rank(reading: String?, pin: String = "") =
+            FullSpellingOrder.finish("xingqu", words, ids, emptyList(), listOf("兴趣", "性趣"),
+                { word, _ -> word == pin }, { reading })
+        val page = rank("xinqu")
+        assertArrayEquals(arrayOf("兴趣", "心曲", "星期五", "性趣", "星区"), page.words)
+        assertArrayEquals(intArrayOf(17, -115002, 3, -115020, 8), page.ids)
+        assertTrue(page.deferred.isEmpty())
+        for (pin in words.take(3)) assertSame(words, rank("xinqu", pin).words)
+        for (reading in listOf("xingqu", null, "xing")) assertSame(words, rank(reading).words)
+        ids[0] = LEARNED_INDEX_BASE
+        assertSame(words, rank("xinqu").words)
+    }
+
+    @Test fun exactPairsAreNotSpecificToOneEndingOrOneLayoutTicket() {
+        for ((code, word, competing) in listOf(
+            Triple("shijian", "时间", "sijian"), Triple("yinyue", "音乐", "yingyue"),
+            Triple("liangcha", "凉茶", "liancha")
+        )) {
+            val page = FullSpellingOrder.finish(code, arrayOf("其它", word), intArrayOf(24, -115021),
+                emptyList(), listOf(word), { _, _ -> false }, { competing })
+            assertEquals(word, page.words.first())
+            assertEquals(-115021, page.ids.first())
+        }
+    }
+
     @Test fun doublePinyinSuppressesCommittedTextAfterNormalizationWithoutResurrectingVariants() {
         val (text, ids) = DoublePinyinStrip.nativeChoices(
             arrayOf("學", "学", "去", "去", "看"), intArrayOf(10, 20, -7, 5, 9000), "學"

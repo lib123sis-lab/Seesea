@@ -5,6 +5,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SpeechEditRegressionTest {
+    @Test fun retainAmbiguousSignAndImpossibleDateOrClockCorrections() {
+        for (text in listOf(
+            "项目费用为-3元不对是4元", "气温是−5度不对是6度", "这个值是负 5米不对是6米",
+            "开会时间是3月16号不对是4月31号", "开会时间是5月4日不对是6月32日",
+            "开会定在10:30不对是25:90", "会议改到10:30不对是12:75",
+            "开会改到十点不对是二十五点", "活动改到五月一日不对是二月三十日",
+            "会议定在上午十点，不对，会议定在下午四点八十分"
+        )) {
+            assertEquals(text, text, SpeechEditor.local(text))
+            assertEquals(text, text, SpeechEditor.draft(text, true))
+        }
+        for ((a,b) in listOf(
+            "开会时间是10:30不对是12:50" to "开会时间是12:50",
+            "开会改到十点不对是十一点" to "开会改到十一点",
+            "活动改到五月一日不对是二月二十九日" to "活动改到二月二十九日",
+            "活动改到五月一日上午九点不对是六月二日上午十点零五分" to "活动改到六月二日上午十点零五分"
+        )) assertEquals(a, b, SpeechEditor.draft(a, true))
+    }
+
+    @Test fun preserveVerbatimRequestsAndDoNotAddACommaAfterTheLastWord() {
+        for (text in listOf("请原样转发，我这边目前没有办法参加。", "请原样输入，麻烦您抽个空核对时间。",
+            "客户说我这边目前没有办法参加。", "会议推迟是由于天气的原因。"))
+            assertEquals(text, text, SpeechEditor.draft(text, true))
+        assertEquals("由于天气，我们决定延期。", SpeechEditor.draft("由于天气的原因，我们决定延期。", true))
+    }
+    @Test fun formalDraftKeepsUncertaintyAndNumbers() {
+        assertEquals("请您抽空核对12月3日的金额。", SpokenChinese.suggest("麻烦您抽个空核对12月3日的金额。", true))
+        assertEquals("我会提前通知您。", SpokenChinese.suggest("我到时候会提前跟您说一声。", true))
+        assertEquals("我认为，可能还需要3天。", SpokenChinese.suggest("我觉得吧，可能还需要3天。", true))
+        assertEquals("我不会提前跟您说一声。", SpokenChinese.suggest("我不会提前跟您说一声。", true))
+    }
+
     @Test fun choiceAndPunctuation() {
         assertEquals(false, SpeechEditor.needsChoice("今天出发", "今天，出发。"))
         assertEquals(false, SpeechEditor.needsChoice("原话", ""))
@@ -62,6 +94,32 @@ class SpeechEditRegressionTest {
         assertEquals("我已经完成了它。", SpokenChinese.backTranslation("我已经完成了它。", "我已经完成了它。"))
         assertEquals("我建议我们先核对数据。", SpeechEditor.draft("我的建议就是我们先核对数据。", true))
         assertEquals("我正在核对金额。", SpeechEditor.draft("我这边目前正在核对金额。", true))
+    }
+
+    @Test fun formalizeRequestsAndCompoundUpdates() {
+        for ((source, expected) in listOf(
+            "我想跟大家简单汇报一下目前的项目进展，第一阶段已经完成。" to "大家，项目进展如下：第一阶段已经完成。",
+            "我这边刚刚把这份合同核对完了，然后我会发给你一下。" to "我刚完成这份合同的核对。我会发给你。",
+            "我这边目前没有办法参加，麻烦您再确认一下明天的时间。" to "我目前无法参加，请您再确认明天的时间。",
+            "我想麻烦您抽个空确认一下时间。" to "请您抽空确认一下时间。",
+            "我们会尽快给您一个答复，如果有什么问题的话，可以随时跟我联系。" to "我们会尽快回复您，如有问题，可以随时联系我。",
+            "我需要再跟您核实一下会议地点。" to "我需要再向您核实会议地点。",
+            "我想向您了解一下，周一上午9点是否有车。" to "请问，周一上午9点是否有车？"
+        )) assertEquals(source, expected, SpeechEditor.draft(source, true))
+        for (raw in listOf("他说我这边目前没有办法参加。", "请原文转发我想跟您了解一下。",
+            "我没有答应提前通知他。", "请不要修改3.5公里和35公里。", "保留原话，我刚刚把合同核对完了。"))
+            assertEquals(raw, raw, SpeechEditor.draft(raw, true))
+    }
+
+    @Test fun smoothLiteralTranslationOnlyWithSourceEvidence() {
+        assertEquals("您能否帮我核对时间？", SpokenChinese.backTranslation("您能否帮我核对时间？", "您是否可以帮我核对时间吗？"))
+        assertEquals("我会提前通知您。", SpokenChinese.backTranslation("我会提前通知您。", "我会提前让您知道。"))
+        for ((source, translation) in listOf(
+            "我会提前通知您。" to "我不会提前让您知道。",
+            "我会提前通知您。" to "我们会提前让您知道。",
+            "您能否帮我核对时间？" to "您是否可以帮我更改时间吗？",
+            "您能否确认3月10日的费用？" to "您是否能够确认3月11日的费用吗？"
+        )) assertEquals(translation, SpokenChinese.backTranslation(source, translation))
     }
 
     @Test fun retainIntent() {

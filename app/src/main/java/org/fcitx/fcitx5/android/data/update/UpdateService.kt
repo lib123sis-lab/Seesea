@@ -102,6 +102,10 @@ internal class UpdateService : Service() {
         }
     }
 
+    // Resume files may be sparse even when length() reports the entire asset.
+    private fun allocatedBytes(file: File) =
+        runCatching { android.system.Os.stat(file.path).st_blocks * 512L }.getOrDefault(0L)
+
     private suspend fun download(update: AndroidRelease.Update): File {
         val dir = File(cacheDir, "updates").apply { mkdirs() }
         val full = update.asset
@@ -118,7 +122,7 @@ internal class UpdateService : Service() {
         val plan = UpdatePlan.lookup(full)
         val routes = plan?.routes.orEmpty()
         val deltas = plan?.deltas.orEmpty().filter { it.baseSize == source.length() }
-        if (deltas.isNotEmpty()) {
+        if (deltas.isNotEmpty() && dir.usableSpace >= full.size) {
             val oldHash = try {
                 UpdatePlan.fileHash(source)
             } catch (_: java.io.IOException) {
@@ -127,7 +131,7 @@ internal class UpdateService : Service() {
                 null
             }
             val delta = deltas.firstOrNull { it.base == oldHash }
-            if (delta != null && dir.usableSpace > full.size + delta.size) {
+            if (delta != null) {
                 val patch = File(dir, delta.sha + ".part")
                 val result = File(dir, full.sha256 + ".rebuild")
                 try {
@@ -135,9 +139,14 @@ internal class UpdateService : Service() {
                     var saved = code?.let { runCatching { UpdateDownloads.find(this, it, delta.sha) }.getOrNull() }
                     currentCoroutineContext().ensureActive()
                     if (saved == null) {
+                        if (!UpdateSpace.canRebuild(dir.usableSpace, full.size, delta.size, allocatedBytes(patch))) {
+                            throw ApkTransfer.StorageFailure()
+                        }
                         receive(delta.asset(full), patch, routes, delta.hashes)
                         // A read-only or full public volume must not force another 1+ GiB download.
-                        saved = code?.let { runCatching { UpdateDownloads.publish(this, it, delta.sha, patch) }.getOrNull() }
+                        if (UpdateSpace.canRebuild(dir.usableSpace, full.size, delta.size, 0)) {
+                            saved = code?.let { runCatching { UpdateDownloads.publish(this, it, delta.sha, patch) }.getOrNull() }
+                        }
                         currentCoroutineContext().ensureActive()
                     }
                     report(getString(R.string.update_rebuilding))
@@ -164,8 +173,7 @@ internal class UpdateService : Service() {
             }
         }
         val temp = File(dir, full.sha256 + ".part")
-        // RandomAccessFile.setLength can create a sparse file. Its length isn't allocated space.
-        val allocated = runCatching { android.system.Os.stat(temp.path).st_blocks * 512L }.getOrDefault(0L)
+        val allocated = allocatedBytes(temp)
         if (dir.usableSpace < full.size - allocated.coerceIn(0L, full.size)) throw ApkTransfer.StorageFailure()
         receive(full, temp, routes, plan?.hashes.orEmpty())
         currentCoroutineContext().ensureActive()

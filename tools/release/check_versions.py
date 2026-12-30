@@ -29,7 +29,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-DEFAULT_REPO = "lib123sis-lab/fcitx5-android-private"
+DEFAULT_REPO = "lib123sis-lab/Seesea"
 TAG_RE = re.compile(r"v(\d+\.\d+\.\d+)-(\d+)")
 APK_RE = re.compile(r"([A-Za-z0-9_.-]+\.apk)")
 SIZE_RE = re.compile(r"(\d{1,3}(?:,\d{3}){2,})\s*B")

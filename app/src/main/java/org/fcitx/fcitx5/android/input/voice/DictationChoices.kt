@@ -43,14 +43,21 @@ internal class DictationChoices(
         if (selectedOnce) return
         if (bar.childCount == 2) addOption(2, "")
         failed = false
+        (rows.getChildAt(4) as TextView).setText(labels[2])
         thirdButton.setText(labels[2])
         thirdBody.setText(R.string.voice_roundtrip_pending)
         thirdButton.isEnabled = false
         paintAgain?.invoke()
     }
 
+    /** An incomplete translation can be read, but never committed. */
+    fun preview(prefix: String) {
+        if (selectedOnce || bar.childCount != 3 || thirdButton.isEnabled) return
+        thirdBody.text = prefix + "…"
+    }
+
     fun finish(value: String?) {
-        if (selectedOnce || bar.childCount != 3) return
+        if (selectedOnce || bar.childCount != 3 || thirdButton.isEnabled) return
         // Repetition is a valid translation. Keep all three slots stable until selection.
         failed = value.isNullOrBlank()
         thirdBody.text = if (failed) context.getString(R.string.voice_roundtrip_failure) else value

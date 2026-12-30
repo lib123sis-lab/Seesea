@@ -27,4 +27,27 @@ class EditorDeletionTest {
         assertEquals(5, EditorDeletion.Span.WORD.count("hello world"))
         assertEquals(4, EditorDeletion.Span.SENTENCE.count("第一句。再见了。"))
     }
+
+    @Test fun legacyEditorCountsUtf16OnBothSidesOfTheCursor() {
+        assertEquals(2, LegacyCursorDeletion.units("A👌", 1, before = true))
+        assertEquals(2, LegacyCursorDeletion.units("𠮷B", 1, before = false))
+        assertEquals(3, LegacyCursorDeletion.units("中👌文", 2, before = true))
+        assertEquals(3, LegacyCursorDeletion.units("中👌文", 2, before = false))
+        assertEquals(4, LegacyCursorDeletion.units("𠮷👌", 2, before = true))
+        assertEquals(1, LegacyCursorDeletion.units("中", 1, before = true))
+        assertEquals(0, LegacyCursorDeletion.units(null, 0, before = false))
+    }
+
+    @Test fun legacyEditorRejectsMissingOrTruncatedContext() {
+        assertEquals(null, LegacyCursorDeletion.units(null, 1, before = true))
+        assertEquals(null, LegacyCursorDeletion.units("", 1, before = true))
+        assertEquals(null, LegacyCursorDeletion.units("中", 2, before = true))
+        assertEquals(null, LegacyCursorDeletion.units("\uDE00", 1, before = true))
+        assertEquals(null, LegacyCursorDeletion.units("a\uD83D", 1, before = true))
+        assertEquals(null, LegacyCursorDeletion.units("\uD83D", 1, before = false))
+        assertEquals(null, LegacyCursorDeletion.units("\uDE00a", 1, before = false))
+        // A truncated pair outside the requested region does not invalidate a valid edit.
+        assertEquals(1, LegacyCursorDeletion.units("\uDE00a", 1, before = true))
+        assertEquals(1, LegacyCursorDeletion.units("a\uD83D", 1, before = false))
+    }
 }

@@ -15,6 +15,7 @@ import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.dependency.context
+import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.input.dependency.inputView
 import org.mechdancer.dependency.Dependent
@@ -44,6 +45,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     ManagedHandler by managedHandler() {
 
     private val context by manager.context()
+    private val service by manager.inputMethodService()
     private val theme by manager.theme()
 
     val ui by lazy {
@@ -59,11 +61,15 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     }
 
     private var hasComposition = false
-    private var pinyinEngine = true
+    private var engineName = ""
+    private val pinyinEngine get() = PendingSpelling.acceptsKeys(engineName, inputView.fullPinyinActive)
 
     override fun onImeUpdate(ime: org.fcitx.fcitx5.android.core.InputMethodEntry) {
-        clearPendingKeys()
-        pinyinEngine = ime.uniqueName == "pinyin" || ime.uniqueName == "shuangpin"
+        // The first engine announcement can arrive several seconds after
+        // the first key. A confirmed change of layout must still clear it.
+        if (ime.uniqueName.isEmpty() && engineName.isEmpty()) return
+        if (ime.uniqueName != "pinyin" || !pinyinEngine || !service.waitingForSpelling()) clearPendingKeys()
+        engineName = ime.uniqueName
     }
     private var panel = FcitxEvent.InputPanelEvent.Data()
     private var client = org.fcitx.fcitx5.android.core.FormattedText.Empty
@@ -112,30 +118,53 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     internal var onPreviewVisibilityChanged: (() -> Unit)? = null
     private var pendingKeys = ""
     private var erasedFrom = ""
-    internal val awaitingTypedKeys: Boolean get() = pendingKeys.isNotEmpty()
+    private var deletingLast = false
+    internal val awaitingTypedKeys: Boolean get() = pendingKeys.isNotEmpty() || deletingLast
     internal val pendingSpelling: String get() = pendingKeys
+    internal fun pendingSelectionCode() = PendingSpelling.selectionCode(
+        pendingKeys, deletingLast, nativeCompositionForCursor, panel.preedit.cursor
+    )
     private var onPreviewTimeout: (() -> Unit)? = null
-    private var acknowledged = 0
-    private val expireKeys = Runnable {
+    private val progress = PendingSpelling.Progress()
+    private val eraseEchoes = PendingSpelling.EraseEchoes()
+    private var previewDeadline = 0L
+    private val expireKeys = object : Runnable {
+        override fun run() {
+            if (awaitingTypedKeys && ui.root.isAttachedToWindow && service.isInputViewShown &&
+                android.os.SystemClock.uptimeMillis() < previewDeadline && service.waitingForSpelling()) {
+                ui.root.postDelayed(this, 250L)
+                return
+            }
+            expirePreview()
+        }
+    }
+
+    private fun expirePreview() {
         val refresh = onPreviewTimeout
         clearPendingKeys()
         if (panel.preedit.toString().isNotEmpty()) updatePanel()
         refresh?.invoke()
     }
 
-    internal fun awaitingSuffix(native: String) = PendingSpelling.behind(pendingKeys, native, erasedFrom)
+    internal fun awaitingSuffix(native: String) =
+        PendingSpelling.behind(pendingKeys, native, erasedFrom) ||
+            PendingSpelling.awaitingDeletion(deletingLast, native, erasedFrom) ||
+            (awaitingTypedKeys && eraseEchoes.stale(native, pendingKeys) && service.waitingForSpelling())
 
     private fun armPreviewTimeout() {
         ui.root.removeCallbacks(expireKeys)
-        // Bound the fallback by idle time, not by the duration of a cold engine startup.
+        // Retain a real queued preview across startup, with a hard stop if the engine fails.
+        previewDeadline = android.os.SystemClock.uptimeMillis() + 8_000L
         ui.root.postDelayed(expireKeys, if (pendingKeys.length < 5) 750L else 1800L)
     }
 
     internal fun clearPendingKeys() {
-        if (pendingKeys.isEmpty()) return
+        if (!awaitingTypedKeys) return
+        deletingLast = false
         pendingKeys = ""
         erasedFrom = ""
-        acknowledged = 0
+        eraseEchoes.clear()
+        progress.reset()
         onPreviewTimeout = null
         ui.root.removeCallbacks(expireKeys)
         if (!hasComposition) hide(PreeditLifecycle.currentGeneration)
@@ -143,18 +172,28 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     }
 
     internal fun previewBackspace(refresh: () -> Unit) {
-        // Only edit a preview that already owns the caret. The engine handles
-        // the last character, selections, partial commits and ordinary deletes.
-        if (pendingKeys.length < 2 || !pinyinEngine || NineKeyLocalCandidates.preview() != null ||
+        if (!pinyinEngine || renderedFromLocal || NineKeyLocalCandidates.preview() != null ||
             !ui.root.isAttachedToWindow) {
             clearPendingKeys()
             return
         }
-        erasedFrom = PendingSpelling.erasedSource(pendingKeys, erasedFrom)
+        if (!awaitingTypedKeys) {
+            pendingKeys = PendingSpelling.seed(nativeCompositionForCursor, panel.preedit.cursor) ?: return
+        }
+        // Another delete beyond the composition still goes to the editor, never seed it twice.
+        if (pendingKeys.isEmpty()) return
+        val source = PendingSpelling.erasedSource(pendingKeys, erasedFrom)
+        eraseEchoes.replace(erasedFrom, source)
+        progress.onErase(erasedFrom, source, pendingKeys.length - 1)
+        erasedFrom = source
         pendingKeys = pendingKeys.dropLast(1)
-        acknowledged = minOf(acknowledged, pendingKeys.length)
+        deletingLast = pendingKeys.isEmpty()
         onPreviewTimeout = refresh
-        ui.updateLocal(pendingKeys)
+        if (pendingKeys.isEmpty()) {
+            hide(PreeditLifecycle.currentGeneration)
+            onPreviewVisibilityChanged?.invoke()
+            refresh()
+        } else ui.updateLocal(pendingKeys)
         armPreviewTimeout()
     }
 
@@ -166,17 +205,16 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         }
         // Continue an in-flight burst even after the engine acknowledged its first keys.
         // Never speculate across a caret edit, an apostrophe or selected Han characters.
-        if (pendingKeys.isEmpty() && hasComposition) {
-            val raw = nativeCompositionForCursor ?: return
-            if (panel.preedit.cursor in 0 until raw.length || raw.any { it !in 'a'..'z' && it != ' ' }) return
-            pendingKeys = raw.replace(" ", "")
-            acknowledged = pendingKeys.length
+        if (!awaitingTypedKeys && hasComposition) {
+            pendingKeys = PendingSpelling.seed(nativeCompositionForCursor, panel.preedit.cursor) ?: return
+            progress.reset(pendingKeys.length)
         }
         if (pendingKeys.length >= 48) {
             clearPendingKeys()
             return
         }
         onPreviewTimeout = refresh
+        deletingLast = false
         pendingKeys += key
         if (pendingKeys.length == 1) onPreviewVisibilityChanged?.invoke()
         ui.updateLocal(pendingKeys)
@@ -185,13 +223,10 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     }
 
     private fun updatePanel() {
-        if (pendingKeys.isNotEmpty() && NineKeyLocalCandidates.preview() == null) {
+        if (awaitingTypedKeys && NineKeyLocalCandidates.preview() == null) {
             val native = panel.preedit.toString().replace(" ", "").replace("'", "")
             if (awaitingSuffix(native)) {
-                if (native.length > acknowledged) {
-                    acknowledged = native.length
-                    armPreviewTimeout()
-                }
+                if (progress.advanced(native, erasedFrom, pendingKeys)) armPreviewTimeout()
                 return
             }
         }
@@ -373,6 +408,8 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     override fun onPreeditEmptyStateUpdate(empty: Boolean) {
         // A new composition becomes visible when its text arrives, never from the cached panel.
         if (empty) {
+            // The empty echo between a delete burst and a new spelling is not a commit.
+            if (pendingKeys.isNotEmpty() && (erasedFrom.isNotEmpty() || service.waitingForSpelling())) return
             clearPendingKeys()
             hide(PreeditLifecycle.currentGeneration)
         }

@@ -140,6 +140,9 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
             R.string.i18n_license_tegaki_note,
             "https://deb.debian.org/debian/pool/main/t/tegaki-zinnia-simplified-chinese/"
         ),
+        Entry(R.string.i18n_license_wiki_title, R.string.i18n_license_wiki_summary,
+            "licenses/Wikimedia-pinyin.txt", R.string.i18n_license_wiki_summary,
+            "https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/tag/0.3.0"),
         Entry(
             R.string.i18n_license_pinyin_title,
             R.string.i18n_license_pinyin_summary,

@@ -6,10 +6,17 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from update_plan import build, verify_patch
+from update_plan import build, verify_patch, fits_plan
 
 
 class ReplayTest(unittest.TestCase):
+    def test_old_client_limits(self):
+        info = dict(hashes=['0' * 64] * 2048, deltas=[])
+        self.assertFalse(fits_plan(info, dict(hashes=['1' * 64] * 1900)))
+        self.assertTrue(fits_plan(info, dict(hashes=['1' * 64] * 100)))
+        info['deltas'] = [{}] * 8
+        self.assertFalse(fits_plan(info, {}))
+
     def test_rebuild_and_fallback(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -21,7 +28,7 @@ class ReplayTest(unittest.TestCase):
                     z.writestr("assets/model", asset)
                     z.writestr("classes.dex", apk.name)
             output = root / "plan"
-            build(new, [old, other, new], output, [])
+            build(new, [old, other, old, new], output, [])
             plan = json.loads(next(output.glob("*.json")).read_bytes())
             self.assertEqual(len(plan["deltas"]), 1)
             delta = next(output.glob("*.delta"))

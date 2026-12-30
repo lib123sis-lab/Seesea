@@ -294,6 +294,7 @@
     <!-- 三.1: typed candidate chips (abbrev / spell / format / emoji / contact) -->
     <string name="candidate_type_abbrev">Abbreviation</string>
     <string name="candidate_type_spell">Spelling suggestion</string>
+    <string name="candidate_spell_confidence">Confidence %1$d%%</string>
     <string name="candidate_type_emoji">Emoji</string>
     <string name="candidate_type_contact">Contact</string>
     <string name="candidate_type_email">Email</string>

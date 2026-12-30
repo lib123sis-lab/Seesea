@@ -637,6 +637,27 @@ internal class CommonReadings private constructor(private val scores: Map<String
         return words.toMutableList().apply { remove(winner); add(0, winner) }
     }
 
+    // While a key batch is pending, only a complete, unambiguous city question
+    // can reuse the normal question rule. Never trigger the correction search,
+    // word-to-reading index rebuild or asset loading on this preview path.
+    internal fun provisionalQuestion(
+        code: String, table: NineKeyFull?, hidden: (String) -> Boolean
+    ): String? {
+        if (table == null || code.length !in 10..24 || code.any { it !in 'a'..'z' }) return null
+        val (start, subject) = questionStart(code) ?: return null
+        if (code.length < start.length + 5 || code in full || code in short || code in preferred ||
+            table.spelledWords(code, 1).isNotEmpty()) return null
+        val body = code.substring(start.length, code.length - 2)
+        val city = table.spelledWords(body, 2).singleOrNull() ?: return null
+        if (city.length !in 2..6 || city.any { it !in '㐀'..'鿿' } ||
+            table.spelledWords(body + "shi", 2).singleOrNull() != city + "市" ||
+            full[body]?.any { it.word != city } == true || hidden(city)) return null
+        val place = org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.knownPlace(body)
+        if (place != null && place != city) return null
+        if (mixedWords(code, false, {}, { _, _ -> }).isNotEmpty()) return null
+        return subject + city + "吗"
+    }
+
     fun exactWords(code: String): List<String> = full[code]?.map { it.word }?.distinct().orEmpty()
     fun readingOf(word: String, code: String): String? =
         full[code]?.firstOrNull { it.word == word }?.reading
@@ -1037,9 +1058,11 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 if (parts.size < offset + 2) continue
                 val word = parts[offset]
                 add(word, parts[offset + 1], priority)
-                if (parts.getOrNull(offset + 2) in nameCategories) namedEntities.add(word)
-                if (word.length == 2 && parts.getOrNull(offset + 2)?.split(',')?.any { it in pairCategories } == true) verifiedPairs.add(word)
-                if (word.isNotEmpty() && parts.getOrNull(offset + 2)?.split(',')?.contains("日常交流") == true) {
+                val category = parts.getOrNull(offset + 2)
+                if (category in nameCategories) namedEntities.add(word)
+                val categories = category?.split(',').orEmpty()
+                if (word.length == 2 && categories.any { it in pairCategories }) verifiedPairs.add(word)
+                if (word.isNotEmpty() && "日常交流" in categories) {
                     val head = word.take(1)
                     conversationStarts[head] = (conversationStarts[head] ?: 0) + 1
                 }

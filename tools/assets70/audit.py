@@ -22,6 +22,15 @@ PINS = {
     "voice/qwen3-asr/tokenizer/tokenizer_config.json": "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c",
 }
 REQUIRED = {
+    "licenses/Wikimedia-pinyin.txt", "release-notes.txt",
+    "handwriting/youmo/char_image.ort",
+    "handwriting/youmo/char_path.ort",
+    "handwriting/youmo/chars.txt",
+    "handwriting/youmo/LICENSE-scikit-image.txt",
+    "handwriting/youmo/manifest.txt",
+    "handwriting/youmo/prior.data",
+    "voice/edit/system.txt",
+    "voice/edit/voice-clean.gguf",
     "licenses/MIT-jieba.txt", "licenses/ranking-sources.txt", "voice/NOTICE.txt",
     "voice/LICENSE-APACHE-2.0.txt", "licenses/MIT-silero-vad.txt",
     "licenses/OFL-Noto-Serif-CJK.txt", "licenses/OFL-LXGW-WenKai.txt", "fonts/SOURCES.txt",

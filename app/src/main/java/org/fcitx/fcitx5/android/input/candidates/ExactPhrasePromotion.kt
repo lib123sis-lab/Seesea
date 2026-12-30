@@ -19,9 +19,18 @@ internal object ExactPhrasePromotion {
         else -> null
     }
 
-    fun placeAlternative(texts: Array<String>, indices: IntArray, word: String): Pair<Array<String>, IntArray> {
-        if (texts.isEmpty() || texts.size != indices.size || word in texts.take(3)) return texts to indices
-        val slot = minOf(2, texts.size)
+    fun placeAlternative(
+        texts: Array<String>, indices: IntArray, word: String,
+        protected: (String, Int) -> Boolean = { _, _ -> false }
+    ): Pair<Array<String>, IntArray> {
+        if (texts.isEmpty() || texts.size != indices.size) return texts to indices
+        // Prefer a complete alternative to the leader's repeated one-character prefix.
+        // Leave the leader and any personal, auxiliary or unrelated second choice in place.
+        val prefix = texts.getOrNull(1)
+        val slot = if (prefix != null && prefix.length == 1 && indices[1] >= 0 &&
+            texts.first().length > 1 && texts.first().startsWith(prefix) && word.length > 1 &&
+            !protected(prefix, indices[1])) 1 else minOf(2, texts.size)
+        if ((0..minOf(slot, texts.lastIndex)).any { texts[it] == word }) return texts to indices
         val tail = promote(texts.copyOfRange(slot, texts.size), indices.copyOfRange(slot, indices.size), word, -101_099)
         return (texts.copyOfRange(0, slot) + tail.first) to (indices.copyOfRange(0, slot) + tail.second)
     }

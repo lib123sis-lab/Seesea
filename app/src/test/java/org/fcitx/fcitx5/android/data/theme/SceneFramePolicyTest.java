@@ -53,6 +53,18 @@ public class SceneFramePolicyTest {
         assertEquals(42L, typing.interval(42, 1201));
     }
 
+    @Test public void rapidGlassTypingOnlyYieldsDecorativeFrames() {
+        SceneFramePolicy.TypingBudget budget = new SceneFramePolicy.TypingBudget();
+        for (int n = 0; n < 4; ++n) budget.tap(40L * n);
+        assertEquals(175L, budget.interval(50, 121, true));
+        assertEquals(84L, budget.interval(50, 121, false));
+        assertEquals(0L, budget.interval(0, 121, true));
+        assertEquals(125L, budget.interval(50, 295, true));
+        assertEquals(50L, budget.interval(50, 620, true));
+        budget.reset();
+        assertEquals(50L, budget.interval(50, 125, true));
+    }
+
     @Test public void glassKeepsInputResponsiveWithoutChangingIdlePlayback() {
         SceneFramePolicy.TypingBudget budget = new SceneFramePolicy.TypingBudget();
         budget.tap(0);
@@ -62,6 +74,15 @@ public class SceneFramePolicyTest {
         assertEquals(42L, budget.interval(42, 90, false));
         assertEquals(0L, budget.interval(0, 90, true));
         assertEquals(42L, budget.interval(42, 580, true));
+    }
+
+    @Test public void photoUsesItsOwnClockAfterABurst() {
+        SceneFramePolicy.TypingBudget budget = new SceneFramePolicy.TypingBudget();
+        for (int i = 0; i < 5; i++) budget.tap(50L * i);
+        assertEquals(175L, budget.interval(66, 210, true));
+        assertEquals(84L, budget.interval(66, 210, false));
+        assertEquals(66L, budget.interval(66, 700, true));
+        assertEquals(66L, budget.interval(66, 700, false));
     }
 
     @Test public void reducedMotionWinsEvenUnderLoad() {

@@ -35,13 +35,19 @@ final class SceneFramePolicy {
     static final class TypingBudget {
         private long last;
         private int streak;
+        private int fast;
 
         void tap(long now) {
+            fast = streak > 0 && now >= last && now - last <= 85L ? Math.min(4, fast + 1) : 1;
             streak = now >= last && now - last <= 320L ? Math.min(4, streak + 1) : 1;
             last = now;
         }
 
         long interval(long normal, long now, boolean glass) {
+            // Keep the last frame during the busiest part of a rapid burst.
+            // Resume the ordinary glass budget without slowing taps or key feedback.
+            if (glass && normal > 0 && fast >= 4 && now >= last && now - last < 175L)
+                return Math.max(normal, 175L);
             // Foreground glass keys already animate. Yield decorative frames earlier.
             if (glass && normal > 0 && streak >= 2 && now >= last && now - last < 500L)
                 return Math.max(normal, 125L);
@@ -54,6 +60,7 @@ final class SceneFramePolicy {
         }
 
         void reset() {
+            fast = 0;
             streak = 0;
             last = 0;
         }

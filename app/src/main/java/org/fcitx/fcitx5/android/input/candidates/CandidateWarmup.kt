@@ -5,8 +5,12 @@
 package org.fcitx.fcitx5.android.input.candidates
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.WorkerThread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.data.correction.SpellSuggest
@@ -33,6 +37,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal object CandidateWarmup {
 
     private val started = AtomicBoolean(false)
+    private val engineReady = CompletableDeferred<Long>()
+    private val firstSpelling = FirstSpellingWindow()
+
+    fun onSpellingInput() {
+        firstSpelling.onInput(SystemClock.uptimeMillis())
+    }
+
+    fun onFirstEngineReady() {
+        engineReady.complete(SystemClock.uptimeMillis())
+    }
 
     /**
      * 固定的预热顺序（顺序本身是契约：先做首键必需的小表，再做只有长句/纠错才用的大表）。
@@ -69,7 +83,7 @@ internal object CandidateWarmup {
     fun isStarted(): Boolean = started.get()
 
     @WorkerThread
-    private fun run(context: Context) {
+    private suspend fun run(context: Context) {
         val app = context.applicationContext
         val ledger = WarmupLedger(STAGES)
         warm(ledger, "abbrev-letters") { PinyinAbbrevIndex.install(app) }
@@ -85,11 +99,35 @@ internal object CandidateWarmup {
         warm(ledger, "nine-key-emoji") { NineKeyEmoji.load(app) }
         warm(ledger, "candidate-ranker") { InstalledCandidateRanker.install(app) }
         warm(ledger, "lm-cache") { org.fcitx.fcitx5.android.data.lm.LmCache.install(app) }
+        // Native configuration and the first spelling share a constrained CPU.
+        // Yield before loading secondary dictionaries, without holding any read lock.
+        val ready = withTimeoutOrNull(15_000L) { engineReady.await() }
+        suspend fun yieldToSpelling() {
+            if (ready == null) return
+            while (true) {
+                val pause = firstSpelling.secondaryDelay(ready, SystemClock.uptimeMillis())
+                if (pause == 0L) return
+                delay(pause)
+            }
+        }
+        yieldToSpelling()
         warm(ledger, "english-bigram") { org.fcitx.fcitx5.android.data.lm.EnglishBigram.load(app) }
+        yieldToSpelling()
         warm(ledger, "t9-english") {
             org.fcitx.fcitx5.android.input.candidates.horizontal.T9EnglishSuggestions.load(app)
         }
+        yieldToSpelling()
         warm(ledger, "hotword-pack") { HotwordCandidates.install(app) }
+        // The optional neural reranker can take seconds on a translated ABI. Do
+        // not compete with native dictionary loading. Never wait on the UI or
+        // engine thread, and still finish this worker if startup was cancelled.
+        if (ready != null) {
+            while (true) {
+                val remaining = firstSpelling.remaining(ready, SystemClock.uptimeMillis())
+                if (remaining == 0L) break
+                delay(remaining)
+            }
+        }
         warm(ledger, "neural-lm") {
             if (org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy.canPrewarm)
                 org.fcitx.fcitx5.android.data.lm.NeuralLm.installFromAssets(app)

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.backup
 
+import org.fcitx.fcitx5.android.data.ranking.RankingFeedback
+
 import org.fcitx.fcitx5.android.utils.SafeZipExtractor
 import java.io.Closeable
 import java.io.File
@@ -15,7 +17,7 @@ object BackupExportPreparation {
 
     private val ownedNames = listOf(
         "values.json", "inventory.json", "pinned.json", "state.bin",
-        "usage.tsv", "learning-meta.json", "learning-summary.csv", "learning-aliases.tsv",
+        "usage.tsv", "learning-meta.json", "learning-summary.csv", "learning-aliases.tsv", RankingFeedback.SELECTIONS, RankingFeedback.SKIPS,
         "events.tsv", "entries.json", "appearance.json",
         BackupAppState.FILE_NAME, BackupAppState.SECRETS_FILE_NAME, "archive.zip"
     )
@@ -78,7 +80,11 @@ object BackupExportPreparation {
                     NativePreferenceFiles.export(source, directory, diagnosticFiles)
                 }.toMutableList()
             fun generated(root: BackupRoot, name: String, bytes: ByteArray) {
-                val maxBytes = if (root == BackupRoot.MY_DICTIONARY) PortableDictionary.MAX_BYTES else 2 * 1024 * 1024
+                val maxBytes = when (root) {
+                    BackupRoot.MY_DICTIONARY -> PortableDictionary.MAX_BYTES
+                    BackupRoot.USER_RANKING -> org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker.MAX_IMPORT_BYTES
+                    else -> 2 * 1024 * 1024
+                }
                 require(bytes.size <= maxBytes) { "备份模块清单过大" }
                 val file = File(directory, name)
                 file.writeBytes(bytes)
@@ -132,7 +138,7 @@ object BackupExportPreparation {
                 generated(BackupRoot.USER_RANKING, "usage.tsv", bytes)
                 if (BackupModule.USER_CONTENT in modules) {
                     for ((name, extra) in learningExtras()) {
-                        require(name in setOf("learning-meta.json", "learning-summary.csv", "learning-aliases.tsv")) {
+                        require(name in setOf("learning-meta.json", "learning-summary.csv", "learning-aliases.tsv", RankingFeedback.SELECTIONS, RankingFeedback.SKIPS)) {
                             "不支持的学习记录清单"
                         }
                         generated(BackupRoot.USER_RANKING, name, extra)

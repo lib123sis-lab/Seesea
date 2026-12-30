@@ -137,6 +137,17 @@ internal object OverlaySegmentation {
         val dx = maxOf(x0 - right, left - x1, 0f)
         val dy = maxOf(y0 - bottom, top - y1, 0f)
         val scale = maxOf(width, span)
+        // A short upper bar can sit well above a longer lower bar (二).
+        // For a slow pen lift require evidence of a subsequent new column.
+        val lowerWidth = x1 - x0
+        if (count == 1 && bottom - top <= .12f * span &&
+            lowerWidth in (1.2f * span)..(2f * span) && y1 - y0 <= .12f * lowerWidth &&
+            x0 <= left && x1 >= right && y0 > bottom && dy <= .85f * lowerWidth &&
+            kotlin.math.abs(x0 + x1 - left - right) <= .24f * lowerWidth) {
+            if (following == null) return gap <= timeout
+            if (following.points.isNotEmpty() &&
+                following.points.all { it.size >= 2 && it[0] > x1 + .14f * lowerWidth }) return true
+        }
         // A stacked box (昌) may start below a completed top half after a pause.
         // Require a left downstroke followed promptly by an aligned roof, not
         // merely a short vertical gap between independent characters.

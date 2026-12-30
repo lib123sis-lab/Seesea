@@ -186,6 +186,11 @@ internal class SearchKeyDispatch(private val ime: FcitxInputMethodService, priva
     private fun send(key: FcitxKeyAction) {
         val session = ime.inputSessionId
         val editor = ime.currentInputConnection ?: return
+        if (key.act.length == 1 && key.act[0] in 'a'..'z' &&
+            key.states == org.fcitx.fcitx5.android.core.KeyStates.Virtual && !ime.isEnglishKeyboardActive()) {
+            ime.postLetter(key, editor)
+            return
+        }
         val queued = if (BuildConfig.DEBUG) System.nanoTime() else 0L
         ime.postFcitxJob {
             if (session == ime.inputSessionId && editor === ime.currentInputConnection) {

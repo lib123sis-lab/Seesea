@@ -1,14 +1,16 @@
-# Seesea 0.70 · Android 发布构建
+# Seesea · Android 发布构建
 
-Android 23+，ARM64，applicationId `org.fcitx.fcitx5.android`，versionCode 1412（历史标签 `v0.70` 为 1392）。仅维护一个产品。开发包使用独立的 .debug 包名。Android 按包名和签名判断更新，旧调试版用户应先导出备份，保留旧应用直至确认数据迁移。保留正式签名及独立的加密恢复备份。
+Android API 23+，ARM64，正式包名为 `seesea.ime`。使用下方源码检查命令核对当前版本和构建号。Android 按包名和签名判断更新，旧包名用户应先导出备份，保留旧应用直至确认数据迁移。保留正式签名及独立的加密恢复备份。
 
 ## 从源码构建
 
 使用 JDK 17、Android SDK 35、Build Tools 35.0.1、Python 3.11+、Gradle Wrapper 8.14.3。设置 JAVA_HOME 和 ANDROID_HOME。Git 检出时先执行 git lfs pull。源码归档直接包含大文件。首次构建需能下载 Gradle 依赖。已缓存时可加 --offline。Windows 使用 gradlew.bat。
 
 ~~~sh
+python -B tools/ci/verify_source.py
+python -B -m unittest discover -s tests/ci -p 'test_*.py'
 chmod +x gradlew
-./gradlew --max-workers=2 :lib:lexicon:test :app:testDebugUnitTest :app:assembleRelease
+./gradlew --max-workers=2 :lib:lexicon:test :app:testReleaseUnitTest :app:assembleRelease
 python tools/assets70/audit.py
 apk=$(find app/build/outputs/apk/release -name '*.apk' -print -quit)
 python tools/ci/check_bundled_payload.py "$apk"
@@ -25,7 +27,7 @@ python tools/release/verify_runtime.py "$apk"
 
 ~~~powershell
 $apk = (Get-ChildItem app/build/outputs/apk/release/*.apk).FullName
-./tools/release/sign-local.ps1 -Apk $apk -Output ./Seesea-0.70-arm64-v8a.apk
+./tools/release/sign-local.ps1 -Apk $apk -Output ./Seesea-arm64-v8a.apk
 ~~~
 
 对签名后的 APK 重跑四项包核验。CI 生成未签名校验制品，正式发布使用本机签名、已在模拟器实际安装验证的同一份文件。个人赞助配置由构建者提供，配置资源可从 APK 提取。
@@ -53,4 +55,8 @@ app/src/main 包含输入服务、设置、模型与主题。lib/lexicon 维护�
 
 ## 公开范围
 
-源码快照以 tools/release/source_snapshot.py 导出至空目录，排除本机配置、历史记录与付款资源。tools/release/history_scan.py 扫描本地可达 Git 文件对象，仅报告路径模式与常见密钥特征。分发前须复核第三方表情、词库和影像授权、各原生库对应源码、个人资料、公开范围及正式签名兼容性。
+源码快照以 `python -B tools/release/source_snapshot.py <新目录>` 导出至仓库外尚不存在的目录，排除本机配置、历史记录与付款资源。进入导出目录后先运行上方源码核验，再启动 Gradle，避免生成文件干扰全量校验。在原 Git 工作区可另用 `python -B tools/ci/verify_source.py --require-committed` 对照 HEAD 检查 LFS 资源。远端可用性仍需独立检出验证。tools/release/history_scan.py 扫描本地可达 Git 文件对象，仅报告路径模式与常见密钥特征。分发前须复核第三方表情、词库和影像授权、各原生库对应源码、个人资料、公开范围及正式签名兼容性。
+
+## 0.81（1762）构建参数
+
+本次构建使用毫秒时间戳 `1798567236735`，构建提交字段为 `N/A`。在已准备好离线依赖的环境中运行 `python -B tools/release/reproduce_apk.py gradle-args --timestamp-ms 1798567236735` 可逐行输出对应的 Gradle 参数。正式签名凭据与本地支持资源不随源码发布。

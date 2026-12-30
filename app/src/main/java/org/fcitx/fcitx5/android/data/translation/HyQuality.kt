@@ -36,11 +36,17 @@ internal object HyQuality {
         RegexOption.IGNORE_CASE
     )
 
-    fun safePrefix(source: String, text: String): Boolean {
+    // An in-progress voice return cannot be committed. Let short Chinese replies be
+    // visible sooner, but hold instruction-like prefixes and non-prose until validation.
+    private val heldLead = listOf("保留", "译文", "翻译", "请将以下", "以下", "注意", "不要", "只需", "只输", "目标", "原样", "参考", "整理", "修正", "输出", "正确")
+
+    fun safePrefix(source: String, text: String, returningVoice: Boolean = false): Boolean {
         val value = text.trimStart()
         // Hold suspicious partial instructions until a complete translation passes validation.
         if (source.length <= 3 || source.any(Char::isDigit) || identifier.containsMatchIn(source)) return false
-        return value.length >= 8 && !leaked(source, value) && !prefixRisk.containsMatchIn(value) &&
+        if (value.length < 8 && (!returningVoice || value.length < 4 ||
+            value.any { it !in '一'..'鿿' } || heldLead.any { value.startsWith(it) })) return false
+        return !leaked(source, value) && !prefixRisk.containsMatchIn(value) &&
             !lead.containsMatchIn(value) && !value.startsWith("保留已经是") &&
             !suspiciousStart.containsMatchIn(value)
     }

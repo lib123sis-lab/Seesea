@@ -4,6 +4,8 @@
 
 package org.fcitx.fcitx5.android.data.backup
 
+import org.fcitx.fcitx5.android.data.ranking.RankingFeedback
+
 import android.content.Context
 import org.fcitx.fcitx5.android.data.ranking.LearningRecords
 import org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker
@@ -27,13 +29,14 @@ object AndroidLearningDataRestore {
     private const val MAX_PINNED_CODES = 120
     private const val MAX_WORDS_PER_CODE = 8
     private const val MAX_LOCKS = 200
-    private const val MAX_PAYLOAD_BYTES = 2L * 1024 * 1024
+    private const val MAX_PAYLOAD_BYTES = UserCandidateRanker.MAX_IMPORT_BYTES
 
     class Plan internal constructor(
         internal val pinned: String?,
         internal val locks: String?,
         internal val entries: List<UserCandidateRanker.Entry>,
         internal val summedCounts: Boolean,
+        internal val feedback: RankingFeedback? = null,
     )
 
     internal fun plan(backup: InspectedBackup, preferences: Map<String, Map<String, Any>>?): Plan {
@@ -57,7 +60,22 @@ object AndroidLearningDataRestore {
             LearningRecords.parseMeta(it.readText(Charsets.UTF_8))
         }
         require(pinned != null || locks != null || entry != null) { "备份不含学习记录" }
-        return Plan(pinned, locks, entries, meta?.schemaVersion?.let { it >= LearningRecords.SCHEMA_VERSION } == true)
+        fun feedbackFile(name: String): String? {
+            if (backup.manifest.entries.none { it.root == BackupRoot.USER_RANKING && it.path == name }) return null
+            val file = requireNotNull(backup.files["entries/user-ranking/$name"])
+            require(file.isFile && file.canonicalFile == file.absoluteFile)
+            return readBounded(file)
+        }
+        val taps = feedbackFile(RankingFeedback.SELECTIONS)
+        val passes = feedbackFile(RankingFeedback.SKIPS)
+        val feedback = if (taps == null && passes == null) null else {
+            require(entry != null && taps != null && passes != null)
+            RankingFeedback.parse(entries, taps, passes)
+        }
+        // A snapshot can be restored repeatedly. Keep additive semantics only for older exports.
+        return Plan(pinned, locks, entries,
+            feedback == null && meta?.schemaVersion?.let { it >= LearningRecords.SCHEMA_VERSION } == true,
+            feedback)
     }
 
     /** Merges the plan into the live stores and returns the number of changed rows/stores. */
@@ -86,6 +104,7 @@ object AndroidLearningDataRestore {
             else UserCandidateRanker.get(context).merge(plan.entries)
             org.fcitx.fcitx5.android.data.ranking.LearningAliasStore.refresh(context)
         }
+        plan.feedback?.let { changed += UserCandidateRanker.get(context).mergeFeedback(it) }
         return changed
     }
 

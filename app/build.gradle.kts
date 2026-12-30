@@ -176,6 +176,8 @@ android {
             "directional.bin", "ink-centroids.bin", "ink-pairs.bin", "ink-raster.bin", "model.ncnn.bin"
         )
         noCompress += "gguf"
+        // Mapped directly from the APK. Avoid a 16–28 MB Java array per session.
+        noCompress += listOf("rec.onnx", "char_path.ort", "char_image.ort")
         noCompress += listOf("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx")
         // Only the ranking ONNX needs openFd. Sherpa streams deflated assets.
         noCompress += "word-lm-all-int8.onnx"

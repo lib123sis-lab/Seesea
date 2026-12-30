@@ -1,0 +1,147 @@
+--- a/src/libime/core/datrie.cpp
++++ b/src/libime/core/datrie.cpp
+@@ -39,6 +39,13 @@
+ 
+ namespace {
+ 
++// Construct the exception only on failure. This path runs on every trie field.
++inline void checkTrieIO(const std::ios &stream) {
++    if (!stream) {
++        throw std::ios_base::failure("io fail");
++    }
++}
++
+ template <typename value_type>
+ union DecoderUnion {
+     int32_t result;
+@@ -122,8 +129,8 @@
+             : base(base_), check(check_) {}
+ 
+         node(std::istream &in) : base(0), check(0) {
+-            throw_if_io_fail(unmarshall(in, base));
+-            throw_if_io_fail(unmarshall(in, check));
++            checkTrieIO(unmarshall(in, base));
++            checkTrieIO(unmarshall(in, check));
+         }
+ 
+         FCITX_INLINE_DEFINE_DEFAULT_DTOR_AND_COPY(node);
+@@ -169,12 +176,12 @@
+         block() : prev(0), next(0), num(256), reject(257), trial(0), ehead(0) {}
+ 
+         block(std::istream &in) : block() {
+-            throw_if_io_fail(unmarshall(in, prev));
+-            throw_if_io_fail(unmarshall(in, next));
+-            throw_if_io_fail(unmarshall(in, num));
+-            throw_if_io_fail(unmarshall(in, reject));
+-            throw_if_io_fail(unmarshall(in, trial));
+-            throw_if_io_fail(unmarshall(in, ehead));
++            checkTrieIO(unmarshall(in, prev));
++            checkTrieIO(unmarshall(in, next));
++            checkTrieIO(unmarshall(in, num));
++            checkTrieIO(unmarshall(in, reject));
++            checkTrieIO(unmarshall(in, trial));
++            checkTrieIO(unmarshall(in, ehead));
+         }
+ 
+         friend std::ostream &operator<<(std::ostream &out, const block &b) {
+@@ -190,8 +197,8 @@
+         ninfo() : sibling(0), child(0) {}
+ 
+         ninfo(std::istream &in) {
+-            throw_if_io_fail(unmarshall(in, sibling));
+-            throw_if_io_fail(unmarshall(in, child));
++            checkTrieIO(unmarshall(in, sibling));
++            checkTrieIO(unmarshall(in, child));
+         }
+ 
+         friend std::ostream &operator<<(std::ostream &out, const ninfo &n) {
+@@ -241,8 +248,8 @@
+     void open(std::istream &fin) {
+         uint32_t len = 0;
+         uint32_t size_ = 0;
+-        throw_if_io_fail(unmarshall(fin, len));
+-        throw_if_io_fail(unmarshall(fin, size_));
++        checkTrieIO(unmarshall(fin, len));
++        checkTrieIO(unmarshall(fin, size_));
+ 
+         const size_t length_ = static_cast<size_t>(len);
+ 
+@@ -255,7 +262,7 @@
+         m_block.reserve(size_ >> 8);
+         m_block.resize(0);
+ 
+-        throw_if_io_fail(fin.read(reinterpret_cast<char *>(m_tail.data()),
++        checkTrieIO(fin.read(reinterpret_cast<char *>(m_tail.data()),
+                                   sizeof(char) * length_));
+ 
+         for (auto i = 0U; i < size_; i++) {
+@@ -263,9 +270,9 @@
+         }
+         m_array.resize(size_);
+ 
+-        throw_if_io_fail(unmarshall(fin, m_bheadF));
+-        throw_if_io_fail(unmarshall(fin, m_bheadC));
+-        throw_if_io_fail(unmarshall(fin, m_bheadO));
++        checkTrieIO(unmarshall(fin, m_bheadF));
++        checkTrieIO(unmarshall(fin, m_bheadC));
++        checkTrieIO(unmarshall(fin, m_bheadO));
+ 
+         for (auto i = 0U; i < size_; i++) {
+             m_ninfo.emplace_back(fin);
+@@ -283,29 +290,29 @@
+         const uint32_t size_ = size();
+ 
+         assert(m_block.size() << 8 == m_ninfo.size());
+-        throw_if_io_fail(marshall(fout, length));
+-        throw_if_io_fail(marshall(fout, size_));
+-        throw_if_io_fail(fout.write(reinterpret_cast<char *>(m_tail.data()),
++        checkTrieIO(marshall(fout, length));
++        checkTrieIO(marshall(fout, size_));
++        checkTrieIO(fout.write(reinterpret_cast<char *>(m_tail.data()),
+                                     sizeof(char) * length));
+ 
+         auto s = size_;
+         for (auto &n : m_array) {
+-            throw_if_io_fail(fout << n);
++            checkTrieIO(fout << n);
+             if (--s == 0) {
+                 break;
+             }
+         }
+ 
+-        throw_if_io_fail(marshall(fout, m_bheadF));
+-        throw_if_io_fail(marshall(fout, m_bheadC));
+-        throw_if_io_fail(marshall(fout, m_bheadO));
++        checkTrieIO(marshall(fout, m_bheadF));
++        checkTrieIO(marshall(fout, m_bheadC));
++        checkTrieIO(marshall(fout, m_bheadO));
+ 
+         for (auto &n : m_ninfo) {
+-            throw_if_io_fail(fout << n);
++            checkTrieIO(fout << n);
+         }
+ 
+         for (auto &b : m_block) {
+-            throw_if_io_fail(fout << b);
++            checkTrieIO(fout << b);
+         }
+     }
+ 
+@@ -993,7 +1000,7 @@
+ template <typename T>
+ DATrie<T>::DATrie(const char *filename) : DATrie() {
+     std::ifstream fin(filename, std::ios::in | std::ios::binary);
+-    throw_if_io_fail(fin);
++    checkTrieIO(fin);
+     d->open(fin);
+ }
+ 
+@@ -1038,7 +1045,7 @@
+ template <typename T>
+ void DATrie<T>::save(const char *filename) {
+     std::ofstream fout(filename, std::ios::out | std::ios::binary);
+-    throw_if_io_fail(fout);
++    checkTrieIO(fout);
+     save(fout);
+ }
+ 

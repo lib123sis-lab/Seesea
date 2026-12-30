@@ -119,8 +119,13 @@ internal object SherpaVoiceModels {
         if (!engine.ok) {
             throw VoiceEngineLoadException("语音引擎不可用：" + engine.reason())
         }
+        val available = VoiceMemoryGuard.headroom(context)
+        if (!VoiceMemoryGuard.canLoad(available)) {
+            throw VoiceEngineLoadException(context.getString(org.fcitx.fcitx5.android.R.string.voice_memory_retry))
+        }
         val threads = VoiceStartup.threads(Runtime.getRuntime().availableProcessors(),
-            !org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy.canPrewarm)
+            VoiceMemoryGuard.conserve(available) ||
+                !org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy.canPrewarm)
         fun openDisk(): OfflineRecognizer = OfflineRecognizer(null, config(modelDir.absolutePath, threads))
         try {
             BundledVoiceMigration.open(

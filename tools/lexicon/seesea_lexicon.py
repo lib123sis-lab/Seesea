@@ -27,8 +27,8 @@ NATIVE = PIN / "dictionaries/bundled-all.dict"
 
 
 # Paired fingerprints of the shipped dictionary and its libime text export.
-NATIVE_PAIR = ("16216738a5c0c4dc32ef8d731e518a5f0cf56185055eec43520075bf49bc00a5",
-               "241b152a376029f6a450d0b2050b8cca8adc916f2d850864ec78a712e02795cd")
+NATIVE_PAIR = ("322304f44f6dc6c86ccb33d48bc37b702e59a7f346433ef4d5e51deb14690fd9",
+               "501b1beb2cf443c2765aaa8d5ab471a21602d6b1f9af474356c2e7aa279976c8")
 LEGACY_KEYS = {"233354": "阿德利", "426946645426": "高行健",
                "49559397": "关于莉莉周的一切", "5328539": "可不可以"}
 
@@ -193,7 +193,7 @@ def compile_runtime(dest, db=None):
         for w, py, mask, tags, weight in db.execute("""
                 SELECT e.word,e.reading,e.sources,r.labels,e.frequency
                 FROM overlay_order r JOIN entries e USING(word,reading) ORDER BY r.position"""):
-            curated[w, py] = ([s for i, s in enumerate(SOURCES) if mask & (4 << i)], tags.split(","))
+            curated[w, py] = ([s for i, s in enumerate(SOURCES) if mask & (4 << i)], tags.split(",") if tags else [])
             freq[w] = weight
     groups = defaultdict(dict)
     raw = 0
@@ -223,6 +223,22 @@ def compile_runtime(dest, db=None):
             compact += 1
         rows.append("\t".join([word, py, ",".join(labels), ",".join(sources),
                                str(rank(pair, freq, curated))]))
+    # The consolidated master includes independently attested geographical names.
+    # A checked projection keeps the source-only build independent of that large file.
+    places = Path(__file__).with_name("place-questions.generated.tsv").read_bytes()
+    if db is not None and db.execute("SELECT 1 FROM origins WHERE source='optional/zhwiki'").fetchone():
+        from place_questions import collect
+        derived = "".join(f"{word}\t{reading}\n" for reading, word, _ in collect(db)).encode()
+        if derived != places:
+            raise ValueError("stale place projection, regenerate using place_questions.py")
+    seen_places = set()
+    for line in places.decode().splitlines():
+        word, reading = normal(*line.split("\t"))
+        key = reading.replace("'", "")
+        if key in seen_places or not 2 <= len(word) <= 4 or len(word) != len(reading.split("'")):
+            raise ValueError("ambiguous or malformed place reading: " + line)
+        seen_places.add(key)
+        rows.append(f"{word}\t{reading}\t自然地名\tzhwiki-place\t0")
     # Existing engine order is stable. Full and mixed matching share bounded reranking at runtime.
     packed = encode(groups)
     files = {"full.slx": packed, "readings.tsv": ("\n".join(rows)+"\n").encode()}
@@ -231,6 +247,7 @@ def compile_runtime(dest, db=None):
                  overlayDuplicates=sum(counts.values()) - len(curated), uniqueOverlay=len(curated),
                  aliases=aliases, rejected=rejected, compactRows=compact, originalRows=raw, originalUnique=unique,
                  keys=len(groups), fullRows=sum(map(len, groups.values())), bytes=len(packed),
+                 placeRows=len(seen_places), placeSource=hashlib.sha256(places).hexdigest(),
                  inputs=inputs,
                  outputs={name: hashlib.sha256(data).hexdigest() for name, data in files.items()})
     files["manifest.json"] = (json.dumps(stats, ensure_ascii=False, indent=2)+"\n").encode()
@@ -305,13 +322,24 @@ def master(dump, output):
     return db
 
 
+def export_native(db, dest):
+    """Keep libime scores and exclude rows reserved for other input paths."""
+    with dest.open("x", encoding="utf8", newline="\n") as out:
+        for word, reading, score in db.execute(
+                "SELECT word,reading,native_score FROM native_export ORDER BY word,reading"):
+            out.write(f"{word} {reading} {score}\n")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=DEST)
     parser.add_argument("--native-dump", type=Path)
     parser.add_argument("--master", type=Path)
     parser.add_argument("--from-master", type=Path)
+    parser.add_argument("--export-native", type=Path, help="Write libime text from --from-master")
     args = parser.parse_args()
+    if args.export_native and not args.from_master:
+        parser.error("--export-native requires --from-master")
     if args.from_master and (args.master or args.native_dump):
         parser.error("--from-master cannot be combined with --master or --native-dump")
     if bool(args.master) != bool(args.native_dump):
@@ -320,6 +348,8 @@ if __name__ == "__main__":
         db = sqlite3.connect(args.from_master.resolve().as_uri() + "?mode=ro", uri=True)
         try:
             compile_runtime(args.output, db)
+            if args.export_native:
+                export_native(db, args.export_native)
         finally:
             db.close()
     elif args.master:

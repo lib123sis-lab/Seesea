@@ -40,9 +40,9 @@ patches/c2/manifest.json固定libime 1.1.12来源提交与原始/结果摘要；
 新增同步源码沿项目LGPL-2.1-or-later；AES/HKDF/DPAPI/AndroidKeyStore使用平台实现，不打包系统DLL、密钥或第三方服务器。测试PNG为自生成1x1像素/zlib，JPEG为Pillow生成2x3纯色，均为合成样本，不是用户剪贴板或参考角色素材。原角色私人授权、模型与原生库许可范围不变。
 
 
-## 0.5.8 可下载中文词库（本轮新增）
+## 内置维基拼音词库
 
-清单 app/src/main/assets/dictionaries/downloads/manifest.json 固定 felixonmars/fcitx5-pinyin-zhwiki release 0.3.0 的百科/文库/维基词典二进制，数据使用CC BY-SA 4.0，不把工具Unlicense应用到词库数据。归属：Wikimedia contributors; dictionary conversion by felixonmars/fcitx5-pinyin-zhwiki。来源 https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/tag/0.3.0 ；许可 https://creativecommons.org/licenses/by-sa/4.0/ ；依据 https://dumps.wikimedia.org/legal.html 与上游README。原始数据不嵌入APK，不读取商业私有接口；来源、实际大小/条数与校验依据见docs/development-v058/stage-c-dictionaries。
+清单 app/src/main/assets/dictionaries/downloads/manifest.json 固定 felixonmars/fcitx5-pinyin-zhwiki release 0.3.0 的百科/文库/维基词典二进制，数据使用CC BY-SA 4.0，不把工具Unlicense应用到词库数据。归属：Wikimedia contributors; dictionary conversion by felixonmars/fcitx5-pinyin-zhwiki。来源 https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/tag/0.3.0 ；许可 https://creativecommons.org/licenses/by-sa/4.0/ ；依据 https://dumps.wikimedia.org/legal.html 与上游README。Seesea 将 20260416 版三份词库按词形和拼音分音去重，已有条目保留原分，使用 libime 重新编译并随 APK 内置。维基词条及其改编部分沿用 CC BY-SA 4.0。详细署名见 app/src/main/assets/licenses/Wikimedia-pinyin.txt。
 
 ## 可选游戏词库
 

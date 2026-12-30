@@ -103,7 +103,8 @@ internal class KeyboardBackdropView(context: Context, preview: Boolean = false) 
 
     fun noteTap() {
         video?.noteTap()
-        if (image.drawable is SceneryPhoto || image.drawable is CelestialBackdrop || image.drawable is GradientBackdrop) {
+        if (image.drawable is SceneryPhoto || image.drawable is CelestialBackdrop ||
+            image.drawable is GradientBackdrop || image.drawable is PhotoDrift) {
             image.typingBudget.tap(android.os.SystemClock.uptimeMillis())
         }
     }

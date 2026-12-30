@@ -81,7 +81,9 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
                         indices.getOrElse(newPosition) { newPosition }
 
             override fun areContentsTheSame(oldPosition: Int, newPosition: Int): Boolean =
-                oldCandidates[oldPosition] == data[newPosition]
+                oldPosition == newPosition && oldCandidates.size == data.size &&
+                    (!perPositionWidth || oldCandidates.firstOrNull() == data.firstOrNull()) &&
+                    oldCandidates[oldPosition] == data[newPosition]
         }, true).dispatchUpdatesTo(this)
     }
 
@@ -140,7 +142,8 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
         val stripWidth = availableWidth.takeIf { it > 0 }
             ?: holder.itemView.resources.displayMetrics.widthPixels
         if (stripWidth <= 0) return
-        val first = firstWidth(holder.ui.contentWidthPx(), stripWidth)
+        // The remaining slots must all reserve the same head, not their own text.
+        val first = firstWidth(holder.ui.contentWidthPx(head), stripWidth)
             .coerceAtLeast(holder.itemView.minimumWidth)
         val minWidth = if (position == 0) {
             first

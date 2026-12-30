@@ -2,8 +2,10 @@
 package org.fcitx.fcitx5.android.input.handwriting.offline;
 
 import android.content.res.AssetManager;
+import android.content.res.AssetFileDescriptor;
 import ai.onnxruntime.*;
 import java.nio.*;
+import java.nio.channels.FileChannel;
 import java.util.*;
 import java.io.*;
 
@@ -28,6 +30,22 @@ final class InkConsensus implements AutoCloseable {
             return bytes;
         }
     }
+    // Both callers load fixed, uncompressed APK assets. FileChannel.map uses
+    // absolute offsets, including when the asset stream starts inside base.apk.
+    // ORT's default CreateSessionFromArray copies the data it needs on return.
+    static OrtSession openAsset(AssetManager assets, String path, OrtEnvironment env,
+                                OrtSession.SessionOptions options) throws IOException, OrtException {
+        try (AssetFileDescriptor fd = assets.openFd(path);
+             FileInputStream stream = fd.createInputStream()) {
+            long size = fd.getLength();
+            if (size <= 0 || size > Integer.MAX_VALUE) throw new IOException("Invalid model length");
+            ByteBuffer mapped = stream.getChannel().map(FileChannel.MapMode.READ_ONLY,
+                    fd.getStartOffset(), size);
+            RecognitionWorker.checkCurrentJob();
+            return env.createSession(mapped, options);
+        }
+    }
+
     private OrtSession open(String name) throws Exception {
         try(OrtSession.SessionOptions o=new OrtSession.SessionOptions()){
             o.setIntraOpNumThreads(1);
@@ -35,7 +53,7 @@ final class InkConsensus implements AutoCloseable {
             o.addConfigEntry("session.intra_op.allow_spinning","0");
             o.addConfigEntry("session.inter_op.allow_spinning","0");
             o.addConfigEntry("session.load_model_format","ORT");
-            return env.createSession(read(name),o);
+            return openAsset(assets, "handwriting/youmo/" + name, env, o);
         }
     }
     private float[] infer(OrtSession model,float[] x,long... shape) throws Exception {
@@ -49,16 +67,24 @@ final class InkConsensus implements AutoCloseable {
         }
     }
     String predict(List<float[][]> strokes) throws Exception {
-        return inferGlyph(strokes, null);
+        return inferGlyph(strokes, null, null, null, false);
     }
 
-    List<String> lineChoices(List<float[][]> strokes) throws Exception {
+    List<String> lineChoices(List<float[][]> strokes, double[] costs, InkLineContext.Pool pool) throws Exception {
         List<String> choices=new ArrayList<>(3);
-        inferGlyph(strokes, choices);
+        inferGlyph(strokes, choices, costs, pool, false);
         return choices;
     }
 
-    private String inferGlyph(List<float[][]> strokes,List<String> choices) throws Exception {
+    InkWideGlyph.View wideView(List<float[][]> strokes) throws Exception {
+        List<String> choices = new ArrayList<>(3);
+        double[] margins = new double[3];
+        String pathLeader = inferGlyph(strokes, choices, margins, null, true);
+        return new InkWideGlyph.View(choices, pathLeader, choices.size() == 1 ? 4 : margins[1]);
+    }
+
+    private String inferGlyph(List<float[][]> strokes,List<String> choices,double[] costs,
+                              InkLineContext.Pool pool, boolean includePath) throws Exception {
         InkPlanes ink=new InkPlanes(strokes);
         float[] features=ink.path();
         if(path==null) path=open("char_path.ort");
@@ -78,8 +104,23 @@ final class InkConsensus implements AutoCloseable {
                     ids[k]=j;best[k]=value;break;
                 }
             }
-            for(int k=0;k<3 && ids[k]>=0 && best[k]>=best[0]-4;k++)
+            for(int k=0;k<3 && ids[k]>=0 && best[k]>=best[0]-4;k++){
                 choices.add(new String(Character.toChars(labels[ids[k]])));
+                if(costs!=null)costs[k]=best[0]-best[k];
+            }
+            // Reuse both score vectors only for a tightly clustered top three.
+            if (pool != null && best[2] >= best[0] - pool.maxDeficit) {
+                for (int j = 0; j < seq.length; j++) {
+                    if (j == ids[0] || j == ids[1] || j == ids[2]) continue;
+                    double deficit = best[0] - (.7 * raster[j] + .3 * seq[j] + .2 * bias[j]);
+                    if (deficit <= pool.maxDeficit && Character.isIdeographic(labels[j])) pool.offer(labels[j], deficit);
+                }
+            }
+            if (includePath) {
+                int first = 0;
+                for (int i = 1; i < seq.length; i++) if (seq[i] > seq[first]) first = i;
+                return new String(Character.toChars(labels[first]));
+            }
             return null;
         }
         return choose(seq,raster,bias,labels);

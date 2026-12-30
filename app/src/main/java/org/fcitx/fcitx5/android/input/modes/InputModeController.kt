@@ -97,6 +97,8 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
 
     /** Mode the keyboard is currently in; auxiliary windows use it to match the active engine. */
     val currentMode: Mode get() = mode
+    internal val fullPinyinActive: Boolean
+        get() = sessionActive && mode == Mode.PINYIN && !nineKey && doubleMode == null
     private var revision = 0L
     private var sessionActive = false
     private var engineRequest: EditorRequest? = null

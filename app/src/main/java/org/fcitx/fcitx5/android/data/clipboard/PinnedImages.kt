@@ -70,7 +70,10 @@ object PinnedImages {
         files.forEach(::validateImage)
         val assets=files.map { PinnedImageAssets.inspect(it) }
         require(expectedNames==null || expectedNames==assets.map { it.name }) { "恢复暂存图片已变化" }
-        val entries=assets.map { PinnedImageEntry(it.name,it.mime,it.bytes,timestamp) }
+        val entries=assets.mapIndexed { index, item ->
+            val time = if (expectedNames == null) ClipboardBatch.timestamp(timestamp, index) else timestamp
+            PinnedImageEntry(item.name, item.mime, item.bytes, time)
+        }
         val dir=directory(context); cleanOrphans(dir)
         return PinnedImageRestore.merge(entries,store) {
             files.zip(assets).forEach { (file,asset) -> PinnedImageAssets.publish(dir,file,asset.name,sync) }
@@ -81,11 +84,10 @@ object PinnedImages {
 
     suspend fun pinClipboard(context: Context, clip: android.content.ClipData): PinnedImageRestore.Result =
         withContext(NonCancellable+Dispatchers.IO) {
-            val payload=requireNotNull(SyncImages.read(context,clip)) { "剪贴板中没有图片" }
-            require(payload.first==org.fcitx.fcitx5.android.data.clipboard.ClipboardPayloadType.IMAGE) { "剪贴板中没有图片" }
-            val staged=SyncImages.stage(context,payload.second)
-            try { mutex.withLock { merge(context,listOf(staged.file),System.currentTimeMillis()) } }
-            finally { SyncImages.discard(staged) }
+            SyncImages.withStaged(context, clip, SyncImages.items(clip), allowed = { true }) { _, images ->
+                require(images.isNotEmpty()) { "剪贴板中没有图片" }
+                mutex.withLock { merge(context, images.values.map { it.file }, System.currentTimeMillis()) }
+            }
         }
 
     suspend fun unpin(context: Context, name: String) = withContext(NonCancellable+Dispatchers.IO) {

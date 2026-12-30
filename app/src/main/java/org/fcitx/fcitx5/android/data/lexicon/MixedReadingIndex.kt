@@ -53,6 +53,19 @@ internal class MixedReadingIndex(rows: Sequence<String>) {
 
     data class Hit(val word: String, val typo: Boolean)
 
+    // Only use already indexed, unambiguous full readings during an engine backlog.
+    // A short syllable, a mixed code or a competing full reading needs the normal ranker.
+    fun provisional(key: String): String? {
+        if (key.length !in 6..40 || key.any { it !in 'a'..'z' }) return null
+        var result: String? = null
+        for (phrase in onset[pair(key[0], key[1])] ?: return null) {
+            if (phrase.full != key) continue
+            if (phrase.word.length < 3 || result != null && result != phrase.word) return null
+            result = phrase.word
+        }
+        return result
+    }
+
     fun exact(key: String): String? {
         if (key.length !in 3..40) return null
         return onset[pair(key[0], key[1])]?.firstOrNull { it.full == key }?.word

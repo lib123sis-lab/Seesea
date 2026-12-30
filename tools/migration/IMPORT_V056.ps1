@@ -8,7 +8,7 @@ No signing private keys are needed or uploaded.
 #>
 param(
     [string]$PartsDirectory = $PSScriptRoot,
-    [string]$Repository = 'https://github.com/lib123sis-lab/fcitx5-android-private.git'
+    [Parameter(Mandatory)][string]$Repository
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'

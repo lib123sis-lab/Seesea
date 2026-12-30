@@ -27,7 +27,14 @@ internal class CorrectionSearch @JvmOverloads constructor(
         return bits
     }
 
+    // The compact vocabulary contains both names and administrative forms. Retain only
+    // confirmed pairs. A hit here is a backup, never an instruction to replace literal text.
+    private val cities: List<Form>
+    private val destinations: Set<String>
+
     init {
+        val municipal = HashMap<String, String>()
+        val journeys = HashSet<Pair<String, String>>()
         for (row in rows) {
             val fields = row.split('\t')
             val word = fields[0]
@@ -42,6 +49,18 @@ internal class CorrectionSearch @JvmOverloads constructor(
                         if (kind == 1 && verifiedInitial) freq * 4 else freq, mask(code, false), mask(code, true)))
             }
             val full = syllables.joinToString("")
+            if (word.length in 3..7 && word.endsWith("市") && syllables.last() == "shi") {
+                municipal[word.dropLast(1)] = full.dropLast(3)
+            }
+            // An independent phrase must attest both the destination and its pronunciation.
+            val cue = word.indexOfLast { it == '去' || it == '到' || it == '在' }
+            if (cue >= 0 && word.length - cue in 3..7 && syllables[cue] == when (word[cue]) {
+                    '去' -> "qu"
+                    '到' -> "dao"
+                    else -> "zai"
+                }) {
+                journeys.add(word.substring(cue + 1) to syllables.subList(cue + 1, syllables.size).joinToString(""))
+            }
             add(full, 0)
             if (word.length >= 3) {
                 val initials = buildString { syllables.forEach { append(it.first()) } }
@@ -51,6 +70,30 @@ internal class CorrectionSearch @JvmOverloads constructor(
                 if (syllables.last().length > 1) add(initials.dropLast(1) + syllables.last(), 2)
             }
         }
+        cities = byLength.asSequence().flatten().filter {
+            it.kind == 0 && municipal[it.word] == it.code
+        }.distinctBy { it.word }.toList()
+        destinations = cities.filter { (it.word to it.code) in journeys }.mapTo(HashSet()) { it.word }
+    }
+
+    private fun locationBackup(code: String, leading: Boolean): AdaptiveCorrection.Hit? {
+        if (code.length !in 11..30 || !code.endsWith("ma")) return null
+        val (start, subject) = CommonReadings.questionStart(code) ?: return null
+        val body = code.substring(start.length, code.length - 2)
+        if (body.length < 4 || cities.any { it.code == body }) return null
+        val city = if (leading) {
+            // With no left anchor in the city itself, protect literal words and initials.
+            // Count all competing alignments before checking independent travel evidence.
+            if (body.length < 5 || byLength[body.length].any { it.kind != 2 && it.code == body }) return null
+            cities.singleOrNull { missingPair(body, it.code) >= 0 }?.takeIf {
+                it.word in destinations && missingPair(body, it.code) == 0
+            }
+        } else {
+            cities.singleOrNull { missingPair(body, it.code) in 1 until body.length }
+        } ?: return null
+        return AdaptiveCorrection.Hit(subject + city.word + "吗", start + city.code + "ma",
+            0, 2, emptyList(), strong = false, abbreviated = false, contextBackup = true,
+            missingCityOnset = leading)
     }
 
     // A bounded optimal-string-alignment matrix. One swap costs one edit.
@@ -121,6 +164,9 @@ internal class CorrectionSearch @JvmOverloads constructor(
                 literal = true
             }
         }
+        if (!nine && !literal && policy.spelling) {
+            locationBackup(code, leading = false)?.let { return listOf(it) }
+        }
         val direct = search(code, nine, weights, previous, policy, checkActive, evidence, literal)
         if (literal) return direct
         // A question particle or introductory clause is useful context, not
@@ -145,6 +191,10 @@ internal class CorrectionSearch @JvmOverloads constructor(
                 substitutions = best.substitutions.map { it + start * 128 })
             if (direct.firstOrNull()?.let { it.strong && it.edits <= best.edits } == true) return direct
             return (listOf(joined) + direct).distinctBy { it.word }.take(3)
+        }
+        // Missing the start of a place name is weaker than any existing correction.
+        if (direct.isEmpty() && !nine && policy.spelling) {
+            locationBackup(code, leading = true)?.let { return listOf(it) }
         }
         return direct
     }

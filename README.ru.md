@@ -6,37 +6,37 @@ Seesea — клавиатура с открытым исходным кодом 
 
 [Сайт](https://lib123sis-lab.github.io/Seesea/index.ru.html) · [Знакомство с Seesea за две минуты](https://lib123sis-lab.github.io/Seesea/Seesea-overview.ru.mp4) · [Поддержать разработчика](https://lib123sis-lab.github.io/Seesea/support.ru.html)
 
-**[⚡ Ускоренная загрузка](https://lib123sis-lab.github.io/Seesea/index.ru.html#download) · [Последняя версия 0.81 (1752)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1752) · [Переход с версии 0.70](https://lib123sis-lab.github.io/Seesea/index.ru.html#migration)**
+**[⚡ Ускоренная загрузка](https://lib123sis-lab.github.io/Seesea/index.ru.html#download) · [Последняя версия 0.81 (1762)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1762) · [Переход с версии 0.70](https://lib123sis-lab.github.io/Seesea/index.ru.html#migration)**
 
 > Скачиваете из материкового Китая? Начните с официального сайта. Там доступны параллельная загрузка, зеркала и проверка контрольной суммы каждой части.
 
-Android APK 2086,78 МБ (2 086 779 229 байт) · Windows EXE 79,72 МБ (79 717 326 байт)
+Android APK 2133,19 МБ (2 133 191 087 байт) · Windows EXE 79,72 МБ (79 717 326 байт)
 
 | Источник | Android 6+ · ARM64 | Windows 10 / 11 · x64 |
 |---|---|---|
-| GitHub | [Скачать APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-arm64-v8a.apk) | [Скачать EXE](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
-| Зеркало для материкового Китая (сторонний прокси) | [Зеркало APK](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-arm64-v8a.apk) | [Зеркало EXE](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| GitHub | [Скачать APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-arm64-v8a.apk) | [Скачать EXE](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| Зеркало для материкового Китая (сторонний прокси) | [Зеркало APK](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-arm64-v8a.apk) | [Зеркало EXE](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
 | Официальный сайт | [Параллельная загрузка APK](https://lib123sis-lab.github.io/Seesea/index.ru.html#download) | [Параллельная загрузка EXE](https://lib123sis-lab.github.io/Seesea/index.ru.html#windows) |
 
 Клиент для Windows позволяет обмениваться файлами и содержимым буфера обмена между компьютером и телефоном или планшетом Android. Подключите оба устройства к одной локальной сети и включите обмен на каждом из них. Выберите получателя в списке устройств поблизости и подтвердите приём на втором устройстве.
 
 Все три ссылки ведут к одному и тому же подписанному APK. При параллельной загрузке совместимые браузеры проверяют каждую часть. Если вы скачали файл через стороннее зеркало, сверьте его [контрольную сумму SHA-256](https://lib123sis-lab.github.io/Seesea/SHA256SUMS.txt).
 
-[История изменений и контрольные суммы](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1752) · [Интеграция](docs/INTEGRATION.md) · [Как внести вклад](CONTRIBUTING.md) · [Обсуждения](https://github.com/lib123sis-lab/Seesea/discussions)
+[История изменений и контрольные суммы](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1762) · [Интеграция](docs/INTEGRATION.md) · [Как внести вклад](CONTRIBUTING.md) · [Обсуждения](https://github.com/lib123sis-lab/Seesea/discussions)
 
-## Что нового в версии 0.81 (1752)
+## Что нового в версии 0.81 (1762)
 
-- Голосовой ввод учитывает оговорки и расставляет знаки препинания. Если правки не нужны, текст вводится сразу.
-- Сравните исходную фразу, правку и обратный перевод с китайского через английский. Результат остаётся на экране до выбора.
-- Улучшено распознавание нескольких рукописных иероглифов при неравномерных пробелах между ними.
-- В подсказках пиньинь стало меньше лишних букв. После первого выбора слово появляется в строке подсказок, после второго получает приоритет на первом месте. Счётчики больше не уменьшаются со временем.
-- При новой установке включены коррекция пиньиня и умный подбор похожих звуков. Обновление сохраняет ваши настройки.
+- Клавиатура быстрее реагирует при запуске и быстром наборе. Удалённые буквы пиньиня реже попадают в следующее слово. При нехватке оперативной памяти подсказки появляются быстрее.
+- При вводе полным и сокращённым пиньинем и на клавиатуре с девятью клавишами верная первая подсказка реже смещается вниз при обновлении списка.
+- В словарь добавлены имена литературных персонажей и названия символов. Наберите dayuhao, чтобы выбрать «>».
+- При рукописном вводе нескольких иероглифов клавиатура точнее определяет границы между ними и повторно проверяет, не пропущен ли иероглиф. Некоторые слова снова появляются в подсказках целиком.
+- При редактировании текста под диктовку перевод с китайского на английский и обратно стал быстрее за счёт сокращения повторных вычислений.
 
 ## Установка и обновление
 
 Seesea поддерживает устройства ARM64 под управлением Android 6.0 и новее. Модели для работы без интернета уже входят в APK. После установки откройте настройки клавиатуры Android, включите Seesea и выберите её для ввода.
 
-**Версии 0.81 (1742), 0.72, 0.74, 0.76, 0.78 или 0.80 (1702, 1712 или 1722)** — Чтобы установить 0.81 (1752), откройте **«О приложении → Проверить обновления»**. Для совместимого APK Seesea загрузит только изменения. Если проверка не пройдёт, приложение скачает полный APK. Рекомендуем использовать Wi-Fi.
+**Версии 0.81 (1742, 1752), 0.72, 0.74, 0.76, 0.78 или 0.80 (1702, 1712 или 1722)** — Чтобы установить 0.81 (1762), откройте **«О приложении → Проверить обновления»**. Для совместимого APK Seesea загрузит только изменения. Если проверка не пройдёт, приложение скачает полный APK. Рекомендуем использовать Wi-Fi.
 
 **Стабильная версия 0.70** — Текущая версия использует имя пакета `seesea.ime`. Дождитесь восстановления своих данных, прежде чем удалить старое приложение.
 
@@ -59,7 +59,7 @@ Seesea поддерживает устройства ARM64 под управле
 
 ## Исходный код
 
-Для версии 0.81 (1752) доступны небольшой [архив с кодом для ознакомления](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-code.zip) и [полный архив исходного кода](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-source.zip) с моделями и словарями. В основной ветке находятся актуальные примеры и документация для участников проекта.
+Для версии 0.81 (1762) доступны небольшой [архив с кодом для ознакомления](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-code.zip) и [полный архив исходного кода](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-source.zip) с моделями и словарями. В основной ветке находятся актуальные примеры и документация для участников проекта.
 
 Для запуска примера подбора слов понадобятся JDK 17 и Git LFS.
 
@@ -72,7 +72,7 @@ chmod +x gradlew
 ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample
 ```
 
-Если вместо больших файлов остались указатели Git LFS, скачайте [архив исходного кода версии 0.81](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-source.zip). Распакуйте его или выполните в корне проекта `python tools/release/restore_snapshot_assets.py Seesea-0.81-source.zip`.
+Если вместо больших файлов остались указатели Git LFS, скачайте [архив исходного кода версии 0.81](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-source.zip). Распакуйте его или выполните в корне проекта `python tools/release/restore_snapshot_assets.py Seesea-0.81-source.zip`.
 
 Проект для Android использует SDK 35, Build Tools 35.0.1 и Python 3.11 или новее. В Windows вместо `./gradlew` используйте `.\gradlew.bat`. В PowerShell 7.2 и новее можно также выполнить `pwsh -File tools/release/build-local.ps1`. Скрипт пропускает запись в кеш сборок Gradle, проверяет результат и после успешной сборки удаляет дубликаты ресурсов. Чтобы сохранить промежуточные файлы, передайте параметр `-KeepCopies`.
 

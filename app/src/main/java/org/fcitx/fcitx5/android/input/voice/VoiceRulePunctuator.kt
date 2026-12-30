@@ -46,11 +46,14 @@ internal object VoiceRulePunctuator {
     }
 
     private val affirmativeQuestion = Regex("(?:能不能|可不可以|要不要|有没有|是不是|行不行|会不会|需不需要|方便不方便|好不好)")
+    private val quoted = Regex("“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』")
     private val indirect = Regex("^(?:我|我们|他|她)?(?:也|还)?(?:想知道|知道|不知道|不清楚|不确定|没说|不管|无论|告诉|说明|记得|问过|说过)")
     private val inquiry = Regex("^(?:请问|麻烦问一下|我想请问|能否|可否)|(?:几点|多久|多少钱|哪儿|哪里|怎么办|怎么样|多少人|几号|几岁|谁)(?:了|呀|啊)?$")
 
     private fun isQuestion(value: String): Boolean {
-        val tail = value.substring(value.indexOfLast { it in "。！？!?；;\n" } + 1).trim()
+        // Questions inside a quotation do not determine the surrounding sentence type.
+        val outside = if (value.any { it in "“‘「『" }) quoted.replace(value, "…") else value
+        val tail = outside.substring(outside.indexOfLast { it in "。！？!?；;\n" } + 1).trim()
         if (tail.endsWith("吗") || tail.endsWith("呢")) return true
         if (tail.startsWith("请问") || tail.startsWith("能否")) return true
         if (indirect.containsMatchIn(tail)) return false
@@ -62,8 +65,16 @@ internal object VoiceRulePunctuator {
     }
 
     private fun chinese(text: String): String {
-        var value = applySpoken(text).trimEnd { it != '\n' && it.isWhitespace() }
-        value = insertDiscourseCommas(value)
+        val explicit = applySpoken(text)
+        var value = explicit.trimEnd { it != '\n' && it.isWhitespace() }
+        if (explicit == text && !VoiceClausePunctuation.preserve(value)) {
+            if ("怎么" in value || "还是" in value || "问" in value)
+                VoiceDirectQuestion.punctuate(value)?.let { return it }
+            if ("怎么" in value) VoiceFeeQuestion.punctuate(value)?.let { return it }
+            if ("第一" in value) value = DictationSpans.punctuateList(value)
+            value = VoiceClausePunctuation.insert(value)
+            if ("原话" !in value) value = insertDiscourseCommas(value)
+        }
         if (value.isEmpty()) return ""
         val last = value.last()
         if (last in terminal || last == '”' || last == '’' || last == '）' || last == '】' ||
@@ -144,7 +155,7 @@ internal object VoiceRulePunctuator {
                 i++
                 continue
             }
-            if (shouldComma(out, i, marker.length)) {
+            if (!(marker == "所以" && out[i - 1] == '之') && shouldComma(out, i, marker.length)) {
                 out.insert(i, '，')
                 i += marker.length + 1
             } else {
@@ -168,6 +179,56 @@ internal object VoiceRulePunctuator {
             i--
         }
         return count >= 4
+    }
+}
+
+/** Require a direct address or a complete route / choice. “还是” alone can mean “still”. */
+internal object VoiceDirectQuestion {
+    private const val polite = "(?:请问(?!候|好)|麻烦问一下|我想问一下|想请问一下)"
+    private val greeting = Regex("^([你您]好)([，, ]*)($polite[，, ]*[一-鿿0-9A-Za-z-]{3,48})$")
+    private val route = Regex("^(?:从[一-鿿A-Za-z0-9]{1,12})?[去到往][一-鿿A-Za-z0-9]{1,16}(?:怎么走|怎么去|怎么坐车|怎么换乘)[啊呀呢]?$")
+    private const val option = "[一-鿿A-Za-z0-9:-]{1,12}"
+    private const val address = "[你您]们?(?:说|指|问|选|提到)的是"
+    private val alternatives = Regex(
+        "^((?:$address|[你您]们?(?:要|选|想要))?(?:哪(?:一?[天个种边站款]|里|儿)|几点|什么时候|几号))" +
+            "([，, ]*)(${option}还是$option)$"
+    )
+    private val directChoice = Regex("^(?:$address|[你您]们?(?:要|选|想要|喜欢|想喝|想吃|想去)(?!的|是))${option}还是$option$")
+    private const val day = "(?:今天|明天|后天|(?:下|这|本)?(?:周|星期|礼拜)[一二三四五六天日末])"
+    private val timeChoice = Regex("^(?:${day}还是$day|(?:上午|中午|下午|晚上)还是(?:上午|中午|下午|晚上))$")
+    private val report = Regex("原话|原样|逐字|保留|照抄|不知道|不清楚|不确定|还没|没说|说过|转述|听说|问我|问他|问她")
+    private val statement = Regex("还是(?:要|得|先|别|不|没|算了|很|老样子|一样)|都行|都可以|都没|再说|[吧了]$")
+    private val reportedRoute = Regex("问|知道|清楚|告诉|明白|解释|说|打听")
+
+    fun punctuate(text: String): String? {
+        if (text.length !in 5..64 || text.last() in "。！？!?" || report.containsMatchIn(text)) return null
+        greeting.matchEntire(text)?.destructured?.let { (greet, pause, body) ->
+            return greet + pause.ifEmpty { "，" } + body + "？"
+        }
+        if ("怎么" in text && route.matches(text) && !reportedRoute.containsMatchIn(text)) return "$text？"
+        if ("还是" !in text || text.indexOf("还是") != text.lastIndexOf("还是") ||
+            statement.containsMatchIn(text)) return null
+        alternatives.matchEntire(text)?.destructured?.let { (ask, pause, choices) ->
+            return ask + pause.ifEmpty { "，" } + choices + "？"
+        }
+        return if (timeChoice.matches(text) || directChoice.matches(text)) "$text？" else null
+    }
+}
+
+/** Shared service vocabulary. Never turn a statement about someone else's price into a request. */
+internal object VoiceFeeQuestion {
+    private const val service = "(?:这边|这里|这儿)?(?:停车(?:过夜)?|过夜停车|行李寄存|寄存行李|租车|洗车|机场接送|接送机|接机|送机|上门维修|上门安装|快递寄件|寄快递)"
+    private val original = Regex("^((?:嗯|呃)?(?:我想问一下|麻烦问一下|请问))?([，, ]*)($service(?:怎么算钱|怎么收费|怎么计费)[啊呀呢]?)$")
+    private val polite = Regex("^(请问[，, ]*$service)怎么算钱[啊呀呢]?([？?。]?)$")
+
+    fun punctuate(text: String): String? {
+        val (intro, pause, body) = original.matchEntire(text)?.destructured ?: return null
+        return if (pause.isEmpty() && intro.endsWith("问一下")) "$intro，$body？" else "$text？"
+    }
+
+    fun polish(text: String, punctuation: Boolean): String {
+        val (subject, end) = polite.matchEntire(text)?.destructured ?: return text
+        return subject + "怎么收费" + if (punctuation && end.isEmpty()) "？" else end
     }
 }
 

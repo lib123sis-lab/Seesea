@@ -11,6 +11,19 @@ import org.junit.Test
  * keyboard instead of letting it use the full display height and get clipped by the host window.
  */
 class KeyboardViewportSizingTest {
+    @Test fun widthOnlyLandscapeResizeUsesTheCurrentWindowAndRestoresFullHeight() {
+        fun size(width: Int) = KeyboardViewportSizing.resolve(
+            1920, width, 1920, 1080, 1080, 70, 180, 90, 1080, 3f
+        )
+        val full = size(1920)
+        assertFalse(size(1575).compact)
+        assertTrue(size(1574).compact)
+        val split = size(960)
+        assertTrue(split.keyboardHeightPx < full.keyboardHeightPx)
+        assertTrue(split.sidePaddingPx < full.sidePaddingPx)
+        assertEquals(full.keyboardHeightPx, size(1920).keyboardHeightPx)
+    }
+
     @Test fun narrowPanelsFitPhonesWithoutChangingTabletFloatingWidth() {
         assertEquals(280, KeyboardViewportSizing.compactWidthPx(320, 1f))
         assertEquals(288, KeyboardViewportSizing.compactWidthPx(360, 1f))

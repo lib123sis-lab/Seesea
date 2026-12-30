@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.data.clipboard
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
@@ -30,6 +31,7 @@ import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.utils.WeakHashSet
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.clipboardManager
+import org.fcitx.fcitx5.android.utils.timestamp
 import timber.log.Timber
 
 // Reading a backup must not initialise the Android clipboard service.
@@ -72,8 +74,11 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
 
     private val generation = java.util.concurrent.atomic.AtomicLong()
     private var inputActive = false
+    private val imageReads = Mutex()
+    @Volatile private var imageSession: Any? = null
 
-    fun setInputActive(active: Boolean) {
+    fun setInputActive(active: Boolean, allowImages: Boolean = false) {
+        imageSession = if (active && allowImages) Any() else null
         inputActive = active
         clipboardManager.removePrimaryClipChangedListener(this)
         if (active && enabledPref.getValue()) {
@@ -244,7 +249,17 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     private val historyStore by lazy { ClipboardHistoryStore(clbDb) { updateItemCount() } }
 
     internal suspend fun historyDelete(ids: List<Int>) = historyStore.delete(ids)
-    internal suspend fun historyDeleteAll(skipPinned: Boolean) = historyStore.deleteAll(skipPinned)
+    private suspend fun <T> clearHistory(action: suspend () -> T): T {
+        generation.incrementAndGet()
+        return mutex.withLock {
+            val result = action()
+            if (lastEntry?.pinned != true) lastEntry = null
+            expireImages(Long.MAX_VALUE)
+            result
+        }
+    }
+
+    internal suspend fun historyDeleteAll(skipPinned: Boolean) = clearHistory { historyStore.deleteAll(skipPinned) }
     internal suspend fun historyRestore(rows: List<ClipboardRowFingerprint>) = historyStore.restore(rows)
     internal suspend fun historyRedo(rows: List<ClipboardRowFingerprint>) = historyStore.redo(rows)
     suspend fun delete(id: Int) {
@@ -252,7 +267,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         updateItemCount()
     }
 
-    suspend fun deleteAll(skipPinned: Boolean = true): IntArray {
+    suspend fun deleteAll(skipPinned: Boolean = true): IntArray = clearHistory {
         val ids = if (skipPinned) {
             clbDao.findUnpinnedIds()
         } else {
@@ -260,7 +275,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         }
         clbDao.markAsDeleted(*ids)
         updateItemCount()
-        return ids
+        ids
     }
 
     suspend fun undoDelete(vararg ids: Int) {
@@ -272,7 +287,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         clbDao.realDelete()
     }
 
-    suspend fun nukeTable() {
+    suspend fun nukeTable() = clearHistory {
         withContext(coroutineContext) {
             clbDb.clearAllTables()
             updateItemCount()
@@ -313,39 +328,103 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
 
     override fun onPrimaryClipChanged() {
         val observed = generation.get()
+        val owner = imageSession
         if (!enabledPref.getValue()) return
-        val clip = clipboardManager.primaryClip ?: return
+        val clip = runCatching { clipboardManager.primaryClip }.getOrNull() ?: return
         if (clip.itemCount == 0) return
-        // Timestamp alone is not an identity. Some devices give different clips the same time.
-        launch {
-            mutex.withLock {
-                if (!enabledPref.getValue() || observed != generation.get() || !finishPendingPurge()) return@withLock
-                val entry = ClipboardEntry.fromClipData(clip, transformer) ?: return@withLock
-                if (entry.text.isBlank()) return@withLock
-                val previous = lastEntry
-                if (previous != null && previous.timestamp == entry.timestamp &&
-                    previous.sensitive == entry.sensitive && previous.text == entry.text &&
-                    previous.type == entry.type) return@withLock
-                try {
-                    clbDao.find(entry.text, entry.sensitive)?.let {
-                        if (observed == generation.get()) updateLastEntry(it.copy(timestamp = entry.timestamp))
-                        clbDao.updateTime(it.id, entry.timestamp)
-                        return@withLock
+        val copiedAt = clip.timestamp().takeIf { it > 0L } ?: System.currentTimeMillis()
+        fun allowed() = enabledPref.getValue() && observed == generation.get()
+        fun canRead() = owner != null && owner === imageSession && allowed() && effectiveHistoryLimit() > 0
+        launch(Dispatchers.IO) {
+            if (!allowed()) return@launch
+            val items = if (canRead()) SyncImages.items(clip) else emptyList()
+            if (!ClipboardBatch.needsImages(items)) {
+                val entry = ClipboardEntry.fromClipData(clip, transformer) ?: return@launch
+                mutex.withLock {
+                    if (allowed() && finishPendingPurge()) saveText(listOf(entry.copy(timestamp = copiedAt)), ::allowed)
+                }
+                return@launch
+            }
+            imageReads.withLock {
+                if (canRead()) {
+                    SyncImages.withStaged(appContext, clip, items, allowed = ::canRead) { parts, images ->
+                        saveMixed(clip, copiedAt, parts, images, ::canRead)
                     }
-                    val insertedEntry = clbDb.withTransaction {
-                        val rowId = clbDao.insert(entry)
-                        removeOutdated()
-                        // new entry can be deleted immediately if clipboard limit == 0
-                        clbDao.get(rowId) ?: entry
-                    }
-                    if (observed == generation.get()) updateLastEntry(insertedEntry)
-                    updateItemCount()
-                } catch (exception: Exception) {
-                    Timber.w("Failed to update clipboard database: $exception")
-                    if (observed == generation.get()) updateLastEntry(entry)
                 }
             }
         }
+    }
+
+    private suspend fun saveMixed(
+        clip: ClipData,
+        copiedAt: Long,
+        parts: List<ClipboardBatch.Part>,
+        images: Map<String, SyncImages.Staged>,
+        allowed: () -> Boolean,
+    ) {
+        if (!allowed()) return
+        // Keep the sensitivity of the complete copy, even when a code is in a different run.
+        val source = ClipboardEntry.fromClipData(clip)
+        val transform = transformer
+        val texts = parts.mapIndexedNotNull { index, part ->
+            if (source == null || part !is ClipboardBatch.Part.Text) return@mapIndexedNotNull null
+            source.copy(
+                text = transform?.invoke(part.text) ?: part.text,
+                type = android.content.ClipDescription.MIMETYPE_TEXT_PLAIN,
+                timestamp = ClipboardBatch.timestamp(copiedAt, index)
+            )
+        }
+        mutex.withLock {
+            if (!allowed() || !finishPendingPurge()) return@withLock
+            saveText(texts, allowed)
+            var changed = false
+            parts.forEachIndexed { index, part ->
+                if (part is ClipboardBatch.Part.Image && allowed()) {
+                    try {
+                        val time = ClipboardBatch.timestamp(copiedAt, index)
+                        if (SyncImages.publish(appContext, images.getValue(part.key), allowed, time) != null) changed = true
+                    } catch (_: Exception) {
+                        Timber.w("Failed to cache clipboard image")
+                    }
+                }
+            }
+            if (changed) imageUpdates.value += 1
+        }
+    }
+
+    private suspend fun saveText(entries: List<ClipboardEntry>, allowed: () -> Boolean) {
+        val rows = entries.filterNot { it.text.isBlank() }.distinctBy { it.text }
+        val first = rows.firstOrNull() ?: return
+        if (!allowed()) return
+        val previous = lastEntry
+        if (rows.size == 1 && previous != null && previous.timestamp == first.timestamp &&
+            previous.sensitive == first.sensitive && previous.text == first.text && previous.type == first.type) return
+        try {
+            val newest = clbDb.withTransaction {
+                var firstId = 0L
+                rows.forEachIndexed { index, entry ->
+                    val old = clbDao.find(entry.text, entry.sensitive)
+                    val id = if (old == null) clbDao.insert(entry) else {
+                        if (old.timestamp <= entry.timestamp) clbDao.updateTime(old.id, entry.timestamp)
+                        old.id.toLong()
+                    }
+                    if (index == 0) firstId = id
+                }
+                removeOutdated()
+                clbDao.get(firstId) ?: first
+            }
+            if (allowed() && newest.timestamp >= (lastEntry?.timestamp ?: 0L)) updateLastEntry(newest)
+            updateItemCount()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (exception: Exception) {
+            Timber.w("Failed to update clipboard database: %s", exception.javaClass.simpleName)
+            if (allowed() && first.timestamp >= (lastEntry?.timestamp ?: 0L)) updateLastEntry(first)
+        }
+    }
+
+    private suspend fun expireImages(cutoff: Long) {
+        if (withContext(Dispatchers.IO) { SyncImages.expireHistory(appContext, cutoff) }) imageUpdates.value += 1
     }
 
     private suspend fun removeOutdated() {
@@ -375,6 +454,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     suspend fun pruneNow(): Boolean = mutex.withLock {
         if (!finishPendingPurge()) return@withLock false
         removeOutdated()
+        expireImages(System.currentTimeMillis() - retentionWindowMs())
         updateItemCount()
         true
     }

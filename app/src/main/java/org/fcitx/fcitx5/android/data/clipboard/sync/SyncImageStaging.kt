@@ -13,11 +13,12 @@ internal object SyncImageStaging {
         catch(error: Throwable) { file.delete(); throw error }
     }
     /** The caller holds its epoch/key/state lock across the guard and publication. */
-    fun publish(file: File, directory: File, extension: String, valid: () -> Boolean): File? {
+    fun publish(file: File, directory: File, extension: String, valid: () -> Boolean, history: Boolean = false): File? {
         require(candidate.matches(file.name) && extension in listOf("png","jpg"))
         if(!valid()) { file.delete(); return null }
         directory.mkdirs()
-        val result=File(directory,"image-${UUID.randomUUID()}.$extension")
+        val prefix = if (history) "history" else "image"
+        val result=File(directory,"$prefix-${UUID.randomUUID()}.$extension")
         check(file.renameTo(result)) { "Cannot publish staged sync image" }
         return result
     }

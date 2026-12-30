@@ -7,6 +7,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CorrectionBackupTest {
+    @Test fun onlyDisplaceBrokenUnprotectedStatements() {
+        val answer = "你在杭州吗"
+        for (bad in listOf("逆转咒骂", "你们再按海马", "你去过哦金马"))
+            assertEquals(true, CorrectionBackup.brokenQuestion(arrayOf(bad, answer, "你"), answer))
+        for (literal in listOf("你在", "你在杭州", "你在邗沟吗", "你在北京嗎", "你在哪呢", "OK啦"))
+            assertEquals(false, CorrectionBackup.brokenQuestion(arrayOf(literal, answer), answer))
+        assertEquals(false, CorrectionBackup.brokenQuestion(arrayOf("逆转咒骂", answer, "你在北京吗"), answer))
+    }
+
     private val ticket = -115_200
     private val placeholder = -999
 

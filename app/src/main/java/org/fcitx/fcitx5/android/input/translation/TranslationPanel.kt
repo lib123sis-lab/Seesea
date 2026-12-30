@@ -8,6 +8,7 @@ import org.fcitx.fcitx5.android.data.translation.HyHistory
 import android.content.ClipData
 import android.content.ClipboardManager
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
+import org.fcitx.fcitx5.android.input.deleteAroundCursor
 import android.text.Editable
 import android.text.InputType
 import android.text.method.ScrollingMovementMethod
@@ -174,9 +175,7 @@ internal class TranslationPanel(
         override fun sendKeyEvent(event: KeyEvent): Boolean {
             if (event.action != KeyEvent.ACTION_DOWN) return true
             when (event.keyCode) {
-                KeyEvent.KEYCODE_DEL -> if (android.os.Build.VERSION.SDK_INT >= 24) {
-                    deleteSurroundingTextInCodePoints(1, 0)
-                } else deleteSurroundingText(1, 0)
+                KeyEvent.KEYCODE_DEL -> return deleteAroundCursor(1, 0)
                 KeyEvent.KEYCODE_DPAD_LEFT -> moveCaret(-1)
                 KeyEvent.KEYCODE_DPAD_RIGHT -> moveCaret(1)
                 KeyEvent.KEYCODE_ENTER -> commitText("\n", 1)

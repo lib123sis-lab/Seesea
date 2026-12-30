@@ -388,12 +388,16 @@ internal class EditorComposition(
      * 只关闭宿主的 composing span 不够：引擎自己仍保留 preedit，并会在下一帧把它重新推回来，
      * 这是所有 UI 侧守卫都拦不住的「拼音残留」根因。整词提交、隐藏键盘、结束输入都必须复位输入上下文。
      */
-    fun resetEnginePreedit(reason: String) {
+    fun resetEnginePreedit(reason: String, orderedClear: Boolean = false) {
+        val session = ime.inputSessionId
         val epoch = ime.keyDispatchEpoch
         ime.postFcitxJob {
             // 提交/清空之后用户可能已经开始打下一句；此时 Escape+reset 会吞掉刚入队的新键。
-            if (epoch != ime.keyDispatchEpoch) {
-                Timber.d("engine preedit reset skipped in %s: new key arrived", reason)
+            // A draft reset is a FIFO barrier preceding the next letters. A new key
+            // must not cancel it, but a change of editor still supersedes this reset.
+            val superseded = if (orderedClear) session != ime.inputSessionId else epoch != ime.keyDispatchEpoch
+            if (superseded) {
+                Timber.d("engine preedit reset skipped in %s: superseded", reason)
                 return@postFcitxJob
             }
             runCatching {

@@ -55,13 +55,23 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "cmake 配置失败" }
 
     Write-Host "构建 libIMEPinyin..."
-    & $cmake --build $buildDir --target libIMEPinyin
+    & $cmake --build $buildDir --target libIMEPinyin libIMECore
     if ($LASTEXITCODE -ne 0) { throw "构建失败" }
 }
 finally {
     Pop-Location
 }
 
+$core = Join-Path $buildDir "bin\libIMECore.so"
+$coreDest = Join-Path $repo "app\src\main\jniLibs\arm64-v8a\libIMECore.so"
+& $strip --strip-unneeded $core
+if ($LASTEXITCODE) { throw "裁剪 libIMECore.so 失败" }
+if (-not $SkipVerify) {
+    $coreHash = (Get-Content "$repo/tools/native70/lock.json" -Raw | ConvertFrom-Json).arm64.'libIMECore.so'
+    if ((Get-FileHash -LiteralPath $core -Algorithm SHA256).Hash -ne $coreHash) {
+        throw "libIMECore.so 与原生库锁不一致。请核查工具链、依赖和 0004 补丁，构建结果保留在 $buildDir"
+    }
+}
 $so = Join-Path $buildDir "bin\\libIMEPinyin.so"
 if (-not (Test-Path $so)) { throw "未找到产物：$so" }
 
@@ -80,6 +90,7 @@ if (-not $SkipVerify) {
 
 $dest = Join-Path $repo "app\\src\\main\\jniLibs\\arm64-v8a\\libIMEPinyin.so"
 Copy-Item $so $dest -Force
+Copy-Item -LiteralPath $core -Destination $coreDest -Force
 $hash = (Get-FileHash $dest -Algorithm SHA256).Hash.ToLower()
 Write-Host "已写入：$dest"
 Write-Host "sha256：$hash"

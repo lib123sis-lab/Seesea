@@ -12,6 +12,22 @@ import org.junit.Test
  * smartReorder experiment was rolled back for main-thread cost).
  */
 class ExactPhrasePromotionTest {
+    @Test fun completeAlternativePrecedesOnlyAnUnprotectedDuplicatePrefix() {
+        val original = arrayOf("你说你", "你", "那你", "你是你")
+        val ids = intArrayOf(6, 9, -100_010, 22)
+        val moved = ExactPhrasePromotion.placeAlternative(original, ids, "那你")
+        assertArrayEquals(arrayOf("你说你", "那你", "你", "你是你"), moved.first)
+        assertArrayEquals(intArrayOf(6, -100_010, 9, 22), moved.second)
+        val protected = ExactPhrasePromotion.placeAlternative(original, ids, "那你") { _, id -> id == 9 }
+        assertSame(original, protected.first)
+        for (other in listOf("你是", "那")) {
+            val words = arrayOf("你说你", other, "那你", "你是你")
+            assertSame(words, ExactPhrasePromotion.placeAlternative(words, ids, "那你").first)
+        }
+        val learned = intArrayOf(6, -200_000, -100_010, 22)
+        assertSame(original, ExactPhrasePromotion.placeAlternative(original, learned, "那你").first)
+    }
+
     @Test fun completeReadingsAndAlternativeTickets() {
         for ((head, word) in listOf("说" to "越孤独", "里" to "你毕业")) {
             val result = ExactPhrasePromotion.promote(arrayOf(head, word), intArrayOf(7, 12), word)

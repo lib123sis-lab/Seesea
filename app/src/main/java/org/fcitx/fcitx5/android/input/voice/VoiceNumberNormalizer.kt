@@ -151,6 +151,14 @@ object VoiceNumberNormalizer {
         return value.toString()
     }
 
+    /** Validate a delimited date or clock field without rewriting its spelling. */
+    internal fun field(s: String): Int? {
+        if (s.isEmpty()) return null
+        if (s.all { it in '0'..'9' }) return s.toIntOrNull()
+        if (s.length == 2 && plainDigit(s[0]) == 0) return plainDigit(s[1])
+        return parseInt(s)
+    }
+
     private fun parseInt(s: String): Int? {
         if (s.isEmpty()) return null
         if (s == "零" || s == "〇") return 0

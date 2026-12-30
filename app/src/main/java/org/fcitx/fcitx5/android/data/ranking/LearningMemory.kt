@@ -33,7 +33,7 @@ import kotlin.math.ln
 class LearningMemory(
     private val storage: Storage? = null,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val maxRows: Int = MAX_ROWS,
+    private val maxRows: Int = Int.MAX_VALUE,
 ) {
 
     /** 最小存储抽象，让单测不碰 Android。 */
@@ -152,7 +152,7 @@ class LearningMemory(
                 pendingWrites++
             } else {
                 passStreaks[k] = streak
-                if (passStreaks.size > MAX_ROWS) passStreaks.remove(passStreaks.keys.first())
+                if (passStreaks.size > PASS_CACHE_LIMIT) passStreaks.remove(passStreaks.keys.first())
                 return
             }
             dirty = true
@@ -429,6 +429,7 @@ class LearningMemory(
     }
 
     private fun trimLocked() {
+        if (maxRows == Int.MAX_VALUE) return
         val total = buckets.values.sumOf { it.size }
         if (total <= maxRows) return
         val all = ArrayList<Pair<String, String>>(total)
@@ -506,7 +507,7 @@ class LearningMemory(
         /** 单行计数的封顶，和 `LearningRecords.MAX_COUNT` 一致。 */
         const val MAX_COUNT = 1000.0
 
-        const val MAX_ROWS = 8000
+        private const val PASS_CACHE_LIMIT = 8000
         const val WRITE_BATCH_SIZE = 20
 
         /** 二.3：连续划过多少次扣一次权重。 */

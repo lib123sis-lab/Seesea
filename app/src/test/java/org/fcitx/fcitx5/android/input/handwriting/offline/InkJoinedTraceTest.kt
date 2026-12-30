@@ -24,6 +24,27 @@ class InkJoinedTraceTest {
         assertNull(JoinedTrace.split(left))
     }
 
+    @Test fun oneStrokeGlyphBetweenTwoCharactersMayTouchBothEdges() {
+        val first = listOf(stroke(0,50,80,50), stroke(40,0,40,100))
+        val joined = listOf(stroke(79,0,155,0,155,99,79,99,79,0))
+        val last = listOf(stroke(154,50,234,50), stroke(194,0,194,100), stroke(164,15,224,15))
+        assertEquals(listOf(2,3,6), InkLineSegments.ends(first + joined + last).toList())
+        // A single wide two-part glyph must still pass the short-line gap check.
+        assertEquals(-1, boundary(first + listOf(stroke(85,50,147,50),stroke(115,0,115,100))))
+    }
+
+    @Test fun wideLinesExtendOnlyTheFinalCutLimit() {
+        fun line(count: Int, spacing: Int = 100, width: Int = 80) = (0 until count).flatMap { index ->
+            val x = index * spacing
+            listOf(stroke(x, 50, x + width, 50), stroke(x + width / 2, 0, x + width / 2, 100))
+        }
+        for (count in 2..12) {
+            assertArrayEquals(IntArray(count) { 2 * (it + 1) }, InkLineSegments.ends(line(count)))
+        }
+        assertNull(InkLineSegments.ends(line(13)))
+        assertNull(InkLineSegments.ends(line(7, spacing = 80, width = 62)))
+    }
+
     @Test fun splitRetainsOriginalPointOrder() {
         val trace = stroke(0,0,80,0,10,10,90,30,15,45,85,45,15,100,100,100)
         val parts = requireNotNull(JoinedTrace.split(listOf(trace)))

@@ -4,6 +4,12 @@ package org.fcitx.fcitx5.android.input.candidates
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import androidx.core.graphics.ColorUtils
+import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.barInk
+import org.fcitx.fcitx5.android.data.theme.barWash
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -129,7 +135,27 @@ internal class CandidateLabel(context: Context) : TextView(context) {
         measureLabel(widthMeasureSpec, heightMeasureSpec, value)
     }
 
+    private var contrastPaint: Paint? = null
+
+    fun applyCandidateInk(theme: Theme) {
+        val defaultInk = theme.barInk
+        val ink = ThemeManager.prefs.fontInk(defaultInk)
+        setTextColor(ink)
+        val base = ColorUtils.setAlphaComponent(theme.barColor, 255)
+        // Keep the explicit ink and protect just the label, including its reading.
+        contrastPaint = if (ink != defaultInk && ColorUtils.calculateContrast(ink, base) < 4.5) {
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.barWash(0f, ink) }
+        } else null
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
+        contrastPaint?.let { fill ->
+            val gap = resources.displayMetrics.density
+            if (text.isNotEmpty() && width > 2 * gap && height > 2 * gap) {
+                canvas.drawRoundRect(gap, gap, width - gap, height - gap, 8 * gap, 8 * gap, fill)
+            }
+        }
         val line = layout
         val ink = notePaint
         if (ink == null || notes.isEmpty() || line == null || line.lineCount != 1 ||

@@ -262,7 +262,7 @@ object DataManager {
         // Compute the difference of the created one and the old one
         // Run actions to migrate to the new hierarchy
         DataHierarchy.diff(oldDescriptor, newHierarchy).sortedByDescending { it.ordinal }.forEach {
-            if (it is FileAction.Sourced && it.src == FileSource.Main && it.path in PinyinAssets.paths)
+            if (it is FileAction.Sourced && it.src == FileSource.Main && PinyinAssets.manages(it.path))
                 return@forEach
             Timber.d("Action: $it")
             when (it) {

@@ -294,6 +294,7 @@
     <!-- 三.1: 类型化候选 chip（简拼 / 拼写建议 / 格式 / 表情 / 联系人） -->
     <string name="candidate_type_abbrev">简拼</string>
     <string name="candidate_type_spell">拼写建议</string>
+    <string name="candidate_spell_confidence">置信度%1$d%%</string>
     <string name="candidate_type_emoji">表情</string>
     <string name="candidate_type_contact">联系人</string>
     <string name="candidate_type_email">邮箱</string>

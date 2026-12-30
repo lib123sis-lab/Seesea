@@ -26,6 +26,7 @@ import org.fcitx.fcitx5.android.data.theme.keyboardBackdrop
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
+import org.fcitx.fcitx5.android.input.keyboard.keyboardDensity
 import splitties.dimensions.dp
 import splitties.views.backgroundColor
 import splitties.views.dsl.constraintlayout.below
@@ -148,6 +149,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme, initialBack
 
     fun recalculateSize() {
         keyboardSize = KeyboardSizing.preview(ctx)
+        fakeKeyboardWindow.applyDensity(ctx.keyboardDensity())
         fakeKeyboardWindow.updateLayoutParams<ConstraintLayout.LayoutParams> {
             height = keyboardSize.keyboardHeightPx
             horizontalMargin = keyboardSize.sidePaddingPx
@@ -251,6 +253,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme, initialBack
         fakeKawaiiBar.addView(candidatePreviewRow(ctx, palette, examples), -1, -1)
         fakeKeyboardWindow = TextKeyboard(ctx, palette).also {
             it.onAttach()
+            it.applyDensity(ctx.keyboardDensity())
             it.showPendingPinyin()
         }
         fakeInputView.apply {

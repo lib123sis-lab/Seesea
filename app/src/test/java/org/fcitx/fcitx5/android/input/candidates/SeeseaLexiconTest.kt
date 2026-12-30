@@ -7,6 +7,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SeeseaLexiconTest {
+    @Test fun literatureKeepsInitialsWithoutPromotingCoincidentHotwords() {
+        val literary = "海伦\thai'lun\t文学·简爱\tverified-vocabulary\t1"
+        val place = "海伦\thai'lun\t地名\tverified-vocabulary\t1"
+        val daily = "海伦\thai'lun\t文学·简爱\tdaily-vocabulary,verified-vocabulary\t4"
+        val mixed = "海伦\thai'lun\t文学·简爱,地名\tverified-vocabulary\t1"
+        val packed = File(root, "full.slx").inputStream().use(PackedReadings::read)
+        fun full(vararg lines: String) = NineKeyFull.fromPacked(packed, SeeseaLexicon.parse(lines.asSequence()))
+        val table = full(literary)
+        assertEquals(listOf("海伦"), table.dailyShortWords("45"))
+        assertFalse(table.canConfirmInitials("45", "海伦"))
+        for (existing in listOf(place, daily, mixed)) {
+            for (merged in listOf(full(existing, literary), full(literary, existing), full(existing))) {
+                assertEquals(listOf("海伦"), merged.dailyShortWords("45"))
+                assertTrue(merged.canConfirmInitials("45", "海伦"))
+            }
+        }
+    }
+
     @Test fun everydayPhrasesSurviveColdStartAndFullIndex() {
         val source = File(root, "readings.tsv").useLines { SeeseaLexicon.parse(it) }
         val cold = CommonReadings.build(CommonReadings.startupReadings.asSequence())

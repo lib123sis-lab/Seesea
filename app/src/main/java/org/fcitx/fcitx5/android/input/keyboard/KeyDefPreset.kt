@@ -95,6 +95,9 @@ class LayoutSwitchKey(
     )
 )
 
+// A repeat has the same symbol, but must always follow the normal deletion path.
+internal val backspaceTap = KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace))
+
 class BackspaceKey(
     percentWidth: Float = 0.15f,
     variant: Variant = Variant.Alternative
@@ -107,7 +110,7 @@ class BackspaceKey(
         soundEffect = InputFeedbacks.SoundEffect.Delete
     ),
     setOf(
-        Behavior.Press(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace))),
+        Behavior.Press(backspaceTap),
         Behavior.Repeat(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace))),
         // U5：长按撤回上一次上字；无可撤回时该动作不产生副作用，继续按就是普通连删。
         Behavior.LongPress(KeyAction.UndoLastCommitAction)

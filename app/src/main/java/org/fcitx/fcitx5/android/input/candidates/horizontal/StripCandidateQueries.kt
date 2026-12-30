@@ -123,7 +123,7 @@ internal class StripCandidateQueries(private val host: Host) {
             val service = host.service
             val connection = service.currentInputConnection ?: return null
             val code = host.panelPreedit
-            if (!host.englishMode && code.length in 1..6 && code.all { it in 'a'..'z' } &&
+            if (!host.englishMode && code.isNotEmpty() && code.all { it in 'a'..'z' } &&
                 !host.preeditHadCommittedPart && NineKeyLocalCandidates.preedit() == null) {
                 // Editor IPC may wait for the host UI. Publish native candidates now
                 // and refresh only the same spelling, connection, cursor and session.
@@ -237,24 +237,37 @@ internal class StripCandidateQueries(private val host: Host) {
             nineKeyLocalActive = false
         )
 
-    private class Search(
+    internal class Search(
         val code: String, val policy: CorrectionPolicy, val editor: InputConnection,
-        val session: Long, val edit: Long, val personal: Boolean, val previous: String?
+        val session: Long, val edit: Long, val personal: Boolean, val previous: String?,
+        val key: Long, var preview: Boolean,
     ) {
         fun matches(other: Search?) = other != null && code == other.code && policy == other.policy &&
             editor === other.editor && session == other.session && edit == other.edit &&
-            personal == other.personal && previous == other.previous
+            personal == other.personal && previous == other.previous && (!preview || key == other.key)
+
+        // Null means no outstanding keyboard preview. Empty means a pending final delete.
+        fun current(panel: String, pending: String?, epoch: Long): Boolean =
+            if (!preview) code == panel
+            else key == epoch && code == (pending ?: panel)
+
+        fun adopt(live: Search?, panel: String, pending: String?): Boolean {
+            if (live == null || live.preview || !matches(live) || code != panel || pending != null) return false
+            preview = false
+            return true
+        }
     }
 
     // The panel can prefetch before the bulk event refreshes the cursor window.
     // The same spelling after a cursor move or with a different cue is a new search.
-    private fun currentSearch(code: String): Search? {
+    private fun currentSearch(code: String, preview: Boolean = false): Search? {
         val editor = host.service.currentInputConnection ?: return null
         val policy = CorrectionPolicy.read(host.context)
         if (!policy.active) return null
         val personal = PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
         return Search(code, policy, editor, host.service.inputSessionId, host.service.directEditGeneration,
-            personal, if (personal) AdaptiveCorrection.previousContext(contextPreviousText) else null)
+            personal, if (personal && !preview) AdaptiveCorrection.previousContext(contextPreviousText) else null,
+            host.service.keyDispatchEpoch, preview)
     }
 
     private var adaptiveJob: Job? = null
@@ -262,6 +275,7 @@ internal class StripCandidateQueries(private val host: Host) {
     private var adaptiveHits = emptyList<AdaptiveCorrection.Hit>()
 
     fun hitFor(code: String, word: String): AdaptiveCorrection.Hit? {
+        if (adaptiveSearch?.preview == true) return null
         val hit = adaptiveHits.firstOrNull { it.word == word } ?: return null
         return hit.takeIf { adaptiveSearch?.matches(currentSearch(code)) == true }
     }
@@ -273,14 +287,23 @@ internal class StripCandidateQueries(private val host: Host) {
         adaptiveHits = emptyList()
     }
 
-    fun corrections(code: String, eligible: Boolean): List<AdaptiveCorrection.Hit> {
+    private fun pendingFor(panel: String): String? =
+        if (host.preeditComponent.awaitingSuffix(panel)) host.preeditComponent.pendingSpelling else null
+
+    fun corrections(code: String, eligible: Boolean, preview: Boolean = false): List<AdaptiveCorrection.Hit> {
         if (!eligible || code.length !in 3..64 || code.any { it !in 'a'..'z' } ||
             (code.length <= 6 && !SingleSyllableChars.exactCharactersIfReady(code).isNullOrEmpty())) {
             if (adaptiveSearch != null) resetSearch()
             return emptyList()
         }
-        val search = currentSearch(code)
-        if (adaptiveSearch?.matches(search) == true) return adaptiveHits
+        val search = currentSearch(code, preview)
+        val prior = adaptiveSearch
+        if (prior != null && prior.matches(search)) {
+            if (preview) return emptyList()
+            // The live panel, policy, editor and normalized context have now been checked.
+            if (prior.preview && !prior.adopt(search, host.panelPreedit, pendingFor(host.panelPreedit))) return emptyList()
+            return adaptiveHits
+        }
         resetSearch()
         if (search == null) return emptyList()
         adaptiveSearch = search
@@ -289,21 +312,26 @@ internal class StripCandidateQueries(private val host: Host) {
         ) { suggestions ->
             if (adaptiveSearch !== search) return@schedule
             adaptiveJob = null
-            if (code != host.panelPreedit || host.englishMode || host.t9EnglishActive() ||
-                host.preeditHadCommittedPart || !search.matches(currentSearch(code))) {
+            val panel = host.panelPreedit
+            val pending = if (search.preview) pendingFor(panel) else null
+            if (!search.current(panel, pending, host.service.keyDispatchEpoch) ||
+                host.englishMode || host.t9EnglishActive() || host.preeditHadCommittedPart ||
+                !search.matches(currentSearch(code, pending != null))) {
                 resetSearch()
                 return@schedule
             }
             if (suggestions.isNotEmpty()) {
                 adaptiveHits = suggestions
-                host.requestRender()
-            }
+                if (pending == null) host.requestRender()
+            } else if (pending != null) resetSearch() // An unready index is not a definitive miss.
         }
         return emptyList()
     }
 
-    fun clearCorrections() {
-        resetSearch()
+    fun clearCorrections(incoming: String? = null) {
+        val prior = adaptiveSearch
+        if (incoming == null || prior == null || !prior.preview ||
+            !prior.current(incoming, pendingFor(incoming), host.service.keyDispatchEpoch)) resetSearch()
         correctionJob?.cancel()
         correctionPreedit = ""
         correctionWords = emptyArray()
@@ -548,6 +576,26 @@ internal class StripCandidateQueries(private val host: Host) {
      * [org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker.wordsForCode] 取词，并且只接受
      * 「汉字数 == 音节数」的整词，避免把半截学习记录提上来。
      */
+    private var usageLoad: Job? = null
+
+    // Never wait on the storage lock from the frame callback. A refresh only
+    // invalidates the live strip, never publishes words from the previous code.
+    private fun learnedSource(code: String, limit: Int): List<String> {
+        val ranker = UserCandidateRanker.get(host.context)
+        if (ranker.usageReady) return ranker.wordsForCode(code, limit)
+        if (usageLoad?.isActive != true) {
+            val service = host.service
+            val owner = service.inputSessionId
+            usageLoad = service.lifecycleScope.launch {
+                withContext(Dispatchers.IO) { ranker.awaitUsageLoaded() }
+                if (owner == service.inputSessionId && service.isInputViewShown &&
+                    !host.englishMode && host.panelPreedit.isNotEmpty() && ranker.usageReady &&
+                    PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) host.requestRender()
+            }
+        }
+        return emptyList()
+    }
+
     fun learnedWordsForPreedit(preedit: String): List<String> {
         val letters = preedit.lowercase().filter { it in 'a'..'z' }
         if (letters.length < 2) return emptyList()
@@ -556,7 +604,7 @@ internal class StripCandidateQueries(private val host: Host) {
         }.getOrNull() ?: return emptyList()
         if (syllables.size < 2) return emptyList()
         val words = runCatching {
-            UserCandidateRanker.get(host.context).wordsForCode(letters, LEARNED_CANDIDATE_LIMIT)
+            learnedSource(letters, LEARNED_CANDIDATE_LIMIT)
         }.getOrDefault(emptyList())
         if (words.isEmpty()) return emptyList()
         return words.filter { word ->
@@ -587,10 +635,10 @@ internal class StripCandidateQueries(private val host: Host) {
     private var prefixQuery = ""
     private var prefixWords: List<String> = emptyList()
 
-    fun clearCandidateRefinements() {
+    fun clearCandidateRefinements(incoming: String? = null) {
         contextJob?.cancel()
         contextJob = null
-        clearCorrections()
+        clearCorrections(incoming)
         clearSentenceDecode()
         prefixJob?.cancel()
         prefixJob = null
@@ -767,9 +815,15 @@ internal class StripCandidateQueries(private val host: Host) {
         paths.addAll(PinyinLattice.segmentations(preedit, NineKeySyllables.current()))
         if (paths.isEmpty()) return emptyList()
         val words = LinkedHashSet<String>(SentenceWordSources.MAX_EXTRA_WORDS)
+        // Memoize only raw sources within this frame. Syllable boundaries
+        // still select different combinations, and no editor data survives.
+        val entries = HashMap<String, List<Pair<String, String>>>()
+        val hot = HashMap<String, List<String>>()
+        val learned = HashMap<String, List<String>>()
+        fun bucket(digits: String) = entries.getOrPut(digits) { snapshot.full.exactEntries(digits) }
         for (path in paths) {
             if (path.size !in SentenceWordSources.MIN_SYLLABLES..SentenceWordSources.MAX_SYLLABLES) continue
-            SentenceWordSources.modalQuestion(path, snapshot.full::exactEntries,
+            SentenceWordSources.modalQuestion(path, ::bucket,
                 org.fcitx.fcitx5.android.data.ranking.JiebaPos.current::posOf)
                 ?.takeUnless(HiddenCandidates::isHidden)?.let(combinations::add)
             val pairs = if (path.size == 4) ArrayList<String>() else null
@@ -777,15 +831,14 @@ internal class StripCandidateQueries(private val host: Host) {
                 SentenceWordSources.extraWords(
                     syllables = path,
                     limit = SentenceWordSources.MAX_EXTRA_WORDS,
-                    tableEntries = snapshot.full::exactEntries,
+                    tableEntries = ::bucket,
                     collectCombination = { (pairs ?: combinations).add(it) },
                     hotwordWords = { pinyin ->
-                        HotwordCandidates.lookup(pinyin, SentenceWordSources.MAX_PER_SOURCE)
+                        hot.getOrPut(pinyin) { HotwordCandidates.lookup(pinyin, SentenceWordSources.MAX_PER_SOURCE) }
                     },
                     learningWords = { letters ->
                         runCatching {
-                            UserCandidateRanker.get(host.context)
-                                .wordsForCode(letters, SentenceWordSources.MAX_PER_SOURCE)
+                            learned.getOrPut(letters) { learnedSource(letters, SentenceWordSources.MAX_PER_SOURCE) }
                         }.getOrDefault(emptyList())
                     },
                 )

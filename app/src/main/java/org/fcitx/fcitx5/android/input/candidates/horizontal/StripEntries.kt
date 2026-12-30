@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
+import org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions
+import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.candidates.PinyinSpill
 
 /** One render's text and selection indices. A displayed word must always move with its own
@@ -88,6 +90,16 @@ internal class StripEntries(words: Array<String>, ids: IntArray) {
     }
 
     fun promote(from: Int, to: Int) = replace(StripPromotion.move(words, ids, from, to))
+
+    /** Keep the leading word. A native punctuation ticket can consume only part of the code. */
+    fun offerMathSymbol(symbol: String, name: String? = null) {
+        val first = words.firstOrNull()?.let { MathSymbolSuggestions.equivalent(it, symbol) } == true
+        fun replaced(i: Int) = ids[i] == NineKeyLocalCandidates.PLACEHOLDER_INDEX ||
+            words[i] == name || MathSymbolSuggestions.equivalent(words[i], symbol)
+        if (words.indices.any(::replaced)) select(words.indices.filterNot(::replaced))
+        if (name != null) insert(0, name, MATH_NAME_INDEX)
+        insert(if (first || words.isEmpty()) 0 else 1, symbol, MATH_SYMBOL_INDEX)
+    }
 
     /** Restore from the current engine revision only. The second selection owns the first slot. */
     fun restoreSelections(

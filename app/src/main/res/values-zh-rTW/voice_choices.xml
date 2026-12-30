@@ -1,4 +1,5 @@
 <resources>
+    <string name="voice_memory_retry">可用記憶體不足，無法載入語音模型。請關閉其他應用程式後重試。</string>
     <string name="voice_choice_original">原句</string>
     <string name="voice_choice_revision">改寫句</string>
     <string name="voice_choice_roundtrip">回譯句</string>

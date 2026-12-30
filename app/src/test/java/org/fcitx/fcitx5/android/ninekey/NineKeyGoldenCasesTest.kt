@@ -82,7 +82,7 @@ class NineKeyGoldenCasesTest {
     private val source by lazy {
         val curated = asset("lexicon/readings.tsv").useLines(block = SeeseaLexicon::parse)
         val packed = asset("lexicon/full.slx").inputStream().use(PackedReadings::read)
-        val currentFull = NineKeyFull.fromPacked(packed, curated.daily, curated.scores)
+        val currentFull = NineKeyFull.fromPacked(packed, curated)
         val chars = NineKeyCharacters.forTests(asset("ninekey/t9-chars.tsv").useLines { rows ->
             rows.filter { it.contains('\t') }.groupBy({ it.substringBefore('\t') }, { it.substringAfter('\t') })
         })
@@ -154,6 +154,8 @@ class NineKeyGoldenCasesTest {
             Case("53543", "克尔凯郭尔"),
             Case("zky", "中科院"),
             Case("gj", "个旧"),
+            Case("kdj", "客单价"),
+            Case("wa", "晚安"),
             Case("nmq", "奈曼旗"),
             Case("wtf", "王天放")
         )

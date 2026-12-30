@@ -257,7 +257,9 @@ internal object NineKeyCandidateRules {
         if (daily.isNotEmpty() && digits.length in 2..4) {
             val hot = ArrayList<String>()
             table.shortHotwords.appendWords(digits, hot, 64)
-            val verified = daily.filter { it.length == digits.length && it in hot }
+            val verified = daily.filter {
+                it.length == digits.length && it in hot && table.full.canConfirmInitials(digits, it)
+            }
             if (verified.size == 1) return verified.first()
             val best = verified.maxByOrNull(table.full::weightOf)
             if (best != null && verified.count { table.full.weightOf(it) == table.full.weightOf(best) } == 1) {

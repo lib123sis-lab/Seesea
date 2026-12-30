@@ -743,7 +743,7 @@ internal class StripCandidateRanking(private val host: Host, private val queries
             }
             if (nineKeyDigits == null && !host.englishMode && !host.preeditHadCommittedPart &&
                 preedit.startsWith("ns") && org.fcitx.fcitx5.android.data.correction.CorrectionPolicy.read(host.context).near) {
-                ExactPhrasePromotion.neighborParticle(preedit)?.let { append(it, CandidateChipType.SPELL) }
+                ExactPhrasePromotion.neighborParticle(preedit)?.let { append(it, CandidateChipType.SPELL, 0.7) }
             }
             queries.correctionWords.forEach { append(it, CandidateChipType.NORMAL) }
             // 二.4：单字拼写建议排在整句纠错之后、补全之前，只建议不自动改字。

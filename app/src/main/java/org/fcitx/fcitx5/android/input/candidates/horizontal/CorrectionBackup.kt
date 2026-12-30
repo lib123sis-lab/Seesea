@@ -3,6 +3,14 @@ package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 /** A correction consumes the whole spelling, even if the engine offers the same text as a prefix. */
 internal object CorrectionBackup {
+    // Only a uniquely attested city missing its initial pair is eligible. Retain a
+    // complete question, a literal prefix or another question anywhere on the page.
+    fun brokenQuestion(words: Array<String>, answer: String): Boolean {
+        val head = words.firstOrNull() ?: return false
+        if (head.length < 3 || head.any { it !in '㐀'..'鿿' } || answer.startsWith(head)) return false
+        return words.none { it != answer && it.length >= 3 && it.last() in "吗嗎呢么麼" }
+    }
+
     fun place(
         words: Array<String>, ids: IntArray, word: String, ticket: Int, placeholder: Int,
         needsLiteral: Boolean, slot: Int = 1, protected: (String, Int) -> Boolean

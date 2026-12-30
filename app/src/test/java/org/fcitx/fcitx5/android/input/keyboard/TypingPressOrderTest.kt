@@ -8,6 +8,22 @@ import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.TapSequence
 
 class TypingPressOrderTest {
+    @Test fun tenThousandOverlappingTapsRespectPressOrder() {
+        val order = TypingPressOrder()
+        val source = "zizhezhugzszeij".repeat(667).take(10000)
+        val out = StringBuilder()
+        val random = kotlin.random.Random(1752)
+        var index = 0
+        while (index < source.length) {
+            order.startGesture()
+            val burst = source.substring(index, minOf(index + random.nextInt(1, 6), source.length))
+            val reservations = burst.map { order.begin() }
+            for (i in burst.indices.shuffled(random)) reservations[i].finish { out.append(burst[i]) }
+            index += burst.length
+        }
+        assertEquals(source, out.toString())
+    }
+
     private class MultiTaps(vararg counts: Int) {
         val queue = TypingPressOrder()
         val result = StringBuilder()

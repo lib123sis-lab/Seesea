@@ -38,13 +38,14 @@ internal class EditorCommits(
         nativeCandidate: Boolean = false,
         fromEngine: Boolean = false,
         localRemainder: String? = null,
-    ) {
+        pendingCode: String? = null,
+    ): Boolean {
         undo.dropRecovery()
         val dispatch = ime.keyDispatchEpoch
         val hadPending = composition.partial.pending.isNotEmpty()
-        val text = prepareText(rawText0, cursor, arithmeticToken, fromEngine) ?: return
+        val text = prepareText(rawText0, cursor, arithmeticToken, fromEngine) ?: return false
         learningEvidence.directCommit()
-        val ic = ime.currentInputConnection ?: return
+        val ic = ime.currentInputConnection ?: return false
         val plan = LatinPreeditNormalizer.commitPlan(
             text = text,
             cursor = cursor,
@@ -70,7 +71,7 @@ internal class EditorCommits(
         }
         val committedComposition = composition.composingText.toString()
         // 三.4: the candidate-session code, captured before any branch resets the composition.
-        val learningCode = composition.currentSessionCode()
+        val learningCode = pendingCode ?: composition.currentSessionCode()
         // Spellings that must never be painted again once this commit lands: the composition we
         // are about to replace plus whatever the keyboard itself was showing (nine-key letters).
         // The local keyboard can publish the next syllables before the asynchronous
@@ -88,7 +89,10 @@ internal class EditorCommits(
             // 只取末尾那串小写字母，用来给「本地部分补全」chip 找输入。
             runCatching { ic.getTextBeforeCursor(64, 0)?.toString() }.getOrNull()
         )
-        if (payload.isEmpty()) return finishEmptyCommit(ic, committedComposition, localPreeditBefore)
+        if (payload.isEmpty()) {
+            finishEmptyCommit(ic, committedComposition, localPreeditBefore)
+            return false
+        }
         val start = composition.commitStart(committedComposition)
         undo.commitHistory.record(ime, payload, start, ime.currentInputEditorInfo, ime.inputSessionId, ime.directEditGeneration, ic)
         val hostHasComposition = committedComposition.isNotEmpty() && runCatching {
@@ -102,14 +106,14 @@ internal class EditorCommits(
                 NineKeyLocalCandidates.takeCommitLetters()
             )
         } else {
-            listOf(committedComposition)
+            listOfNotNull(committedComposition, pendingCode)
         }
         val remainderPlan = if (payloadCursor == -1 && !skipHostWrite) {
             verifiedRemainder ?: CommitRemainderPlanner.plan(committedComposition, payload)
         } else {
             CommitRemainderPlanner.Plan.finish(if (skipHostWrite) "finish-composing" else "cursor")
         }
-        if (plan.finishComposing) {
+        if (plan.finishComposing || pendingCode != null) {
             composition.commitPreeditGuard.recordAll(committedSpellings)
         } else {
             composition.commitPreeditGuard.record(LatinPreeditNormalizer.mergeComposition(committedComposition))
@@ -137,6 +141,7 @@ internal class EditorCommits(
         } else if (payloadCursor == -1) {
             selection.predict(start + payload.length)
             val hostAccepted = ic.commitText(payload, 1)
+            if (pendingCode != null && !hostAccepted) return false
             if (hostAccepted && !remainderPlan.reseat) confirmedWord = payload
             if (remainderPlan.reseat && (verifiedRemainder == null || hostAccepted)) {
                 composition.seatRemainder(ic, start + payload.length, remainderPlan)
@@ -178,6 +183,7 @@ internal class EditorCommits(
             undo.armRecovery(payload, learningCode, start, ic, dispatch)
         }
         keyboard()?.post { keyboard()?.refreshEmojiSuggestion() }
+        return true
     }
 
     private fun prepareText(rawText0: String, cursor: Int, arithmeticToken: Long?, fromEngine: Boolean): String? {

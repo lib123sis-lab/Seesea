@@ -6,6 +6,68 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CorrectionSearchTest {
+    @Test fun locationAnswersRequireBothIndependentReadingsAndAnInteriorGap() {
+        val rows = listOf("杭州\thang'zhou", "杭州市\thang'zhou'shi", "北京\tbei'jing", "北京市\tbei'jing'shi")
+        val index = CorrectionSearch(rows.asSequence())
+        for ((code, word, spelling) in listOf(
+            Triple("nizaihangouma", "你在杭州吗", "nizaihangzhouma"),
+            Triple("niquguohazhouma", "你去过杭州吗", "niquguohangzhouma"),
+            Triple("nimenzaibeingma", "你们在北京吗", "nimenzaibeijingma")
+        )) {
+            val hit = index.find(code, none).single()
+            assertEquals(word, hit.word)
+            assertEquals(spelling, hit.target)
+            assertTrue(hit.contextBackup && !hit.strong && hit.edits == 2)
+            assertFalse(hit.missingCityOnset)
+            assertTrue(index.find(code, none, policy = org.fcitx.fcitx5.android.data.correction.CorrectionPolicy(
+                spelling = false)).none { it.word == word })
+        }
+        for (code in listOf("nizaihangzhouma", "nizaihangzhma", "nizaihangou", "nizaingzhouma"))
+            assertTrue(index.find(code, none).none { it.word == "你在杭州吗" })
+        for (bad in listOf(rows.drop(1), rows - rows[1], rows + listOf("同名\thang'zhou", "同名市\thang'zhou'shi"))) {
+            assertTrue(CorrectionSearch(bad.asSequence()).find("nizaihangouma", none).none { it.contextBackup })
+        }
+    }
+
+    @Test fun shippedDictionaryRecoversCityGapWithoutReplacingLiteral() {
+        val search = File("src/main/assets/lexicon/readings.tsv").useLines { CorrectionSearch(it) }
+        val hit = search.find("nizaihangouma", none).single()
+        assertEquals("你在杭州吗", hit.word)
+        assertTrue(hit.contextBackup)
+        for ((code, word, target) in listOf(
+            Triple("nizaingzhouma", "你在杭州吗", "nizaihangzhouma"),
+            Triple("niquguoijingma", "你去过北京吗", "niquguobeijingma"),
+            Triple("nimenzaianghaima", "你们在上海吗", "nimenzaishanghaima")
+        )) {
+            val choice = search.find(code, none).single()
+            assertEquals(code, word, choice.word)
+            assertEquals(target, choice.target)
+            assertTrue(choice.contextBackup && !choice.strong && choice.edits == 2)
+            assertTrue(choice.missingCityOnset)
+            assertFalse(choice.abbreviated)
+            assertTrue(choice.substitutions.isEmpty())
+        }
+    }
+
+    @Test fun missingLocationOnsetNeedsIndependentEvidenceAndNoCompetingReading() {
+        val city = listOf("杭州\thang'zhou", "杭州市\thang'zhou'shi")
+        val journey = "我想去杭州\two'xiang'qu'hang'zhou"
+        fun offered(rows: List<String>) = CorrectionSearch(rows.asSequence())
+            .find("nizaingzhouma", none).any { it.word == "你在杭州吗" }
+        assertTrue(offered(city + journey))
+        assertFalse(offered(city + "我想去杭州\two'xiang'qu'hang'zu"))
+        assertFalse(offered(city + journey + "同名\tng'zhou"))
+        assertFalse(offered(city + journey + listOf("常州\tchang'zhou", "常州市\tchang'zhou'shi",
+            "沧州\tcang'zhou", "沧州市\tcang'zhou'shi")))
+        val index = CorrectionSearch((city + journey).asSequence())
+        for (code in listOf("nizaingzhou", "nizaihangzhma", "nizaihangzhouma", "nizaingzhuoma"))
+            assertTrue(code, index.find(code, none).none { it.word == "你在杭州吗" })
+        assertTrue(index.find("nizaingzhouma", none,
+            policy = org.fcitx.fcitx5.android.data.correction.CorrectionPolicy(spelling = false))
+            .none { it.word == "你在杭州吗" })
+    }
+
+
     private val none: (Int, Char) -> Int = { _, _ -> 0 }
     private val phrase = "我明天去上班"
     private val full = "womingtianqushangban"

@@ -91,4 +91,27 @@ class StripCorrectionsTest {
             assertArrayEquals(intArrayOf(2, 6), page.ids)
         }
     }
+
+    @Test fun completeSentencePrecedesAnUnverifiedAssemblyButNotARealNativeReading() {
+        val code = "womingtianqushangban"
+        val exact = "我明天去上班"
+        val other = "沃明田曲上半"
+        fun rank(ticket: Int = 14, reading: String? = null, verified: List<String> = listOf(exact),
+                 pins: Set<String> = emptySet(), types: Map<Int, CandidateChipType> = emptyMap()): StripEntries {
+            val page = StripEntries(arrayOf(other, exact, "我明天"), intArrayOf(ticket, 11, 3))
+            frame(code, pins, types = types, exact = verified).preferComplete(page, emptyList(), null) { reading }
+            return page
+        }
+        val generated = rank(GENERATED_SENTENCE_INDEX_BASE)
+        assertArrayEquals(arrayOf(exact, other, "我明天"), generated.words)
+        assertArrayEquals(intArrayOf(11, GENERATED_SENTENCE_INDEX_BASE, 3), generated.ids)
+        assertEquals(exact, rank(reading = "womingtianqushangpan").words.first())
+        for (reading in listOf(code, null, "womingtian"))
+            assertEquals(other, rank(reading = reading).words.first())
+        assertEquals(other, rank(GENERATED_SENTENCE_INDEX_BASE, verified = emptyList()).words.first())
+        assertEquals(other, rank(GENERATED_SENTENCE_INDEX_BASE, verified = listOf(exact, "我明天去上半")).words.first())
+        assertEquals(other, rank(GENERATED_SENTENCE_INDEX_BASE, pins = setOf(other)).words.first())
+        assertEquals(other, rank(reading = "other", types = mapOf(14 to CandidateChipType.CONTACT)).words.first())
+        assertEquals(other, rank(ADAPTIVE_INDEX_BASE).words.first())
+    }
 }

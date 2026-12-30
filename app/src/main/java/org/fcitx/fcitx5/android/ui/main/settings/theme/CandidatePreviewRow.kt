@@ -47,7 +47,7 @@ internal fun candidatePreviewRow(context: Context, theme: Theme, examples: List<
                         setHorizontallyScrolling(false)
                         gravity = Gravity.CENTER
                         CandidateTypography.applyLabel(this)
-                        setTextColor(ThemeManager.prefs.fontInk(theme.barInk))
+                        applyCandidateInk(theme)
                     }, LayoutParams(0, stripHeight, 1f))
                 }
                 addView(icon(R.drawable.ic_baseline_expand_more_24), endSlot, stripHeight)

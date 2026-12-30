@@ -40,6 +40,8 @@ import org.fcitx.fcitx5.android.utils.MainThreadBudget
 import org.mechdancer.dependency.manager.must
 import timber.log.Timber
 
+internal const val PENDING_WORD_INDEX = Int.MIN_VALUE + 65
+
 internal class CandidateSelectionController(private val host: Host,
     private val queries: StripCandidateQueries,
     private val clearEmojiExpiry: () -> Unit,
@@ -203,7 +205,8 @@ internal class CandidateSelectionController(private val host: Host,
         ic.deleteSurroundingText(count, 0)
     }
 
-    private fun commitAuxiliary(index: Int, text: String, wholeReading: Boolean = false, literal: Boolean = false): Boolean {
+    private fun commitAuxiliary(index: Int, text: String, wholeReading: Boolean = false, literal: Boolean = false,
+                                pendingCode: String? = null): Boolean {
         if (text.isEmpty()) return false
         // G50：纠错 chip 的显示文本是「→X」，真正要上屏的是箭头后的 X（没有前导符号的
         // chip 原样提交）。这里只改「上屏的是什么」，不碰已上屏内容，也不改输入的 preedit。
@@ -227,12 +230,18 @@ internal class CandidateSelectionController(private val host: Host,
         // Same rule as nine-key chips: commit first, then discard the engine composition. The
         // service owns the "Escape first, reset second" order; a bare reset() here would commit the
         // leftover preedit into the editor.
-        val selectionCode = host.lastCode
+        val selectionCode = pendingCode ?: host.lastCode
         val committed = runCatching {
-            if (wholeReading) host.service.commitWholeReading(outgoing) else host.service.commitText(outgoing)
+            if (wholeReading) host.service.commitWholeReading(outgoing, pendingCode)
+            else {
+                host.service.commitText(outgoing)
+                true
+            }
         }
             .onFailure { timber.log.Timber.w(it, "aux chip commit failed") }
-        host.service.discardEngineComposition("aux-chip")
+        if (pendingCode != null && committed.getOrDefault(false) != true) return false
+        // The pending letters already precede this barrier. A new tap must not cancel it.
+        host.service.discardEngineComposition("aux-chip", orderedClear = pendingCode != null)
         if (committed.isSuccess && selectionCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
             runCatching {
                 UserCandidateRanker.get(host.context).recordAsync(
@@ -283,7 +292,8 @@ internal class CandidateSelectionController(private val host: Host,
         ) return false
         val index = host.adapter.nativeIndices.firstOrNull() ?: return false
         val text = host.adapter.candidates.firstOrNull() ?: return false
-        if (index >= 0 || text.none { it in '㐀'..'鿿' } || HiddenCandidates.isHidden(text)) return false
+        if (index == PENDING_WORD_INDEX || index >= 0 || (index != MATH_SYMBOL_INDEX && text.none { it in '㐀'..'鿿' }) ||
+            HiddenCandidates.isHidden(text)) return false
         val live = host.service.currentPreeditCode
         if (live.isBlank() || live.filter { it in 'a'..'z' } != host.panelPreedit.filter { it in 'a'..'z' }) return false
         selectionAction(index, text).invoke()
@@ -306,12 +316,20 @@ internal class CandidateSelectionController(private val host: Host,
         }
     }
 
+    internal fun commitPendingWord(index: Int, word: String, code: String): Boolean {
+        if (rewritingSegment() || host.englishMode || host.preeditHadCommittedPart ||
+            host.t9EnglishActive() || NineKeyLocalCandidates.hasLocalChips() ||
+            HiddenCandidates.isHidden(word)) return false
+        return commitAuxiliary(index, word, wholeReading = true, literal = true, pendingCode = code)
+    }
+
     fun selectionAction(index: Int, text: String): () -> Unit {
         val action = bindSelection(index, text)
         return { if (!host.previewAhead && !rewritingSegment()) action() }
     }
 
     private fun bindSelection(index: Int, text: String): () -> Unit {
+        if (index == PENDING_WORD_INDEX) return { host.requestRender() }
         if (isContractionIndex(index)) {
             val connection = host.service.currentInputConnection
             val session = host.service.inputSessionId
@@ -360,7 +378,8 @@ internal class CandidateSelectionController(private val host: Host,
                     recordTelemetry(index, text, TelemetryLayer.OTHER)
                     val hit = queries.hitFor(code, text)
                     val learn = hit != null && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
-                    val committed = commitAuxiliary(index, text, wholeReading = true, literal = initialFallback || index <= PERSONAL_INDEX_BASE)
+                    val committed = commitAuxiliary(index, text, wholeReading = true,
+                        literal = initialFallback || index == MATH_SYMBOL_INDEX || index <= PERSONAL_INDEX_BASE)
                     if (learn && committed && session == host.service.inputSessionId)
                         AdaptiveCorrection.learn(host.service, code, requireNotNull(hit))
                 } else host.requestRender()

@@ -33,6 +33,18 @@ internal object HandwritingRerank {
     private const val LOGIT_SCALE = 6.0
     private const val EPSILON = 1e-4
 
+    // Never start a load or wait for the mapping on the recognition thread.
+    @JvmStatic
+    fun readyLinePairs(context: android.content.Context): java.util.function.ToDoubleBiFunction<String, String>? {
+        if (HandwritingBigram.scorer() == null) return null
+        val score = pairSupport(HandwritingPreferences.rerankEnabled(context)) ?: return null
+        return java.util.function.ToDoubleBiFunction { left, right -> score(left, right) }
+    }
+
+    // Used only with a ready, enabled pair scorer. The mapped vocabulary is already resident.
+    @JvmStatic
+    fun isLineWord(word: String): Boolean = (HandwritingBigram.scorer()?.id(word) ?: -1) >= 0
+
     fun pairSupport(enabled: Boolean): ((String, String) -> Double)? {
         if (!enabled) return null
         val scorer = HandwritingBigram.scorer()

@@ -22,7 +22,7 @@ from pathlib import Path
 
 BEGIN = "<!-- BEGIN GENERATED RELEASE INDEX（tools/release/gen_releases.py --write） -->"
 END = "<!-- END GENERATED RELEASE INDEX -->"
-REPO = "lib123sis-lab/fcitx5-android-private"
+REPO = "lib123sis-lab/Seesea"
 DOC = "docs/RELEASES.md"
 APK_RE = re.compile(r"\.apk$", re.I)
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")

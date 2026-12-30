@@ -32,7 +32,7 @@ source = ROOT / 'app/src/main/java/org/fcitx/fcitx5/android/data/localsend'
 tests = ROOT / 'app/src/test/java/org/fcitx/fcitx5/android/data/localsend'
 src_names = ('MiniJson', 'LocalSendProtocol', 'LocalSendPeerPlatform', 'LocalSendHttpParser',
              'LocalSendFingerprint', 'SelfSignedCertificate', 'LocalSendServer',
-             'LocalSendClient', 'LocalSendSender', 'LocalSendConnections', 'LocalSendPayload', 'LocalSendDiscovery')
+             'LocalSendClient', 'LocalSendCheckpoint', 'LocalSendSender', 'LocalSendConnections', 'LocalSendPayload', 'LocalSendDiscovery')
 test_names = ('LocalSendProtocolTest', 'LocalSendPeerPlatformTest', 'LocalSendHttpParserTest',
               'LocalSendFingerprintTest', 'SelfSignedCertificateTest', 'LocalSendServerGuardTest',
               'LocalSendConnectionsTest', 'LocalSendPayloadTest', 'LocalSendDiscoveryTest')

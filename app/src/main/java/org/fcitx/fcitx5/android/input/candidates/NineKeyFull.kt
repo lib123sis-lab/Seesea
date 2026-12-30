@@ -5,6 +5,7 @@
 package org.fcitx.fcitx5.android.input.candidates
 
 import android.content.Context
+import org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon
 import org.fcitx.fcitx5.android.input.ninekey.NineKeyReadingShape
 import timber.log.Timber
 
@@ -24,21 +25,27 @@ internal class NineKeyFull private constructor(
     private val dailyInitials: Map<String, List<String>> = emptyMap(),
     private val packed: PackedReadings? = null,
     private val weights: Map<String, Int> = emptyMap(),
+    private val supplementalInitials: Map<String, Set<String>> = emptyMap(),
 ) {
     companion object {
         val EMPTY = NineKeyFull(emptyList(), intArrayOf(0), emptyList(), emptyList())
 
         private const val PREFIX_WALK_LIMIT = 512
+        private const val RESIDENT_READING_BYTES = 1L shl 20
 
         /** 259: 一个短 String 的近似对象头/引用开销（字符数组另算）。 */
         private const val STRING_OVERHEAD = 40L
 
         fun load(context: Context): NineKeyFull = runCatching {
-            val lexicon = org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.load(context)
+            val lexicon = SeeseaLexicon.load(context)
             val packed = context.assets.open("lexicon/full.slx").use { PackedReadings.read(it) }
-            fromPacked(packed, lexicon.daily, lexicon.scores)
+            fromPacked(packed, lexicon)
         }.onFailure { Timber.w(it, "Nine-key full table could not be loaded") }
             .getOrElse { EMPTY }
+
+        internal fun fromPacked(packed: PackedReadings, lexicon: SeeseaLexicon) =
+            NineKeyFull(packed.keys, packed.offsets, packed.words, packed.readings,
+                lexicon.daily, packed, lexicon.scores, lexicon.supplementalInitials)
 
         internal fun fromPacked(packed: PackedReadings, daily: Map<String, List<String>>, weights: Map<String, Int> = emptyMap()) =
             NineKeyFull(packed.keys, packed.offsets, packed.words, packed.readings, daily, packed, weights)
@@ -156,6 +163,9 @@ internal class NineKeyFull private constructor(
     fun weightOf(word: String) = weights[word] ?: 0
 
     fun dailyShortWords(digits: String): List<String> = dailyInitials[digits].orEmpty()
+
+    fun canConfirmInitials(digits: String, word: String): Boolean =
+        supplementalInitials[digits]?.contains(word) != true
 
     /** Keep a verified everyday phrase visible without displacing the leader or exact spellings.
      * Reorder only candidates which survived filtering. Pinned words are applied afterwards. */
@@ -277,6 +287,12 @@ internal class NineKeyFull private constructor(
         }
 
     internal fun releaseReverseIndex() = synchronized(revision) {
+        // NineKeyLexicon builds the packed index off the key path before publishing its
+        // snapshot. Dropping a compact one on trim would force a synchronous full-table
+        // scan on the first reverse lookup. Keep at most 1 MiB with that snapshot only.
+        // Never suppress cancellation of an in-flight build or keep an oversized table.
+        if (packed != null && (reverseIndex?.bytes ?: Long.MAX_VALUE) <= RESIDENT_READING_BYTES)
+            return@synchronized
         revision.incrementAndGet()
         reverseIndex = null
     }
@@ -325,22 +341,16 @@ internal class NineKeyFull private constructor(
         if (limit <= 0 || code.length !in 3..40 || code.any { it !in 'a'..'z' }) return emptyList()
         val digits = NineKeyCandidateRules.encodeDigits(code)
         val bucket = lowerBound(digits)
-        if (bucket >= keys.size || keys[bucket] != digits) return emptyList()
+        if (bucket >= keys.size || (packed?.compare(bucket, digits) ?: keys[bucket].compareTo(digits)) != 0)
+            return emptyList()
         val results = ArrayList<String>()
         for (i in offsets[bucket] until offsets[bucket + 1]) {
+            if (packed != null) {
+                if (!packed.matchesSpelling(i, code)) continue
+            } else if (pinyins[i].replace("'", "") != code) continue
             val word = words[i]
             if (word.length < 2 || word in results) continue
-            val reading = pinyins[i]
-            var at = 0
-            for (letter in reading) {
-                if (letter == '\'') continue
-                if (code.getOrNull(at) != letter) {
-                    at = -1
-                    break
-                }
-                at++
-            }
-            if (at == code.length) results.add(word)
+            results.add(word)
             if (results.size >= limit) break
         }
         return results

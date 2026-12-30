@@ -285,10 +285,21 @@ internal object HandwritingFusion {
     }
 
     fun includeRetry(base: List<Fused>, result: NeuralModel.Fused): List<Fused> {
-        if (result.lineWords.isNotEmpty()) {
-            val lines = result.lineWords.filterNot { word -> base.any { it.text == word } }
+        // image() intentionally scores individual glyphs only. Bring confirmed
+        // full lines back here for both the keyboard and the handwriting pad.
+        // Never use uncertainCandidates or let a different cut replace a leader.
+        val recognized = result.image?.candidates.orEmpty()
+        val sequence = recognized.filter { it.text.codePointCount(0, it.text.length) > 1 }
+        if (result.lineWords.isNotEmpty() || sequence.isNotEmpty()) {
+            val words = linkedSetOf<String>()
+            result.lineWords.firstOrNull()?.let { words.add(it) }
+            sequence.take(2).forEach { words.add(it.text) }
+            words.addAll(result.lineWords)
+            val lines = words.filterNot { word -> base.any { it.text == word } }
                 .map { Fused(it, 0f, 0f, 0f, 0f) }
-            val preserve = base.firstOrNull()?.text?.length?.let { it > 1 } == true
+            val leader = base.firstOrNull()?.text
+            val preserve = leader != null && (leader.codePointCount(0, leader.length) > 1 ||
+                result.lineWords.isEmpty())
             return if (preserve) base.take(1) + lines + base.drop(1) else lines + base
         }
         val text = result.repairedGlyph ?: return base

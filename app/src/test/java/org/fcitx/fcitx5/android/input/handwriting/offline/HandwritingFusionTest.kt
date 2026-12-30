@@ -7,6 +7,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HandwritingFusionTest {
+    @Test fun confirmedTextSurvivesGlyphOnlyScoringWithoutReplacingTheSegmentedLeader() {
+        val line = HandwritingDecision.sequence("城市", .92, .83)
+        val rejected = HandwritingDecision.sequence("城巿", .21, .04)
+        val image = NeuralModel.Recognition(null, listOf(line), listOf(rejected), 2, false, 0, 0, 0, 0)
+        val result = NeuralModel.Fused(image, emptyList(), false, 0, 0, false)
+        assertEquals(listOf("城市"), HandwritingFusion.keyboardWords(result))
+        result.lineWords = listOf("诚实", "城市", "城式")
+        assertEquals(listOf("诚实", "城市", "城式"), HandwritingFusion.keyboardWords(result))
+        val unconfirmed = NeuralModel.Recognition(null, emptyList(), listOf(rejected), 2, false, 0, 0, 0, 0)
+        val noMatch = NeuralModel.Fused(unconfirmed, emptyList(), false, 0, 0, false)
+        assertTrue(HandwritingFusion.keyboardWords(noMatch).isEmpty())
+    }
+
+    @Test fun aRecoveredLongLineRemainsWholeInTheCandidateList() {
+        val image = NeuralModel.Recognition(null, emptyList(), emptyList(), 2, false, 0, 0, 0, 0)
+        val result = NeuralModel.Fused(image, emptyList(), false, 0, 0, false)
+        val line = "沿着河边一直走到前面路口"
+        result.lineWords = listOf(line)
+        assertEquals(listOf(line), HandwritingFusion.keyboardWords(result))
+    }
+
     @Test fun independentShapeVoteResolvesWeakStrokeMatchWithoutChangingShares() {
         val f = HandwritingFusion
         val track = listOf(HandwritingFusion.Track("由", .11f), HandwritingFusion.Track("田", -.76f))

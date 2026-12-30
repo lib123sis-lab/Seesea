@@ -61,8 +61,10 @@ object FcitxDaemon {
             lifecycle.addObserver(FcitxLifecycleObserver { event ->
                 when (event) {
                     FcitxLifecycle.Event.ON_START -> startupStarted = SystemClock.elapsedRealtime()
-                    FcitxLifecycle.Event.ON_READY -> Timber.i(
-                        "Startup engine ready elapsedMs=%d", SystemClock.elapsedRealtime() - startupStarted)
+                    FcitxLifecycle.Event.ON_READY -> {
+                        Timber.i("Startup engine ready elapsedMs=%d", SystemClock.elapsedRealtime() - startupStarted)
+                        org.fcitx.fcitx5.android.input.candidates.CandidateWarmup.onFirstEngineReady()
+                    }
                     else -> Unit
                 }
             })
@@ -99,7 +101,6 @@ object FcitxDaemon {
         })
     }
     private val restoreAvailable = MutableStateFlow(true)
-    private class CompletedCall<T>(val value: T)
 
     private fun mkConnection(name: String) = object : FcitxConnection {
 
@@ -122,28 +123,27 @@ object FcitxDaemon {
             finally { permit.close() }
         }
 
-        override suspend fun <T> runOnReady(block: suspend FcitxAPI.() -> T): T {
-            ensureConnected { Unit }
-            while (true) {
-                restoreAvailable.first { it }
-                withContext(Dispatchers.IO) {
+        override suspend fun <T> runOnReady(block: suspend FcitxAPI.() -> T): T =
+            withReadyEngine(
+                tryEnter = {
                     lock.withLock {
                         check(name in clients) { "$name is disconnected" }
-                        if (restorePause.allowsStartup() && realFcitx.lifecycle.currentState == FcitxLifecycle.State.STOPPED) {
-                            realFcitx.start()
+                        if (restoreAvailable.value && realFcitx.isReady) restorePause.tryEnterCall() else null
+                    }
+                },
+                awaitReady = {
+                    restoreAvailable.first { it }
+                    withContext(Dispatchers.IO) {
+                        lock.withLock {
+                            check(name in clients) { "$name is disconnected" }
+                            if (restorePause.allowsStartup() && realFcitx.lifecycle.currentState == FcitxLifecycle.State.STOPPED) {
+                                realFcitx.start()
+                            }
                         }
                     }
+                    realFcitx.lifecycle.whenReady { Unit }
                 }
-                val result = realFcitx.lifecycle.whenReady {
-                    val permit = lock.withLock {
-                        check(name in clients) { "$name is disconnected" }
-                        if (realFcitx.isReady) restorePause.tryEnterCall() else null
-                    } ?: return@whenReady null
-                    try { CompletedCall(block(fcitxImpl)) } finally { permit.close() }
-                }
-                if (result != null) return result.value
-            }
-        }
+            ) { block(fcitxImpl) }
 
         override fun runIfReady(block: suspend FcitxAPI.() -> Unit) {
             ensureConnected {

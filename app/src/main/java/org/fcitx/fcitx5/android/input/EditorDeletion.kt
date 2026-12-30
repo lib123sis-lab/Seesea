@@ -44,7 +44,12 @@ internal object EditorDeletion {
     }
 }
 
-internal fun InputConnection.deleteAroundCursor(before: Int, after: Int) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) deleteSurroundingTextInCodePoints(before, after)
-    else deleteSurroundingText(before, after)
+internal fun InputConnection.deleteAroundCursor(before: Int, after: Int, verifiedBefore: String? = null): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
+        return deleteSurroundingTextInCodePoints(before, after)
+    val prefix = if (before > 0) verifiedBefore ?: getTextBeforeCursor(minOf(before, 2048) * 2, 0) else null
+    val suffix = if (after > 0) getTextAfterCursor(minOf(after, 2048) * 2, 0) else null
+    val left = LegacyCursorDeletion.units(prefix, before, before = true) ?: return false
+    val right = LegacyCursorDeletion.units(suffix, after, before = false) ?: return false
+    return deleteSurroundingText(left, right)
 }

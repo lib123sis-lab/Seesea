@@ -231,8 +231,23 @@ class CommonKeyActionListener :
             // 任何真实按键都意味着上一轮提交已经结束：解除回显守卫（否则重打同一串拼音时候选条
             // 会被整条吞掉），并推进代际让排队的 Escape/reset 不再执行。
             if (action !is FcitxKeyAction) service.searchKeys.flush()
-            service.noteKeyDispatched(action !is KeyAction.LayoutSwitchAction)
-            if (action is FcitxKeyAction || action is SymAction || action is DeleteSelectionAction ||
+            val pinyinGesture = (action is KeyAction.BackspaceGestureStartAction || action is DeleteSelectionAction) &&
+                source == KeyActionListener.Source.Keyboard && modes.currentMode == InputModeController.Mode.PINYIN
+            val tapRelease = service.noteKeyDispatched(
+                action !is KeyAction.LayoutSwitchAction,
+                backspaceDown = pinyinGesture && action is KeyAction.BackspaceGestureStartAction,
+                stationaryUp = pinyinGesture && action is DeleteSelectionAction && action.totalCnt == 0 &&
+                    backspaceSwipeState == Stopped
+            )
+            // Inspect the visible full-reading ticket before a space clears the spelling preview.
+            if (action is SymAction && action.sym.sym == FcitxKeyMapping.FcitxKey_space &&
+                modes.currentMode == InputModeController.Mode.PINYIN && horizontalCandidate.selectPendingWord())
+                return@KeyActionListener
+            val erasedUnsent = action === backspaceTap && source == KeyActionListener.Source.Keyboard &&
+                modes.currentMode == InputModeController.Mode.PINYIN && service.eraseUnsentLetter()
+            // A stationary release is bookkeeping. Clearing here seeds every following
+            // backspace from the same lagging panel, undoing the earlier previews.
+            if (action is FcitxKeyAction || action is SymAction || (action is DeleteSelectionAction && !tapRelease) ||
                 action is KeyAction.LayoutSwitchAction || action is MoveSelectionAction) {
                 horizontalCandidate.onTypingKey((action as? FcitxKeyAction)?.act,
                     backspace = action is SymAction && action.sym.sym == FcitxKeyMapping.FcitxKey_BackSpace &&
@@ -261,6 +276,7 @@ class CommonKeyActionListener :
                 }
                 is FcitxKeyAction -> service.searchKeys.dispatch(action)
                 is SymAction -> {
+                    if (erasedUnsent) return@KeyActionListener
                     val owner = service.inputSessionId
                     val connection = service.currentInputConnection
                     val spacePressed = action.sym.sym == FcitxKeyMapping.FcitxKey_space
@@ -319,6 +335,10 @@ class CommonKeyActionListener :
                             } else {
                                 sendKey(action.sym, action.states)
                             }
+                        }.also { job ->
+                            if (action === backspaceTap && source == KeyActionListener.Source.Keyboard &&
+                                modes.currentMode == InputModeController.Mode.PINYIN)
+                                service.trackBackspace(owner, connection, job)
                         }
                     }
                 }

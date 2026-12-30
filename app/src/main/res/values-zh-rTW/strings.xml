@@ -300,6 +300,7 @@
     <!-- 三.1: 型別化候選 chip（簡拼 / 拼寫建議 / 格式 / 表情 / 聯絡人） -->
     <string name="candidate_type_abbrev">簡拼</string>
     <string name="candidate_type_spell">拼寫建議</string>
+    <string name="candidate_spell_confidence">信心度%1$d%%</string>
     <string name="candidate_type_emoji">表情</string>
     <string name="candidate_type_contact">聯絡人</string>
     <string name="candidate_type_email">電子郵件</string>

@@ -62,7 +62,7 @@ def build(downloads, out, tmp):
                 if not re.fullmatch("[一-鿿]+", word) or len(word) != spelling.count("'")+1:
                     counts["outside_simple_han"] += 1
                 db.execute(write, (*pair, "optional/" + name, score))
-        if not counts["rows"] or counts["rows"] != row.get("entries", counts["rows"]):
+        if not counts["rows"] or counts["rows"] != row.get("entries", row.get("entryCount")):
             raise ValueError((name, counts))
         report[name] = dict(row, **counts)
         print(name, counts, flush=True)

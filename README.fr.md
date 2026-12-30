@@ -6,37 +6,37 @@ Seesea est un clavier open source basé sur Fcitx5 pour Android. Changez de lang
 
 [Site officiel](https://lib123sis-lab.github.io/Seesea/index.fr.html) · [Découvrez Seesea en deux minutes](https://lib123sis-lab.github.io/Seesea/Seesea-overview.fr.mp4) · [Soutenir le développeur](https://lib123sis-lab.github.io/Seesea/support.fr.html)
 
-**[⚡ Téléchargements accélérés](https://lib123sis-lab.github.io/Seesea/index.fr.html#download) · [Dernière version 0.81 (1752)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1752) · [Migration depuis la version 0.70](https://lib123sis-lab.github.io/Seesea/index.fr.html#migration)**
+**[⚡ Téléchargements accélérés](https://lib123sis-lab.github.io/Seesea/index.fr.html#download) · [Dernière version 0.81 (1762)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1762) · [Migration depuis la version 0.70](https://lib123sis-lab.github.io/Seesea/index.fr.html#migration)**
 
 > Vous téléchargez depuis la Chine continentale ? Privilégiez le site officiel. Il propose des téléchargements en parallèle, des miroirs et une somme de contrôle pour chaque segment.
 
-APK Android 2 086,78 Mo (2 086 779 229 octets) · EXE Windows 79,72 Mo (79 717 326 octets)
+APK Android 2 133,19 Mo (2 133 191 087 octets) · EXE Windows 79,72 Mo (79 717 326 octets)
 
 | Source | Android 6+ · ARM64 | Windows 10 / 11 · x64 |
 |---|---|---|
-| GitHub | [Télécharger l’APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-arm64-v8a.apk) | [Télécharger l’EXE](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
-| Miroir pour la Chine continentale (proxy tiers) | [Miroir APK](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-arm64-v8a.apk) | [Miroir EXE](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| GitHub | [Télécharger l’APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-arm64-v8a.apk) | [Télécharger l’EXE](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| Miroir pour la Chine continentale (proxy tiers) | [Miroir APK](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-arm64-v8a.apk) | [Miroir EXE](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
 | Site officiel | [Téléchargement parallèle de l’APK](https://lib123sis-lab.github.io/Seesea/index.fr.html#download) | [Téléchargement parallèle de l’EXE](https://lib123sis-lab.github.io/Seesea/index.fr.html#windows) |
 
 L’application Windows permet d’échanger des fichiers et le contenu du presse-papiers entre un PC et des téléphones ou tablettes Android. Connectez les deux appareils au même réseau local et activez le partage sur chacun d’eux. Sélectionnez le destinataire parmi les appareils à proximité, puis confirmez le transfert sur l’appareil destinataire.
 
 Les trois options de téléchargement fournissent le même APK signé. Les navigateurs compatibles vérifient chaque segment lors du téléchargement en parallèle. Si vous utilisez un miroir tiers, comparez la somme de contrôle du fichier à la [somme SHA-256 publiée](https://lib123sis-lab.github.io/Seesea/SHA256SUMS.txt).
 
-[Notes de version et sommes de contrôle](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1752) · [Guide d’intégration](docs/INTEGRATION.md) · [Contribuer](CONTRIBUTING.md) · [Discussions](https://github.com/lib123sis-lab/Seesea/discussions)
+[Notes de version et sommes de contrôle](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1762) · [Guide d’intégration](docs/INTEGRATION.md) · [Contribuer](CONTRIBUTING.md) · [Discussions](https://github.com/lib123sis-lab/Seesea/discussions)
 
-## Nouveautés de la version 0.81 (1752)
+## Nouveautés de la version 0.81 (1762)
 
-- La dictée peut reformuler les hésitations et corriger la ponctuation. Sans suggestion, le texte est inséré directement.
-- Comparez la transcription, la reformulation et la rétrotraduction du chinois via l’anglais. Le résultat reste visible jusqu’à votre choix.
-- La reconnaissance manuscrite distingue mieux les caractères espacés et les éléments d’un même caractère.
-- Moins de lettres parasites dans les suggestions en pinyin. Un mot choisi une fois rejoint la barre de suggestions et passe en priorité en tête après deux sélections. Les compteurs ne diminuent plus avec le temps.
-- La correction du pinyin et la reconnaissance intelligente des sons proches sont activées à la première installation. Les mises à jour conservent vos réglages.
+- Le clavier réagit mieux au démarrage et lors de la frappe rapide. Le pinyin effacé se glisse moins souvent dans le mot suivant. Les suggestions s’affichent plus vite lorsqu’il reste peu de mémoire.
+- En pinyin complet ou abrégé et sur le clavier à neuf touches, le mot recherché reste plus souvent en tête des suggestions lorsque la liste s’actualise.
+- Le dictionnaire s’enrichit de noms de personnages littéraires et de prononciations de symboles. Tapez dayuhao pour choisir « > ».
+- La reconnaissance manuscrite distingue mieux les caractères successifs et recherche ceux qu’elle aurait omis. Certains mots réapparaissent ainsi en entier dans les suggestions.
+- Lors de la reformulation d’une dictée en chinois, la traduction vers l’anglais puis de nouveau vers le chinois est plus rapide grâce à la réutilisation des calculs d’un mot à l’autre.
 
 ## Installation et mises à jour
 
 Seesea fonctionne sur les appareils ARM64 équipés d’Android 6.0 ou d’une version ultérieure. L’APK inclut les modèles utilisables hors ligne. Après l’installation, activez et sélectionnez Seesea dans les paramètres du clavier Android.
 
-**Depuis la version 0.81 (1742), 0.72, 0.74, 0.76, 0.78 ou 0.80 (1702, 1712 ou 1722)** — Ouvrez **À propos → Rechercher des mises à jour** pour installer la version 0.81 (1752). Si votre APK est compatible, Seesea télécharge une mise à jour plus légère. En cas d’échec de la vérification, l’application télécharge l’APK complet. Nous vous conseillons le Wi-Fi.
+**Depuis la version 0.81 (1742, 1752), 0.72, 0.74, 0.76, 0.78 ou 0.80 (1702, 1712 ou 1722)** — Ouvrez **À propos → Rechercher des mises à jour** pour installer la version 0.81 (1762). Si votre APK est compatible, Seesea télécharge une mise à jour plus légère. En cas d’échec de la vérification, l’application télécharge l’APK complet. Nous vous conseillons le Wi-Fi.
 
 **Depuis la version stable 0.70** — L’application actuelle utilise le nom de paquet `seesea.ime`. Conservez l’ancienne application jusqu’à ce que vous ayez vérifié la restauration de vos données.
 
@@ -59,7 +59,7 @@ Seesea fonctionne sur les appareils ARM64 équipés d’Android 6.0 ou d’une v
 
 ## Obtenir le code source
 
-La version 0.81 (1752) propose une [archive de code seul pour la consultation](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-code.zip) et une [archive complète du code source](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-source.zip) avec les modèles et les dictionnaires. La branche principale contient les exemples et la documentation à jour pour les contributeurs.
+La version 0.81 (1762) propose une [archive de code seul pour la consultation](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-code.zip) et une [archive complète du code source](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-source.zip) avec les modèles et les dictionnaires. La branche principale contient les exemples et la documentation à jour pour les contributeurs.
 
 Pour exécuter l’exemple de suggestions, utilisez le JDK 17 et Git LFS.
 
@@ -72,7 +72,7 @@ chmod +x gradlew
 ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample
 ```
 
-Si les grands fichiers contiennent toujours des pointeurs Git LFS, téléchargez [l’archive du code source de la version 0.81](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1752/Seesea-0.81-source.zip). Décompressez-la directement ou exécutez `python tools/release/restore_snapshot_assets.py Seesea-0.81-source.zip` à la racine du projet.
+Si les grands fichiers contiennent toujours des pointeurs Git LFS, téléchargez [l’archive du code source de la version 0.81](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-source.zip). Décompressez-la directement ou exécutez `python tools/release/restore_snapshot_assets.py Seesea-0.81-source.zip` à la racine du projet.
 
 Le projet Android utilise le SDK 35, les Build Tools 35.0.1 et Python 3.11 ou une version ultérieure. Sous Windows, remplacez `./gradlew` par `.\gradlew.bat`. Vous pouvez aussi exécuter `pwsh -File tools/release/build-local.ps1` avec PowerShell 7.2 ou une version ultérieure. Le script évite d’écrire dans le cache de compilation Gradle, vérifie le résultat et supprime les copies de ressources en double après une compilation réussie. Ajoutez `-KeepCopies` pour conserver les fichiers intermédiaires.
 

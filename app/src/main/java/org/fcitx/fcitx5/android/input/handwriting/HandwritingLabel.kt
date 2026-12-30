@@ -25,6 +25,6 @@ internal fun handwritingCandidate(context: Context, theme: Theme) = CandidateLab
     setPadding(inset, 0, inset, 0)
     isFocusable = true
     isHapticFeedbackEnabled = false
-    themeText(theme) { ThemeManager.prefs.fontInk(it.barInk) }
+    theme.bind(this) { label, palette -> label.applyCandidateInk(palette) }
     theme.bind(this) { view, palette -> view.background = candidateSurfaceDrawable(palette) }
 }

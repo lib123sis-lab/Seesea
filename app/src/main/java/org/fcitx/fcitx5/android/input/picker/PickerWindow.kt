@@ -126,12 +126,20 @@ class PickerWindow(
      */
     private fun sendSticker(assetPath: String) {
         // 只留 6% 透明边：留白在聊天客户端里会显示成一大块白底，用户要求贴边。
-        val file = StickerAssets.materialize(context, assetPath, inset = 0.06f) ?: return
-        val uri = runCatching {
-            androidx.core.content.FileProvider.getUriForFile(
-                context, "${context.packageName}.clipboard-sync.images", file
+        val (file, uri) = try {
+            val prepared = checkNotNull(StickerAssets.materialize(context, assetPath, inset = 0.06f))
+            prepared to androidx.core.content.FileProvider.getUriForFile(
+                context, "${context.packageName}.clipboard-sync.images", prepared
             )
-        }.getOrNull() ?: return
+        } catch (_: Exception) {
+            // Nothing reached the editor yet. Do not claim it rejected the sticker.
+            react(org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.WARNING)
+            android.widget.Toast.makeText(
+                context, org.fcitx.fcitx5.android.R.string.i18n_input_clip_image_action_failed,
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         val connection = service.currentInputConnection
         val editor = service.currentInputEditorInfo
         val allowsLearning = org.fcitx.fcitx5.android.input.PasswordFieldPolicy.allowsLearning(editor)

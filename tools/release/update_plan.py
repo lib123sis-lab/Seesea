@@ -1,5 +1,5 @@
 """Build small, deterministic copy/literal patches. Publish only after external signing."""
-import argparse, gzip, hashlib, json, struct, zipfile
+import argparse, gzip, hashlib, json, struct, sys, zipfile
 from pathlib import Path
 
 BLOCK = 1 << 20
@@ -82,14 +82,28 @@ def verify_patch(base, patch, target_size, target_sha):
             raise ValueError("Update does not reconstruct the signed target")
 
 
+# Stay readable by older clients with a 256 KiB signed metadata cap.
+def encode_plan(info):
+    return json.dumps(info, ensure_ascii=True, separators=(',', ':')).encode()
+
+
+def fits_plan(info, delta):
+    previous = info['deltas']
+    return len(previous) < 8 and len(encode_plan(dict(info, deltas=previous + [delta]))) <= 255000
+
+
 def build(target, bases, folder, routes):
     folder.mkdir(exist_ok=True, parents=True)
     info = index(target)
     digest = info.pop('sha')
     info.update(target=digest, routes=routes, deltas=[])
+    if len(routes) > 12 or len(encode_plan(info)) > 255000:
+        raise ValueError('Full update metadata exceeds client limits')
+    seen = {digest}
     for base in bases:
         old = index(base)
-        if old['sha'] == digest: continue
+        if old['sha'] in seen: continue
+        seen.add(old['sha'])
         patch = folder/(old['sha']+'.tmp')
         write_patch(base,target,patch)
         data = index(patch)
@@ -98,10 +112,13 @@ def build(target, bases, folder, routes):
             continue
         verify_patch(base, patch, info['size'], digest)
         data.update(base=old['sha'],baseSize=old['size'])
+        if not fits_plan(info, data):
+            patch.unlink()
+            print("Full package only for", old['sha'], "(legacy plan limit)", file=sys.stderr)
+            continue
         patch.replace(folder/('Seesea-'+data['base']+'-'+data['sha']+'.delta'))
         info['deltas'].append(data)
-    payload=json.dumps(info,ensure_ascii=True,separators=(',',':')).encode()
-    if len(payload)>255000: raise ValueError('Too many base versions')
+    payload = encode_plan(info)
     (folder/(digest+'.json')).write_bytes(payload)
     print(digest)
 

@@ -15,7 +15,7 @@ import org.fcitx.fcitx5.android.data.lm.WordBigramProvider
 internal object AdaptiveCorrection {
     data class Hit(val word: String, val target: String, val score: Int, val edits: Int,
                    val substitutions: List<Int>, val strong: Boolean, val abbreviated: Boolean,
-                   val contextBackup: Boolean = false)
+                   val contextBackup: Boolean = false, val missingCityOnset: Boolean = false)
 
     @Volatile private var index: CorrectionSearch? = null
     private const val PREFS = "local_typing_slips"

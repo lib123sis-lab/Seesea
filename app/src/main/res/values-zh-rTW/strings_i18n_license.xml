@@ -56,4 +56,6 @@
     <string name="i18n_license_inkplanes_title">scikit-image</string>
     <string name="i18n_license_inkplanes_summary">筆跡圖像特徵</string>
     <string name="i18n_license_inkplanes_note">筆跡細化</string>
+    <string name="i18n_license_wiki_title">維基拼音詞庫</string>
+    <string name="i18n_license_wiki_summary">CC BY-SA 4.0 · 中文維基百科、維基文庫和維基詞典</string>
 </resources>

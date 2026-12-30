@@ -102,6 +102,20 @@ internal class PackedReadings private constructor(private val bytes: ByteArray) 
         }
     }
 
+    // Compare the existing syllable slices before allocating a word or a joined
+    // reading for a digit collision. Never consult the lazy reverse index here.
+    fun matchesSpelling(index: Int, code: String): Boolean {
+        val row = rows[index]
+        val start = row + 2 + 2 * u8(row)
+        var at = 0
+        for (part in 0 until u8(row + 1)) {
+            val text = syllables[u16(start + part * 2)]
+            if (!code.startsWith(text, at)) return false
+            at += text.length
+        }
+        return at == code.length
+    }
+
     fun wordHash(index: Int): Int {
         val at = rows[index]
         var hash = 0

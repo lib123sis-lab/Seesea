@@ -5,6 +5,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StripQueryFrameTest {
+    @Test fun previewCancelsOnceAndRetypesTheSameSpelling() {
+        val gate = StripQueryFrame()
+        val words = mutableListOf<String>()
+        gate.panel("ni")
+        gate.flush("ni", {}, { words += it })
+        repeat(80) { assertEquals(it == 0, gate.previewAhead()) }
+        repeat(3) { gate.flush("ni", { error("repeated names") }, { words += it }) }
+        assertEquals(listOf("ni", "ni"), words)
+        assertEquals(true, gate.previewAhead())
+        gate.reset()
+        gate.flush("stale", { error("stale name") }, { error("stale spelling") })
+        assertEquals(true, gate.previewAhead())
+        gate.panel("new")
+        gate.flush("new", {}, { words += it })
+        assertEquals(listOf("ni", "ni", "new"), words)
+    }
     @Test fun rapidPrefixesCoalesceInEitherEventOrder() {
         for (code in listOf("womingtianqushangban", "woxiangshuijiao", "wbmb", "cljs", "yigebuluo", "tingqingchunde")) {
             val gate = StripQueryFrame()

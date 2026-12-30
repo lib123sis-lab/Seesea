@@ -83,6 +83,7 @@ import org.fcitx.fcitx5.android.input.candidates.CandidateSyllableText
 import org.fcitx.fcitx5.android.input.candidates.CandidateVariantCollapse
 import org.fcitx.fcitx5.android.input.candidates.CandidateViewHolder
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
+import org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions
 import org.fcitx.fcitx5.android.input.candidates.MergedCandidates
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
 import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
@@ -189,6 +190,14 @@ class HorizontalCandidateComponent :
     }
 
     private fun checkPreviewPage() {
+        // Stop speculative lookups sharing the serial engine before the next
+        // panel arrives. Leave the visible page and the actual key queue intact.
+        if (panelPreedit.isNotEmpty() && !englishMode && !doublePinyin &&
+            !preeditHadCommittedPart && preeditComponent.awaitingSuffix(panelPreedit) &&
+            NineKeyLocalCandidates.preedit() == null && !paging.deepActive &&
+            queryFrame.previewAhead()) {
+            queries.clearCandidateRefinements()
+        }
         if (!preeditComponent.awaitingTypedKeys) {
             clearPreviewCheck()
         } else if (previewDelayed) {
@@ -229,6 +238,7 @@ class HorizontalCandidateComponent :
     }
 
     internal fun onHostCommit() {
+        forgetPendingWord()
         clearPreviewCheck()
         preeditComponent.clearPendingKeys()
         org.fcitx.fcitx5.android.input.candidates.KeyTouchEvidence.clear()
@@ -285,6 +295,67 @@ class HorizontalCandidateComponent :
         override fun saveRecentEmoji(items: List<String>) { recentEmoji = items }
         override fun clearOffer() { this@HorizontalCandidateComponent.contextualUnitOffer = null }
     }, queries, ::clearEmojiExpiry, paging)
+
+    // This ticket is keyboard-owned. It must never address an index in the old native page.
+    private var pendingWordSession = -1L
+    private var pendingWordMovement = -1L
+    private var pendingWordEditor: android.view.inputmethod.InputConnection? = null
+
+    private fun validPendingEditor() = pendingWordEditor != null &&
+        pendingWordEditor === service.currentInputConnection && pendingWordSession == service.inputSessionId &&
+        pendingWordMovement == service.directEditGeneration
+
+    private fun forgetPendingWord() {
+        pendingWordCode = ""
+        pendingWordEditor = null
+        pendingWordSession = -1L
+        pendingWordMovement = -1L
+    }
+
+    private var pendingWordCode = ""
+
+    private fun earlyWord(code: String): String? {
+        if (!service.fullPinyinActive || doublePinyin || englishMode ||
+            preeditHadCommittedPart || lastCommittedSegment.isNotEmpty() ||
+            t9EnglishActive() || !NineKeyLocalCandidates.code().isNullOrEmpty() ||
+            pinnedCandidates.isNotEmpty() || passwordFieldNow() || !service.isInputViewShown ||
+            service.currentInputConnection == null || paging.deepActive) return null
+        val word = org.fcitx.fcitx5.android.data.lexicon.PinyinAbbrevIndex.provisionalPhrase(code)
+            ?: (if (code.length in 10..24 && code.endsWith("ma"))
+                org.fcitx.fcitx5.android.input.candidates.CommonReadings.current.provisionalQuestion(
+                    code, NineKeyLexicon.current()?.full, HiddenCandidates::isHidden
+                ) else null)
+            ?: return null
+        if (HiddenCandidates.isHidden(word) || PinnedCandidates.words(context, code).isNotEmpty() ||
+            org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions.find(code) != null) return null
+        return word
+    }
+
+    internal fun selectPendingWord(): Boolean {
+        if (adapter.nativeIndices.singleOrNull() != PENDING_WORD_INDEX) return false
+        val code = preeditComponent.pendingSelectionCode()
+        val word = adapter.candidates.singleOrNull() ?: return false
+        if (!validPendingEditor() || code.isEmpty() || code != pendingWordCode || earlyWord(code) != word) {
+            forgetPendingWord()
+            requestRender()
+            return false
+        }
+        forgetPendingWord()
+        return selection.commitPendingWord(PENDING_WORD_INDEX, word, code).also { if (!it) requestRender() }
+    }
+
+    private fun pendingWordTap(word: String): () -> Unit {
+        val code = pendingWordCode
+        val owner = service.inputSessionId
+        val connection = service.currentInputConnection
+        val generation = service.directEditGeneration
+        return {
+            if (code == pendingWordCode && owner == service.inputSessionId &&
+                connection === service.currentInputConnection && generation == service.directEditGeneration &&
+                adapter.candidates.singleOrNull() == word) selectPendingWord()
+            Unit
+        }
+    }
 
     internal fun selectLocalPinyinHead(): Boolean {
         if (panelPreedit.isEmpty()) return false
@@ -489,6 +560,7 @@ class HorizontalCandidateComponent :
     @Volatile private var candidateRevision = 0L
     /** The IME view can hide without a new editor session; never carry suggestions across it. */
     internal fun onEditorHidden() {
+        forgetPendingWord()
         queryFrame.reset()
         preeditComponent.clearPendingKeys()
         touchGate.end()
@@ -521,6 +593,7 @@ class HorizontalCandidateComponent :
     // Starting a different editor resets the broadcast empty flag without sending an empty
     // event. Drop the old native page and the exposed snapshot on both paths, before redraw.
     private fun resetComposition() {
+        forgetPendingWord()
         org.fcitx.fcitx5.android.input.candidates.KeyTouchEvidence.clear()
         clearPreviewCheck()
         candidateRevision++
@@ -660,7 +733,9 @@ class HorizontalCandidateComponent :
             }
             stableStrip.reset()
             paging.resetDeepCandidates()
-            queries.clearCandidateRefinements()
+            val incoming = newPreedit.takeIf { !doublePinyin && !englishMode && !preeditHadCommittedPart &&
+                NineKeyLocalCandidates.preedit() == null && !t9EnglishActive() && !passwordFieldNow() }
+            queries.clearCandidateRefinements(incoming)
             if (newPreedit.isEmpty()) queries.contextPreviousText = null
             requestRender()
             paging.stripPage = 0
@@ -925,7 +1000,8 @@ class HorizontalCandidateComponent :
                     val label = StripPresentation.chipTypeLabelRes(type)?.let { context.getString(it) }
                     // Keep correction confidence available to screen readers without tinting the candidate.
                     val strength = if (type == CandidateChipType.SPELL) {
-                        "置信度${(ranking.chipConfidenceOf(index) * 100).toInt()}%"
+                        val percent = (ranking.chipConfidenceOf(index) * 100).toInt().coerceIn(0, 100)
+                        context.getString(R.string.candidate_spell_confidence, percent)
                     } else {
                         null
                     }
@@ -952,7 +1028,16 @@ class HorizontalCandidateComponent :
                 }
                 // Cap by character count to retain the minimum visible choices.
                 applyAdaptiveChipWidth(holder)
-                var select = selection.selectionAction(index, expected)
+                if (index == PENDING_WORD_INDEX) {
+                    // A lone preview must not fill the row. Its label and tap target
+                    // belong in the first slot even before the rest of the page arrives.
+                    holder.itemView.updateLayoutParams<FlexboxLayoutManager.LayoutParams> {
+                        flexGrow = 0f
+                        minWidth = holder.itemView.minimumWidth
+                    }
+                }
+                var select = if (index == PENDING_WORD_INDEX) pendingWordTap(expected)
+                    else selection.selectionAction(index, expected)
                 holder.itemView.setOnClickListener {
                     val expanded = windowManager.currentInputWindow as? BaseExpandedCandidateWindow<*>
                     val local = expanded != null && !NineKeyLocalCandidates.code().isNullOrEmpty()
@@ -972,8 +1057,15 @@ class HorizontalCandidateComponent :
     private val wordRegion = KeyRef("bar", "words")
     private val wordMode by lazy(LazyThreadSafetyMode.NONE) { KeyBindings.handleMode(context, wordRegion) }
 
+    // Anchor only a provisional word to the letters the user actually typed.
+    // Acknowledging a prefix is not a new edit. Other rows still track the panel.
+    private fun pressReading(): String =
+        if (adapter.nativeIndices.singleOrNull() == PENDING_WORD_INDEX && validPendingEditor())
+            preeditComponent.pendingSelectionCode()
+        else panelPreedit
+
     private fun wordPressCurrent() = touchGate.matches(
-        service.inputSessionId, service.directEditGeneration, panelPreedit,
+        service.inputSessionId, service.directEditGeneration, pressReading(),
         NineKeyLocalCandidates.code(), NineKeyLocalCandidates.preedit()
     )
 
@@ -987,7 +1079,7 @@ class HorizontalCandidateComponent :
         view.setTag(R.id.candidate_long_press_binding, null)
         CandidateLongPressAccessibility.clear(view)
         view.setOnTouchListener(null)
-        if (index == NineKeyLocalCandidates.PLACEHOLDER_INDEX || index == arithmeticCommittedIndex ||
+        if (index == PENDING_WORD_INDEX || index == NineKeyLocalCandidates.PLACEHOLDER_INDEX || index == arithmeticCommittedIndex ||
             index == contextualUnitIndex) return
         lateinit var press: CandidatePress
         val owner = service.inputSessionId
@@ -1066,7 +1158,7 @@ class HorizontalCandidateComponent :
                 if (wordMode == HandleMode.OFF) return true
                 val action = ev.actionMasked
                 if (action == MotionEvent.ACTION_DOWN) {
-                    touchGate.begin(service.inputSessionId, service.directEditGeneration, panelPreedit,
+                    touchGate.begin(service.inputSessionId, service.directEditGeneration, pressReading(),
                         NineKeyLocalCandidates.code(), NineKeyLocalCandidates.preedit())
                 }
                 // Keep the row still for re-ranking, but abandon a tap after a real edit.
@@ -1209,19 +1301,44 @@ class HorizontalCandidateComponent :
         // Do not bind a prefix page to the complete spelling already painted by the keyboard.
         if (!englishMode && !preeditHadCommittedPart &&
             preeditComponent.awaitingSuffix(panelPreedit)) {
-            // A delayed prefix cannot be selected. Do not publish a snapshot
-            // or a selection ticket until the native spelling catches up.
+            // A delayed prefix is never selectable. Only the complete local reading
+            // may get a keyboard-owned ticket while the native page catches up.
             val pending = preeditComponent.pendingSpelling
-            val showingPending = adapter.nativeIndices.singleOrNull() == NineKeyLocalCandidates.PLACEHOLDER_INDEX
-            if ((adapter.itemCount == 0 || previewDelayed || showingPending) && pending.isNotEmpty() &&
-                (!showingPending || adapter.candidates.singleOrNull() != pending) &&
+            if (pending.isEmpty() && preeditComponent.awaitingTypedKeys &&
                 NineKeyLocalCandidates.preedit() == null && !paging.deepActive) {
-                adapter.updateCandidates(arrayOf(pending), 0,
-                    intArrayOf(NineKeyLocalCandidates.PLACEHOLDER_INDEX))
-                publishExpandState(0, 0)
+                if (adapter.itemCount != 0) {
+                    adapter.updateCandidates(emptyArray(), 0)
+                    publishExpandState(0, 0)
+                }
+                return
+            }
+            val current = adapter.nativeIndices.singleOrNull()
+            val showingPending = current == NineKeyLocalCandidates.PLACEHOLDER_INDEX || current == PENDING_WORD_INDEX
+            if ((adapter.itemCount == 0 || previewDelayed || showingPending) && pending.isNotEmpty() &&
+                NineKeyLocalCandidates.preedit() == null && !paging.deepActive) {
+                val word = earlyWord(pending)
+                val index = if (word == null) NineKeyLocalCandidates.PLACEHOLDER_INDEX else PENDING_WORD_INDEX
+                val display = word ?: pending
+                val renew = word != null && !validPendingEditor()
+                if (renew || current != index || adapter.candidates.singleOrNull() != display || pendingWordCode != pending) {
+                    // Search in the existing debounced worker while the engine still owns
+                    // only the prefix. A correction never becomes an early selectable chip.
+                    if (word == null && pending.length in 8..40 && !doublePinyin && !t9EnglishActive() &&
+                        !passwordFieldNow() && service.currentInputEditorInfo != null && service.isInputViewShown &&
+                        !NineKeyLocalCandidates.hasLocalChips() && lastCommittedSegment.isEmpty()) {
+                        queries.corrections(pending, eligible = true, preview = true)
+                    }
+                    pendingWordCode = pending
+                    pendingWordSession = service.inputSessionId
+                    pendingWordMovement = service.directEditGeneration
+                    pendingWordEditor = if (word != null) service.currentInputConnection else null
+                    adapter.updateCandidates(arrayOf(display), 0, intArrayOf(index), rebindWidths = renew)
+                    publishExpandState(0, 0)
+                }
             }
             return
         }
+        forgetPendingWord()
         if (!preeditComponent.awaitingTypedKeys) clearPreviewCheck()
         // Partial echoes leave the batch pending until the final event or preview timeout.
         if (!doublePinyin && !englishMode && panelPreedit.isNotEmpty()) {
@@ -1919,7 +2036,9 @@ class HorizontalCandidateComponent :
                 else -> ExactPhrasePromotion.neighborParticle(panelPreedit)?.takeIf { CorrectionPolicy.read(context).near }
             }
             if (alternative != null && !HiddenCandidates.isHidden(alternative) && entries.words.isNotEmpty()) {
-                entries.replace(ExactPhrasePromotion.placeAlternative(entries.words, entries.ids, alternative))
+                entries.replace(ExactPhrasePromotion.placeAlternative(entries.words, entries.ids, alternative) { word, id ->
+                    isFavorite(word) || id in learnedIndices || ranking.auxChipTypes[id] == CandidateChipType.CONTACT
+                })
             }
             val page = FullSpellingOrder.finish(panelPreedit, entries.words, entries.ids, verified, packedReadings,
                 { word, id -> isFavorite(word) || ranking.auxChipTypes[id] == CandidateChipType.CONTACT },
@@ -1945,7 +2064,29 @@ class HorizontalCandidateComponent :
             questionActive = true
             gridDefer = corrections?.defer
         }
-        val slots = if (rankFirstPage && !doublePinyin && arithmeticOffer == null &&
+        if (rankLiteral && !doublePinyin && arithmeticOffer == null &&
+            panelPreedit.endsWith("ma") && (corrections != null || queries.sentenceDecodeEnabled())) {
+            if (corrections == null) corrections = newCorrections()
+            if (corrections.offerPlace(entries, gridDefer) {
+                    org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.knownPlace(it)
+                }) {
+                questionActive = true
+                gridDefer = corrections.defer
+            }
+        }
+        // Insert before slicing every page. Removing a slot on page two skips a native word.
+        val operator = if (trackSegment && !preeditHadCommittedPart && !doublePinyin &&
+            !paging.deepActive && local.isEmpty() && personal.isEmpty() && arithmeticOffer == null)
+            MathSymbolSuggestions.find(panelPreedit)?.takeUnless { HiddenCandidates.isHidden(it.symbol) }
+        else null
+        if (operator != null) {
+            if (placeholder != null) lastCode = panelPreedit
+            // Keep common two-syllable homophones (称号, 建好) and explicit user choices.
+            val name = operator.name.takeIf { it.length >= 3 && userFirst == null && explicitPin == null &&
+                !HiddenCandidates.isHidden(it) && entries.words.firstOrNull()?.let(::isFavorite) != true }
+            entries.offerMathSymbol(operator.symbol, name)
+        }
+        val slots = if ((rankFirstPage || operator != null) && !doublePinyin && arithmeticOffer == null &&
             PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo))
             UserCandidateRanker.get(context).selectionSlots(lastCode) {
                 it in entries.words || it in texts
@@ -1959,12 +2100,18 @@ class HorizontalCandidateComponent :
             }
         }
         if (slots != null) entries.restoreSelections(slots.first, slots.visible, texts, nativeIndices, HiddenCandidates::isHidden)
+        else if (rankFirstPage && !doublePinyin && arithmeticOffer == null) {
+            val exact = verified.singleOrNull()
+            if (corrections == null && exact != null && exact.length >= 4 && exact != entries.words.firstOrNull())
+                corrections = newCorrections()
+            corrections?.preferComplete(entries, matchingInitials, trustedHead)
+        }
         // The literal-syllable and stable passes can move a semantic emoji
         // behind every Han character. Retain the original commit ticket.
         if (literalInput && !doublePinyin && !paging.deepActive && paging.stripPage == 0 &&
             personal.isEmpty() && !passwordFieldNow()) {
             val index = entries.ids.indexOf(emojiAuxIndex)
-            val slot = if (slots?.visible != null || reserved) 2 else 1
+            val slot = if (slots?.visible != null || reserved || operator != null) 2 else 1
             if (index > slot) entries.promote(index, slot)
         }
         // Late spelling, personal and stable-strip promotions can introduce new words.
@@ -2072,7 +2219,7 @@ class HorizontalCandidateComponent :
                 { i ->
                     val id = page.ids[i]
                     (reserved && id in (ADAPTIVE_INDEX_BASE - 1)..ADAPTIVE_INDEX_BASE) ||
-                        id in learnedIndices ||
+                        id == MATH_SYMBOL_INDEX || id == MATH_NAME_INDEX || id in learnedIndices ||
                         id <= PERSONAL_INDEX_BASE || id in (QUESTION_INDEX_BASE - 1)..QUESTION_INDEX_BASE ||
                         ranking.auxChipTypes[id] == CandidateChipType.CONTACT || page.words[i] == userFirst ||
                         page.words[i] == explicitPin || page.words[i] == slots?.first ||
@@ -2100,13 +2247,15 @@ class HorizontalCandidateComponent :
             layoutMinWidth = 0
             layoutFlexGrow = 0f
         }
-        adapter.perPositionWidth = fillStyle == AutoFillWidth && !emailShown && !hasVerifiedPrefix
+        val useHeadWidth = fillStyle == AutoFillWidth && !emailShown && !hasVerifiedPrefix
+        val widthModeChanged = adapter.perPositionWidth != useHeadWidth
+        adapter.perPositionWidth = useHeadWidth
         val headChanged = adapter.candidates.firstOrNull() != stripPageTexts.firstOrNull()
         // DiffUtil may reuse unchanged rows across engine revisions. Renew their click tickets.
         publication.publish(finalTexts, finalIndices, total, emailChips, local.size,
             NineKeyLocalCandidates.code(), NineKeyLocalCandidates.preedit(), ranking::snapshotLayerOf)
         val renewTickets = publication.renewTickets(candidateRevision)
-        adapter.updateCandidates(stripPageTexts, total, stripPageIndices, rebindWidths = prefixLayoutChanged || renewTickets)
+        adapter.updateCandidates(stripPageTexts, total, stripPageIndices, rebindWidths = prefixLayoutChanged || widthModeChanged || renewTickets)
         // §12 M-33：展开箭头按「翻页总量 vs 当前页条数」判断，和 ◀ ▶ 用同一份数据。
         // 之前用 view.childCount 在 post 里算，RecyclerView 还没挂子项时恒 0，箭头永远不出。
         publishExpandState(maxOf(adapter.total, stripPageTexts.size), stripPageTexts.size)

@@ -5,6 +5,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MixedReadingIndexTest {
+    @Test fun previewRequiresAnUnambiguousWholeReading() {
+        val words = MixedReadingIndex(sequenceOf(
+            "好天气\thao'tian'qi", "好天气\thao'tian'qi", "天气\ttian'qi",
+            "理发店\tli'fa'dian", "理髮店\tli'fa'dian", "图书馆\ttu'shu'guan"))
+        assertEquals("好天气", words.provisional("haotianqi"))
+        assertEquals("图书馆", words.provisional("tushuguan"))
+        for (code in listOf("", "h", "htq", "haotianq", "haotianqihao", "tianqi", "lifadian", "tushuguan1"))
+            assertNull(code, words.provisional(code))
+    }
+
     private val index = MixedReadingIndex(sequenceOf(
         "没关系\tmei'guan'xi", "没关系\tmei'guan'xi", "可以吗\tke'yi'ma",
         "早上好\tzao'shang'hao", "谢谢你\txie'xie'ni", "bad\tab'cd'ef"

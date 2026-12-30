@@ -51,21 +51,26 @@ public final class RecognitionWorker<M extends AutoCloseable> {
         if(!active)return;
         final long token=epoch;
         task=executor.submit(()->{
-            currentJob.set(()->current(token));
+            final R value;
             try {
+                currentJob.set(()->current(token));
                 if(!current(token))return;
                 if(closeFailure!=null)throw new IllegalStateException("Previous handwriting model did not close; retry release before recognition",closeFailure);
                 if(model==null){phase=ResourceState.LOADING;model=factory.create();}
                 if(!current(token))return;
                 phase=ResourceState.RUNNING;
-                R value=job.run(model);
-                if(current(token))callbacks.execute(()->{if(current(token))success.accept(value);});
-            } catch(Exception|LinkageError failure) {
+                value=job.run(model);
+            } catch(Exception|LinkageError|OutOfMemoryError failure) {
+                // submit() stores uncaught errors in a Future that nobody awaits.
+                // A failed model allocation must complete the current UI request too.
                 if(current(token))callbacks.execute(()->{if(current(token))error.accept(failure);});
+                return;
             } finally {
                 phase=closeFailure!=null ? ResourceState.CLOSE_FAILED : model==null ? ResourceState.EMPTY : ResourceState.READY;
                 currentJob.remove();
             }
+            // Do not report an exception from an inline success callback as a second result.
+            if(current(token))callbacks.execute(()->{if(current(token))success.accept(value);});
         });
     }
     private boolean current(long token) {return active && epoch==token;}

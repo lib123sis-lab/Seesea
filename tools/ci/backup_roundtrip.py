@@ -25,6 +25,29 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
+def check_learning_files(archive):
+    """Validate the exported references, including an empty learning database."""
+    def read(name, columns):
+        records = {}
+        for line in archive.read("entries/user-ranking/" + name + ".tsv").decode("utf-8").split("\n"):
+            if not line:
+                continue
+            fields = line.split("\t")
+            key = tuple(fields[:2])
+            require(len(fields) == columns and all(key) and key not in records, "Malformed " + name)
+            records[key] = fields[2:]
+        return records
+
+    usage = read("usage", 4)
+    taps = read("selections", 5)
+    passes = read("skips", 4)
+    for key, (count, used, at) in taps.items():
+        require(key in usage and usage[key][1] == used and 0 < int(count) <= 255 and int(at) >= 0,
+                "Orphaned or invalid candidate selection")
+    require(all(int(n) > 0 and int(at) >= 0 for n, at in passes.values()), "Invalid skip count")
+    return len(usage), len(taps), len(passes)
+
+
 class Device:
     def __init__(self, args):
         require(re.fullmatch(r"emulator-\d+", args.serial) and args.disposable,
@@ -102,6 +125,7 @@ class Device:
                 self.run("pull", f"{DOWNLOAD}/{name}", path)
                 with ZipFile(path) as z:
                     require(z.testzip() is None, "Invalid ZIP")
+                    check_learning_files(z)
                     prefs = json.loads(z.read("entries/preferences/values.json"))["entries"]
                     self.appearance[label] = json.loads(z.read("entries/appearance/appearance.json"))
                     require(not {"toolbarBlur", "toolbarBlurDefault", "toolbarBlurByTheme"}.intersection(self.appearance[label]),
@@ -238,6 +262,15 @@ class Device:
             for shape in shapes:
                 l, t, r, b = map(int, shape)
                 if r - l > 260 and b - t > 260 and (l > 0 or r < 1080):
+                    # dumpsys input reports panel pixels. "input swipe" uses logical display
+                    # coordinates, which may include an override and letterboxing.
+                    viewport = re.search(
+                        r"Viewport INTERNAL: displayId=0, [^\n]*?logicalFrame=\[0, 0, (\d+), (\d+)\], "
+                        r"physicalFrame=\[(\d+), (\d+), (\d+), (\d+)\][^\n]*?isActive=\[1\]", dump)
+                    if viewport:
+                        width, height, x, y, right, bottom = map(int, viewport.groups())
+                        sx, sy = width / (right - x), height / (bottom - y)
+                        return round((l-x)*sx), round((t-y)*sy), round((r-x)*sx), round((b-y)*sy)
                     return l, t, r, b
         raise RuntimeError("Floating IME touch bounds not found")
 

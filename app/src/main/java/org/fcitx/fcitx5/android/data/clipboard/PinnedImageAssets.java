@@ -54,11 +54,14 @@ public final class PinnedImageAssets {
     private static Asset inspect(byte[] bytes) {
         int format=bytes.length>0 && (bytes[0]&255)==137 ? ImagePayload.PNG : ImagePayload.JPEG;
         ImagePayload.Info info=ImagePayload.inspect(ImagePayload.pack(format,bytes));
+        return new Asset(nameOf(bytes,info),info.mime,bytes.length);
+    }
+    public static String nameOf(byte[] bytes, ImagePayload.Info info) {
         try {
             byte[] hash=MessageDigest.getInstance("SHA-256").digest(bytes);StringBuilder name=new StringBuilder();
             for(byte b:hash)name.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
-            name.append(format==ImagePayload.PNG?".png":".jpg");
-            return new Asset(name.toString(),info.mime,bytes.length);
+            name.append(info.format==ImagePayload.PNG?".png":".jpg");
+            return name.toString();
         } catch(NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
     public static Asset inspect(File file) throws IOException { return inspect(read(file)); }

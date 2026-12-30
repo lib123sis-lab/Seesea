@@ -5,6 +5,16 @@ package org.fcitx.fcitx5.android.input.candidates.horizontal
  * Keep only the last contact spelling. Word queries read the latest engine total. */
 internal class StripQueryFrame {
     private var dirty = false
+    private var superseded = false
+
+    /** Cancel only once per burst. Backspace may return to the old spelling
+     * without the engine publishing another panel, so keep a refresh pending. */
+    fun previewAhead(): Boolean {
+        if (superseded) return false
+        superseded = true
+        dirty = true
+        return true
+    }
     private var contacts: String? = null
 
     fun panel(raw: String) {
@@ -15,6 +25,7 @@ internal class StripQueryFrame {
     fun candidates() { dirty = true }
 
     fun reset() {
+        superseded = false
         contacts = null
         dirty = false
     }

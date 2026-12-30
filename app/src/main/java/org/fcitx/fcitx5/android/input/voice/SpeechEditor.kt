@@ -84,7 +84,7 @@ internal object SpeechEditor {
         val fast = local(text, false)
         if (fast != text) return done(fast)
         val proposed = proposal(text) ?: return done(text)
-        if (SpeechEditNative.busy()) return done(text)
+        if (SpeechEditNative.busy() || VoiceMemoryGuard.conserve(VoiceMemoryGuard.headroom(context))) return done(text)
         val ticket = SpeechEditNative.next()
         var delivered = false
         val limit = scope.launch {

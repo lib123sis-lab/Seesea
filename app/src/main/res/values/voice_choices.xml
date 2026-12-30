@@ -1,4 +1,5 @@
 <resources>
+    <string name="voice_memory_retry">Not enough memory for speech recognition. Close other apps and try again.</string>
     <string name="voice_choice_original">Original</string>
     <string name="voice_choice_revision">Rewrite</string>
     <string name="voice_choice_roundtrip">Round trip</string>

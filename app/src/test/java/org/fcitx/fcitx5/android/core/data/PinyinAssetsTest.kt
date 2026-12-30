@@ -40,6 +40,28 @@ class PinyinAssetsTest {
         }
     }
 
+    @Test fun interruptedInstallRepairsMissingOrCorruptNativeAddons() {
+        val root = temporary.newFolder()
+        val paths = listOf("addon/androidkeyboard", "addon/androidfrontend", "inputmethod/shuangpin")
+            .map { "usr/share/fcitx5/$it.conf" }
+        val descriptors = paths.associateWith { manifest.getValue(lm) }
+        val apk = temporary.newFile("addons.apk")
+        ZipOutputStream(apk.outputStream()).use { zip ->
+            for (path in paths) {
+                zip.putNextEntry(ZipEntry("assets/$path"))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        assets.ensure(root, apk, descriptors, descriptors)
+        root.resolve(paths.first()).delete()
+        root.resolve(paths[1]).writeBytes(ByteArray(bytes.size))
+        published.clear()
+        assets.ensure(root, apk, descriptors, descriptors)
+        assertEquals(listOf("androidkeyboard.conf", "androidfrontend.conf"), published)
+        for (path in paths) assertArrayEquals(bytes, root.resolve(path).readBytes())
+    }
+
     @Test fun sameDescriptorStillRecoversTruncatedAndMissingFilesAndSkipsHealthyOnes() {
         val root = temporary.newFolder()
         val apk = apk()

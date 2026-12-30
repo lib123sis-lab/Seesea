@@ -11,6 +11,7 @@ import org.fcitx.fcitx5.android.input.candidates.NineKeyFull
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates.PLACEHOLDER_INDEX
 import org.fcitx.fcitx5.android.input.candidates.QuestionReadings
 import org.fcitx.fcitx5.android.input.candidates.RemainderCandidateFilter
+import org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars
 
 /** Apply grammar and spelling suggestions for this frame. Defer ambiguous repairs until
  * literal readings have been restored, before the final user selection pass. */
@@ -24,6 +25,7 @@ internal class StripCorrections(
     private val promotedPhrase: String?,
     private val hidden: (String) -> Boolean = HiddenCandidates::isHidden,
 ) {
+    private var literalLocation: String? = null
     private var backup: AdaptiveCorrection.Hit? = null
     private var hits = emptyList<AdaptiveCorrection.Hit>()
     var active = false
@@ -119,6 +121,73 @@ internal class StripCorrections(
             defer = { word -> word !in retained && (weak(word) || previous?.invoke(word) == true) }
         }
         replace(Array(items.size) { items[it].first } to IntArray(items.size) { items[it].second })
+    }
+
+    // The stable pass runs before literal questions are inserted. Resolve the winner from
+    // this frame only, even if the decoder changed the source ticket or a repair is pending.
+    fun preferComplete(
+        page: StripEntries, matchingInitials: List<String>, trustedHead: String?,
+        reading: (String) -> String? = { SingleSyllableChars.primarySyllables(it)?.replace("'", "") },
+    ) = with(page) {
+        val head = words.firstOrNull() ?: return@with
+        val ticket = ids.first()
+        if (active || words.size < 2 || favorites.isNotEmpty() || head == trustedHead ||
+            head in matchingInitials || head in verified || protectedChoice(head, ticket) ||
+            (ticket < 0 && ticket !in generatedIndices && ticket !in nativeAlternativeIndices)) return@with
+        val literal = literalLocation ?: verified.singleOrNull()
+        if (literal == null) {
+            // A missing onset is still a repair. Do not extend its scope to internal
+            // gaps or ambiguous words just because a literal question was unavailable.
+            val repair = backup?.takeIf { it.missingCityOnset } ?: return@with
+            if (ticket >= 0 && verified.isEmpty() && promotedPhrase == null &&
+                words[1] == repair.word && ids[1] == ADAPTIVE_INDEX_BASE &&
+                CorrectionBackup.brokenQuestion(words, repair.word) && lookups.words(code).isEmpty() &&
+                full?.readyWordLookup()?.invoke(head) != true && !JiebaPos.current.has(head)) promote(1, 0)
+            return@with
+        }
+        if (code.length !in 8..48 || code.any { it !in 'a'..'z' } ||
+            literal.length < 4 || head.length < literal.length || head == literal ||
+            (promotedPhrase != null && promotedPhrase != literal) ||
+            head.any { it !in '㐀'..'鿿' } || literal.any { it !in '㐀'..'鿿' } ||
+            head.last() in "吗嗎呢么麼嘛" || hidden(literal)) return@with
+        val at = words.indexOf(literal)
+        if (at < 1 || (1..at).any { protectedChoice(words[it], ids[it]) }) return@with
+        val packed = lookups.words(code)
+        if (head in packed || (literalLocation != null && packed.isNotEmpty()) ||
+            full?.readyWordLookup()?.invoke(head) == true ||
+            JiebaPos.current.has(head)) return@with
+        val question = code.endsWith("ma") && literal.endsWith("吗")
+        if (!question && ticket !in generatedIndices) {
+            // An actual native homophone, unknown reading or selectable stem keeps its slot.
+            val spelling = reading(head)
+            if (spelling.isNullOrEmpty() || code.startsWith(spelling)) return@with
+        }
+        promote(at, 0)
+    }
+
+    // A complete location reading has its own whole-spelling ticket. Keep the
+    // native entry and every correction, including questions with a missing onset.
+    fun offerPlace(page: StripEntries, prior: ((String) -> Boolean)?,
+                   place: (String) -> String?): Boolean = with(page) {
+        if (active || verified.isNotEmpty() || promotedPhrase != null || code.length !in 10..26 ||
+            !code.endsWith("ma") || ids.any { it in (QUESTION_INDEX_BASE - 1)..QUESTION_INDEX_BASE })
+            return@with false
+        val (start, prefix) = org.fcitx.fcitx5.android.input.candidates.CommonReadings.questionStart(code)
+            ?: return@with false
+        if (code.length <= start.length + 2) return@with false
+        val location = place(code.substring(start.length, code.length - 2)) ?: return@with false
+        val question = prefix + location + "吗"
+        if (hidden(question) || hidden(location)) return@with false
+        if (question in words) {
+            literalLocation = question
+            return@with false
+        }
+        val expanded = CorrectionBackup.place(words, ids, question, QUESTION_INDEX_BASE,
+            PLACEHOLDER_INDEX, true, protected = ::protectedChoice) ?: return@with false
+        replace(expanded)
+        literalLocation = question
+        defer = if (prior == null) null else { word -> word != question && prior(word) }
+        true
     }
 
     fun reserve(page: StripEntries, prior: ((String) -> Boolean)?): Boolean = with(page) {

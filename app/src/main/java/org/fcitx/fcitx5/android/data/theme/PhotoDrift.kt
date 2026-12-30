@@ -49,13 +49,15 @@ internal class PhotoDrift(still: Drawable) : DrawableWrapper(still) {
             }
             checkAt = now + 2000L
         }
-        if (SceneFramePolicy.due(previous, now, PERIOD_MS)) {
+        val interval = (host as? KeyboardBackdropImage)?.typingBudget
+            ?.interval(PERIOD_MS, now, ThemeManager.glassActive) ?: PERIOD_MS
+        if (SceneFramePolicy.due(previous, now, interval)) {
             if (previous > 0) elapsed += (now - previous).coerceIn(0L, 200L)
             previous = now
         }
         if (!queued) {
             queued = true
-            scheduleSelf(frame, previous + PERIOD_MS)
+            scheduleSelf(frame, previous + interval)
         }
         val checkpoint = canvas.save()
         canvas.clipRect(bounds)

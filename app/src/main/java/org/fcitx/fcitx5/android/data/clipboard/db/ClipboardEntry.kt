@@ -44,9 +44,13 @@ data class ClipboardEntry(
             transformer: ((String) -> String)? = null
         ): ClipboardEntry? {
             val desc = clipData.description
-            // TODO: handle multiple items (when does this happen?)
-            val item = clipData.getItemAt(0) ?: return null
-            val str = item.text?.toString() ?: return null
+            // Keep one copy operation as one history item, in the original order.
+            // Never coerce a URI to text or fetch provider data here.
+            val parts = (0 until clipData.itemCount).mapNotNull { index ->
+                clipData.getItemAt(index)?.text?.toString()?.takeIf { it.isNotEmpty() }
+            }
+            if (parts.isEmpty()) return null
+            val str = parts.joinToString("\n")
             val sensitive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 desc.extras?.getBoolean(IS_SENSITIVE) ?: false
             } else {
@@ -55,8 +59,8 @@ data class ClipboardEntry(
             return ClipboardEntry(
                 text = if (transformer != null) transformer(str) else str,
                 timestamp = clipData.timestamp().takeIf { it > 0L } ?: System.currentTimeMillis(),
-                type = desc.getMimeType(0),
-                sensitive = sensitive || VerificationCode.extractForLocalFill(str) != null
+                type = if (clipData.itemCount == 1 && desc.mimeTypeCount > 0) desc.getMimeType(0) else ClipDescription.MIMETYPE_TEXT_PLAIN,
+                sensitive = sensitive || parts.any { VerificationCode.extractForLocalFill(it) != null }
             )
         }
     }

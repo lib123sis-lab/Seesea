@@ -9,6 +9,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NineKeyFullTest {
+    @Test fun compactPackedIndexRemainsImmediatelyReadableAcrossRepeatedTrims() {
+        val table = NineKeyFull.fromPacked(java.io.File("src/main/assets/lexicon/full.slx")
+            .inputStream().use { PackedReadings.read(it) }, emptyMap())
+        val cold = table.approximateBytes()
+        assertEquals(null, table.readyPinyinOf("兴趣"))
+        table.warmPinyinIndex()
+        val resident = table.approximateBytes()
+        assertTrue(resident - cold in 1L..(1L shl 20))
+        repeat(4) {
+            table.releaseReverseIndex()
+            assertEquals("xing'qu", table.readyPinyinOf("兴趣"))
+            assertEquals("xin'qu", table.readyPinyinOf("心曲"))
+            assertTrue(table.readyWordLookup()?.invoke("杭州") == true)
+            assertEquals(resident, table.approximateBytes())
+        }
+    }
+
+
     @Test fun stableMergePreservesBaseRowsAndFirstReading() {
         val table = NineKeyFull.parse(
             sequenceOf("94=一二|yi'er", "64=泥巴|ni'ba", "94=一二|yi'er", "64=一二|ni'ba"),

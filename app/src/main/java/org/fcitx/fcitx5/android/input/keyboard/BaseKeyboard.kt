@@ -519,8 +519,8 @@ abstract class BaseKeyboard(
                             is KeyAction.NineKeyAction -> action.key.takeIf { digit -> digit in '2'..'9' }
                             else -> null
                         }
-                        // A quick space or punctuation tap must not overtake the final letter.
-                        if (code != null || it.action is KeyAction.FcitxKeyAction || def is SpaceKey) {
+                        // A quick space, punctuation or backspace tap must not overtake the final letter.
+                        if (code != null || it.action is KeyAction.FcitxKeyAction || def is SpaceKey || def is BackspaceKey) {
                             orderedTap = true
                         }
                         if (code != null || def is AlphabetKey) acceptRepeatedKey = true

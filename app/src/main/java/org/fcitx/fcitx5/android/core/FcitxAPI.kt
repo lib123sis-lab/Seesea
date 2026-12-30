@@ -60,6 +60,19 @@ interface FcitxAPI {
     suspend fun sendKey(key: String, states: UInt = 0u, code: Int = 0, up: Boolean = false, timestamp: Int = -1)
 
 
+    interface VirtualLetter {
+        val act: String
+        val states: KeyStates
+        val code: Int
+    }
+
+    suspend fun sendLetters(next: () -> VirtualLetter?) {
+        while (true) {
+            val letter = next() ?: return
+            sendKey(letter.act, letter.states.states, letter.code)
+        }
+    }
+
     suspend fun sendKey(c: Char, states: UInt = 0u, code: Int = 0, up: Boolean = false, timestamp: Int = -1)
 
     suspend fun sendKey(sym: Int, states: UInt = 0u, code: Int = 0, up: Boolean = false, timestamp: Int = -1)

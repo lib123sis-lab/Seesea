@@ -13,6 +13,7 @@ import org.fcitx.fcitx5.android.data.ranking.LearnedWordIndex.Key
 import org.fcitx.fcitx5.android.data.ranking.LearnedWordIndex.Row
 import org.fcitx.fcitx5.android.data.ranking.LearningTableCodec.SkipRow
 import org.fcitx.fcitx5.android.data.ranking.LearningTableCodec.cleanWord
+import org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -38,7 +39,7 @@ import org.fcitx.fcitx5.android.data.ranking.LearnedCandidateScoring.SelectionSl
 class UserCandidateRanker(
     private val storage: Storage,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val maxRows: Int = MAX_ROWS,
+    private val maxRows: Int = Int.MAX_VALUE,
     /** 二.3：一个候选连续被划过多少次触发一次降权（默认 3）。 */
     private val passesBeforeCooldown: Int = IGNORE_PASSES_BEFORE_COOLDOWN,
     /** 二.3：上屏后又删除一次扣多少权重（默认 1.5，大于一次选中的 +1.0）。 */
@@ -192,21 +193,21 @@ class UserCandidateRanker(
         val normalizedCode = codeOf(code)
         if (normalizedCode.isEmpty()) return
         val now = clock()
-        val joined = if (kind == Kind.SELECT) partial.resolve(word, normalizedCode, now) else null
         val normalizedWord = cleanWord(word) ?: return
+        val primary = Key(normalizedCode, normalizedWord)
+        // A named operator consumes the full spelling. Never join it with the next selection.
+        val operator = kind == Kind.SELECT && primary.isNamedOperator()
+        val joined = if (kind == Kind.SELECT && !operator) partial.resolve(word, normalizedCode, now) else null
         ensureLoaded()
         synchronized(lock) {
             // 字面事件先按用户实际选择的码入库。 +  与  +  在结构上
             // 完全一样（单字 + 多音节码），无法在 record 时区分「前半截」还是「整串选单字」，
             // 所以两条路都留：字面事件照常写，半截提交另存一份，补齐时再补一条整词，
             // 任一假设不成立都不会丢数据。
-            val primary = Key(normalizedCode, normalizedWord)
             applyRecordLocked(primary, kind, now)
-            if (kind == Kind.SELECT && normalizedWord.all { it in '一'..'鿿' }) {
+            if (kind == Kind.SELECT) {
                 rows[primary]?.let { row ->
-                    row.taps = minOf(255, row.taps + 1)
-                    row.lastTapMs = now
-                    index.rememberTap(normalizedWord, row)
+                    setTapsLocked(primary, row, minOf(255, row.taps + 1), now, operator)
                 }
             }
             if (joined != null) {
@@ -237,6 +238,20 @@ class UserCandidateRanker(
         }
         mirrorRecordToMemory(normalizedWord, kind, now, bucket(pkg))
         enqueueSave()
+    }
+
+    private fun Key.isNamedOperator() = word.length == 1 && !word[0].isLetterOrDigit() &&
+        MathSymbolSuggestions.match(code) == word
+
+    /** Symbols reserve slots for their exact code only, including after reload or backup restore. */
+    private fun setTapsLocked(
+        key: Key, row: Row, count: Int, at: Long, operator: Boolean = key.isNamedOperator()
+    ): Boolean {
+        if (!operator && !key.word.all { it in '一'..'鿿' }) return false
+        row.taps = count
+        row.lastTapMs = at
+        if (!operator) index.rememberTap(key.word, row)
+        return true
     }
 
     /** 二.2: resolves the memory bucket, falling back to the session package. */
@@ -372,7 +387,7 @@ class UserCandidateRanker(
                 row != null
             } else {
                 ignoredPasses[key] = count
-                if (ignoredPasses.size > MAX_ROWS) ignoredPasses.remove(ignoredPasses.keys.first())
+                if (ignoredPasses.size > PASS_CACHE_LIMIT) ignoredPasses.remove(ignoredPasses.keys.first())
                 false
             }
         }
@@ -689,6 +704,13 @@ class UserCandidateRanker(
         }
     }
 
+    internal val usageReady get() = ready
+
+    /** Background only. A writer may already be inside the synchronized load. */
+    internal fun awaitUsageLoaded() {
+        if (!ready) synchronized(lock) { ensureLoaded() }
+    }
+
     fun wordsForCode(code: String, limit: Int = 8): List<String> {
         if (limit <= 0) return emptyList()
         val normalized = codeOf(code)
@@ -721,10 +743,67 @@ class UserCandidateRanker(
         return result
     }
 
+    internal data class BackupSnapshot(
+        val entries: List<Entry>, val usage: String, val selections: String, val skips: String
+    )
+
+    /** Use one consistent snapshot even if another selection arrives while the ZIP is created. */
+    internal fun backupSnapshot(): BackupSnapshot {
+        ensureLoaded()
+        val (usage, passes) = synchronized(lock) {
+            val now = clock()
+            copyUsageLocked() to skips.filterValues { activeSkips(it, now) > 0 }
+                .mapValues { (_, v) -> SkipRow(v.skips, v.lastAtMs) }
+        }
+        return BackupSnapshot(
+            usage.map { (key, row) -> Entry(key.code, key.word, row.count, row.lastUsedMs) },
+            LearningTableCodec.serialize(usage), serializeSelections(usage),
+            LearningTableCodec.serializeSkips(passes)
+        )
+    }
+
+    // Capture both counters atomically. Sort and encode outside the keystroke lock.
+    private fun copyUsageLocked() = rows.mapValues { (_, row) ->
+        Row(row.count, row.lastUsedMs, row.taps).also { it.lastTapMs = row.lastTapMs }
+    }
+
+    private fun serializeSelections(snapshot: Map<Key, Row>): String = buildString {
+        for ((key, row) in snapshot) if (row.taps > 0) {
+            append(key.code).append('\t').append(key.word).append('\t')
+            append(row.taps).append('\t').append(row.lastUsedMs).append('\t').append(row.lastTapMs).append('\n')
+        }
+    }
+
+    internal fun mergeFeedback(feedback: RankingFeedback): Int {
+        ensureLoaded()
+        var changed = 0
+        synchronized(lock) {
+            for ((key, tap) in feedback.selections) {
+                val row = rows[key] ?: continue
+                if (row.lastUsedMs > tap.used || row.lastTapMs > tap.at) continue
+                if (row.taps >= tap.count && row.lastTapMs == tap.at) continue
+                if (setTapsLocked(key, row, maxOf(row.taps, tap.count), tap.at)) changed++
+            }
+            val now = clock()
+            for ((key, pass) in feedback.skips) {
+                if (pass.lastAtMs > now || activeSkips(pass, now) == 0) continue
+                if ((rows[key]?.lastTapMs ?: -1) >= pass.lastAtMs) continue
+                val current = skips[key]
+                if (current != null && current.lastAtMs >= pass.lastAtMs) continue
+                skips[key] = SkipRow(pass.skips, pass.lastAtMs)
+                skipsDirty.set(true)
+                changed++
+            }
+            trimSkipsLocked()
+        }
+        if (changed > 0) enqueueSave()
+        return changed
+    }
+
     /** Serializes the current table (the on-disk TSV format) for a backup payload. */
     fun exportTsv(): String {
         ensureLoaded()
-        return synchronized(lock) { LearningTableCodec.serialize(rows) }
+        return LearningTableCodec.serialize(synchronized(lock) { copyUsageLocked() })
     }
 
     /** Merges a backup without lowering an existing count or moving its timestamp back. */
@@ -877,9 +956,9 @@ class UserCandidateRanker(
                 val key = Key(columns[0], columns[1])
                 val row = rows[key] ?: return@forEach
                 if (columns[3].toLongOrNull() != row.lastUsedMs) return@forEach
-                row.lastTapMs = if (columns.size == 4) row.lastUsedMs else columns[4].toLongOrNull() ?: return@forEach
-                row.taps = columns[2].toIntOrNull()?.takeIf { it in 1..255 } ?: return@forEach
-                index.rememberTap(key.word, row)
+                val at = if (columns.size == 4) row.lastUsedMs else columns[4].toLongOrNull() ?: return@forEach
+                val taps = columns[2].toIntOrNull()?.takeIf { it in 1..255 } ?: return@forEach
+                setTapsLocked(key, row, taps, at)
             }
             ready = true
         }
@@ -962,30 +1041,25 @@ class UserCandidateRanker(
     }
 
     private fun writeSnapshot() {
-        val (text, selections) = synchronized(lock) {
-            LearningTableCodec.serialize(rows) to selectionStorage?.let {
-                buildString {
-                    for ((key, row) in rows) if (row.taps > 0) {
-                        append(key.code).append('\t').append(key.word).append('\t')
-                        append(row.taps).append('\t').append(row.lastUsedMs).append('\t').append(row.lastTapMs).append('\n')
-                    }
-                }
-            }
-        }
+        val snapshot = synchronized(lock) { copyUsageLocked() }
+        val text = LearningTableCodec.serialize(snapshot)
+        val selections = selectionStorage?.let { serializeSelections(snapshot) }
         runCatching {
             storage.write(text)
             if (selections != null) selectionStorage?.write(selections)
-        }
+        }.onFailure { dirty.set(true) }
         // E3: 跳过表只在有改动时重写，避免每次点选都多一次 IO。
         val skipFile = skipStorage ?: return
         if (!skipsDirty.compareAndSet(true, false)) return
         val skipText = synchronized(lock) { LearningTableCodec.serializeSkips(skips) }
-        runCatching { skipFile.write(skipText) }
+        runCatching { skipFile.write(skipText) }.onFailure { skipsDirty.set(true); dirty.set(true) }
     }
 
     companion object {
         /** Hard cap on stored rows; the least recently used rows are evicted first. */
-        const val MAX_ROWS = 8000
+        internal const val MAX_IMPORT_BYTES = 32 * 1024 * 1024
+        private const val MAX_IMPORT_ROWS = 500_000
+        private const val PASS_CACHE_LIMIT = 8000
 
         /** E3: 前几次跳过算噪声，不扣分。 */
         const val SKIP_FREE_PASSES = 2
@@ -1017,7 +1091,7 @@ class UserCandidateRanker(
          */
         fun parseBackup(tsv: String): List<Entry>? {
             if (tsv.isEmpty()) return emptyList()
-            if (tsv.length > 2 * 1024 * 1024) return null
+            if (tsv.length > MAX_IMPORT_BYTES) return null
             val parsed = LinkedHashMap<Pair<String, String>, Entry>()
             for (line in tsv.lineSequence()) {
                 val trimmed = line.trimEnd('\r')
@@ -1033,7 +1107,7 @@ class UserCandidateRanker(
                 val previous = parsed[key]
                 parsed[key] = Entry(code, word, maxOf(previous?.count ?: 0.0, count),
                     maxOf(previous?.lastUsedMs ?: 0L, lastUsed))
-                if (parsed.size > MAX_ROWS) return null
+                if (parsed.size > MAX_IMPORT_ROWS) return null
             }
             return parsed.values.toList()
         }

@@ -26,6 +26,8 @@ import org.fcitx.fcitx5.android.data.keycustom.*
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.*
 import org.fcitx.fcitx5.android.input.bar.BarGesturePolicy
+import org.fcitx.fcitx5.android.input.bar.ui.idle.chineseLayoutLabel
+import org.fcitx.fcitx5.android.input.modes.SeeseaKeyboard
 import org.fcitx.fcitx5.android.input.candidates.CandidateLabel
 import org.fcitx.fcitx5.android.input.candidates.CandidateTypography
 import org.fcitx.fcitx5.android.input.keyboard.*
@@ -209,8 +211,7 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
                         bind(key, ref)
                     }
                 }
-                applyDensity(KeyboardDensityPolicy.density(config.screenHeightDp.toFloat(),
-                    config.screenWidthDp.toFloat(), landscape))
+                applyDensity(ctx.keyboardDensity())
             }
         }.also { keyboard ->
             updateCaps()
@@ -408,7 +409,7 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
                     setHorizontallyScrolling(false)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     CandidateTypography.applyLabel(this)
-                    setTextColor(ThemeManager.prefs.fontInk(theme.barInk))
+                    applyCandidateInk(theme)
                 }, height = -1, gap = 0)
             }
             words.addView(cells, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -422,6 +423,9 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
             contentDescription = KeyDescriptions.describe(ctx, arrow, str(action), activeRules[arrow].orEmpty())
         }
     }
+
+    private fun shownChineseMode(): SeeseaKeyboard? =
+        page.session.currentChineseLayout(page.layouts.keys.toList())?.let { SeeseaKeyboard.ofId(it) }
 
     private fun control(key: KeyRef): View = with(ui) {
         if (key.id == "words") return@with stack().also { bind(it, key) }
@@ -439,7 +443,7 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
             if (!shortcut) setPadding(dp(11), dp(11), dp(11), dp(11))
         } else {
             val label = when (key.id) {
-                "t-layout" -> if (layout == "pinyin_9") "9" else if (layout == "pinyin_26") "26" else KeyCatalog.label(ctx, key)
+                "t-layout" -> shownChineseMode()?.let { ctx.chineseLayoutLabel(it) } ?: KeyCatalog.label(ctx, key)
                 else -> KeyCatalog.face(ctx, key)
             }
             text(label, 17f, color).apply {
@@ -454,7 +458,10 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
     }
 
     private fun bind(view: View, key: KeyRef) = with(ui) {
-        view.contentDescription = KeyDescriptions.describe(ctx, key, KeyCatalog.label(ctx, key), activeRules[key].orEmpty())
+        val name = KeyCatalog.label(ctx, key)
+        val description = if (key.id == "t-layout")
+            shownChineseMode()?.let { name + " · " + ctx.getText(it.labelRes) } ?: name else name
+        view.contentDescription = KeyDescriptions.describe(ctx, key, description, activeRules[key].orEmpty())
         view.setOnLongClickListener(null)
         view.isLongClickable = false
         view.isFocusable = true

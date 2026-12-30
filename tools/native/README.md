@@ -1,6 +1,6 @@
-# 重建 libIMEPinyin.so
+# 重建 libIMEPinyin.so 和 libIMECore.so
 
-`app/src/main/jniLibs/arm64-v8a/libIMEPinyin.so` 是预编译产物。上游源码不直接在本仓的 `app/src/main/cpp`（那里的代码不参与这个库的构建）。本目录提供固定上游和补丁的构建方式。下表记录现役基线。应用三个补丁后的构建增加了独立整句查询接口，应保留原 274 个导出并增加 `PinyinContext::setLookupNBest` 和 `PinyinContext::usesExactLookup`。
+`app/src/main/jniLibs/arm64-v8a/libIMEPinyin.so` 是预编译产物。上游源码不直接在本仓的 `app/src/main/cpp`（那里的代码不参与这个库的构建）。本目录提供固定上游和补丁的构建方式。下表记录现役基线。应用前三个补丁后的构建增加了独立整句查询接口，应保留原 274 个导出并增加 `PinyinContext::setLookupNBest` 和 `PinyinContext::usesExactLookup`。
 
 ## 复现出的目标
 
@@ -19,8 +19,9 @@
 2. `patches/0001-nine-key.patch`：九键输入支持（`useNineKey`、九键音节切分、`PinyinMatchState` 九键状态）。
 3. `patches/0002-c2-learning-and-history-tie-break.patch`：C2 学习计划（`learningPlan`、`enabledPhrasePrior`）与**同分决胜**（分数相同时按"历史命中 > 固定 > 词形升序"，不引入任何正权重，因为 libime 大量候选并列，加权重会破坏 319/319 的 top1 一致性）。
 4. `patches/0003-context-lookup-nbest.patch` 为独立查询上下文增加候选数和分差上限，并使用精确读音。常规输入沿用引擎参数。
-5. 依赖：为 arm64-v8a 构建的 fcitx5 + Fcitx5Utils（`>= 5.1.13`）与 zstd，装进一个 prefix（本机历史路径 `android-packages`，来自 fcitx5-for-android 的 arm64 构建）。
-6. ECM（Extra CMake Modules）1.x，单独 prefix（本机历史路径 `ecm-prefix`）。
+5. `patches/0004-datrie-lazy-io.patch` 使词典读写仅在流失败时构造原来的异常，保留双数组字典的二进制格式和读写顺序。
+6. 依赖：为 arm64-v8a 构建的 fcitx5 + Fcitx5Utils（`>= 5.1.13`）与 zstd，装进一个 prefix（本机历史路径 `android-packages`，来自 fcitx5-for-android 的 arm64 构建）。
+7. ECM（Extra CMake Modules）1.x，单独 prefix（本机历史路径 `ecm-prefix`）。
 
 ## 步骤
 
@@ -38,6 +39,7 @@ cd "$OUT/src/fcitx-libime-1bae691"
 patch -p1 < <本目录>/patches/0001-nine-key.patch
 patch -p1 < <本目录>/patches/0002-c2-learning-and-history-tie-break.patch
 patch -p1 < <本目录>/patches/0003-context-lookup-nbest.patch
+patch -p1 < <本目录>/patches/0004-datrie-lazy-io.patch
 
 # 2. 配置（Ninja + NDK 工具链）
 cmake -S . -B "$OUT/build" -G Ninja \
@@ -52,7 +54,9 @@ cmake -S . -B "$OUT/build" -G Ninja \
   -DENABLE_DATA=OFF -DENABLE_DOC=OFF -DENABLE_TEST=OFF -DENABLE_TOOLS=OFF
 
 # 3. 构建 + 裁剪 + 校验
-cmake --build "$OUT/build" --target libIMEPinyin
+cmake --build "$OUT/build" --target libIMEPinyin libIMECore
+"$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip" --strip-unneeded "$OUT/build/bin/libIMECore.so"
+sha256sum "$OUT/build/bin/libIMECore.so"  # 与 tools/native70/lock.json 核对
 "$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip" -s "$OUT/build/bin/libIMEPinyin.so"
 "$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-nm" -D --defined-only \
   "$OUT/build/bin/libIMEPinyin.so" | wc -l     # 期望 276
@@ -61,11 +65,16 @@ cmake --build "$OUT/build" --target libIMEPinyin
 "$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-nm" -D --defined-only \
   "$OUT/build/bin/libIMEPinyin.so" | grep setLookupNBest
 
-# 4. 落盘
+# 4. 核对锁与导出后落盘
+cp "$OUT/build/bin/libIMECore.so" app/src/main/jniLibs/arm64-v8a/libIMECore.so
 cp "$OUT/build/bin/libIMEPinyin.so" app/src/main/jniLibs/arm64-v8a/libIMEPinyin.so
 ```
 
 `tools/native/build-libime-android.ps1` 是上面步骤的 PowerShell 封装，可读作参考实现。
+
+### 使用已有的 ARM64 构建缓存复查词典核心
+
+`python -B tools/native/rebuild-core.py --help` 列出所需路径。仅对匹配 `relink-inputs.json` 的原始对象、未应用 0004 的源树和预编译依赖使用此路径。脚本在新的外部目录重建修改前后两个库，核对两份摘要、动态符号、链接依赖和段对齐，不覆盖项目内的库。缺少所需对象时请走完整源码编译流程。
 
 ## 验证引擎行为（host 侧）
 

@@ -3,19 +3,63 @@ from pathlib import Path
 import hashlib, re, shutil, subprocess, sys
 ROOT = Path(__file__).resolve().parents[2]
 DIRECTORIES = ('app/', 'review/auto/M-23b/fixture-app/src/', 'baselineprofile/', 'macrobenchmark/', 'build-logic/', 'codegen/',
-               'gradle/', 'lib/', 'desktop/', 'patches/', 'tools/', 'docs/native70/', 'docs/assets70/')
+               'gradle/', 'lib/', 'desktop/', 'patches/', 'tools/', 'tests/ci/', 'docs/native70/', 'docs/assets70/')
 FILES = {'.gitattributes', '.gitignore', '.gitmodules', 'gradlew', 'gradlew.bat', 'LICENSE',
          'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'RESOURCE_LICENSES.md',
          'docs/interop70.md', 'docs/celestial-motion.md', 'docs/theme-clearance-20261216.md',
-         '.github/workflows/release.yml', 'docs/RELEASE72.md', 'review/auto/M-23b/fixture-app/AndroidManifest.xml',
+         'docs/RELEASE70.md', 'review/auto/M-23b/fixture-app/AndroidManifest.xml',
          'review/auto/M-23b/fixture-app/build.sh', 'docs/development-v058/apk-budget-20261124.md',
          'docs/development-v058/iteration18/nine-key-20261022/android-build-manifest.json'}
+FILES.update({
+    '.github/FUNDING.yml',
+    'CHANGELOG.md',
+    'CONTRIBUTING.md',
+    'DATA-RIGHTS.md',
+    'README.de.md',
+    'README.en.md',
+    'README.fr.md',
+    'README.ja.md',
+    'README.ko.md',
+    'README.md',
+    'README.ru.md',
+    'README.zh-TW.md',
+    'data/seesea-evaluation/LICENSE',
+    'data/seesea-evaluation/README.md',
+    'docs/COMPACT-KEYBOARD.md',
+    'docs/HANDWRITING-CASIA-RESEARCH.md',
+    'docs/HANDWRITING-FUSION-REPLAY.md',
+    'docs/INPUT-QUALITY-24.md',
+    'docs/INTEGRATION.md',
+    'docs/KEYBOARD-LIFT.md',
+    'docs/QWEN-ASR-COMPRESSION.md',
+    'docs/RELEASE-CHECKLIST.md',
+    'docs/RELEASE72.md',
+    'docs/UPDATES.md',
+    'examples/candidates/CandidateExample.kt',
+    'examples/candidates/run.gradle',
+    'tests/handwriting/CommonReplay.java',
+    'tests/handwriting/ConsensusReplay.java',
+    'tests/handwriting/DirectionBench.java',
+    'tests/handwriting/FusionReplay.java',
+    'tests/handwriting/HandwritingDecisionTest.java',
+    'tests/handwriting/InkLineCount.java',
+    'tests/handwriting/PotFeatures.java',
+    'tests/keyboard/CommaBench.java',
+    'tests/keyboard/KeyboardViewportSizingTest.java',
+    'tests/theme/GlassPolicyTest.java',
+})
 PRIVATE = re.compile(r'(?i)(?:^|/)(?:local-support|\.gradle|\.git|__pycache__|local\.properties|\.env)(?:/|$)|\.(?:p12|pfx|dpapi|keystore|jks|apk|log|pem|key)$')
 SECRET = re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{34,}|sk-(?:proj-)?[A-Za-z0-9_-]{42,}')
+
+
+def archive_readme(version):
+    return (f'# Seesea {version}\n\n[Build, test and signing guide](docs/RELEASE70.md) · [License](LICENSE)\n').encode()
+
+
 def export(dest):
     if dest.exists() or ROOT in dest.parents:
         raise ValueError('Choose a new directory outside the checkout')
-    raw = subprocess.check_output(['git','ls-files','-z','--cached','--others','--exclude-standard'],cwd=ROOT)
+    raw = subprocess.check_output(['git','--no-optional-locks','ls-files','-z','--cached','--others','--exclude-standard'],cwd=ROOT)
     paths = sorted(set(raw.decode().strip('\0').split('\0')))
     hashes = []
     for name in paths:
@@ -41,9 +85,8 @@ def export(dest):
         hashes.append(f'{digest.hexdigest()}  {name}\n')
     if not list((dest/'tools/apk-local-maven').rglob('*.aar')):
         raise ValueError('Local AAR missing')
-    readme = '# Seesea 0.72\n\n[Build, test and signing guide](docs/RELEASE72.md) · [License](LICENSE)\n'
-    (dest/'README.md').write_bytes(readme.encode())
-    hashes.append(hashlib.sha256(readme.encode()).hexdigest()+'  README.md\n')
+    if not (dest/'README.md').is_file():
+        raise ValueError('Public README missing')
     (dest/'SHA256SUMS.source').write_bytes(''.join(hashes).encode())
     print(f'{len(hashes)} files exported')
 if __name__ == '__main__':

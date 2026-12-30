@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "llama.h"
+#include "ggml-cpu.h"
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <unistd.h>
@@ -31,10 +33,28 @@ bool complete(const std::string &s) {
     size_t expected = lead < 0x80 ? 1 : lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
     return s.size() - i + 1 == expected;
 }
+#ifndef VOICE_EDIT_BYTES
+// CPU-only model with no backend sampler. Match llama_sampler_greedy_apply
+// exactly, including first-index ties and unordered floating-point values.
+// Avoid constructing one llama_token_data per vocabulary entry on every step.
+llama_token greedy(const float *logits, int count) {
+    if (!logits || count <= 0) throw std::runtime_error("Missing translation logits");
+    llama_token best = 0;
+    for (llama_token i = 1; i < count; ++i)
+        if (logits[i] > logits[best]) best = i;
+    return best;
+}
+#endif
+
 struct Engine {
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model{nullptr, llama_model_free};
+#ifndef VOICE_EDIT_BYTES
+    // Destroy the context before joining its workers, including on cancellation.
+    std::unique_ptr<ggml_threadpool, decltype(&ggml_threadpool_free)> workers{nullptr, ggml_threadpool_free};
+#endif
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx{nullptr, llama_free};
     std::string path;
+    bool compact = false;
     std::unique_ptr<FILE, decltype(&fclose)> source{nullptr, fclose};
 
     Engine(const std::string &file, int fd, int64_t offset) : path(file) {
@@ -62,13 +82,36 @@ struct Engine {
         }
         check();
         if (!model) throw std::runtime_error("Cannot load Hy-MT2");
+#ifdef VOICE_EDIT_BYTES
+        allocate(false);
+#endif
+    }
+
+    void allocate(bool small) {
+        ctx.reset();
+#ifndef VOICE_EDIT_BYTES
+        workers.reset();
+#endif
         auto cp = llama_context_default_params();
-        cp.n_ctx = 1536;
-        cp.n_batch = cp.n_ubatch = 128;
+        cp.n_ctx = small ? 768 : 1536;
+        cp.n_batch = cp.n_ubatch = small ? 32 : 128;
+        compact = small;
+        // Only the final prompt token or the current generation step needs logits.
+        if (small) cp.n_outputs_max = 1;
         cp.n_threads = cp.n_threads_batch = 3;
         cp.abort_callback = stopped;
         ctx.reset(llama_init_from_model(model.get(), cp));
         if (!ctx) throw std::runtime_error("Cannot allocate translation context");
+#ifndef VOICE_EDIT_BYTES
+        if (small) {
+            // Without a pool ggml starts and joins workers for every output token.
+            // The two helper threads sleep between graphs and leave with this model.
+            auto params = ggml_threadpool_params_default(cp.n_threads);
+            params.poll = 0;
+            workers.reset(ggml_threadpool_new(&params));
+            if (workers) llama_attach_threadpool(ctx.get(), workers.get(), nullptr);
+        }
+#endif
     }
 
     std::string infer(const std::string &prompt, const Partial &partial) {
@@ -77,21 +120,88 @@ struct Engine {
         // Caller supplies all chat tags including BOS. Parse special tokens once.
         int n = llama_tokenize(vocab, prompt.data(), prompt.size(), ids.data(), ids.size(), false, true);
         if (n <= 0) throw std::invalid_argument("Outside translation token limit");
-        llama_memory_clear(llama_get_memory(ctx.get()), true);
-        auto decode = [&](llama_token *tokens, int size) {
+        // Reserve all 512 response tokens. Long requests and general translation
+        // retain their original context, batching, and full prompt processing.
+        int fixed = 0;
+        llama_token prefix[32];
+        std::vector<uint8_t> *snapshot = nullptr;
+#ifndef VOICE_EDIT_BYTES
+        // One immutable APK model per process. Keep just the two public instructions
+        // across service rebinds, never the model, prompt text, or a user's KV.
+        static constexpr const char *instructions[] = {
+            "<｜hy_begin▁of▁sentence｜><｜hy_User｜>只译成英文：\n",
+            "<｜hy_begin▁of▁sentence｜><｜hy_User｜>只译成自然简洁的中文：\n"
+        };
+        static std::vector<uint8_t> states[2];
+        if (n <= 256) {
+            for (int i = 0; i < 2; ++i) {
+                const auto *head = instructions[i];
+                if (prompt.rfind(head, 0) != 0) continue;
+                const auto length = std::char_traits<char>::length(head);
+                const int k = llama_tokenize(vocab, head, length, prefix, 32, false, true);
+                if (k > 0 && k < n && std::equal(prefix, prefix+k, ids.begin())) {
+                    fixed = k;
+                    snapshot = &states[i];
+                }
+                break;
+            }
+        }
+#endif
+        if (!ctx || (compact && !fixed)) allocate(fixed != 0);
+        auto mem = llama_get_memory(ctx.get());
+        llama_memory_clear(mem, true);
+        struct ClearVoice {
+            llama_memory_t mem;
+            ~ClearVoice() { if (mem) llama_memory_clear(mem, true); }
+        } clearVoice{fixed ? mem : nullptr};
+        auto decode = [&](llama_token *tokens, int size, bool sample = true) {
             check();
-            int status = llama_decode(ctx.get(), llama_batch_get_one(tokens, size));
+            auto batch = llama_batch_get_one(tokens, size);
+            int8_t noLogits[128]{};
+            if (!sample) batch.logits = noLogits;
+            int status = llama_decode(ctx.get(), batch);
             check();
             if (status) throw std::runtime_error("Translation decode failed");
         };
-        for (int i=0; i<n; i+=128) decode(ids.data()+i, std::min(n-i, 128));
+        if (snapshot) {
+            auto &instructionState = *snapshot;
+            // Snapshot only separately decoded, compile-time instruction tokens.
+            // No user token has entered this context when the snapshot is taken.
+            if (!instructionState.empty() &&
+                (llama_state_seq_set_data(ctx.get(), instructionState.data(),
+                     instructionState.size(), 0) != instructionState.size() ||
+                 llama_memory_seq_pos_max(mem, 0) != fixed-1)) {
+                instructionState.clear();
+                llama_memory_clear(mem, true);
+            }
+            if (instructionState.empty()) {
+                decode(prefix, fixed, false);
+                const auto size = llama_state_seq_get_size(ctx.get(), 0);
+                if (size > 0 && size <= 1024 * 1024) {
+                    std::vector<uint8_t> state(size);
+                    if (llama_state_seq_get_data(ctx.get(), state.data(), size, 0) == size)
+                        instructionState.swap(state);
+                }
+            }
+        }
+        const int batch = compact ? 32 : 128;
+        for (int i=fixed; i<n; i+=batch)
+            decode(ids.data()+i, std::min(n-i, batch), !fixed || i+batch >= n);
+#ifdef VOICE_EDIT_BYTES
         std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
             llama_sampler_init_greedy(), llama_sampler_free);
+#else
+        const int vocabSize = llama_vocab_n_tokens(vocab);
+#endif
         std::string out;
         using Clock = std::chrono::steady_clock;
         Clock::time_point next{};
         for (int i=0; i<512; ++i) {
+#ifdef VOICE_EDIT_BYTES
             llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
+#else
+            llama_token token = greedy(llama_get_logits_ith(ctx.get(), -1), vocabSize);
+#endif
             if (llama_vocab_is_eog(vocab, token)) return out;
             char buf[1024];
             int count = llama_token_to_piece(vocab, token, buf, sizeof(buf), 0, false);

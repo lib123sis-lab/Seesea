@@ -45,6 +45,7 @@ internal object PinyinAbbrevIndex {
 
     @Volatile private var mixed: MixedReadingIndex? = null
 
+    internal fun provisionalPhrase(code: String) = mixed?.provisional(code)
     internal fun exactPhrase(code: String) = mixed?.exact(code)
 
     internal fun dailyMatches(code: String, correct: Boolean) = mixed?.lookup(code,correct).orEmpty()

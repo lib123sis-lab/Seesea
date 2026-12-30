@@ -1,5 +1,5 @@
 {
-    "sha256": "9825de3a7766115a34147bebd808926372de681e4da4011c8ccee258eaf16945",
+    "sha256": "e1be3ff73ad545846ce052d1d80503adcb12abe05d7c597fb1cbed54c843eaab",
     "files": {
         "README.md": "44f14481e629d9e10ae43dc91151ac0fefa271dc0fb52c4944ec3f2add5d9dbc",
         "corrector": "",
@@ -313,6 +313,7 @@
         "licenses/MiSans.txt": "43e73d2761615d00bfa60e5bddab21544e4846bc75bf77bd207ad8cd037d6664",
         "licenses/OFL-LXGW-WenKai.txt": "3cef2c071f2ef65c6ee31dcdd291d226d3e7ec3b2aba1cb10c025d86ef86368c",
         "licenses/OFL-Noto-Serif-CJK.txt": "849f4ea9c214fa4ac3593b770c699f387534b11ce671264c1b10d85bdcb5997b",
+        "licenses/Wikimedia-pinyin.txt": "8d819f129fba6c3ec3f918bfa0296c3c4076968fc7b0ec23cdf0fd7958e20388",
         "licenses/bcprov-LICENSE.txt": "b3c0e23a6fd287e05c4849faa17632d0b31bdc31fccc409caeb7661caea9d967",
         "licenses/llama-cpp-MIT.txt": "bcd8ec749126d45cb06737d0690295d73df4b6e7e194205bcf91190368f27285",
         "licenses/llama-jsonhpp-MIT.txt": "61e08da79c44061654015ce6b0c4061c23ee1dd18237fbf09e9bfda3c0ea2831",
@@ -334,7 +335,7 @@
         "pinyin": "",
         "pinyin/abbrev-letters.tsv": "935b8e70727d6dfb03281717be8f3d310aa0e6dabb8b6bb7d4ff0cd2ff8b2b8c",
         "pinyin/syllable-chars.tsv": "7931faf4ef9e72a87876bb050f10aec6ff56e2f434dd62e28302f176cde53878",
-        "release-notes.txt": "94fee194d0e4bb07ab56ba3c9ae9767e6e11d15cf3d6b125d2d8df38a330d737",
+        "release-notes.txt": "8efece198878e9d4b6daed6bfc01b82e4591689cee2978d7ea3be20b29cd2121",
         "usr": "",
         "usr/share": "",
         "usr/share/fcitx5": "",
@@ -418,7 +419,7 @@
         "usr/share/fcitx5/pinyin/customphrase": "3f023d9e00632b3e6972ea9a9273531257daf2c67f5ea14e0b8d0f6d0dcfcbca",
         "usr/share/fcitx5/pinyin/descriptor.json": "629a2f1731aec1199c7384dd6aba3f8ad6970ed35f1afd831775a8fb5e7b8a9c",
         "usr/share/fcitx5/pinyin/dictionaries": "",
-        "usr/share/fcitx5/pinyin/dictionaries/bundled-all.dict": "16216738a5c0c4dc32ef8d731e518a5f0cf56185055eec43520075bf49bc00a5",
+        "usr/share/fcitx5/pinyin/dictionaries/bundled-all.dict": "322304f44f6dc6c86ccb33d48bc37b702e59a7f346433ef4d5e51deb14690fd9",
         "usr/share/fcitx5/pinyin/symbols": "655ddfe7c55bd7769077111a74904512186121cdb7d6f6717493033d2d608bcc",
         "usr/share/fcitx5/pinyin/t9-all.idx": "dc68f477f4ae7d51881411b566bdb42689a3bc72a4aabe06f3697457b7738e1a",
         "usr/share/fcitx5/pinyin/t9-all.t9a": "e82b727c27bce82bf4ad2dca6bb1f51481ba50d289955887327234dccee46c11",

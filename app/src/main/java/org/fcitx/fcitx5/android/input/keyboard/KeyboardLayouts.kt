@@ -60,21 +60,7 @@ internal class KeyboardLayouts(
     }
 
     // Use IME viewport dimensions so split-screen and floating windows track the host.
-    fun resolveDensity(): Density {
-        val resources = context().resources
-        val config = resources.configuration
-        val metrics = resources.displayMetrics
-        val pxDensity = if (metrics.density > 0f) metrics.density else 1f
-        val widthDp = if (config.screenWidthDp > 0) config.screenWidthDp.toFloat()
-        else metrics.widthPixels / pxDensity
-        val heightDp = if (config.screenHeightDp > 0) config.screenHeightDp.toFloat()
-        else metrics.heightPixels / pxDensity
-        return KeyboardDensityPolicy.density(
-            heightDp,
-            widthDp,
-            config.orientation == Configuration.ORIENTATION_LANDSCAPE,
-        )
-    }
+    fun resolveDensity(): Density = context().keyboardDensity()
 
     /** Refresh only the layouts that have already been created. */
     fun refreshDensity() {
@@ -104,4 +90,19 @@ internal class KeyboardLayouts(
             else -> phonetic?.takeIf { it.profile != null } ?: KeyboardMode.Pinyin26
         }
     }
+}
+
+internal fun Context.keyboardDensity(): Density {
+    val config = resources.configuration
+    val metrics = resources.displayMetrics
+    val pxDensity = if (metrics.density > 0f) metrics.density else 1f
+    val widthDp = if (config.screenWidthDp > 0) config.screenWidthDp.toFloat()
+    else metrics.widthPixels / pxDensity
+    val heightDp = if (config.screenHeightDp > 0) config.screenHeightDp.toFloat()
+    else metrics.heightPixels / pxDensity
+    return KeyboardDensityPolicy.density(
+        heightDp,
+        widthDp,
+        config.orientation == Configuration.ORIENTATION_LANDSCAPE,
+    )
 }

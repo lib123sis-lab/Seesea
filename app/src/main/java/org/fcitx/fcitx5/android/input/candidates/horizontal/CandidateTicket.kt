@@ -59,6 +59,10 @@ internal const val PERSONAL_INDEX_BASE = -120_000
 internal const val COMMON_INDEX_BASE = -115_000
 internal const val ADAPTIVE_INDEX_BASE = -115_200
 internal const val QUESTION_INDEX_BASE = -115_100
-internal fun isCommonIndex(index: Int) = index in (COMMON_INDEX_BASE - 51)..COMMON_INDEX_BASE ||
+// The expanded grid must preserve the whole-reading action even for a single ASCII glyph.
+internal const val MATH_SYMBOL_INDEX = -115_300
+internal const val MATH_NAME_INDEX = -115_301
+internal fun isCommonIndex(index: Int) = index == MATH_SYMBOL_INDEX || index == MATH_NAME_INDEX ||
+    index in (COMMON_INDEX_BASE - 51)..COMMON_INDEX_BASE ||
     index in (QUESTION_INDEX_BASE - 1)..QUESTION_INDEX_BASE ||
     index in (ADAPTIVE_INDEX_BASE - 2)..ADAPTIVE_INDEX_BASE

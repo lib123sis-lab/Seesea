@@ -38,7 +38,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +110,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         englishKeyboardActive = active
     }
 
-    private var jobs = Channel<Job>(capacity = Channel.UNLIMITED)
+    private val jobs = Channel<Job>(capacity = Channel.UNLIMITED)
 
     private val hardwareKeys = HardwareKeyForwarder(this)
 
@@ -264,11 +263,14 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     internal fun resetDraft() {
         if (translator == null) return
+        // Clearing the draft starts a new composition on the same editor. Invalidate
+        // outstanding native results and queued letters, including a claimed burst.
+        revisions.editorChanged()
         hostComposition.partial.take()
         revisions.cursorChanged()
         inputView?.clearTranslationKeys()
         hostComposition.resetComposingState()
-        hostComposition.resetEnginePreedit("translation-clear")
+        hostComposition.resetEnginePreedit("translation-clear", orderedClear = true)
         selection.resetTo(0)
     }
 
@@ -280,7 +282,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         hostComposition.commitPreeditGuard.clear()
         inputView?.clearTranslationKeys()
         hostComposition.resetComposingState()
-        hostComposition.resetEnginePreedit("translation-route")
+        hostComposition.resetEnginePreedit("translation-route", orderedClear = true)
     }
 
     private fun endTranslation() {
@@ -348,15 +350,20 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     internal fun draftComposing(): Boolean =
         hostComposition.composing.isNotEmpty() || PreeditLifecycle.isComposing || NineKeyLocalCandidates.preedit() != null
 
-    internal fun noteKeyDispatched(invalidateArithmetic: Boolean = true) {
+    internal fun noteKeyDispatched(
+        invalidateArithmetic: Boolean = true,
+        backspaceDown: Boolean = false,
+        stationaryUp: Boolean = false
+    ): Boolean {
         translator?.onKeyboardInput()
         if (invalidateArithmetic) ArithmeticCommittedSuggestions.inputDispatched()
-        revisions.keyDispatched()
+        val tapRelease = revisions.keyDispatched(backspaceDown, stationaryUp)
         hostComposition.commitPreeditGuard.clear()
         // 候选栏的 preedit 条走 PreeditLifecycle 自己的回显窗口：只清服务层守卫不够，
         // 用户提交后马上重打同一串拼音时，条上的预览会被 UI 侧的门继续吞掉（预览拼音消失）。
         // 真实按键一到就解除两处守卫，窗口只兜「没有任何按键」的异常回显。
         PreeditLifecycle.clearEcho()
+        return tapRelease
     }
 
     init {
@@ -546,7 +553,65 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     private val inputOwnerToken = Any()
     private val captureOrigin: (FcitxEvent<*>) -> Unit = { NativeInputOwnership.capture(it) }
-    private fun postEngineJob(block: suspend () -> Unit): Job {
+    private val letterQueue = QueuedLetters<FcitxAPI.VirtualLetter>()
+
+    internal val fullPinyinActive get() = inputView?.fullPinyinActive == true
+    internal fun waitingForSpelling() = letterQueue.waiting(inputSessionId, currentInputConnection)
+
+    internal fun trackBackspace(owner: Long, editor: InputConnection, job: Job) {
+        org.fcitx.fcitx5.android.input.candidates.CandidateWarmup.onSpellingInput()
+        val pending = letterQueue.backspace(owner, editor)
+        job.invokeOnCompletion { letterQueue.finish(pending) }
+    }
+    private var queuedTapEpoch = -1L
+
+    internal fun eraseUnsentLetter(): Boolean {
+        val editor = currentInputConnection ?: return false
+        if (translator != null || !isInputViewShown || !editorActive || isEnglishKeyboardActive() ||
+            !fullPinyinActive || NineKeyLocalCandidates.preedit() != null ||
+            hostComposition.partial.pending.isNotEmpty() || hostComposition.partial.written.isNotEmpty() ||
+            currentInputEditorInfo == null || PasswordFieldPolicy.isPassword(currentInputEditorInfo) ||
+            !revisions.tapImmediatelyAfter(queuedTapEpoch)) return false
+        val pending = inputView?.pendingModeSpelling() ?: return false
+        val caret = selection.latest
+        val span = hostComposition.composing
+        if (!QueuedLetters.atTypingEnd(caret.start, caret.end, span.end.takeIf { span.isNotEmpty() },
+                hostComposition.composingText.toString(), pending)) return false
+        val key = pending.last()
+        if (!letterQueue.erase(inputSessionId, editor, directEditGeneration) { it.act.singleOrNull() == key }) return false
+        queuedTapEpoch = keyDispatchEpoch
+        return true
+    }
+
+    internal fun postLetter(key: FcitxAPI.VirtualLetter, editor: InputConnection) {
+        org.fcitx.fcitx5.android.input.candidates.CandidateWarmup.onSpellingInput()
+        val session = inputSessionId
+        synchronized(letterQueue) {
+            if (queuedTapEpoch + 1 != keyDispatchEpoch) letterQueue.barrier()
+            queuedTapEpoch = keyDispatchEpoch
+            val run = letterQueue.offer(session, editor, directEditGeneration, key) ?: return
+            enqueueEngineJob {
+                if (!letterQueue.hasUnsent(run)) return@enqueueEngineJob
+                fcitx.runOnReady {
+                    if (!letterQueue.hasUnsent(run)) return@runOnReady
+                    // Reserve one key at a time, after entering the native dispatcher.
+                    // A tap can still cancel the unsent suffix while libime processes the prefix.
+                    sendLetters {
+                        if (session == inputSessionId && editor === currentInputConnection)
+                            letterQueue.take(run)
+                        else null
+                    }
+                }
+            }.invokeOnCompletion { letterQueue.finish(run) }
+        }
+    }
+
+    private fun postEngineJob(block: suspend () -> Unit): Job = synchronized(letterQueue) {
+        letterQueue.barrier()
+        enqueueEngineJob(block)
+    }
+
+    private fun enqueueEngineJob(block: suspend () -> Unit): Job {
         val owner = NativeInputOwnership.Owner(inputOwnerToken, inputSessionId, currentInputConnection)
         val job = fcitx.lifecycleScope.launch(start = CoroutineStart.LAZY) {
             NativeInputOwnership.inScope(owner) { block() }
@@ -558,7 +623,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private val sessionLifecycle: InputSessionLifecycle by lazy(LazyThreadSafetyMode.NONE) {
         InputSessionLifecycle(lifecycleScope,
             physicalConnection = { !inputDeviceMgr.isVirtualKeyboard && currentInputConnection != null },
-            clipboard = { ClipboardManager.setInputActive(it) },
+            clipboard = { ClipboardManager.setInputActive(it, currentInputEditorInfo != null && !PasswordFieldPolicy.isPassword(currentInputEditorInfo)) },
             timeoutMs = { AdaptiveInputPolicy.idleDelayMs },
             release = ::releaseIdleSession)
     }
@@ -679,9 +744,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
         // CandidateWarmup owns the lexicon worker. The shard itself reports readiness.
         FcitxDaemon.addClientsChangedListener(onEngineClientsChanged)
-        lifecycleScope.launch {
-            jobs.consumeEach { it.join() }
-        }
+        QueuedOperation.consume(lifecycleScope, jobs)
         lifecycleScope.launch {
             fcitx.runImmediately { eventFlow }.collect {
                 handleFcitxEvent(it)
@@ -1092,8 +1155,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     /** A verified full-code selection consumes the misspelling too, including leftover letters. */
-    internal fun commitWholeReading(text: String) {
-        commits.commit(text, -1, null, CommitRemainderPlanner.Plan.finish("whole-reading"))
+    internal fun commitWholeReading(text: String, pendingCode: String? = null): Boolean {
+        return commits.commit(text, -1, null, CommitRemainderPlanner.Plan.finish("whole-reading"), pendingCode = pendingCode)
     }
 
     // The Latin engine may emit the old composing word again when Escape resets it.
@@ -1130,8 +1193,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      * preedit into the editor — the "点九键候选把拼音也打进去" residue. Chips used to call a bare
      * `reset()` inside their own job; routing them here keeps the order in exactly one place.
      */
-    internal fun discardEngineComposition(reason: String) {
-        hostComposition.resetEnginePreedit(reason)
+    internal fun discardEngineComposition(reason: String, orderedClear: Boolean = false) {
+        hostComposition.resetEnginePreedit(reason, orderedClear)
     }
 
     internal fun modeSpelling(): String = inputView?.pendingModeSpelling().orEmpty().ifEmpty {
@@ -1691,7 +1754,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 setCapFlags(flags)
                 focus(true)
             }
-            withContext(Dispatchers.Main) {
+            // Recording the UI observation must not keep queued keys waiting for the main looper.
+            this@FcitxInputMethodService.lifecycleScope.launch(Dispatchers.Main) {
                 if (displaySession == editorSession && displayConnection === currentInputConnection && !inputIdle) {
                     val elapsed = SystemClock.elapsedRealtime() - displayRequested
                     Timber.i("Startup input focused-ready elapsedMs=%d", elapsed)

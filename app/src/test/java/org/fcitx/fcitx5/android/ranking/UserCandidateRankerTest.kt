@@ -1,5 +1,6 @@
 package org.fcitx.fcitx5.android.ranking
 
+import org.fcitx.fcitx5.android.data.ranking.RankingFeedback
 import org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker
 import org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker.Kind
 import org.junit.Assert.assertEquals
@@ -11,6 +12,30 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class UserCandidateRankerTest {
+    @Test fun backgroundReadersWaitForTheWholeUsageTableWithoutBlockingReadiness() {
+        val begun = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val storage = object : UserCandidateRanker.Storage {
+            override fun read(): String? {
+                begun.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                return null
+            }
+
+            override fun write(content: String) = Unit
+        }
+        val ranker = UserCandidateRanker(storage)
+        ranker.preload()
+        try {
+            assertTrue(begun.await(5, TimeUnit.SECONDS))
+            assertFalse(ranker.usageReady)
+        } finally {
+            release.countDown()
+        }
+        ranker.awaitUsageLoaded()
+        assertTrue(ranker.usageReady)
+    }
+
 
     private class MemoryStorage : UserCandidateRanker.Storage {
         var content: String? = null
@@ -149,6 +174,60 @@ class UserCandidateRankerTest {
         assertEquals(listOf("师姐", "时节", "世界"), slots.order(listOf("世界"), words))
         assertEquals("视界", ranker.selectionSlots(code) { it != "师姐" }?.first)
         assertEquals(listOf("世界"), slots.order(listOf("世界")))
+    }
+
+    @Test fun namedOperatorsLearnOnlyDirectTapsOnTheirOwnCodeAcrossReloads() {
+        val usage = MemoryStorage()
+        val taps = MemoryStorage()
+        fun fresh() = UserCandidateRanker(usage, selectionStorage = taps)
+        val ranker = fresh()
+        val words = listOf("大于号", "大于", ">")
+        ranker.record(">", "dayuhao", Kind.AUTO_COMMIT)
+        assertEquals(null, ranker.selectionSlots("dayuhao"))
+        ranker.record(">", "dayuhao", Kind.SELECT, alias = "3298426")
+        assertEquals(null, ranker.selectionSlots("3298426"))
+        ranker.record(">", "3298426", Kind.SELECT)
+        for (code in listOf("dayuhao", "3298426")) {
+            assertEquals(">", ranker.selectionSlots(code)?.visible)
+            ranker.record(">", code, Kind.SELECT)
+            assertEquals(">", ranker.selectionSlots(code)?.order(words)?.first())
+            assertEquals(null, ranker.selectionSlots(code) { it != ">" })
+        }
+        assertEquals(null, ranker.sharedMove(words, "dayu"))
+        ranker.flush()
+        val restored = fresh()
+        restored.awaitUsageLoaded()
+        assertEquals(null, restored.sharedMove(words, "dayu"))
+        for (code in listOf("dayuhao", "3298426")) {
+            assertEquals(">", restored.selectionSlots(code)?.first)
+            restored.record(">", code, Kind.UNDO)
+            assertEquals(">", restored.selectionSlots(code)?.visible)
+        }
+    }
+
+    @Test fun restoredOperatorsRemainLocalToTheSelectedSpelling() {
+        val source = UserCandidateRanker(MemoryStorage())
+        repeat(2) { source.record("=", "denghao", Kind.SELECT) }
+        val backup = source.backupSnapshot()
+        val restored = UserCandidateRanker(MemoryStorage())
+        restored.merge(backup.entries)
+        restored.mergeFeedback(RankingFeedback.parse(backup.entries, backup.selections, backup.skips))
+        assertEquals("=", restored.selectionSlots("denghao")?.first)
+        assertEquals(null, restored.selectionSlots("dengyuhao"))
+        assertEquals(null, restored.sharedMove(listOf("等于号", "等于", "="), "dengyuhao"))
+    }
+
+    @Test fun operatorsRequireMatchingNamesAndNeverJoinWithTheNextWord() {
+        val ranker = UserCandidateRanker(MemoryStorage(), clock = { 1000L })
+        for ((code, word) in listOf("dayu" to ">", "dayuhao" to "<", "329842" to ">",
+                "3298426" to "=", "jiahao" to "!", "genhao" to "x")) {
+            repeat(2) { ranker.record(word, code, Kind.SELECT) }
+            assertEquals(null, ranker.selectionSlots(code))
+        }
+        ranker.record("√", "genhao", Kind.SELECT)
+        ranker.record("好", "hao", Kind.SELECT)
+        assertEquals("√", ranker.selectionSlots("genhao")?.visible)
+        assertFalse(ranker.wordsForCode("genhao").contains("√好"))
     }
 
     @Test fun directSelectionsReserveVisibleThenFirstEvenAfterRankingAndDecay() {

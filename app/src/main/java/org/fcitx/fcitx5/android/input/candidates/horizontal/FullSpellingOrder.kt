@@ -36,6 +36,28 @@ internal object FullSpellingOrder {
             page = filtered.first
             tickets = filtered.second
         }
+        // A matched fuzzy word can be a real word, but for another spelling. In particular,
+        // a nasal-final correction (xin/qu) must not bury a literal (xing/qu) on the next row.
+        // Require a dictionary reading and a live ticket. A matching homophone, protected slot
+        // or unknown reading keeps the engine order. Never synthesize a commit span here.
+        if (page.size >= 2 && page.size == tickets.size && preedit.length in 4..40 &&
+            page[0].length in 2..8 && page[0] !in verified && page[0] !in packed &&
+            packed.isNotEmpty() && preedit.all { it in 'a'..'z' } &&
+            page[0].all { it in '㐀'..'鿿' }) {
+            fun reserved(i: Int) = tickets[i] in learnedIndices || tickets[i] <= PERSONAL_INDEX_BASE ||
+                tickets[i] in (QUESTION_INDEX_BASE - 1)..QUESTION_INDEX_BASE ||
+                protected(page[i], tickets[i])
+            val literal = (1 until page.size).firstOrNull { page[it] in packed &&
+                page[it].length == 2 && page[it].all { ch -> ch in '㐀'..'鿿' } }
+            if (literal != null && (0..literal).none(::reserved)) {
+                val other = reading(page[0])
+                if (!other.isNullOrBlank() && other != preedit && !preedit.startsWith(other)) {
+                    val moved = StripPromotion.move(page, tickets, literal, 0)
+                    page = moved.first
+                    tickets = moved.second
+                }
+            }
+        }
         if (page.size >= 3 && page[0].length >= 2 && (page[1].length == 1 || page[2].length == 1)) {
             val ranked = preferWordBackups(page, tickets, exact) { protected(page[it], tickets[it]) }
             page = ranked.first

@@ -231,12 +231,19 @@ class InputView(
             val revision = nativePresentationRevision
             service.postFcitxJob {
                 val panel = inputPanelCached
+                val client = clientPreeditCached
                 val values = getCandidates(0, PANEL_RESYNC_CANDIDATES)
                 post applySnapshot@{
                     if (!isAttachedToWindow || !handleEvents || session != service.inputSessionId ||
                         connection !== service.currentInputConnection || revision != nativePresentationRevision
                     ) return@applySnapshot
-                    broadcaster.onInputPanelUpdate(stripPanel(panel))
+                    val visible = stripPanel(panel)
+                    // Recover both halves of the same snapshot after a missed event.
+                    preeditEmptyState.updatePreeditEmptyState(
+                        client.takeUnless { PreeditLifecycle.refusesPreedit(it.toString()) } ?: FormattedText.Empty,
+                        visible.preedit.takeUnless { PreeditLifecycle.refusesPreedit(it.toString()) } ?: FormattedText.Empty
+                    )
+                    broadcaster.onInputPanelUpdate(visible)
                     broadcaster.onCandidateUpdate(FcitxEvent.CandidateListEvent.Data(values.size, values))
                 }
             }
@@ -789,7 +796,8 @@ class InputView(
         if (oldw != w) cancelHeightEdge()
         // A split-screen divider can move without changing the keyboard child's own size.
         if ((tabletSmallKeyboard || oneHand) && (resizing || floatingDragActive)) cancelFloatingGesture()
-        if (tabletSmallKeyboard || oneHand || h != oldh) updateKeyboardSize()
+        // A width-only split-screen change can cross the compact threshold in docked mode.
+        if (w != oldw || h != oldh) updateKeyboardSize()
     }
     private var floatingSafeBottom = 0
     // The vivo launcher listens to drags starting near the lower edge, including
@@ -1360,6 +1368,7 @@ class InputView(
 
     internal fun onHostCommit() = horizontalCandidate.onHostCommit()
 
+    internal val fullPinyinActive get() = !isDisposed && modes.fullPinyinActive
     internal fun pendingModeSpelling(): String = if (isDisposed) "" else preedit.pendingSpelling
 
     /** Retire the old strip without sending a key or committing the draft to the editor. */

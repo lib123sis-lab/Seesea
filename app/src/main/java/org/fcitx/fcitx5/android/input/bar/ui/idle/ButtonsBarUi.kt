@@ -133,14 +133,7 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         inkModeButton.isSelected = ink
         inkModeButton.contentDescription = ctx.getString(if (ink) R.string.ink_mode_pad else R.string.ink_mode_keyboard)
         val label = ctx.getString(mode.labelRes)
-        layoutButton.text = when (mode.id) {
-            "pinyin_26" -> "26"
-            "pinyin_9" -> "9"
-            "sp_xiaohe" -> ctx.getString(R.string.custom_xh)
-            "sp_ziranma" -> ctx.getString(R.string.custom_zrm)
-            "sp_ms" -> ctx.getString(R.string.custom_ms)
-            else -> label
-        }
+        layoutButton.text = ctx.chineseLayoutLabel(mode)
         layoutButton.textSize = when (layoutButton.text.length) {
             1 -> 22f
             2 -> 19f
@@ -201,4 +194,13 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
             override fun onViewDetachedFromWindow(v: View) { preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener); keyboardModes.removeListener(preferenceListener) }
         })
     }
+}
+
+internal fun Context.chineseLayoutLabel(mode: org.fcitx.fcitx5.android.input.modes.SeeseaKeyboard): String = when (mode.id) {
+    "pinyin_26" -> "26"
+    "pinyin_9" -> "9"
+    "sp_xiaohe" -> getString(R.string.custom_xh)
+    "sp_ziranma" -> getString(R.string.custom_zrm)
+    "sp_ms" -> getString(R.string.custom_ms)
+    else -> getString(mode.labelRes)
 }

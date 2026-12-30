@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.backup
 
+import org.fcitx.fcitx5.android.data.ranking.RankingFeedback
+
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
@@ -27,7 +29,7 @@ internal object BackupSchema {
                 require(acceptsSetting(root, path)) { "不支持的设置文件" }
             BackupRoot.LEARNING_STATE -> require(path == "state.bin") { "不是受支持的纠偏记录" }
             BackupRoot.USER_RANKING -> require(path in setOf(
-                "usage.tsv", "learning-meta.json", "learning-summary.csv", "learning-aliases.tsv"
+                "usage.tsv", "learning-meta.json", "learning-summary.csv", "learning-aliases.tsv", RankingFeedback.SELECTIONS, RankingFeedback.SKIPS
             )) { "不是受支持的学习记录" }
             BackupRoot.PINYIN_USER -> require(path in setOf("user.dict", "user.history", "customphrase")) { "不是受支持的个人词库文件" }
             BackupRoot.ENGLISH_USER -> require(path == "hidden-words.txt") { "不是受支持的英文个人数据文件" }
@@ -125,7 +127,7 @@ internal object BackupSchema {
             if (entry.root == BackupRoot.PINNED_IMAGES) require(entry.bytes in 1..(16L*1024*1024) &&
                 entry.sha256 == entry.path.substringBefore('.')) { "钉住图片大小或摘要不匹配" }
             if (entry.root == BackupRoot.LEARNING_STATE) require(entry.bytes in 64..org.fcitx.fcitx5.android.data.learning.CorrectionLearning.MAX_STATE_BYTES.toLong()) { "纠偏记录大小不合法" }
-            if (entry.root == BackupRoot.USER_RANKING) require(entry.bytes in 0..(2L * 1024 * 1024)) { "学习记录大小不合法" }
+            if (entry.root == BackupRoot.USER_RANKING) require(entry.bytes in 0L..org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker.MAX_IMPORT_BYTES.toLong()) { "学习记录大小不合法" }
             if (entry.root == BackupRoot.INPUT_TELEMETRY) require(entry.bytes in 0..(2L * 1024 * 1024)) { "输入统计大小不合法" }
             if (entry.root == BackupRoot.MY_DICTIONARY) require(entry.bytes in 1..PortableDictionary.MAX_BYTES)
             if (entry.root == BackupRoot.APPEARANCE) {

@@ -12,10 +12,10 @@ import org.fcitx.fcitx5.android.input.picker.PickerWindow
 sealed class KeyAction {
 
     data class FcitxKeyAction(
-        val act: String,
-        val code: Int = ScancodeMapping.charToScancode(act[0]),
-        val states: KeyStates = KeyStates.Virtual
-    ) : KeyAction()
+        override val act: String,
+        override val code: Int = ScancodeMapping.charToScancode(act[0]),
+        override val states: KeyStates = KeyStates.Virtual
+    ) : KeyAction(), org.fcitx.fcitx5.android.core.FcitxAPI.VirtualLetter
 
     /** A nine-key digit press; the keyboard builds the digit run and its candidates locally. */
     data class NineKeyAction(val key: Char) : KeyAction()

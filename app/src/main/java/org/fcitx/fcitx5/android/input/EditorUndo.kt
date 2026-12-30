@@ -5,6 +5,7 @@
 
 package org.fcitx.fcitx5.android.input
 
+import android.os.Build
 import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
@@ -88,19 +89,29 @@ internal class EditorUndo(
         if (undoJustRanForPress) return
         val caret = selection.latest
         val selected = caret.isNotEmpty()
-        if (selected) selection.predict(caret.start)
-        else if (caret.start > 0) selection.predictOffset(-1)
-
         // Only editors that explicitly opted in support direct deletion.
         val info = ime.currentInputEditorInfo
         val direct = info.privateImeOptions == FcitxInputMethodService.DeleteSurroundingFlag &&
             info.inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_NULL
         val action = EditorDeletion.backspace(direct, selected, caret.start)
+        val legacyDirect = Build.VERSION.SDK_INT < Build.VERSION_CODES.N && action == EditorDeletion.Backspace.CODE_POINT
+        val prefix = if (legacyDirect) ime.currentInputConnection?.getTextBeforeCursor(2, 0)?.toString() else null
+        if (selected) selection.predict(caret.start)
+        else if (caret.start > 0) {
+            val units = if (legacyDirect && prefix != null) {
+                LegacyCursorDeletion.units(prefix, 1, before = true) ?: return
+            } else 1
+            selection.predictOffset(-units)
+        }
         learning.noteDeletedAfterCommitIfRecent()
         when (action) {
             EditorDeletion.Backspace.KEY_EVENT -> ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             EditorDeletion.Backspace.SELECTION -> ime.currentInputConnection.commitText("", 0)
-            EditorDeletion.Backspace.CODE_POINT -> ime.currentInputConnection.deleteAroundCursor(1, 0)
+            EditorDeletion.Backspace.CODE_POINT -> {
+                // If the editor hides its text, leave one ordinary backspace to the editor.
+                if (legacyDirect && prefix == null) ime.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                else ime.currentInputConnection.deleteAroundCursor(1, 0, prefix)
+            }
         }
     }
 
@@ -140,7 +151,7 @@ internal class EditorUndo(
         val safeCount = EditorDeletion.boundedCount(count) { ic.getTextBeforeCursor(it, 0) }
         if (safeCount == 0) return false
         learning.noteDeletedAfterCommitIfRecent()
-        ic.deleteAroundCursor(safeCount, 0)
+        if (!ic.deleteAroundCursor(safeCount, 0)) return false
         // A preedit render queued before the delete no longer has a valid caret.
         PreeditLifecycle.onSelectionChanged()
         return true

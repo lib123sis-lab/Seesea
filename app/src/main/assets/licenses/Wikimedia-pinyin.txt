@@ -1,0 +1,12 @@
+Chinese Wikipedia, Chinese Wikisource and Chinese Wiktionary
+Wikimedia contributors
+https://zh.wikipedia.org/  https://zh.wikisource.org/  https://zh.wiktionary.org/
+
+Pinyin dictionary conversion by felixonmars/fcitx5-pinyin-zhwiki
+https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/tag/0.3.0
+Source revision 20260416. Seesea combined the entries with its bundled Pinyin
+dictionary, deduplicated by spelling and syllables, preserved existing scores
+for matching entries and recompiled the result with libime.
+
+These contributions and their adaptations are available under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/

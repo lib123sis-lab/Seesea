@@ -4,6 +4,7 @@ package org.fcitx.fcitx5.android.input.keyboard
 import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
 
 import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
+import org.fcitx.fcitx5.android.input.deleteAroundCursor
 import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
 import android.os.Trace
 import android.util.TypedValue
@@ -59,6 +60,7 @@ import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidatePoolStamp
 import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidatePoolStore
 import org.fcitx.fcitx5.android.input.candidates.NineKeyCharacters
 import org.fcitx.fcitx5.android.input.candidates.NineKeyEmoji
+import org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions
 import org.fcitx.fcitx5.android.input.candidates.NineKeyFuzzy
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLearnedBoost
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
@@ -1967,12 +1969,58 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             }
         } else null
         val contextual = if (peer == null) rankedPeers else listOf(peer.first) + (rankedPeers - peer.first)
+        // A symbol name is a complete reading, never a segment. Leave explicit
+        // syllable choices, pinned phrases and continuation runs undisturbed.
+        val operator = if (freeReading && available && !focusedTail && carried == null &&
+            shortcuts.isEmpty() && NineKeySyllableEditor.activeIndex < 0)
+            MathSymbolSuggestions.find(buffer)?.takeUnless { HiddenCandidates.isHidden(it.symbol) }
+        else null
+        val checkSplit = operator != null || (freeReading && available && !lockedReading &&
+            !focusedTail && carried == null && unclaimed && buffer.length >= 5 &&
+            NineKeySyllableEditor.activeIndex < 0 && allSegmentChips.isNotEmpty() &&
+            (wholeLeader != null || contextual.firstOrNull() in frequentExact || contextual.firstOrNull() in peers))
+        val exactRun = if (!checkSplit) emptySet() else buildSet {
+            addAll(frequentExact)
+            addAll(peers)
+            if (operator != null) {
+                val matches = ArrayList<String>(24)
+                lexicon?.full?.appendExact(buffer, matches, max = 24)
+                addAll(matches)
+                add(operator.name)
+                add(operator.symbol)
+            }
+            addAll(common.abbreviated)
+            addAll(learnedShortcuts)
+        }
+        val rejected = if (!checkSplit || operator != null) emptySet() else
+            NineKeyPagePublisher.incompatibleFragments(buffer, allSegmentChips, exactRun) { word ->
+                lexicon?.full?.readyPinyinOf(word)?.let { NineKeyCandidateRules.encodeDigits(it) }
+                    ?: readingDigits(word)
+            }
+        val publishedChips = when {
+            operator != null -> emptyList()
+            !checkSplit -> allSegmentChips
+            else -> allSegmentChips.filterNot { it.word in rejected || it.word in exactRun }
+        }
+        val withSymbol = when {
+            operator != null -> NineKeyPagePublisher.operatorPage(
+                operator, contextual, exactRun, operator.name.length >= 3 && unclaimed,
+                { HiddenCandidates.isHidden(it) }
+            ).also { shortcutWords.addAll(it) }
+            rejected.isEmpty() -> contextual
+            else -> contextual.filterNot { it in rejected }.ifEmpty { contextual }
+        }
+        val slotWords = when {
+            operator != null -> withSymbol
+            rejected.isEmpty() -> assembledWords
+            else -> assembledWords.filterNot { it in rejected }
+        }
         val slots = if (freeReading && available && !lockedReading && !focusedTail && carried == null &&
             shortcuts.isEmpty() && NineKeySyllableEditor.activeIndex < 0 && currentLearningSession() != null)
             UserCandidateRanker.get(context).selectionSlots(buffer) {
-                it in contextual || it in assembledWords
+                it in withSymbol || it in slotWords
             } else null
-        val orderedPublished = HiddenCandidates.filterWords(slots?.order(contextual, assembledWords) ?: contextual).ifEmpty {
+        val orderedPublished = HiddenCandidates.filterWords(slots?.order(withSymbol, slotWords) ?: withSymbol).ifEmpty {
             // Final filtering may remove all words after the initial fallback decision.
             if (buffer.isEmpty()) emptyList() else {
                 val raw = literalText ?: literalCandidate(buffer)
@@ -1982,7 +2030,9 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 listOf(label)
             }
         }
-        val peerReading = peer?.takeIf { it.first == orderedPublished.firstOrNull() }?.second
+        val leader = orderedPublished.firstOrNull()
+        val peerReading = if (operator != null && (leader == operator.symbol || leader == operator.name))
+            operator.reading else peer?.takeIf { it.first == leader }?.second
         // Correct the hint after final ranking without changing native commit spans.
         val compact = if ((selectedKey == null || selectedMixed.isNotEmpty()) && overrideText == null && pickedSegmentation == null &&
             shortcuts.isEmpty() && buffer.length >= 2) {
@@ -2137,16 +2187,20 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         val broadPool = orderedPublished === corrected && hits.isEmpty() && qualityOrder == null &&
             !focusedTail && unchangedGrid && prefixes.isEmpty() && shortcuts.isEmpty() &&
             exactChars.isEmpty() && common.words.isEmpty() && alternatives.isEmpty()
+        fun eligible(words: List<String>) = if (rejected.isEmpty()) words else words.filterNot { it in rejected }
+        val remaining = if (operator == null) eligible(otherWords) else emptyList()
         val pool = NineKeyPagePublisher.pool(
             lastPublishSignature ?: publishSignature(buffer), orderedPublished,
-            if (broadPool) HiddenCandidates.filterWords(displayWords) else null,
-            narrowed || focusedTail, qualityOrder != null, dpSentences, otherWords,
-            if (exactChars.isEmpty()) emoji else emptyList(), formatChips, literalLabel, allSegmentChips)
+            if (broadPool && operator == null) HiddenCandidates.filterWords(eligible(displayWords)) else null,
+            narrowed || focusedTail || operator != null, qualityOrder != null, eligible(dpSentences), remaining,
+            if (exactChars.isEmpty() && operator == null) emoji else emptyList(),
+            if (operator == null) formatChips else emptyList(), literalLabel, publishedChips)
         expandedRecall.cancel()
         val publishedEpoch = adaptiveEpoch
         val correctionEditor = if (added.isEmpty()) null else imeService()?.inputSessionId
         val correctionEdit = if (added.isEmpty()) null else imeService()?.directEditGeneration
-        NineKeyPagePublisher.publish(candidatePool, pool, orderedPublished, shortcuts, allSegmentChips, plan) { text ->
+        NineKeyPagePublisher.publish(candidatePool, pool, orderedPublished, shortcuts, publishedChips,
+            if (operator == null) plan else null) { text ->
             val correction = added.firstOrNull { it.word == text }
             if (correction == null || (publishedEpoch == adaptiveEpoch && buffer == digitBuffer &&
                     correctionEditor != null && correctionEditor == imeService()?.inputSessionId &&
@@ -2164,7 +2218,8 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         // The strip only fits a handful of chips; the expanded grid is where the user asks for
         // more. Collecting the deep prefix matches costs two table scans, so it is debounced until
         // the user pauses; the expanded window still shows the strip page in the meantime.
-        if (!narrowed && !focusedTail) expandedRecall.scheduleDeepScan(pickedInitials, buffer, lexicon, otherWords, orderedPublished, pickedSeg?.syllables)
+        if (!narrowed && !focusedTail && operator == null)
+            expandedRecall.scheduleDeepScan(pickedInitials, buffer, lexicon, remaining, orderedPublished, pickedSeg?.syllables)
         // 卡顿整改：这行会把 preedit + 全部候选格式化成字符串，即使没有 logcat 也照样执行，
         // 所以只在 debuggable 构建里保留。
         if (NineKeyPerf.isDebuggable) {
@@ -2454,12 +2509,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             // 「在 composing 里退格」，删掉的是 preedit 而不是用户要回选的那几个字。
             ic.setComposingText("", 1)
             ic.finishComposingText()
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-                ic.deleteSurroundingTextInCodePoints(result.dropCount, 0)
-            } else {
-                ic.deleteSurroundingText(result.dropCount, 0)
-            }
-            true
+            ic.deleteAroundCursor(result.dropCount, 0, result.droppedText)
         }.onFailure { failure ->
             Timber.w(
                 failure,

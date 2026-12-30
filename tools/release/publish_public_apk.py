@@ -57,7 +57,7 @@ import tempfile
 from pathlib import Path
 
 PUBLIC_REPO = "lib123sis-lab/penguin-clipboard-sync"
-PRIVATE_REPO = "lib123sis-lab/fcitx5-android-private"
+PRIVATE_REPO = os.environ.get("SEESEA_PRIVATE_REPO")
 PUBLIC_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 VERSION_RE = re.compile(r"^buildVersionName\s*=\s*(\S+)\s*$", re.M)
@@ -260,6 +260,8 @@ def main() -> int:
     private_tag = f"v{version_name}-{version_code}"
     if not args.skip_private_check:
         try:
+            if not PRIVATE_REPO:
+                raise ValueError("Set SEESEA_PRIVATE_REPO to verify the private release")
             private = gh_release(PRIVATE_REPO, private_tag, root)
         except SystemExit as e:
             fail(f"私有仓 Release {private_tag} 读取失败；如确认要跳过，加 --skip-private-check\n{e}")

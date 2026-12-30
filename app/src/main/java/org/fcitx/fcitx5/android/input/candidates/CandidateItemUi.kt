@@ -46,7 +46,7 @@ class CandidateItemUi(
         }
         ellipsize = TextUtils.TruncateAt.END
         gravity = gravityCenter
-        themeText(theme) { ThemeManager.prefs.fontInk(it.barInk) }
+        theme.bind(this) { label, palette -> label.applyCandidateInk(palette) }
     }
 
     override val root = view(::CustomGestureView) {
@@ -83,9 +83,9 @@ class CandidateItemUi(
      * padding of both the text view and the chip surface. Used to give the first candidate at
      * least its content width instead of an equal share that would shrink the glyphs.
      */
-    fun contentWidthPx(): Int {
+    fun contentWidthPx(label: CharSequence = text.text): Int {
         val textWidth = ceil(
-            Layout.getDesiredWidth(text.text, text.paint)
+            Layout.getDesiredWidth(label, text.paint) / text.textScaleX.coerceAtLeast(.01f)
         ).toInt()
         return textWidth + text.paddingLeft + text.paddingRight +
                 root.paddingLeft + root.paddingRight

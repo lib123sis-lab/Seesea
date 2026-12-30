@@ -57,4 +57,6 @@
     <string name="i18n_license_inkplanes_title">scikit-image</string>
     <string name="i18n_license_inkplanes_summary">Raster features</string>
     <string name="i18n_license_inkplanes_note">Skeleton thinning</string>
+    <string name="i18n_license_wiki_title">Wikimedia Pinyin dictionaries</string>
+    <string name="i18n_license_wiki_summary">CC BY-SA 4.0 · Chinese Wikipedia, Wikisource and Wiktionary</string>
 </resources>
