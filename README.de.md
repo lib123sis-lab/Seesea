@@ -6,7 +6,7 @@ Seesea ist eine Open-Source-Tastatur auf Basis von Fcitx5 für Android. Wechsle 
 
 [Website](https://lib123sis-lab.github.io/Seesea/index.de.html) · [Seesea in zwei Minuten kennenlernen](https://lib123sis-lab.github.io/Seesea/Seesea-overview.de.mp4) · [Entwickler unterstützen](https://lib123sis-lab.github.io/Seesea/support.de.html)
 
-**[⚡ Schnelldownloads](https://lib123sis-lab.github.io/Seesea/index.de.html#download) · [Aktuelle Version 0.81 (1772)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1772) · [Umstieg von 0.70](https://lib123sis-lab.github.io/Seesea/index.de.html#migration)**
+**[⚡ Schnelldownloads](https://lib123sis-lab.github.io/Seesea/index.de.html#download) · [Aktuelle Version 0.82 (1782)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.82-1782) · [Umstieg von 0.70](https://lib123sis-lab.github.io/Seesea/index.de.html#migration)**
 
 > Du lädst Seesea aus Festlandchina herunter? Probiere zuerst die offizielle Website aus. Sie bietet parallele Downloads, alternative Spiegelserver und Prüfsummen für jeden Teil.
 
@@ -14,39 +14,35 @@ Android-APK 2.138,18 MB (2.138.180.153 Byte) · Windows-EXE 79,72 MB (79.717.326
 
 | Downloadquelle | Android 6+ · ARM64 | Windows 10 / 11 · x64 |
 |---|---|---|
-| GitHub | [APK herunterladen](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-arm64-v8a.apk) | [EXE herunterladen](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
-| Spiegelserver für Festlandchina (Proxy eines Drittanbieters) | [APK vom Spiegelserver](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-arm64-v8a.apk) | [EXE vom Spiegelserver](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| GitHub | [APK herunterladen](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-arm64-v8a.apk) | [EXE herunterladen](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| Spiegelserver für Festlandchina (Proxy eines Drittanbieters) | [APK vom Spiegelserver](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-arm64-v8a.apk) | [EXE vom Spiegelserver](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
 | Offizielle Website | [Paralleler APK-Download](https://lib123sis-lab.github.io/Seesea/index.de.html#download) | [Paralleler EXE-Download](https://lib123sis-lab.github.io/Seesea/index.de.html#windows) |
 
 Mit der Windows-App tauschst du Dateien und Inhalte der Zwischenablage zwischen deinem PC und Android-Smartphones oder -Tablets aus. Verbinde beide Geräte mit demselben lokalen Netzwerk und aktiviere auf beiden die Gerätefreigabe. Wähle das Zielgerät in der Nähe aus und bestätige dort die Übertragung.
 
 Alle drei Downloadwege liefern dieselbe signierte APK. Unterstützte Browser prüfen beim parallelen Download jeden Teil. Wenn du einen externen Spiegelserver nutzt, vergleiche die Prüfsumme der Datei mit der veröffentlichten [SHA-256-Prüfsumme](https://lib123sis-lab.github.io/Seesea/SHA256SUMS.txt).
 
-[Versionshinweise und Prüfsummen](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1772) · [Anleitung zur Integration](docs/INTEGRATION.md) · [Mitwirken](CONTRIBUTING.md) · [Diskussionen](https://github.com/lib123sis-lab/Seesea/discussions)
+[Versionshinweise und Prüfsummen](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.82-1782) · [Anleitung zur Integration](docs/INTEGRATION.md) · [Mitwirken](CONTRIBUTING.md) · [Diskussionen](https://github.com/lib123sis-lab/Seesea/discussions)
 
-## Neu in 0.81 (1772)
+## Neu in 0.82 (1782)
 
-- Fotografiere den Text in der Übersetzungsansicht. Seesea kopiert das Bild mit der Übersetzung automatisch in die Zwischenablage.
-- Die Tastatur reagiert beim Start und beim Weitertippen schneller. Das Wörterbuch ist größer und die Vorschläge sind besser sortiert. Mit dbc findest du „打不出“, mit bksj „布考斯基“.
-- Seesea erkennt mehrere handgeschriebene Zeichen besser. Beim schnellen Feldwechsel gehen keine englischen Buchstaben mehr verloren. Die englische Tastatur erscheint seltener, wenn Englisch deaktiviert ist.
-- Du kannst die Handschrifttaste in der Symbolleiste unabhängig vom Menü der Globustaste einrichten. In den Einstellungen der Symbolleiste sind fehlende Werkzeuge wieder verfügbar. Der Rechner ist unten nicht mehr verdeckt. Seine Tasten übernehmen die Ton- und Vibrationseinstellungen der Tastatur.
-- Wähle, wie lange Einträge in der Zwischenablage bleiben sollen. Zur Wahl stehen 1, 3, 12 oder 24 Stunden sowie 3, 7 oder 30 Tage.
-- Im selben Ordner aktualisieren manuelle und automatische Backups die Datei Seesea-user-data.zip. Sie enthält immer eine vollständige Sicherung.
+- Die Fotoübersetzung lässt den Originaltext sichtbar. Wenn Platz ist, erscheint die Übersetzung direkt daneben. Lange Sätze werden automatisch umbrochen.
+- Auch bei dichtem oder schrägem Text bleiben erkannte Zeilen frei. Reicht der Platz nicht aus, stehen Original und Übersetzung zusammen in einer Spalte rechts neben dem Bild.
 
 ## Installation und Updates
 
 Seesea unterstützt ARM64-Geräte ab Android 6.0. Die APK enthält die Modelle für den Offlinebetrieb. Aktiviere Seesea nach der Installation in den Android-Tastatureinstellungen und wähle es als Tastatur aus.
 
-Nutzt du 0.81 (1742, 1752, 1762), 0.72, 0.74, 0.76, 0.78 oder 0.80 (1702, 1712, 1722)? Öffne „Info → Nach Updates suchen“, um 0.81 (Build 1772) zu installieren. Für passende APKs lädt Seesea nur die Änderungen herunter. Gibt es kein passendes Update oder schlägt die Prüfung fehl, lädt Seesea die vollständige APK. Wir empfehlen WLAN.
+Nutzt du 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 oder 0.80 (1702, 1712, 1722)? Öffne „Info → Nach Updates suchen“, um 0.82 (Build 1782) zu installieren. Für passende APKs lädt Seesea nur die Änderungen herunter. Gibt es kein passendes Update oder schlägt die Prüfung fehl, lädt Seesea die vollständige APK. Wir empfehlen WLAN.
 
 **Von der stabilen Version 0.70** — Die aktuelle App verwendet den Paketnamen `seesea.ime`. Behalte die alte App, bis du geprüft hast, ob deine Daten wiederhergestellt sind.
 
 1. Lade die [Übergangsversion 0.71](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.71) herunter und installiere sie über Version 0.70.
 2. Exportiere eine ZIP-Sicherung in den Ordner „Downloads“.
-3. Suche in 0.71 nach Updates und installiere 0.72 als separate App. Aktualisiere anschließend von 0.72 auf 0.81.
+3. Suche in 0.71 nach Updates und installiere 0.72 als separate App. Aktualisiere anschließend von 0.72 auf 0.82.
 4. Aktiviere Seesea und importiere die ZIP-Datei unter **Sichern und Wiederherstellen**. Prüfe deine Daten, bevor du die alte App entfernst.
 
-**Von einer Entwicklungsversion** — Debug-Builds verwenden einen eigenen Paketnamen mit der Endung `.debug`. Exportiere eine ZIP-Sicherung, installiere direkt 0.81 und importiere die Sicherung. Prüfe deine Daten, bevor du den alten Build entfernst.
+**Von einer Entwicklungsversion** — Debug-Builds verwenden einen eigenen Paketnamen mit der Endung `.debug`. Exportiere eine ZIP-Sicherung, installiere direkt 0.82 und importiere die Sicherung. Prüfe deine Daten, bevor du den alten Build entfernst.
 
 ## Im Code zurechtfinden
 
@@ -60,7 +56,7 @@ Nutzt du 0.81 (1742, 1752, 1762), 0.72, 0.74, 0.76, 0.78 oder 0.80 (1702, 1712, 
 
 ## Quellcode herunterladen
 
-Für Version 0.81 (1772) gibt es ein [reines Codearchiv zum Durchsehen](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-code.zip) und ein [vollständiges Quellcodearchiv](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-source.zip) mit Modellen und Wörterbüchern. Im Hauptzweig findest du aktuelle Beispiele und die Dokumentation für Mitwirkende.
+Für Version 0.82 (1782) gibt es ein [reines Codearchiv zum Durchsehen](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-code.zip) und ein [vollständiges Quellcodearchiv](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-source.zip) mit Modellen und Wörterbüchern. Im Hauptzweig findest du aktuelle Beispiele und die Dokumentation für Mitwirkende.
 
 Um das Beispiel für Eingabevorschläge auszuführen, brauchst du JDK 17 und Git LFS.
 
@@ -73,7 +69,7 @@ chmod +x gradlew
 ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample
 ```
 
-Falls große Dateien weiterhin nur Git-LFS-Verweise enthalten, lade das [Quellcodearchiv für 0.81](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-source.zip) herunter. Entpacke es direkt oder führe im Projektstamm `python tools/release/restore_snapshot_assets.py Seesea-0.81-source.zip` aus.
+Falls große Dateien weiterhin nur Git-LFS-Verweise enthalten, lade das [Quellcodearchiv für 0.82](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-source.zip) herunter. Entpacke es direkt oder führe im Projektstamm `python tools/release/restore_snapshot_assets.py Seesea-0.82-source.zip` aus.
 
 Das Android-Projekt verwendet SDK 35, Build Tools 35.0.1 und Python ab 3.11. Unter Windows ersetzt du `./gradlew` durch `.\gradlew.bat`. Mit PowerShell ab 7.2 kannst du auch `pwsh -File tools/release/build-local.ps1` ausführen. Das Skript überspringt Schreibzugriffe auf den Gradle-Build-Cache, prüft das Ergebnis und entfernt nach erfolgreichem Build doppelte Ressourcenkopien. Mit `-KeepCopies` behältst du die Zwischendateien.
 

@@ -100,9 +100,17 @@ internal class PhotoTranslation(
         return try {
             val output = ArrayList<String>(regions.size)
             val tag = HyPrompt.languages[to]
+            val source = HyPrompt.languages.getOrNull(from)
+            val fixed = regions.map { PhotoText.localLabel(it.text, source, tag) }
             while (output.size < regions.size) {
                 val pos = output.size
-                val count = if (from == to) 1 else PhotoText.groupSize(regions, pos)
+                val local = fixed[pos]
+                if (local != null) {
+                    output.add(local)
+                    continue
+                }
+                val limit = if (from == to) 1 else PhotoText.groupSize(regions, pos)
+                val count = (1 until limit).firstOrNull { fixed[pos + it] != null } ?: limit
                 val labels = regions.subList(pos, pos + count).map { it.text }
                 // Keep the context of a sign. If the translator changed the
                 // delimiter or dropped a label, discard the ambiguous grouping.

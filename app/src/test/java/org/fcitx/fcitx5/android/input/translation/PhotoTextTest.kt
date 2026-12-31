@@ -103,5 +103,21 @@ class PhotoTextTest {
         assertEquals(18.43f, line.degrees, 1f)
         assertTrue(line.height < 34f)
     }
-}
 
+    @Test fun pricesStayInPlaceWithoutInference() {
+        for (price in listOf("8", "\$12.50", "€ 24,90", "￥５００", "١٢٫٣٠", "25%")) {
+            assertEquals(price, PhotoText.localLabel(price, "fr", "en"))
+        }
+        assertEquals(null, PhotoText.localLabel("Dish 12", "en", "zh"))
+        assertEquals(null, PhotoText.localLabel("𠮷", "zh", "en"))
+    }
+
+    @Test fun namedDishesKeepTheirMeaningWithoutChangingProse() {
+        assertEquals("凯撒沙拉", PhotoText.localLabel("  CAESAR  SALAD ", "en", "zh"))
+        assertEquals("凱薩沙拉", PhotoText.localLabel("Caesar’s Salad", null, "zh-Hant"))
+        assertEquals("炸鱼薯条", PhotoText.localLabel("Fish & Chips", "en", "zh"))
+        assertEquals(null, PhotoText.localLabel("Caesar Salad without cheese", "en", "zh"))
+        assertEquals(null, PhotoText.localLabel("Caesar Salad", "en", "ja"))
+        assertEquals(null, PhotoText.localLabel("Caesar Salad", "zh", "zh"))
+    }
+}

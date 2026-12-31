@@ -10,6 +10,46 @@ internal object PhotoText {
     data class Line(val cx: Float, val cy: Float, val width: Float, val height: Float, val degrees: Float)
     data class Read(val line: Line, val text: String)
 
+    // Keep every region in the geometry, including price columns. Only
+    // words need an inference request or a second label in the photo.
+    fun needsTranslation(text: String): Boolean {
+        var i = 0
+        while (i < text.length) {
+            val code = text.codePointAt(i)
+            if (Character.isLetter(code)) return true
+            i += Character.charCount(code)
+        }
+        return false
+    }
+
+    private val spaces = Regex("""\s+""")
+    private val menuNames = mapOf(
+        "caesar salad" to ("凯撒沙拉" to "凱薩沙拉"),
+        "caesar's salad" to ("凯撒沙拉" to "凱薩沙拉"),
+        "chicken caesar salad" to ("鸡肉凯撒沙拉" to "雞肉凱薩沙拉"),
+        "waldorf salad" to ("华尔道夫沙拉" to "華爾道夫沙拉"),
+        "cobb salad" to ("科布沙拉" to "科布沙拉"),
+        "eggs benedict" to ("班尼迪克蛋" to "班尼迪克蛋"),
+        "beef wellington" to ("惠灵顿牛排" to "威靈頓牛排"),
+        "french toast" to ("法式吐司" to "法式吐司"),
+        "fish and chips" to ("炸鱼薯条" to "炸魚薯條"),
+        "fish & chips" to ("炸鱼薯条" to "炸魚薯條"),
+        "spaghetti carbonara" to ("意式蛋奶酱面" to "義式蛋奶醬麵"),
+        "margherita pizza" to ("玛格丽特披萨" to "瑪格麗特披薩"),
+        "pizza margherita" to ("玛格丽特披萨" to "瑪格麗特披薩"),
+        "tiramisu" to ("提拉米苏" to "提拉米蘇")
+    )
+
+    // Named dishes are frequently mistaken for people. Match whole labels
+    // only. Never substitute part of a sentence or drop a qualifier.
+    fun localLabel(text: String, source: String?, target: String): String? {
+        if (!needsTranslation(text)) return text
+        if (source != null && source != "en" || target != "zh" && target != "zh-Hant") return null
+        val key = text.trim().lowercase().replace('’', '\'').replace(spaces, " ")
+        val pair = menuNames[key] ?: return null
+        return if (target == "zh") pair.first else pair.second
+    }
+
     /** Pair neighboring labels, not addresses or prose. A common baseline is
      * already handled by the detector. Never join two separate columns. */
     fun groupSize(reads: List<Read>, start: Int): Int {
