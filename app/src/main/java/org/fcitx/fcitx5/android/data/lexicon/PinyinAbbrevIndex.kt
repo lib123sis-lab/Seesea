@@ -45,7 +45,21 @@ internal object PinyinAbbrevIndex {
 
     @Volatile private var mixed: MixedReadingIndex? = null
 
-    internal fun provisionalPhrase(code: String) = mixed?.provisional(code)
+    internal fun provisionalPhrases(
+        code: String, spelled: ((String) -> List<String>)? = null,
+        frequency: (String) -> Int = { 0 },
+    ): List<String> {
+        // The abbreviation table is published last. Until then a competing
+        // abbreviation may still be missing from the local view.
+        val installed = table ?: return emptyList()
+        val entries = installed[code].orEmpty()
+        if (entries.size > 1 && (!entries.first().score.isFinite() || entries[0].score <= entries[1].score))
+            return emptyList()
+        val readings = mixed ?: return emptyList()
+        return readings.preview(code, entries.take(3).map { it.word }.distinct()).ifEmpty {
+            if (entries.isNotEmpty() || spelled == null) emptyList() else readings.supportedPreview(code, spelled, frequency)
+        }
+    }
     internal fun exactPhrase(code: String) = mixed?.exact(code)
 
     internal fun dailyMatches(code: String, correct: Boolean) = mixed?.lookup(code,correct).orEmpty()

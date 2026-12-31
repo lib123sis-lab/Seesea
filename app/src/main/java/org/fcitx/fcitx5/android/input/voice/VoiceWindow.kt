@@ -42,6 +42,8 @@ import com.google.android.material.button.MaterialButton
 import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -129,6 +131,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
     private lateinit var recordButton: MaterialButton
     private var uncorrectedDraft: String? = null
     private var termJob: Job? = null
+    private var reviewJob: Job? = null
     private var active = false
     private var toolRevision=0L
     private val toolHandler=android.os.Handler(android.os.Looper.getMainLooper())
@@ -160,6 +163,8 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
     private var finalizing = false
 
     private fun releaseOutput() {
+        reviewJob?.cancel()
+        reviewJob = null
         dismissChoices?.invoke()
         live?.let {
             service.releaseVoiceOutput(it)
@@ -194,6 +199,11 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
     private val durationTicker = object : Runnable {
         override fun run() {
             if (!recording || !::duration.isInitialized) return
+            if (!current()) {
+                closeRecording(discardDraft = true)
+                return
+            }
+            if (!keepCapturePermission()) return
             val elapsed = (android.os.SystemClock.elapsedRealtime() - recordingStartedAt).coerceAtLeast(0L)
             val seconds = elapsed / 1000
             duration.text = String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
@@ -626,15 +636,12 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
 
     private var dismissChoices: (() -> Unit)? = null
 
-    /** A finished recorder can still be draining the capture thread. Transfer
-     * ownership before starting the smaller translation model on tight devices.
-     * Keep the live editor span and both immediately selectable choices intact. */
-    private fun releaseForTranslation(ready: () -> Unit) {
+    /** On tight devices, only model inference must wait for recorder teardown.
+     * Splitting, terminology lookup and the bilingual grammar need no second model. */
+    private fun releaseForTranslation(): Deferred<Unit>? {
         val used = model
-        if (used == null || !VoiceMemoryGuard.conserve(VoiceMemoryGuard.headroom(service))) {
-            ready()
-            return
-        }
+        if (used == null || !VoiceMemoryGuard.conserve(VoiceMemoryGuard.headroom(service))) return null
+        val released = CompletableDeferred<Unit>()
         val recorder = speech
         val owner = punctuationToken
         model = null
@@ -644,9 +651,10 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         fun release() = Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, Runnable {
             runCatching { used.release() }
             if (owner != null) runCatching { VoicePunctuation.release(owner) }
-            toolHandler.post { ready() }
+            released.complete(Unit)
         })
         if (recorder == null) release() else recorder.shutdown(::release)
+        return released
     }
 
     private fun reviewOrInsert(original: String, revised: String, prefix: String) {
@@ -660,7 +668,15 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         val parent = statusScroll.parent as LinearLayout
         val previous = (0 until parent.childCount).map { parent.getChildAt(it) to parent.getChildAt(it).visibility }
         var roundTrip: String? = null
+        var started = android.os.SystemClock.elapsedRealtime()
+        var previewed = false
+        fun stage(name: String) {
+            Timber.i("voice roundtrip stage=%s ms=%d", name, android.os.SystemClock.elapsedRealtime() - started)
+        }
         val panel = DictationChoices(materialContext, source, suggestion) { selected ->
+            if (token != generation || !current() || recording || !finalizing) return@DictationChoices
+            if (!keepCapturePermission()) return@DictationChoices
+            stage("selected")
             dismissChoices?.invoke()
             if (token == generation && current() && !recording && finalizing) {
                 completed = when (selected) {
@@ -686,7 +702,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
             tail.any { it in '一'..'鿿' }) DictationRoundTrip(context.applicationContext) else null
         dismissChoices = {
             dismissChoices = null
-            panel.retry = null
+            panel.dismiss()
             translator?.close()
             parent.removeView(panel)
             previous.forEach { it.first.visibility = it.second }
@@ -694,26 +710,49 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
             if (inline) windows.onAdditionalHeightChanged?.invoke()
         }
         translator?.let { client ->
-            fun visible() = token == generation && current() && finalizing && panel.parent === parent
+            fun visible() = token == generation && current() && finalizing && panel.parent === parent &&
+                keepCapturePermission()
             fun translate() {
                 client.start(tail, preview = { partial ->
-                    if (visible()) panel.preview(displayTranscript(prefix + partial))
+                    if (visible()) {
+                        panel.preview(displayTranscript(prefix + partial))
+                        if (!previewed) {
+                            previewed = true
+                            stage("preview")
+                        }
+                    }
                 }) { value ->
                     if (visible()) {
-                        roundTrip = value?.let { prefix + it }
-                        if (value != null && SpokenChinese.needsReview(tail, value)) {
-                            panel.flagMeaningChange()
+                        // A failed optional retry cannot erase the complete result
+                        // the user was already comparing. Preserve its review label.
+                        if (value != null) roundTrip = prefix + value
+                        val shown = roundTrip?.removePrefix(prefix)
+                        if (shown != null && SpokenChinese.needsReview(tail, shown)) {
+                            panel.review(tail, shown, previous = value == null,
+                                allowRetry = !client.preferPlain || value == null)
                         }
                         panel.finish(roundTrip?.let(::displayTranscript))
+                        stage(when {
+                            client.timedOut -> "timeout"
+                            value == null -> "failure"
+                            value == tail -> "unchanged"
+                            else -> "ready"
+                        })
                     }
                 }
             }
             panel.retry = {
-                panel.pending()
-                translate()
+                if (visible()) {
+                    started = android.os.SystemClock.elapsedRealtime()
+                    previewed = false
+                    if (roundTrip != null) client.preferPlain = true
+                    panel.pending()
+                    translate()
+                }
             }
             panel.pending()
-            releaseForTranslation { if (visible()) translate() }
+            client.voiceRelease = releaseForTranslation()
+            if (visible()) translate()
         }
         if (inline) windows.onAdditionalHeightChanged?.invoke()
     }
@@ -742,6 +781,10 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                             if (live?.waiting != true || live?.interrupted == true) break
                             kotlinx.coroutines.delay(16)
                         }
+                        // The editor may have changed or the mic permission may have been
+                        // revoked during the queued engine job or the composing-span wait.
+                        if (token != generation || !current() || (finalizing && !keepCapturePermission()))
+                            return@withContext
                         if (dictation.commit(token, current(), recording, text) { final ->
                                 val output = live
                                 if (output != null) {
@@ -1049,6 +1092,13 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
         service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
 
+    /** Only called on the main thread after checking ownership of the current capture. */
+    private fun keepCapturePermission(): Boolean {
+        if (hasRecordPermission()) return true
+        cancelDictation()
+        return false
+    }
+
     private fun requestRecordPermission() {
         if (!::status.isInitialized) return
         status.text = context.getString(VoiceFailurePlan.messageRes(VoiceFailureKind.PERMISSION))
@@ -1140,6 +1190,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     // InputConnection mid-dictation, and dropping the callback that way used to
                     // leave the window stuck on "converting" forever.
                     if (token != generation) return
+                    if (!keepCapturePermission()) return
                     var untouched = ""
                     var originalTail = ""
                     var editable = false
@@ -1159,6 +1210,7 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     resetRecordUi()
                     hideVoiceRecovery()
                     if (!valid()) {
+                        releaseOutput()
                         dictation.discard()
                         clearPendingPartial()
                         transcript.text = ""
@@ -1182,14 +1234,15 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                         val prefix = untouched.dropLast(originalTail.length)
                         val punctuation = VoiceQualityPreferences.autoPunctuation(context)
                         fun stillEditing() = valid() && !recording && finalizing &&
-                            completed == baseline && transcript.text.toString() == displayed
-                        service.lifecycleScope.launch {
+                            completed == baseline && transcript.text.toString() == displayed &&
+                            keepCapturePermission()
+                        reviewJob = service.lifecycleScope.launch {
                             val local = withContext(Dispatchers.Default) {
                                 runCatching { SpeechEditor.draft(originalTail, punctuation) }
                                     .getOrDefault(originalTail)
                             }
                             if (!stillEditing()) return@launch
-                            SpeechEditor.review(service.lifecycleScope, context.applicationContext, local) { revised ->
+                            SpeechEditor.review(this, context.applicationContext, local) { revised ->
                                 if (!stillEditing()) return@review
                                 if (revised == originalTail) {
                                     insertTranscript()
@@ -1216,6 +1269,8 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                     // Whatever failed, leave the window usable and show the failure instead of
                     // dying inside the native callback thread.
                     recordVoiceFailure("final", t)
+                    if (token != generation) return
+                    releaseOutput()
                     runCatching { resetRecordUi(); hideVoiceRecovery() }
                     runCatching {
                         status.text = context.getString(R.string.i18n_input_voice_recognition_failed) +
@@ -1234,12 +1289,13 @@ class VoiceWindow(language: String, private var requestedAt: Long = 0L, private 
                 private fun recover(error: Exception?) {
                     if (token != generation) return
                     try {
+                        if (!keepCapturePermission()) return
                         if (error != null) recordVoiceFailure("decode", error)
                         val kind = error?.let { VoiceFailurePlan.kindOf(it) }
                         val stillValid = valid()
-                        if (error != null) draft.takePreview(true)?.let(::showPartial)
+                        if (error != null) draft.takePreview(stillValid)?.let(::showPartial)
                         reportDroppedFrames()
-                        closeRecording()
+                        closeRecording(discardDraft = !stillValid)
                         if (!stillValid || !active) return
                         val canCopy = transcript.text.isNotBlank()
                         if (kind == null) {

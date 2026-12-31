@@ -63,7 +63,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     private val common: org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener by manager.must()
     private val staticEntries by lazy {
-        arrayOf(
+        listOf<StatusAreaEntry>(
             StatusAreaEntry.Android(
                 context.getString(R.string.theme),
                 R.drawable.ic_baseline_palette_24,
@@ -269,7 +269,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     private var availableEntries: List<StatusAreaEntry> = emptyList()
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "grid-hidden" || key == "grid-order") view.post { refreshEntries() }
+        if (key == "grid-hidden" || key == "grid-order" || key == "order" || key == null) view.post { refreshEntries() }
     }
     private fun refreshEntries() {
         val entries = availableEntries.associateBy { it.stableId }
@@ -296,7 +296,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
         // 更多面板只放「工具」+ 简繁切换：其它 fcitx 动作（全角标点、预测启用、重新载入配置、
         // 输入法切换）形态与工具不一致，也容易和主工具栏重复，全部剔除。
         // 唯一保留的是 chttrans（简/繁），用户在设置里找不到别的入口，删掉就没法切繁体。
-        availableEntries = staticEntries.filterNot { it.stableId == "ink-mode" && !modes.handwritingAdded() } + actions.filterNot {
+        availableEntries = staticEntries + actions.filterNot {
             it.isSeparator || !it.icon.startsWith("fcitx-chttrans")
         }.map(StatusAreaEntry::fromAction) + StatusAreaEntry.Android(
             context.getString(R.string.i18n_misc_toolbar_manage), R.drawable.ic_baseline_settings_24, ToolbarManager)

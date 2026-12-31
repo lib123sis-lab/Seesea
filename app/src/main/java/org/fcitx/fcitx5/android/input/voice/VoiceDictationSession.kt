@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.voice
 
 /** Main-thread recorder callbacks. A final result may queue a commit behind native input work. */
+@androidx.annotation.Keep // Signed instrumentation must call the same commit gate after R8.
 internal class VoiceDictationSession {
     companion object {
         fun stablePrefix(previous: CharSequence, next: String): Int {

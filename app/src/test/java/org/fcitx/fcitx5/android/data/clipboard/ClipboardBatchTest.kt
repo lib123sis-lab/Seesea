@@ -64,6 +64,23 @@ class ClipboardBatchTest {
         assertEquals((1..8).map { Image(it.toString()) } + Text("末尾"), parts)
     }
 
+    @Test fun translatedPhotosExpireWithoutDeletingReceivedImages() {
+        val stage = temp.newFolder("staged")
+        val dir = temp.newFolder("cards")
+        val cutoff = 1_700_000_000_000L
+        fun save(local: Boolean, time: Long) = requireNotNull(
+            SyncImageStaging.publish(SyncImageStaging.stage(stage, byteArrayOf(1)), dir, "png", { true }, local)
+        ).also { check(it.setLastModified(time)) }
+        val expired = save(true, cutoff - 60_000)
+        val current = save(true, cutoff)
+        val other = save(false, cutoff - 60_000)
+        assertTrue(SyncImageStaging.expireHistory(dir.listFiles()!!.toList(), cutoff))
+        assertFalse(expired.exists())
+        assertTrue(current.exists())
+        assertTrue(other.exists())
+        assertFalse(SyncImageStaging.expireHistory(dir.listFiles()!!.toList(), cutoff))
+    }
+
     @Test fun invalidatedPublicationDiscardsOnlyItsOwnStagingFile() {
         val source = temp.newFolder("stage")
         val target = temp.newFolder("images")

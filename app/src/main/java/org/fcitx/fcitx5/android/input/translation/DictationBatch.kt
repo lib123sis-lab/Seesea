@@ -34,7 +34,15 @@ internal object DictationBatch {
         return sentences in 2..4
     }
 
-    data class Group(val text: String, val end: Int)
+    data class Group(val text: String, val end: Int, val wholeUtterance: Boolean = false)
+
+    fun dictation(parts: List<HyDocument.Part>, toEnglish: Boolean, original: String, text: String): Map<Int, Group> {
+        if (parts.size in 2..16 && parts.none { it.json } &&
+            DictationContext.canGroup(original, text, toEnglish)) {
+            return mapOf(0 to Group(text, parts.size, wholeUtterance = true))
+        }
+        return plan(parts, toEnglish)
+    }
 
     /** Plan disjoint groups, so a rejected result falls back to its original segments
      * once. Never merge the tail of a path, number or unfinished sentence. */

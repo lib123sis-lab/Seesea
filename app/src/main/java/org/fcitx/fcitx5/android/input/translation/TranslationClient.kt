@@ -17,6 +17,7 @@ import org.fcitx.fcitx5.android.core.runtime.ModelResidency
 internal class TranslationClient(
     private val app: Context,
     private val onPartial: (String) -> Unit = {},
+    private val attempt: DictationAttempt? = null,
     private val done: (String?, Int) -> Unit
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -100,10 +101,13 @@ internal class TranslationClient(
         } catch (_: RemoteException) { fail() }
     }
 
-    private val cache = object : LinkedHashMap<String,String>(32, .75f, true) {
+    private val cache = attempt?.segments?.checked ?: object : LinkedHashMap<String,String>(32, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String,String>?) = size > 64
     }
     private suspend fun infer(prompt: String, partial: ((String) -> Unit)? = null): Reply {
+        currentCoroutineContext().ensureActive()
+        if (attempt?.mayInfer() == false) return Reply(HyService.ERROR, null)
+        currentCoroutineContext().ensureActive()
         ModelResidency.enter(ModelResidency.Kind.TRANSLATION, dropIdle)
         val id = ++generation
         val answer = CompletableDeferred<Reply>()
@@ -119,7 +123,7 @@ internal class TranslationClient(
             check(bound)
         }
         return try {
-            withTimeout(180_000L) { answer.await() }
+            withTimeout(attempt?.remainingMs() ?: 180_000L) { answer.await() }
         } catch (timeout: TimeoutCancellationException) {
             if (generation == id && pending == null) cancelRemote(id)
             throw timeout
@@ -145,6 +149,10 @@ internal class TranslationClient(
             else -> R.string.hy_error
         })
     }
+
+    private fun dictationPrompt(from: Int, to: Int, text: String) =
+        if (attempt?.preferPlain == true) HyPrompt.build(from, to, text, emptyList(), plain = true)
+        else HyPrompt.dictation(from, to, text)
 
     fun request(from: Int, to: Int, text: String, styleOverride: Int? = null, dictation: Boolean = false) {
         val phraseRoute = dictation && ((from == 0 && to == 1) ||
@@ -185,19 +193,20 @@ internal class TranslationClient(
                 } else null
                 // Never merge across a personal term. A failed batch retries the original
                 // segments without exposing or caching a potentially incomplete translation.
+                val original = attempt?.original.orEmpty()
                 val groups = if (dictation && !rewrite && parts.size > 1) withContext(Dispatchers.IO) {
-                    DictationBatch.plan(parts, to == 1).filterValues { terms(it.text).isEmpty() }
+                    DictationBatch.dictation(parts, to == 1, original, text).filterValues { terms(it.text).isEmpty() }
                 } else emptyMap()
                 var consumed = 0
+                var separateNumbers = false
                 for ((index, part) in parts.withIndex()) {
                     if (index < consumed) continue
                     ensureActive()
                     if (!rewrite) out.append(HyDocument.separator(parts.getOrNull(index - 1), part, tag, out.lastOrNull()))
-                    if (part.literal || (!rewrite && HyDocument.alreadyTarget(part.text, tag, HyPrompt.languages.getOrNull(from)))) { out.append(part.text); continue }
                     val group = groups[index]
                     if (group != null) {
-                        val prompt = HyPrompt.dictation(from, to, group.text)
-                        val batch = cache[prompt] ?: run {
+                        val prompt = dictationPrompt(from, to, group.text)
+                        val batch = cache[prompt] ?: if (attempt?.mayBatch(prompt) == false) null else run {
                             if (out.isNotEmpty() && conserving()) delay(240)
                             val answer = infer(prompt)
                             ensureActive()
@@ -205,9 +214,12 @@ internal class TranslationClient(
                                 reportFailure(answer.what)
                                 return@launch
                             }
-                            answer.text?.takeIf { answer.what == HyService.OK &&
-                                DictationBatch.complete(group.text, it) && HyQuality.accept(group.text, it, tag) }
-                                ?.also { cache[prompt] = it }
+                            val checked = answer.text?.takeIf { answer.what == HyService.OK &&
+                                HyQuality.accept(group.text, it, tag) &&
+                                if (group.wholeUtterance) DictationContext.complete(original, text, it, to == 1)
+                                else DictationBatch.complete(group.text, it) }
+                            if (checked != null) cache[prompt] = checked else attempt?.rejectBatch(prompt)
+                            checked
                         }
                         if (batch != null) {
                             out.append(batch)
@@ -215,11 +227,14 @@ internal class TranslationClient(
                             if (tag == "zh" && consumed < parts.size) onPartial(out.toString())
                             continue
                         }
+                        separateNumbers = group.wholeUtterance && to == 1
                     }
+                    if (separateNumbers && DictationContext.needsSpace(out.lastOrNull(), part.text, part.literal)) out.append(' ')
+                    if (part.literal || (!rewrite && HyDocument.alreadyTarget(part.text, tag, HyPrompt.languages.getOrNull(from)))) { out.append(part.text); continue }
                     val prompt = withContext(Dispatchers.IO) {
                         val matches = if (rewrite) emptyList() else terms(part.text)
                         if (dictation && matches.isEmpty() && part.text.length <= 160)
-                            HyPrompt.dictation(from, to, part.text)
+                            dictationPrompt(from, to, part.text)
                         else HyPrompt.build(from,to,part.text,matches,documentStyle)
                     }
                     val value = cache[prompt] ?: run {
@@ -239,7 +254,7 @@ internal class TranslationClient(
                         ensureActive()
                         if (!rewrite && msg.what == HyService.OK && !HyQuality.accept(part.text, msg.text, tag)) {
                             val fallback = HyPrompt.build(from, to, part.text, emptyList(), plain = true)
-                            if (fallback != prompt) msg = infer(fallback)
+                            if (fallback != prompt && attempt?.retryPlain() != false) msg = infer(fallback)
                             ensureActive()
                         }
                         val value = msg.text
@@ -302,7 +317,8 @@ internal class TranslationClient(
     fun close() {
         cancel()
         unbind()
-        cache.clear()
+        // A retry can use validated segments until the owning panel closes.
+        if (attempt == null) cache.clear()
         scope.cancel()
     }
 }

@@ -148,22 +148,50 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
     val borderStroke: Boolean
     val rippled: Boolean
     val radius: Float
-    val hMargin: Int
-    val vMargin: Int
+    var hMargin: Int = 0
+        private set
+    var vMargin: Int = 0
+        private set
+    private var keyOrientation = resources.configuration.orientation
 
     init {
         val prefs = ThemeManager.prefs
         borderStroke = prefs.keyBorderStroke.getValue()
         rippled = prefs.keyRippleEffect.getValue()
         radius = dp(prefs.keyRadius.getValue().toFloat())
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val hMarginPref =
-            if (landscape) prefs.keyHorizontalMarginLandscape else prefs.keyHorizontalMargin
-        val vMarginPref =
-            if (landscape) prefs.keyVerticalMarginLandscape else prefs.keyVerticalMargin
-        hMargin = if (def.margin) dp(hMarginPref.getValue()) else 0
-        vMargin = if (def.margin) dp(vMarginPref.getValue()) else 0
+        readMargins()
     }
+
+    private fun readMargins() {
+        if (!def.margin) return
+        val prefs = ThemeManager.prefs
+        val landscape = keyOrientation == Configuration.ORIENTATION_LANDSCAPE
+        hMargin = dp((if (landscape) prefs.keyHorizontalMarginLandscape else prefs.keyHorizontalMargin).getValue())
+        vMargin = dp((if (landscape) prefs.keyVerticalMarginLandscape else prefs.keyVerticalMargin).getValue())
+    }
+
+    // Inactive layouts stay cached and do not receive the window's rotation callback.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateOrientation(resources.configuration.orientation)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateOrientation(newConfig.orientation)
+    }
+
+    private fun updateOrientation(orientation: Int) {
+        if (keyOrientation == orientation) return
+        keyOrientation = orientation
+        val oldH = hMargin
+        val oldV = vMargin
+        readMargins()
+        if (oldH != hMargin || oldV != vMargin) refreshPalette()
+        onKeyOrientationChanged(orientation)
+    }
+
+    protected open fun onKeyOrientationChanged(orientation: Int) = Unit
 
     private val cachedLocation = intArrayOf(0, 0)
     private val cachedBounds = Rect()
@@ -847,12 +875,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
         }
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        if (ThemeManager.prefs.punctuationPosition.getValue() == PunctuationPosition.TopRight) {
-            return
-        }
-        applyLayout(newConfig.orientation)
-    }
+    override fun onKeyOrientationChanged(orientation: Int) = applyLayout(orientation)
 }
 
 @SuppressLint("ViewConstructor")
@@ -921,8 +944,6 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
             // Center the visible comma, including its descender, inside the keycap.
             // The lower cell shares the same key margins in flat and glass themes.
             mainText.centerGlyphInk = true
-            val side = hMargin + dp(2)
-            mainText.setPadding(side, dp(1), side, vMargin + dp(3))
             mainText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
             img.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             // Keep the face centered at 24% + 32% / 2 = 40% at every key height.
@@ -948,7 +969,11 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
     }
 
     private fun updateMargins(orientation: Int) {
-        if (comma) return
+        if (comma) {
+            val side = hMargin + dp(2)
+            mainText.setPadding(side, dp(1), side, vMargin + dp(3))
+            return
+        }
         // 图标与下方小字的间距：竖屏 5dp、横屏 2dp。
         val gap = when (orientation) {
             Configuration.ORIENTATION_LANDSCAPE -> dp(2)
@@ -957,7 +982,8 @@ class ImageTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.ImageT
         (imageTextColumn.getChildAt(1).layoutParams as LinearLayout.LayoutParams).topMargin = gap
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        updateMargins(newConfig.orientation)
+    override fun onKeyOrientationChanged(orientation: Int) {
+        updateMargins(orientation)
+        imageTextColumn.requestLayout()
     }
 }

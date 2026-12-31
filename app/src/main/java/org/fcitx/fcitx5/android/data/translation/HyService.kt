@@ -77,7 +77,9 @@ internal class HyService : Service() {
                     loaded = true
                     val output = assets.openFd(ASSET).use { asset ->
                         if (asset.length != SIZE) throw java.io.IOException("Unexpected model length")
-                        HyNative.translate(asset.parcelFileDescriptor.fd, asset.startOffset, prompt, { epoch.get() == id }) { prefix ->
+                        val threads = HyWorkers.count(Runtime.getRuntime().availableProcessors(), conserving())
+                        HyNative.translate(asset.parcelFileDescriptor.fd, asset.startOffset, prompt,
+                            { epoch.get() == id }, threads) { prefix ->
                             if (stream && epoch.get() == id) {
                                 val partial = Message.obtain(null, PARTIAL, request, 0)
                                 partial.data = Bundle().apply { putString(TEXT, prefix) }
@@ -105,17 +107,9 @@ internal class HyService : Service() {
                             // Do not inspect Message fields after handing the reply to Binder.
                             val succeeded = result.what == OK
                             runCatching { reply.send(result) }
-                            val power = getSystemService(PowerManager::class.java)
-                            val manager = getSystemService(android.app.ActivityManager::class.java)
-                            val memory = android.app.ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
-                            val conserve = manager.isLowRamDevice || memory.lowMemory ||
-                                !ModelResidency.mayPrewarm(android.os.SystemClock.elapsedRealtime()) ||
-                                ModelResidency.tightBudget(memory.availMem, memory.threshold) ||
-                                power.isPowerSaveMode || (Build.VERSION.SDK_INT >= 29 &&
-                                power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
                             main.removeCallbacks(release)
                             main.postDelayed(release, ModelResidency.keepWarmMs(
-                                ModelResidency.Kind.TRANSLATION, conserve || !succeeded))
+                                ModelResidency.Kind.TRANSLATION, !succeeded || conserving()))
                         }
                     }
                 }
@@ -123,6 +117,17 @@ internal class HyService : Service() {
         } else main.postDelayed(release, 2_000L)
         true
     })
+
+    private fun conserving(): Boolean = runCatching {
+        val power = getSystemService(PowerManager::class.java)
+        val manager = getSystemService(android.app.ActivityManager::class.java)
+        val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        manager.isLowRamDevice || memory.lowMemory ||
+            !ModelResidency.mayPrewarm(SystemClock.elapsedRealtime()) ||
+            ModelResidency.tightBudget(memory.availMem, memory.threshold) ||
+            power.isPowerSaveMode || (Build.VERSION.SDK_INT >= 29 &&
+                power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
+    }.getOrDefault(true)
 
     private fun verifyModel(id: Int) {
         verifier.verify({ id == epoch.get() }) {

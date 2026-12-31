@@ -302,12 +302,28 @@ internal object HandwritingFusion {
                 result.lineWords.isEmpty())
             return if (preserve) base.take(1) + lines + base.drop(1) else lines + base
         }
+        if (result.manualPairs.isNotEmpty() && base.isNotEmpty()) {
+            val extras = result.manualPairs.map { Fused(it, 0f, 0f, 0f, 0f) }
+            return supplement(base, extras) { it.text }
+        }
         val text = result.repairedGlyph ?: return base
         if (base.any { it.text == text }) return base
         return base.toMutableList().apply { add(minOf(1, size), Fused(text,0f,0f,0f,0f)) }
     }
 
-    fun keyboardWords(result: NeuralModel.Fused, connected: Boolean = false, rank: (List<Fused>) -> List<Fused> = { it }): List<String> {
+    // Final scrolling slot only. Never displace a tap target or create a
+    // candidate for an otherwise empty, rejected or already multi-glyph result.
+    fun withNarrowPair(base: List<String>, pair: String?): List<String> {
+        if (pair == null || base.isEmpty() || base.size >= SCROLLABLE_LIMIT ||
+            pair.codePointCount(0, pair.length) != 2 || base.any { it.codePointCount(0, it.length) != 1 }
+        ) return base
+        return base + pair
+    }
+
+    fun keyboardWords(result: NeuralModel.Fused, connected: Boolean = false, rank: (List<Fused>) -> List<Fused> = { it }): List<String> =
+        withNarrowPair(keyboardBaseWords(result, connected, rank), result.narrowPair)
+
+    fun keyboardBaseWords(result: NeuralModel.Fused, connected: Boolean, rank: (List<Fused>) -> List<Fused> = { it }): List<String> {
         val raster = result.image
         val images = image(raster?.candidates.orEmpty())
         val tracks = track(result.track)

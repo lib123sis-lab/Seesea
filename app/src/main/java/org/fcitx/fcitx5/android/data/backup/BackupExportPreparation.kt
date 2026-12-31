@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.data.backup
 
 import org.fcitx.fcitx5.android.data.ranking.RankingFeedback
+import org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker
 
 import org.fcitx.fcitx5.android.utils.SafeZipExtractor
 import java.io.Closeable
@@ -61,6 +62,7 @@ object BackupExportPreparation {
                 dictionary: () -> ByteArray? = { null },
                 packs: () -> List<File> = { emptyList() },
                 previous: BackupPrevious? = null,
+                ranking: UserCandidateRanker? = null, learningFactor: Double = 1.0,
                 appearance: () -> Pair<ByteArray, List<BackupSource>>? = { null }): Prepared {
         require(modules.isNotEmpty()) { "请至少选择一个备份模块" }
         val directory = SafeZipExtractor.createStagingDirectory(cache.canonicalFile)
@@ -82,7 +84,7 @@ object BackupExportPreparation {
             fun generated(root: BackupRoot, name: String, bytes: ByteArray) {
                 val maxBytes = when (root) {
                     BackupRoot.MY_DICTIONARY -> PortableDictionary.MAX_BYTES
-                    BackupRoot.USER_RANKING -> org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker.MAX_IMPORT_BYTES
+                    BackupRoot.USER_RANKING -> BackupRanking.limit(name)
                     else -> 2 * 1024 * 1024
                 }
                 require(bytes.size <= maxBytes) { "备份模块清单过大" }
@@ -132,9 +134,13 @@ object BackupExportPreparation {
                 BackupLearningState.validate(bytes)
                 generated(BackupRoot.LEARNING_STATE, "state.bin", bytes)
             }
-            if (BackupModule.USER_CONTENT in modules) userRanking()?.let { bytes ->
-                require(org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker.parseBackup(
-                    String(bytes, Charsets.UTF_8)) != null) { "学习记录格式不正确" }
+            if (BackupModule.USER_CONTENT in modules && ranking != null) {
+                sources += BackupRanking.stage(directory, ranking, metadata.exportedAt, learningFactor, checkCancelled)
+            } else if (BackupModule.USER_CONTENT in modules) userRanking()?.let { bytes ->
+                require(bytes.size <= BackupRanking.limit("usage.tsv"))
+                require(org.fcitx.fcitx5.android.data.ranking.RankingBackupIO.read(bytes.inputStream()) {
+                    UserCandidateRanker.parseBackup(it)
+                } != null) { "学习记录格式不正确" }
                 generated(BackupRoot.USER_RANKING, "usage.tsv", bytes)
                 if (BackupModule.USER_CONTENT in modules) {
                     for ((name, extra) in learningExtras()) {

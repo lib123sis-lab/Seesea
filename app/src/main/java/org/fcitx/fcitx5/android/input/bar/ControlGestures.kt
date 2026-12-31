@@ -142,9 +142,26 @@ internal class ControlGestures(
             }
         }
 
-        private fun pressTool(view: View) {
+        private fun pressTool(
+            view: View, sound: InputFeedbacks.SoundEffect = InputFeedbacks.SoundEffect.Standard
+        ) {
             InputFeedbacks.hapticFeedback(view)
-            InputFeedbacks.soundEffect(InputFeedbacks.SoundEffect.Standard)
+            InputFeedbacks.soundEffect(sound)
+        }
+
+        // Panels accept a tap only after the final session and button-state checks.
+        fun View.onPanelClick(
+            sound: InputFeedbacks.SoundEffect = InputFeedbacks.SoundEffect.Standard,
+            accept: () -> Boolean = { true },
+            action: () -> Unit
+        ) {
+            useKeyboardFeedback(this)
+            setOnClickListener { target ->
+                if (accept()) {
+                    pressTool(target, sound)
+                    action()
+                }
+            }
         }
 
         private fun useKeyboardFeedback(view: View) {

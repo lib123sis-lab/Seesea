@@ -19,6 +19,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 import org.fcitx.fcitx5.android.data.translation.*
 import org.fcitx.fcitx5.android.input.translation.TranslationClient
+import org.fcitx.fcitx5.android.input.translation.PhotoTranslation
 
 class TranslationSettingsFragment : PaddingPreferenceFragment() {
     override val compactPreferenceRows = true
@@ -45,15 +46,49 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
         else if (speaker.playing) phase = ToolPhase.PREPARING
         else if (phase == ToolPhase.LISTENING || phase == ToolPhase.PREPARING) phase = ToolPhase.READING
         listen?.apply {
-            visibility = if (translated.isNullOrBlank()) View.GONE else View.VISIBLE
+            visibility = if (photo.busy || translated.isNullOrBlank()) View.GONE else View.VISIBLE
             setImageResource(if (speaker.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_lock_silent_mode_off)
             contentDescription = getString(if (speaker.playing) R.string.i18n_input_voice_stop else R.string.hy_speak)
         }
     }
     private var sample: TranslationClient? = null
+    private var editorField: EditText? = null
+    private var showingOcr = false
+    private val photo = PhotoTranslation(this, direction = {
+        val (from, destination) = options.editorPair
+        (if (options.editorAuto) -1 else from) to destination
+    }, onStart = {
+        speaker.stop()
+        sample?.close()
+        sample = null
+        phase = ToolPhase.TRANSLATING
+        listen?.visibility = View.GONE
+        showOutput(getString(R.string.hy_busy))
+    }, onRead = { read ->
+        source = read
+        translated = null
+        updateSpeaker()
+        showingOcr = true
+        try {
+            editorField?.setText(read)
+        } finally {
+            showingOcr = false
+        }
+    }, onFinish = { result ->
+        if (result != null) translated = result
+        phase = if (translated.isNullOrBlank()) ToolPhase.TRANSLATE_READY else ToolPhase.READING
+        showOutput(translated)
+        updateSpeaker()
+    })
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        photo.save(outState)
+    }
     private val target get() = HyPrompt.languages[options.editorPair.second]
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        photo.restore(savedInstanceState)
         options = HyOptions(requireContext())
         render()
     }
@@ -173,9 +208,11 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                     hideWhenOriginal = true
                     showPhase(phase)
                 }
+                editorField = input
+                (holder.findViewById(R.id.hy_camera) as ImageButton).setOnClickListener { photo.capture() }
                 val submit = holder.findViewById(R.id.hy_submit) as TextView
                 resultView = holder.findViewById(android.R.id.summary) as TextView
-                showOutput(translated ?: if (sample?.busy == true) getString(R.string.hy_busy) else null)
+                showOutput(if (photo.busy || sample?.busy == true) getString(R.string.hy_busy) else translated)
                 (input.tag as? android.text.TextWatcher)?.let { input.removeTextChangedListener(it) }
                 input.filters = arrayOf(InputFilter.LengthFilter(HyPrompt.DOCUMENT_LIMIT))
                 if (source != input.text.toString()) input.setText(source)
@@ -183,6 +220,8 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                 input.tag = input.doAfterTextChanged {
                     source = it.toString()
                     submit.isEnabled = source.isNotBlank()
+                    if (showingOcr) return@doAfterTextChanged
+                    photo.cancel()
                     sample?.cancel()
                     phase = ToolPhase.TRANSLATE_READY
                     translated = null
@@ -192,7 +231,7 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                 }
                 fun translateOnce(style: Int? = null) {
                     val text = source
-                    if (text.isBlank() || sample?.busy == true) return
+                    if (text.isBlank() || sample?.busy == true || photo.busy) return
                     speaker.stop()
                     translated = null
                     updateSpeaker()
@@ -209,7 +248,7 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                 }
                 submit.setOnClickListener { translateOnce() }
                 submit.setOnLongClickListener {
-                    if (source.isNotBlank() && sample?.busy != true) {
+                    if (source.isNotBlank() && sample?.busy != true && !photo.busy) {
                         sheet(R.string.hy_style) { dialog, body ->
                             getString(R.string.hy_tone).split(",").forEachIndexed { index, name ->
                                 button(body, name) {
@@ -235,7 +274,9 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
                 }
                 listen = holder.findViewById(R.id.hy_listen) as ImageButton
                 listen?.setOnClickListener {
-                    if (speaker.playing) speaker.stop() else translated?.let { speaker.read(it,target) }
+                    if (!photo.busy) {
+                        if (speaker.playing) speaker.stop() else translated?.let { speaker.read(it,target) }
+                    }
                 }
                 updateSpeaker()
             }
@@ -243,6 +284,7 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
     }
 
     private fun refresh() {
+        photo.cancel()
         modal?.dismiss()
         speaker.stop()
         sample?.cancel()
@@ -263,6 +305,7 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
     }
 
     override fun onDestroyView() {
+        editorField = null
         recentView = null
         guide?.showPhase(null)
         guide = null
@@ -430,6 +473,11 @@ class TranslationSettingsFragment : PaddingPreferenceFragment() {
         dialog.showSettingsSheet()
     }
     override fun onStop() {
+        if (photo.busy) {
+            photo.cancel()
+            showOutput(translated)
+            phase = ToolPhase.TRANSLATE_READY
+        }
         if (sample?.busy == true) {
             showOutput(null)
             phase = ToolPhase.TRANSLATE_READY

@@ -1,5 +1,5 @@
 #requires -Version 7.2
-param([Parameter(Mandatory)][string]$Apk,[switch]$Preview,[switch]$Publish,[string[]]$BaseApk=@(),[string[]]$Route=@())
+param([Parameter(Mandatory)][string]$Apk,[switch]$Preview,[switch]$Publish,[switch]$ResumeDraft,[string[]]$BaseApk=@(),[string[]]$Route=@())
 $ErrorActionPreference='Stop'
 $repo='lib123sis-lab/Seesea'
 $bt=Join-Path $env:ANDROID_HOME 'build-tools/35.0.1'
@@ -32,22 +32,6 @@ if ($lines[0] -cne "### $version 更新（$code）" -or $lines.Count -lt 2 -or $
 $hash=(Get-FileHash -LiteralPath $apkPath).Hash.ToLowerInvariant()
 $anchor=if($bridge){'migration'}else{'download'}
 $body="**[官网加速下载](https://lib123sis-lab.github.io/Seesea/#$anchor) · [迁移说明](https://lib123sis-lab.github.io/Seesea/#migration)**`n`n$notes`n`n### 安装`n`n$name`n`nAPK SHA-256`n`n$hash"
-if (!$Preview -and !$bridge) {
-    $readme=Get-Content -Raw -LiteralPath "$PSScriptRoot/../../README.md"
-    $apkUrl="https://github.com/$repo/releases/download/$tag/$name"
-    $exeUrl=[regex]::Match($readme,'\[下载 EXE\]\((https://github\.com/lib123sis-lab/penguin-clipboard-sync/releases/download/(v[0-9.]+)/Seesea-Windows-x64\.exe)\)').Groups
-    if (!$exeUrl[1].Success -or !$readme.Contains("]($apkUrl)") -or !$readme.Contains("](https://gh-proxy.org/$apkUrl)")) {
-        throw 'Prepare README links for this APK and the Windows EXE before publication'
-    }
-    $win=$exeUrl[1].Value
-    if ($Publish) {
-        $release=gh api "repos/lib123sis-lab/penguin-clipboard-sync/releases/tags/$($exeUrl[2].Value)" | ConvertFrom-Json
-        $assets=@($release.assets | Where-Object { $_.browser_download_url -ceq $win -and $_.state -eq 'uploaded' })
-        if ($LASTEXITCODE -or $release.draft -or $release.prerelease -or $assets.Count -ne 1) {throw 'Windows release unavailable'}
-    }
-    $links="[下载 APK]($apkUrl) · [下载 EXE]($win) · [国内 APK 镜像](https://gh-proxy.org/$apkUrl) · [国内 EXE 镜像](https://gh-proxy.org/$win)（第三方代理）"
-    $body="$links`n`nWindows EXE 可与 Android 手机、平板在同一局域网双向互传剪贴板内容和文件。官网提速和镜像提供同一个 APK。`n`n$body"
-}
 $notesPath=[IO.Path]::ChangeExtension($apkPath,'md')
 [IO.File]::WriteAllText($notesPath,$body)
 $extra=@()
@@ -68,10 +52,26 @@ if($LASTEXITCODE){throw 'Release lookup failed'}
 $found=$existing|Where-Object tag_name -eq $tag
 if($found){
     $asset=@($found.assets|Where-Object name -eq $name)
-    if($Preview -or !$found.prerelease -or $found.draft -or $asset.Count -ne 1 -or $asset[0].digest -ne "sha256:$hash"){throw 'Refusing to replace a build'}
-    gh release edit $tag --repo $repo --prerelease=false $latest --notes-file $notesPath --title "Seesea $version ($code)"
+    if(($found.draft -and !$ResumeDraft) -or (!$found.draft -and ($Preview -or !$found.prerelease)) -or $asset.Count -ne 1 -or
+        $asset[0].digest -ne "sha256:$hash"){throw 'Refusing to replace a build'}
 } else {
-    $channel=if($Preview){'--prerelease'}else{$latest}
-    gh release create $tag $apkPath @extra --repo $repo --verify-tag --title "Seesea $version ($code)" --notes-file $notesPath $channel
+    if($ResumeDraft){throw 'No matching release draft'}
+    # Keep the release private until the real uploaded asset metadata passes the legacy gate.
+    gh release create $tag $apkPath @extra --repo $repo --verify-tag --draft --title "Seesea $version ($code)" --notes-file $notesPath
+    if($LASTEXITCODE){throw 'Draft upload failed'}
 }
+$gate=@("$PSScriptRoot/check_update_capacity.py",'-',"$folder/$hash.plan",'--tag',$tag,'--notes',$notesPath)
+if($Preview){$gate+='--preview'}else{$gate+='--stable'}
+if(!$Preview -and !$bridge -and !$initial){$gate+=@('--announcement',"$folder/latest.json")}
+# Preserve the original GitHub REST objects including uploader metadata, timestamps and non-APK assets.
+$wire=gh api "repos/$repo/releases?per_page=100"
+if($LASTEXITCODE){throw 'Cannot inspect uploaded release metadata'}
+$wire | python @gate
+if($LASTEXITCODE){throw 'Legacy metadata gate failed. Check the retained draft and the signed plan.'}
+if(!$Preview -and !$bridge -and !$initial) {
+    & "$PSScriptRoot/sign-plan.ps1" -Plan "$folder/latest.json" -Announcement
+    Write-Output "After publication, deploy $folder/latest.plan to the official site's updates/latest.plan."
+}
+$channel=if($Preview){'--prerelease'}else{'--prerelease=false'}
+gh release edit $tag --repo $repo --draft=false $channel $latest --notes-file $notesPath --title "Seesea $version ($code)"
 if($LASTEXITCODE){throw 'Publication failed'}

@@ -43,4 +43,11 @@
     <string name="hy_polish">Polish</string>
     <string name="hy_replace">Replace selection</string>
     <string name="hy_review_tap">Preview · tap to replace</string>
+    <string name="hy_camera">Translate a photo</string>
+    <string name="hy_camera_denied">Camera permission is needed to take a photo</string>
+    <string name="hy_camera_error">Could not open or read the camera photo</string>
+    <string name="hy_photo_empty">No clear text found. Move closer and try again.</string>
+    <string name="hy_photo_error">Could not translate the photo. Please try again.</string>
+    <string name="hy_photo_saved">Translated photo saved to clipboard history</string>
+    <string name="hy_photo_unsaved">Translation ready. The image could not be saved to clipboard history.</string>
 </resources>

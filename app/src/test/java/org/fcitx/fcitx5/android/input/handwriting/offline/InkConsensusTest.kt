@@ -18,6 +18,33 @@ class InkConsensusTest {
         assertNull(InkConsensus.choose(high, high, FloatArray(2), intArrayOf('A'.code, 'B'.code)))
     }
 
+    @Test fun lineVoteReusesFullAlphabetIncludingARejectedAgreement() {
+        // The visible top three exclude non-Han characters. Consensus must still
+        // compare them for the individual path winner and the confidence margin.
+        val alphabet = intArrayOf('汉'.code, '汗'.code, 'h'.code)
+        fun check(seq: FloatArray, raster: FloatArray, expected: String?) {
+            val prior = FloatArray(alphabet.size)
+            val words = ArrayList<String>()
+            val margins = DoubleArray(3)
+            val vote = InkConsensus.scoreGlyph(seq, raster, prior, alphabet,
+                words, margins, null, false, true)
+            assertEquals(listOf("汉", "汗"), words)
+            assertEquals(expected, vote)
+            assertEquals(InkConsensus.choose(seq, raster, prior, alphabet), vote)
+            val bounded = ArrayList<String>()
+            val other = DoubleArray(3)
+            assertNull(InkConsensus.scoreGlyph(seq, raster, prior, alphabet,
+                bounded, other, null, false, false))
+            assertEquals(words, bounded)
+            assertArrayEquals(margins, other, 0.0)
+        }
+        val clear = floatArrayOf(4f, 1f, 0f)
+        check(clear, clear, "汉")
+        check(floatArrayOf(4f, 1f, 5f), clear, null)
+        check(floatArrayOf(4f, 1f, 3f), floatArrayOf(4f, 1f, 3f), null)
+        check(floatArrayOf(4f, 1f, Float.NaN), clear, null)
+    }
+
     @Test fun reorderIsStableAndCannotIntroduceGlyphs() {
         fun entry(s: String) = HandwritingFusion.Fused(s, 0f, 0f, 0f, 0f)
         val base = listOf(entry("雨"), entry("遇"), entry("语"))

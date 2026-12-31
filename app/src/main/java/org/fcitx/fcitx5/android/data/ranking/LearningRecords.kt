@@ -98,20 +98,27 @@ object LearningRecords {
     }
 
     /** One alias per word whose code appears in both pools; codes are deduplicated and sorted. */
-    fun aliases(entries: List<UserCandidateRanker.Entry>): List<Alias> {
-        val grouped = LinkedHashMap<String, MutableList<UserCandidateRanker.Entry>>()
-        for (entry in entries) {
-            if (entry.count <= 0.0 || !entry.count.isFinite()) continue
-            grouped.getOrPut(entry.word) { ArrayList(2) }.add(entry)
+    fun aliases(entries: List<UserCandidateRanker.Entry>): List<Alias> =
+        buildList { forEachAlias(entries, ::add) }
+
+    /** Sort references once. No per-word buckets for the many words without a second layout. */
+    private fun forEachAlias(entries: List<UserCandidateRanker.Entry>, emit: (Alias) -> Unit) {
+        val ordered = entries.sortedBy { it.word }
+        var start = 0
+        while (start < ordered.size) {
+            val word = ordered[start].word
+            var end = start + 1
+            while (end < ordered.size && ordered[end].word == word) end++
+            if (end > start + 1) {
+                val rows = ordered.subList(start, end).filter { it.count > 0 && it.count.isFinite() }
+                val alphabet = rows.filter { layoutOf(it.code) == Layout.ALPHABET }.map { it.code }.distinct().sorted()
+                val nineKey = rows.filter { layoutOf(it.code) == Layout.NINE_KEY }.map { it.code }.distinct().sorted()
+                if (alphabet.isNotEmpty() && nineKey.isNotEmpty()) {
+                    emit(Alias(word, alphabet, nineKey, rows.sumOf { it.count }))
+                }
+            }
+            start = end
         }
-        val result = ArrayList<Alias>()
-        for ((word, rows) in grouped) {
-            val alphabet = rows.filter { layoutOf(it.code) == Layout.ALPHABET }.map { it.code }.distinct().sorted()
-            val nineKey = rows.filter { layoutOf(it.code) == Layout.NINE_KEY }.map { it.code }.distinct().sorted()
-            if (alphabet.isEmpty() || nineKey.isEmpty()) continue
-            result += Alias(word, alphabet, nineKey, rows.sumOf { it.count })
-        }
-        return result.sortedBy { it.word }
     }
 
     /**
@@ -145,21 +152,23 @@ object LearningRecords {
     }
 
     /** Human-readable CSV included in every new export: code,word,count,lastUsed. */
-    fun summaryCsv(entries: List<UserCandidateRanker.Entry>): ByteArray {
-        val text = buildString {
-            appendLine("code,word,count,lastUsedMs")
-            for (entry in mergeSummed(emptyList(), entries)) {
-                append(csvCell(entry.code)).append(',')
-                append(csvCell(entry.word)).append(',')
-                append(entry.count).append(',')
-                append(entry.lastUsedMs).append('\n')
-            }
+    fun summaryCsv(entries: List<UserCandidateRanker.Entry>): ByteArray =
+        buildString { writeSummary(mergeSummed(emptyList(), entries), this) }.toByteArray(Charsets.UTF_8)
+
+    internal fun writeSummary(ordered: List<UserCandidateRanker.Entry>, output: Appendable) = with(output) {
+        appendLine("code,word,count,lastUsedMs")
+        for (entry in ordered) {
+            append(csvCell(entry.code)).append(',')
+            append(csvCell(entry.word)).append(',')
+            append(entry.count.toString()).append(',')
+            append(entry.lastUsedMs.toString()).append('\n')
         }
-        return text.toByteArray(Charsets.UTF_8)
     }
 
-    fun metaJson(entries: List<UserCandidateRanker.Entry>, now: Long, factor: Double): ByteArray {
-        val stats = stats(entries)
+    fun metaJson(entries: List<UserCandidateRanker.Entry>, now: Long, factor: Double): ByteArray =
+        metaJson(stats(entries), now, factor)
+
+    internal fun metaJson(stats: Stats, now: Long, factor: Double): ByteArray {
         return json.encodeToString(
             Meta.serializer(),
             Meta(
@@ -176,17 +185,20 @@ object LearningRecords {
     fun parseMeta(text: String): Meta? = runCatching { json.decodeFromString(Meta.serializer(), text) }.getOrNull()
 
     /** Alias TSV is an import artifact, not part of the live `usage.tsv` schema. */
-    fun aliasTsv(entries: List<UserCandidateRanker.Entry>): ByteArray {
-        val text = buildString {
-            appendLine("word\talphabetCodes\tnineKeyCodes\tcount")
-            for (alias in aliases(entries)) {
-                append(tsvCell(alias.word)).append('\t')
-                append(alias.alphabetCodes.joinToString(",")).append('\t')
-                append(alias.nineKeyCodes.joinToString(",")).append('\t')
-                append(alias.count).append('\n')
-            }
+    fun aliasTsv(entries: List<UserCandidateRanker.Entry>): ByteArray =
+        buildString { writeAliases(entries, this) }.toByteArray(Charsets.UTF_8)
+
+    internal fun writeAliases(entries: List<UserCandidateRanker.Entry>, output: Appendable): Int = with(output) {
+        var shared = 0
+        appendLine("word\talphabetCodes\tnineKeyCodes\tcount")
+        forEachAlias(entries) { alias ->
+            append(tsvCell(alias.word)).append('\t')
+            append(alias.alphabetCodes.joinToString(",")).append('\t')
+            append(alias.nineKeyCodes.joinToString(",")).append('\t')
+            append(alias.count.toString()).append('\n')
+            shared++
         }
-        return text.toByteArray(Charsets.UTF_8)
+        shared
     }
 
     fun parseAliases(text: String): List<Alias> {
@@ -268,7 +280,9 @@ object LearningRecords {
         runCatching {
             val context = appContext
             val ranker = UserCandidateRanker.get(context)
-            val rows = ranker.entries()
+            val snapshot = ranker.backupSnapshot()
+            val rows = snapshot.entries
+            require(rows.size <= UserCandidateRanker.MAX_IMPORT_ROWS)
             val stats = stats(rows)
             val meta = Meta(
                 exportedAt = System.currentTimeMillis(),
@@ -285,7 +299,9 @@ object LearningRecords {
                     zip.write(metaText.toByteArray(StandardCharsets.UTF_8))
                     zip.closeEntry()
                     zip.putNextEntry(ZipEntry("usage.tsv"))
-                    zip.write(ranker.exportTsv().toByteArray(StandardCharsets.UTF_8))
+                    RankingBackupIO.write(zip, UserCandidateRanker.MAX_IMPORT_BYTES) { writer ->
+                        snapshot.choices.forEach { RankingBackupIO.validate(it); it.usage(writer) }
+                    }
                     zip.closeEntry()
                     val aliases = LearningAliasStore.file(context).takeIf { it.isFile }
                         ?.readBytes() ?: ByteArray(0)
@@ -306,23 +322,26 @@ object LearningRecords {
     suspend fun restoreFrom(uri: Uri, merge: Boolean = true): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val context = appContext
-            var usage: String? = null
+            var usage: List<UserCandidateRanker.Entry>? = null
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 ZipInputStream(BufferedInputStream(stream)).use { zip ->
                     var entry = zip.nextEntry
                     while (entry != null) {
                         if (entry.name == "usage.tsv") {
-                            usage = zip.readBytes().toString(StandardCharsets.UTF_8)
+                            require(usage == null) { "duplicate usage.tsv" }
+                            usage = RankingBackupIO.read(zip) { UserCandidateRanker.parseBackup(it) }
+                                ?: error("invalid usage.tsv")
                         }
                         zip.closeEntry()
                         entry = zip.nextEntry
                     }
                 }
             } ?: error("cannot open input stream")
-            val tsv = usage ?: error("missing usage.tsv")
-            val rows = UserCandidateRanker.parseBackup(tsv) ?: error("invalid usage.tsv")
+            val rows = usage ?: error("missing usage.tsv")
             val ranker = UserCandidateRanker.get(context)
-            if (merge) ranker.merge(rows) else ranker.replaceAll(rows)
+            val changed = if (merge) ranker.merge(rows) else ranker.replaceAll(rows)
+            ranker.flushChecked()
+            changed
         }
     }
 }

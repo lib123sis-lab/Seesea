@@ -12,7 +12,10 @@ internal fun canonicalPinyin(code: String): String {
 
 /** Full, initial and mixed pinyin lookup. No per-key dictionary IO. */
 internal class MixedReadingIndex(rows: Sequence<String>) {
-    private class Phrase(val word: String, val parts: List<String>) {
+    private class Phrase(
+        val word: String, val parts: List<String>, val early: Boolean, val curated: Boolean,
+        val pairScore: Int, val jointDaily: Boolean, val common: Boolean,
+    ) {
         val full = parts.joinToString("")
 
         fun matches(code: String, digraphs: Boolean, part: Int = 0, at: Int = 0): Boolean {
@@ -29,10 +32,25 @@ internal class MixedReadingIndex(rows: Sequence<String>) {
 
     private val buckets = rows.mapNotNull { row ->
         val cols = row.split('\t', limit = 3)
-        if (cols.size < 2 || cols[0].length !in 2..8 || cols[0].any { it !in '一'..'鿿' }) return@mapNotNull null
+        // Match the shared lexicon's full-word limit. The old eight-character
+        // cutoff discarded long titles and names even with every syllable typed.
+        if (cols.size < 2 || cols[0].length !in 2..SeeseaLexicon.MAX_PHRASE_LENGTH || cols[0].any { it !in '一'..'鿿' }) return@mapNotNull null
         val parts = cols[1].split('\'')
         if (parts.size != cols[0].length || parts.any { s -> s.isEmpty() || s.any { it !in 'a'..'z' } }) null
-        else Phrase(cols[0], parts)
+        else {
+            val metadata = cols.getOrNull(2).orEmpty().substringAfter('\t', "")
+            val source = metadata.substringBefore('\t')
+            val curated = source == "daily-vocabulary" || source == "verified-vocabulary"
+            // Extra sources may attest a complete pair, never its initials or a mixed reading.
+            val tags = if (cols[0].length == 2 && !curated) source.split(',') else emptyList()
+            val ordinary = curated || "common-readings" in tags
+            val jointDaily = !ordinary && "daily-vocabulary" in tags
+            val score = if (cols[0].length == 2 && (ordinary || jointDaily))
+                metadata.substringAfterLast('\t').toIntOrNull() ?: 0 else 0
+            val short = source == "verified-vocabulary" && score >= 100
+            Phrase(cols[0], parts, short || (cols[0].length >= 3 && cols[1].length - parts.size + 1 >= 6),
+                curated, score, jointDaily, source == "common-readings")
+        }
     }.distinctBy { it.word to it.parts }.groupBy { it.full.first() }
 
     private val syllables = buckets.values.asSequence().flatten().flatMap { it.parts }.toHashSet()
@@ -53,17 +71,99 @@ internal class MixedReadingIndex(rows: Sequence<String>) {
 
     data class Hit(val word: String, val typo: Boolean)
 
-    // Only use already indexed, unambiguous full readings during an engine backlog.
-    // A short syllable, a mixed code or a competing full reading needs the normal ranker.
-    fun provisional(key: String): String? {
-        if (key.length !in 6..40 || key.any { it !in 'a'..'z' }) return null
+    // Use the same onset bucket for canonical ü, full codes, four-or-more initials,
+    // and one initial followed by whole syllables. A tie waits for normal ranking.
+    fun provisional(code: String): String? {
+        if (code.length !in 4..40 || code.any { it !in 'a'..'z' }) return null
+        val key = canonicalPinyin(code)
+        if (key in syllables || key.length == 4 && key.any { it in "aeiouv" }) return null
+        val phrases = onset[pair(key[0], key[1])] ?: return null
         var result: String? = null
-        for (phrase in onset[pair(key[0], key[1])] ?: return null) {
+        for (phrase in phrases) {
             if (phrase.full != key) continue
-            if (phrase.word.length < 3 || result != null && result != phrase.word) return null
+            if (!phrase.early || result != null && result != phrase.word) return null
+            result = phrase.word
+        }
+        if (result != null) return result
+        val initials = key.none { it in "aeiouv" }
+        if (!initials && key.length < 6) return null
+        for (phrase in phrases) {
+            if (key.length >= phrase.full.length || !phrase.matches(key, false)) continue
+            if (!phrase.early || !phrase.curated || result != null && result != phrase.word) return null
+            val rest = phrase.full.length - phrase.parts.first().length
+            if (initials) {
+                if (key.length != phrase.parts.size) return null
+            } else if (key.length != rest + 1 ||
+                !key.regionMatches(1, phrase.full, phrase.parts.first().length, rest)) return null
             result = phrase.word
         }
         return result
+    }
+
+    // Keep the unique-reading rule intact. For a contested spelling, only a
+    // complete scored pair or independently attested initials can own a tap.
+    fun preview(code: String, abbreviations: List<String> = emptyList()): List<String> {
+        provisional(code)?.let { word ->
+            if (abbreviations.all { it == word }) return listOf(word)
+        }
+        if (code.length !in 4..12 || code.any { it !in 'a'..'z' }) return emptyList()
+        val key = canonicalPinyin(code)
+        if (key in syllables) return emptyList()
+        val phrases = onset[pair(key[0], key[1])] ?: return emptyList()
+        if (abbreviations.size > 1) {
+            if (abbreviations.size > 3 || key.length !in 4..6 || key.any { it in "aeiouv" })
+                return emptyList()
+            return abbreviations.takeIf { words ->
+                words.all { word ->
+                    phrases.any { phrase ->
+                        phrase.curated && phrase.early && phrase.word == word && phrase.parts.size == key.length &&
+                            key.indices.all { i -> phrase.parts[i][0] == key[i] }
+                    }
+                }
+            }.orEmpty()
+        }
+        if (key.length < 5) return emptyList()
+        // The abbreviation table also stores full spellings. An identical alias is
+        // harmless only when the exact reading has no competing word or segmentation.
+        if (abbreviations.size == 1) {
+            val only = phrases.singleOrNull { it.full == key } ?: return emptyList()
+            return abbreviations.takeIf { only.pairScore >= 100 && it[0] == only.word }.orEmpty()
+        }
+        val pairs = phrases.filter { phrase ->
+            phrase.full == key && phrase.pairScore >= 100 &&
+                // A secondary source cannot displace an established full-reading leader.
+                (!phrase.jointDaily || phrases.none { it !== phrase && it.full == key })
+        }.sortedByDescending { it.pairScore }
+        if (pairs.size > 1 && pairs[0].pairScore == pairs[1].pairScore) return emptyList()
+        return pairs.take(3).map { it.word }
+    }
+
+    /** A second source may fill a blank preview, never disambiguate a contested reading. */
+    fun supportedPreview(
+        code: String, spelled: (String) -> List<String>, frequency: (String) -> Int,
+    ): List<String> {
+        if (code.length !in 4..10 || code.any { it !in 'a'..'z' } || code in syllables) return emptyList()
+        val bucket = onset[pair(code[0], code[1])].orEmpty()
+        if (code.length <= 6 && code.none { it in "aeiouv" }) {
+            val only = bucket.singleOrNull { it.matches(code, false) } ?: return emptyList()
+            if (!only.common || !only.early || only.parts.size != code.length ||
+                code.indices.any { only.parts[it][0] != code[it] }) return emptyList()
+            return if (spelled(only.full).singleOrNull() == only.word) listOf(only.word) else emptyList()
+        }
+        if (code.length < 6 || 'v' in code || bucket.any { it.matches(code, true) }) return emptyList()
+        // A full pair must have just one syllable boundary. Never pick a segmentation by frequency.
+        (1 until code.length).singleOrNull { code.take(it) in syllables && code.drop(it) in syllables }
+            ?: return emptyList()
+        val words = spelled(code)
+        // The caller requests one extra entry to detect a truncated bucket. SLX1 supplies
+        // exact letters in dictionary order. Do not sort, and check the entire bounded tail.
+        if (words.size !in 3..12 || words.any { w -> w.length != 2 || w.any { it !in '一'..'鿿' } }) return emptyList()
+        val first = frequency(words[0])
+        val second = frequency(words[1])
+        val third = frequency(words[2])
+        if (first < 1000 || first * 2L < second * 3L || second <= third || third < 100 ||
+            (3 until words.size).any { frequency(words[it]) >= third }) return emptyList()
+        return words.take(3)
     }
 
     fun exact(key: String): String? {
@@ -80,7 +180,10 @@ internal class MixedReadingIndex(rows: Sequence<String>) {
         val prefix = onset[pair(code[0], code[1])].orEmpty()
         val hits = ArrayList<Hit>(3)
         fun add(phrase: Phrase, typo: Boolean = false) {
-            if (hits.size < 3 && hits.none { it.word == phrase.word }) hits.add(Hit(phrase.word, typo))
+            // A fully spelled name can have several equally valid transliterations.
+            // Give those exact readings room without expanding noisy typo suggestions.
+            if (hits.size >= 3 && (phrase.full != code || hits.size >= 8)) return
+            if (hits.none { it.word == phrase.word }) hits.add(Hit(phrase.word, typo))
         }
         for (phrase in prefix) {
             if (code == phrase.full) add(phrase)

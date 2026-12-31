@@ -14,8 +14,20 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.widget.TextView
+import org.fcitx.fcitx5.android.input.keyboard.KeyCustomizer
 import kotlin.math.abs
 import kotlin.math.ceil
+
+internal fun shortCandidate(value: String) =
+    value.length in 1..8 && value.codePointCount(0, value.length) <= 4
+
+internal fun candidateGlyphIfHidden(value: String, start: Int, removed: Int): String? {
+    if (start != 0 || removed <= 0 || value.isEmpty()) return null
+    return KeyCustomizer.firstVisibleCluster(value.trimStart()).takeIf { it.isNotEmpty() }
+}
+
+internal fun candidateLineScale(lines: Int, lineHeight: Int, room: Int): Float =
+    if (lines == 1 && room > 0 && lineHeight > room) room.toFloat() / lineHeight else 1f
 
 /** Fit the actual label inside its row, even for fonts with extreme vertical metrics. */
 @SuppressLint("AppCompatCustomView")
@@ -32,6 +44,8 @@ internal class CandidateLabel(context: Context) : TextView(context) {
     private var noteHeight = 0
     private var noteStart = 0
     private var noteEnd = Int.MAX_VALUE
+    private var compactValue: String? = null
+    private var compactGlyph: String? = null
 
     init { includeFontPadding = false }
 
@@ -90,7 +104,7 @@ internal class CandidateLabel(context: Context) : TextView(context) {
     private fun measureLabel(widthSpec: Int, heightSpec: Int, value: String) {
         val available = MeasureSpec.getSize(widthSpec) - compoundPaddingLeft - compoundPaddingRight
         val natural = if (available > 0 && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED &&
-            value.length in 1..4 && value.all { it in '㐀'..'鿿' })
+            shortCandidate(value))
             paint.measureText(value) / textScaleX.coerceAtLeast(.01f) else 0f
         val fit = if (natural > available && available > 1) ((available - 1) / natural).coerceIn(.5f, 1f) else 1f
         if (textScaleX != fit) textScaleX = fit
@@ -157,9 +171,58 @@ internal class CandidateLabel(context: Context) : TextView(context) {
             }
         }
         val line = layout
+        // A very narrow cell can fit the ellipsis but none of the word.
+        // Keep the underlying text, accessibility and tap identity intact.
+        if (line != null && line.lineCount == 1 && line.getEllipsisCount(0) > 0 &&
+            line.getEllipsisStart(0) == 0 && text.isNotEmpty()) {
+            val value = text.toString()
+            if (compactValue != value) {
+                compactValue = value
+                compactGlyph = candidateGlyphIfHidden(value, line.getEllipsisStart(0), line.getEllipsisCount(0))
+            }
+            val glyph = compactGlyph.orEmpty()
+            val available = width - compoundPaddingLeft - compoundPaddingRight
+            val room = height - compoundPaddingTop - compoundPaddingBottom
+            val natural = paint.measureText(glyph)
+            if (natural > 0f && available > 0 && room > 0) {
+                val scale = minOf(1f, available / natural, room / (paint.descent() - paint.ascent()))
+                val save = canvas.save()
+                val oldColor = paint.color
+                paint.color = currentTextColor
+                canvas.translate(compoundPaddingLeft + available * .5f, compoundPaddingTop + room * .5f)
+                canvas.scale(scale, scale)
+                canvas.drawText(glyph, -.5f * natural, -.5f * (paint.ascent() + paint.descent()), paint)
+                canvas.restoreToCount(save)
+                paint.color = oldColor
+                return
+            }
+        }
         val ink = notePaint
         if (ink == null || notes.isEmpty() || line == null || line.lineCount != 1 ||
             noteHeight == 0 || text.toString() != lastValue) {
+            // A fixed-height TextView clips the baseline of a tall single line.
+            // Draw its original shaped layout inside the row, preserving spans and
+            // ellipsis. Scaling super.onDraw would also shrink its internal clip.
+            if (line != null && text.isNotEmpty()) {
+                val room = height - compoundPaddingTop - compoundPaddingBottom
+                val scale = candidateLineScale(line.lineCount, line.height, room)
+                val available = width - compoundPaddingLeft - compoundPaddingRight
+                if (scale < 1f && line.width in 1..available) {
+                    val checkpoint = canvas.save()
+                    val oldColor = line.paint.color
+                    try {
+                        line.paint.color = currentTextColor
+                        canvas.translate(compoundPaddingLeft + available * .5f, compoundPaddingTop.toFloat())
+                        canvas.scale(scale, scale)
+                        canvas.translate(-line.width * .5f, 0f)
+                        line.draw(canvas)
+                    } finally {
+                        line.paint.color = oldColor
+                        canvas.restoreToCount(checkpoint)
+                    }
+                    return
+                }
+            }
             super.onDraw(canvas)
             return
         }

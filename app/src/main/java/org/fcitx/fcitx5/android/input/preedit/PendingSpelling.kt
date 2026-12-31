@@ -11,6 +11,18 @@ internal object PendingSpelling {
         else -> false
     }
 
+    // Completing sendLetters releases the queue before the UI consumes its
+    // last panel. A status replay during that interval is not an acknowledgement.
+    fun awaitingPanel(
+        engine: String, fullPinyin: Boolean, typed: String, raw: String,
+        cursor: Int, erasedFrom: String, live: Boolean
+    ): Boolean {
+        if (!live || !fullPinyin || (engine.isNotEmpty() && engine != "pinyin") ||
+            typed.isEmpty() || erasedFrom.isNotEmpty()) return false
+        val prefix = if (raw.isEmpty()) "" else seed(raw, cursor) ?: return false
+        return behind(typed, prefix)
+    }
+
     // While the engine catches up with a burst, it can still echo characters
     // erased by a virtual backspace. Never defer an unrelated composition.
     fun behind(typed: String, native: String, erasedFrom: String = ""): Boolean =

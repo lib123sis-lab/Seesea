@@ -9,6 +9,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NineKeyFullTest {
+    @Test fun exactSyllablesAreFilteredBeforeApplyingTheWordLimit() {
+        val table = NineKeyFull.parse(sequenceOf(
+            "326426=反感|fan'gan",
+            "326426=方案|fang'an",
+        ))
+        assertEquals(listOf("方案"), table.spelledWords("fangan", 1, "fang'an"))
+        assertEquals(listOf("反感"), table.spelledWords("fangan", 1))
+    }
+
     @Test fun compactPackedIndexRemainsImmediatelyReadableAcrossRepeatedTrims() {
         val table = NineKeyFull.fromPacked(java.io.File("src/main/assets/lexicon/full.slx")
             .inputStream().use { PackedReadings.read(it) }, emptyMap())

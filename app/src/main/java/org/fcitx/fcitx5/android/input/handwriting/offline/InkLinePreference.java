@@ -10,6 +10,49 @@ import java.util.function.ToDoubleBiFunction;
 final class InkLinePreference {
     private InkLinePreference() {}
 
+    // Independent glyph confirmation, segmentation and whole-line OCR can disagree.
+    // Revisit the front only when the current line has a completely unsupported
+    // boundary. The winner must improve dictionary coverage without any weak links.
+    static List<String> review(List<String> lines, String raster,
+                               ToDoubleBiFunction<String, String> support, Predicate<String> known) {
+        if (lines.isEmpty() || support == null) return lines;
+        int[] head = lines.get(0).codePoints().toArray();
+        if (head.length < 3 || head.length > InkLineSegments.SHORT_LIMIT) return lines;
+        int missing = 0, words = 0;
+        for (int i = 0; i + 1 < head.length; i++) {
+            double edge = link(head, i, support);
+            if (!Double.isFinite(edge) || edge < 0 || edge > 0 && edge < 1) return lines;
+            if (edge == 0) missing++;
+            if (known.test(new String(head, i, 2))) words++;
+        }
+        if (missing == 0 || known.test(lines.get(0))) return lines;
+        String winner = null;
+        for (int i = 0; i < Math.min(4, lines.size()); i++) {
+            String proposal = i == 0 ? raster : lines.get(i);
+            if (proposal == null || proposal.equals(winner) || proposal.equals(lines.get(0))) continue;
+            int[] next = proposal.codePoints().toArray();
+            if (next.length < head.length || next.length > head.length + 1 ||
+                    next.length > InkLineSegments.SHORT_LIMIT) continue;
+            int pairs = 0;
+            for (int j = 0; j + 1 < next.length; j++) {
+                double edge = link(next, j, support);
+                if (!Double.isFinite(edge) || edge < 1) {
+                    pairs = 0;
+                    break;
+                }
+                if (known.test(new String(next, j, 2))) pairs++;
+            }
+            if (pairs < 2 || pairs <= words) continue;
+            if (winner != null) return lines;
+            winner = proposal;
+        }
+        if (winner == null) return lines;
+        List<String> result = new ArrayList<>(lines);
+        result.remove(winner);
+        result.add(0, winner);
+        return result;
+    }
+
     // Only rearrange the front, so a later whole-line or late-stroke insertion
     // cannot push an old top-five result out of view.
     static List<String> order(List<String> lines, List<List<String>> groups, double[][] costs,

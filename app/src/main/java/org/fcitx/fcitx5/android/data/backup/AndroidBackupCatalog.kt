@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.backup
 
-import org.fcitx.fcitx5.android.data.ranking.RankingFeedback
-
 import android.content.Context
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.FcitxApplication
@@ -37,7 +35,6 @@ object AndroidBackupCatalog {
         checkCancelled()
         val learning = org.fcitx.fcitx5.android.data.learning.AndroidLearningEvidenceStorage.exportSnapshot()
         val ranker = org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker.get(context)
-        val snapshot by lazy { ranker.backupSnapshot() }
         val learningFactor = org.fcitx.fcitx5.android.data.ranking.LearningRecords.calibrationFactorFor(
             File(context.filesDir, "user-ranking/selection.log"))
         checkCancelled()
@@ -52,20 +49,7 @@ object AndroidBackupCatalog {
                     val descriptor = context.assets.open("descriptor.json").use { it.readBytes() }
                     BackupResourceInventory.encode(external, descriptor, definitions)
                 }, checkCancelled, pinnedClipboard = { pins }, pinnedImages = { images }, learningState = { learning },
-                userRanking = { snapshot.usage.toByteArray(Charsets.UTF_8) },
-                learningExtras = {
-                    val learningEntries = snapshot.entries
-                    mapOf(
-                        RankingFeedback.SELECTIONS to snapshot.selections.toByteArray(),
-                        RankingFeedback.SKIPS to snapshot.skips.toByteArray(),
-                        "learning-meta.json" to org.fcitx.fcitx5.android.data.ranking.LearningRecords.metaJson(
-                            learningEntries, System.currentTimeMillis(), learningFactor),
-                        "learning-summary.csv" to org.fcitx.fcitx5.android.data.ranking.LearningRecords.summaryCsv(
-                            learningEntries),
-                        "learning-aliases.tsv" to org.fcitx.fcitx5.android.data.ranking.LearningRecords.aliasTsv(
-                            learningEntries)
-                    )
-                },
+                ranking = ranker, learningFactor = learningFactor,
                 inputTelemetry = { org.fcitx.fcitx5.android.data.telemetry.InputTelemetry.exportSnapshot(context) },
                 appState = { appState(context, definitions) },
                 includeLegacyThemes = true,

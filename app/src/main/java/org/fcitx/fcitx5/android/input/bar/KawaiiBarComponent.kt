@@ -859,6 +859,7 @@ class KawaiiBarComponent internal constructor(
      * [CandidateStripPolicy.showStrip] 会直接把整条 strip 收掉，后缀根本没机会渲染。
      */
     private fun hasLocalCandidates(): Boolean =
+        horizontalCandidate.hasPendingWord() ||
         NineKeyLocalCandidates.texts().isNotEmpty() ||
             NineKeyLocalCandidates.preedit() != null ||
             NineKeyLocalCandidates.placeholder() != null ||
@@ -960,7 +961,7 @@ class KawaiiBarComponent internal constructor(
             "link" -> buttons.linkButton.performClick()
             "voice" -> buttons.voiceButton.performClick()
             "more" -> buttons.moreButton.performClick()
-            "ink-mode" -> if (modes.handwritingAdded()) buttons.inkModeButton.performClick()
+            "ink-mode" -> buttons.inkModeButton.performClick()
             ToolbarLayout.NIGHT_ID -> {
                 ToolbarActions.toggleAppearance()
                 // Following the system can keep the same palette while changing the mode.

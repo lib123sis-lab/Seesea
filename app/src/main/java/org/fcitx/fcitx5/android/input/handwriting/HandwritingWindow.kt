@@ -457,7 +457,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                     val supplemented = HandwritingFusion.supplement(fused, extra) { it.text }
                     val extended = HandwritingFusion.withDirections(supplemented, result.directional, images)
                     val ordered = HandwritingFusion.withCommon(extended, result.common)
-                    renderFinal(HandwritingFusion.confirmedOrder(ordered, result.corroboratedGlyph), uncertain)
+                    renderFinal(HandwritingFusion.confirmedOrder(ordered, result.corroboratedGlyph), uncertain, result.narrowPair)
                     if (image != null) {
                         AdaptiveInputPolicy.recordRecognitionCost(image.processingMillis())
                     }
@@ -654,12 +654,12 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         candidateScroll.scrollTo(0, 0)
     }
 
-    private fun renderFinal(ranked: List<HandwritingFusion.Fused>, uncertain: Boolean) {
+    private fun renderFinal(ranked: List<HandwritingFusion.Fused>, uncertain: Boolean, narrowPair: String? = null) {
         // Keep an in-progress tap bound to the word shown when the finger went down.
         if (phaseButtons.any { it.isPressed }) return
         val fused = if (uncertain) ranked else choices.order(service.inputSessionId,
             chinese && PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), ranked) { it.text }
-        val texts = fused.map { it.text }
+        val texts = HandwritingFusion.withNarrowPair(fused.map { it.text }, narrowPair.takeUnless { uncertain })
         companionArt?.showPhase(if (uncertain || texts.isEmpty()) ToolPhase.REVIEW else ToolPhase.READING)
         if (texts.isNotEmpty()) showCandidates(texts, uncertain)
     }

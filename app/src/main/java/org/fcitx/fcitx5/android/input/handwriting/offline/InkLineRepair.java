@@ -36,6 +36,109 @@ final class InkLineRepair {
         return box;
     }
 
+    // A pair of tall glyphs may occupy a single-glyph canvas. Only consider a
+    // unique pen lift with a clear gutter across *all* earlier and later strokes.
+    static int narrowCut(List<float[][]> ink, float width, float height) {
+        int n = ink.size();
+        if (n < 6 || n > 50 || !(height >= 3 && width >= height && width <= 1.25f * height)) return -1;
+        Box[] suffix = new Box[n];
+        for (int i = n - 1; i >= 0; i--) {
+            if (ink.get(i).length == 0) return -1;
+            suffix[i] = bounds(ink.get(i));
+            if (i + 1 < n) suffix[i].include(suffix[i + 1]);
+        }
+        Box left = new Box();
+        int split = -1;
+        for (int i = 1; i <= n - 3; i++) {
+            left.include(bounds(ink.get(i - 1)));
+            Box right = suffix[i];
+            if (i < 3 || !(right.left - left.right >= .2 * height &&
+                    Math.min(left.height(), right.height()) >= .7 * height &&
+                    Math.min(left.width(), right.width()) >= .3 * height)) continue;
+            if (split >= 0) return -1;
+            split = i;
+        }
+        return split;
+    }
+
+    // The predictor requires independent path and raster votes for the same
+    // character. No alternative segmentation or lower-ranked glyph is searched.
+    static String narrowPair(List<float[][]> ink, int cut, Predictor predict,
+                             ToDoubleBiFunction<String, String> support,
+                             Predicate<String> known) throws Exception {
+        if (cut < 3 || cut > ink.size() - 3 || support == null) return null;
+        String left = predict.predict(ink.subList(0, cut));
+        if (left == null) return null;
+        String right = predict.predict(ink.subList(cut, ink.size()));
+        if (right == null) return null;
+        double link = support.applyAsDouble(left, right);
+        if (!Double.isFinite(link) || link < 2) return null;
+        String word = left + right;
+        return known.test(word) ? word : null;
+    }
+
+    static boolean compactPair(List<float[][]> ink, int cut) {
+        if (cut < 3 || cut + 3 > ink.size()) return false;
+        Box left = new Box(), right = new Box();
+        for (int i = 0; i < ink.size(); i++) (i < cut ? left : right).include(bounds(ink.get(i)));
+        float height = Math.max(left.bottom, right.bottom) - Math.min(left.top, right.top);
+        return height > 0 && Math.min(left.width(), right.width()) >= .5 * height &&
+                Math.min(left.height(), right.height()) >= .7 * height && right.left - left.right >= .06 * height;
+    }
+
+    // Two narrow, ambiguous groups can be the two components of one character.
+    // Reconsider one weak boundary only. Keep the previous ordering and require
+    // both a clear visual margin and a dictionary word spanning the joined glyph.
+    static List<String> join(List<float[][]> ink, int[] ends, double[][] costs, String visualHead,
+                             List<String> lines, Choices choices, ToDoubleBiFunction<String, String> support,
+                             Predicate<String> known) throws Exception {
+        if (support == null || ends.length < 4 || ends.length > InkLineSegments.SHORT_LIMIT) return lines;
+        // Independent recognition can reorder an individual fragment. Its
+        // verified label no longer corresponds to the margins used for this
+        // seam. Check the visual path, preserving every verified candidate.
+        int[] head = visualHead.codePoints().toArray();
+        if (head.length != ends.length) return lines;
+        Box[] boxes = new Box[ink.size()];
+        int found = -1;
+        for (int i = 0; i + 1 < ends.length; i++) {
+            if (costs[i] == null || costs[i+1] == null || !(Math.max(costs[i][1], costs[i+1][1]) <= 1))
+                continue;
+            int start = i == 0 ? 0 : ends[i-1], cut = ends[i], end = ends[i+1];
+            if (cut - start < 2 || end - cut < 2 || end - start < 5) continue;
+            if (support.applyAsDouble(new String(head, i, 1), new String(head, i+1, 1)) != 0) continue;
+            for (int j = start; j < end; j++) boxes[j] = bounds(ink.get(j));
+            Box a = span(boxes, start, cut), b = span(boxes, cut, end), merged = span(boxes, start, end);
+            float h = merged.height(), gap = b.left - a.right;
+            if (!(h > 0 && gap >= -.12*h && gap <= .12*h &&
+                    Math.min(a.width(), b.width()) < .55*h && Math.min(a.height(), b.height()) >= .45*h &&
+                    merged.width() > .7*h && merged.width() < 1.45*h)) continue;
+            if (found >= 0) return lines;
+            found = i;
+        }
+        if (found < 0) return lines;
+        double[] margins = new double[3];
+        List<String> joined = choices.predict(ink.subList(found == 0 ? 0 : ends[found-1], ends[found+1]), margins, null);
+        if (joined.isEmpty() || joined.size() > 1 && !(margins[1] >= 2)) return lines;
+        String glyph = joined.get(0);
+        boolean word = false;
+        if (found > 0) {
+            String left = new String(head, found-1, 1);
+            if (!(support.applyAsDouble(left, glyph) >= 1.5)) return lines;
+            word = known.test(left + glyph);
+        }
+        if (found+2 < head.length) {
+            String right = new String(head, found+2, 1);
+            if (!(support.applyAsDouble(glyph, right) >= 1.5)) return lines;
+            word |= known.test(glyph + right);
+        }
+        if (!word) return lines;
+        String line = new String(head, 0, found) + glyph + new String(head, found+2, head.length-found-2);
+        if (lines.contains(line)) return lines;
+        List<String> copy = new ArrayList<>(lines);
+        copy.add(Math.min(3, copy.size()), line);
+        return copy;
+    }
+
     // Reopen one interior gap only when neither neighbour supports the current
     // reading. Two single strokes need a wide gap and a unique connection.
     // Less clear cuts require two whole words in the mapped vocabulary.

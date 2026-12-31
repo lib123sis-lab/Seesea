@@ -7,7 +7,7 @@ package org.fcitx.fcitx5.android.input.candidates.expanded.window
 
 import org.fcitx.fcitx5.android.input.ports.CandidatePort
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
-import org.fcitx.fcitx5.android.input.candidates.horizontal.isCommonIndex
+import org.fcitx.fcitx5.android.input.candidates.horizontal.isExpandedReading
 import org.fcitx.fcitx5.android.data.theme.*
 import org.fcitx.fcitx5.android.core.DebugBus
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -328,6 +328,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         val indices: List<Int>,
         val onClick: (Int, String) -> Unit,
         val onLongClick: (Int, String, CandidateItemUi) -> Unit,
+        val picker: Pair<String, Int>? = null,
     )
 
     private data class PagedGridSpec(
@@ -374,8 +375,8 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
             val code = service.currentPreeditCode.lettersOnly()
             val frame = horizontalCandidate.snapshot()
             if (code.isNotEmpty() && code == segmentEdit.segmentPreedit && frame.preedit.lettersOnly() == code) {
-                frame.items.filter { isCommonIndex(it.index) && it.text !in shownTexts }
-                    .sortedByDescending { it.index }.take(14)
+                frame.items.filter { isExpandedReading(it.index) && it.text !in shownTexts }
+                    .take(14)
             } else emptyList()
         } else emptyList()
         val texts = if (live) supplemental.map { it.text } else pinnedTexts
@@ -441,7 +442,13 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
     private fun installStaticGrid(spec: StaticGridSpec) {
         staticGridSpec = spec
         gridKind = GridKind.Static
-        val (texts, indices) = if (singleCharOnly) {
+        val picker = spec.picker?.takeIf {
+            !singleCharOnly || ExpandedSingleCharFilter.isSingleChar(it.first)
+        }
+        val placed = horizontalCandidate.placeGridPicker(picker)
+        val (texts, indices) = if (placed && picker != null) {
+            listOf(picker.first) to listOf(picker.second)
+        } else if (singleCharOnly) {
             ExpandedSingleCharFilter.apply(spec.texts, spec.indices)
         } else {
             spec.texts to spec.indices
@@ -696,6 +703,9 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                             StaticGridSpec(
                                 texts = surfaceTexts,
                                 indices = surfaceIndices,
+                                picker = if (nineKeyActive && !emailActive)
+                                    ExpandedDedup.emptyGridPicker(gridPairs, shownTexts, currentCode, remaining)
+                                else null,
                                 onClick = { index, text ->
                                     if (currentExact(text)) {
                                         selectionPort.selectionAction(index, text)()
@@ -717,6 +727,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                             )
                         )
                     } else {
+                        horizontalCandidate.restoreGridPicker()
                         // Start with ranked candidates outside the strip, then fill from the engine.
                         // Filter by text because reordered strip positions are not engine offsets.
                         pages.restorePagedSpanLookup()
@@ -786,6 +797,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
      * m05416: re-query the open grid for a new remainder without closing/reopening it.
      */
     private fun reopenWithRemainder(remainder: String?) {
+        horizontalCandidate.restoreGridPicker()
         val snapshot = horizontalCandidate.snapshot()
         if (snapshot.items.isEmpty()) return
         val composing = remainder?.isNotBlank() == true
@@ -810,7 +822,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         val editList = segmentEdit.focusedEdits
         val edit = if (FocusedOptions.isEdit(index)) editList.getOrNull(FocusedOptions.FIRST_ID - index) else null
         val focus = segmentEdit.tappedSegment
-        val wholeCode = isCommonIndex(index)
+        val wholeCode = isExpandedReading(index)
         val originalCode = if (edit != null || wholeCode) service.currentPreeditCode.lettersOnly() else null
         fun staleReading() = wholeCode && (focus != segmentEdit.tappedSegment || originalCode.isNullOrEmpty() ||
             service.currentPreeditCode.lettersOnly() != originalCode ||
@@ -847,6 +859,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
 
     override fun onDetached() {
         attached = false
+        horizontalCandidate.restoreGridPicker()
         segmentEdit.detach()
         CandidatePageState.reset()
         // D4-C: the dropdown is gone, so its item count must not keep feeding the strip.

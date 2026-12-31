@@ -8,7 +8,8 @@ import android.content.res.ColorStateList
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
+import org.fcitx.fcitx5.android.data.InputFeedbacks
+import org.fcitx.fcitx5.android.input.bar.ControlGestures.Companion.onPanelClick
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -43,6 +44,18 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
     override val useTransitions = false
     override val showTitle = false
     private lateinit var header: LinearLayout
+    private var panel: LinearLayout? = null
+    private var bottomInset = 0
+
+    internal fun setSafeBottom(px: Int) {
+        bottomInset = px
+        panel?.let { view ->
+            val bottom = view.paddingTop + px
+            if (view.paddingBottom != bottom) {
+                view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, bottom)
+            }
+        }
+    }
     override fun onCreateBarExtension(): View = header
     private val state = CalculatorState()
     private var active = false
@@ -96,21 +109,22 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
                 view.setTextColor(if (art?.family == 2) android.graphics.Color.rgb(52, 40, 32) else art?.fieldInk ?: palette.altKeyTextColor)
             }
             setPadding(context.dp(8), 0, context.dp(8), 0)
-            setOnClickListener {
-                if (current() && state.error.isEmpty()) state.result?.let { result ->
-                    // Invalidate before commit/return, including reentrant and rapid clicks.
-                    active = false; isEnabled = false
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    mascot.playAction(CharacterActionPolicy.Action.SUCCESS)
-                    service.commitText(result); modes.returnToMode(); modes.restoreCalculatorPreedit()
-                }
+            onPanelClick(InputFeedbacks.SoundEffect.Return, accept = {
+                current() && state.error.isEmpty() && state.result != null
+            }) {
+                val result = state.result ?: return@onPanelClick
+                active = false; isEnabled = false
+                mascot.playAction(CharacterActionPolicy.Action.SUCCESS)
+                service.commitText(result); modes.returnToMode(); modes.restoreCalculatorPreedit()
             }
         }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             theme.bind(this) { view, palette -> view.setBackgroundColor(palette.keyboardColor.panelFill()) }
             // A narrower frame hands the freed space to the keys without moving the artwork band.
-            val padding = context.dp(4); setPadding(padding, padding, padding, padding)
+            val padding = context.dp(4)
+            setPadding(padding, padding, padding, padding + bottomInset)
+            panel = this
         }
         val labels = mutableListOf<Pair<TextView, Float>>(expression to 26f, output to 44f)
         // Taller keys read as rounded rectangles; the old 24dp radius made them look like pills.
@@ -145,13 +159,18 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
             }
             contentDescription = when (key) { "C" -> context.getString(R.string.i18n_m2_calculator_clear); "⌫" -> context.getString(R.string.i18n_m2_calculator_backspace)
                 "÷" -> context.getString(R.string.i18n_m2_calculator_divide); "×" -> context.getString(R.string.i18n_m2_calculator_multiply); "−" -> context.getString(R.string.i18n_m2_calculator_minus); "+" -> context.getString(R.string.i18n_m2_calculator_plus); else -> key }
-            setOnClickListener {
-                if (!current()) {
-                    output.text = context.getString(R.string.i18n_m2_calculator_input_changed); output.isEnabled = false
-                } else {
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    state.press(key); render()
+            val sound = if (key == "⌫" || key == "C") InputFeedbacks.SoundEffect.Delete
+                else InputFeedbacks.SoundEffect.Standard
+            onPanelClick(sound, accept = {
+                val valid = current()
+                if (!valid) {
+                    output.text = context.getString(R.string.i18n_m2_calculator_input_changed)
+                    output.isEnabled = false
                 }
+                valid
+            }) {
+                state.press(key)
+                render()
             }
             labels += this to maximumSp
         }
@@ -180,8 +199,7 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
                         (palette.altKeyTextColor and 0x00ffffff) or 0x24000000), shape, mask)
                 }
                 contentDescription = context.getString(R.string.i18n_m2_calculator_back); isFocusable = true
-                setOnClickListener {
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onPanelClick {
                     active = false; modes.returnToMode()
                 }
             }
@@ -232,7 +250,7 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
             hideWhenOriginal = true
             requiresInputSession = true
             isClickable = true; isFocusable = true
-            setOnClickListener { reactToTap() }
+            onPanelClick { reactToTap() }
             contentDescription = context.getString(R.string.i18n_m2_calculator_mascot_desc)
         }
         display.addView(mascot, LinearLayout.LayoutParams(context.dp(52), -1))

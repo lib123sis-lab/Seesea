@@ -57,6 +57,16 @@ internal class StripCorrections(
             w !in protected && (weak(w) || previous?.invoke(w) == true) }
     }
 
+    private fun matchesInitials(word: String): Boolean {
+        val reading = full?.readyPinyinOf(word) ?: SingleSyllableChars.primarySyllables(word) ?: return false
+        var pos = 0
+        for (i in reading.indices) {
+            if (i > 0 && reading[i - 1] != '\'' && reading[i - 1] != ' ') continue
+            if (reading[i] != code.getOrNull(pos++)) return false
+        }
+        return pos == code.length
+    }
+
     fun apply(
         page: StripEntries, suggestions: List<AdaptiveCorrection.Hit>,
         firstPage: Boolean, matchingInitials: List<String>, trustedHead: String?,
@@ -71,7 +81,18 @@ internal class StripCorrections(
         val head = words.first()
         val ticket = ids.first()
         val known = full?.readyWordLookup()
-        val protected = verified.isNotEmpty() || head in matchingInitials || head == trustedHead ||
+        // A four-key abbreviation can already have several complete native
+        // readings unknown to the smaller correction dictionary. Do not let
+        // a late one-edit suggestion displace those tickets on the first row.
+        val literalInitials = pick.abbreviated && pick.target != code &&
+            code.length in 3..8 && code.none { it in "aeiouv" } &&
+            (0 until minOf(3, words.size)).any { i ->
+                val word = words[i]
+                word.length == code.length && (word in matchingInitials ||
+                    ((ids[i] >= 0 || types[ids[i]] == CandidateChipType.ABBREV ||
+                        ids[i] in nativeAlternativeIndices) && matchesInitials(word)))
+            }
+        val protected = literalInitials || verified.isNotEmpty() || head in matchingInitials || head == trustedHead ||
             protectedChoice(head, ticket) ||
             lookups.words(code).isNotEmpty() ||
             (head.length > 1 && RemainderCandidateFilter.pinyinOf(head) == code &&
@@ -87,6 +108,7 @@ internal class StripCorrections(
         }
         if (protected && !pick.strong && code.length < 4) return@with
         val position = when {
+            literalInitials -> minOf(3, words.size)
             pick.abbreviated && code.length in 4..5 && verified.isEmpty() &&
                 code.none { it in "aeiouv" } && pick.edits == 1 -> 1
             protected -> minOf(3, words.size)
@@ -96,7 +118,7 @@ internal class StripCorrections(
         }
         val items = ArrayList<Pair<String, Int>>(words.size + 2)
         for (i in words.indices) if (ids[i] != PLACEHOLDER_INDEX) items.add(words[i] to ids[i])
-        val count = if (protected && code.length > 4 || pick.strong) 1 else 2
+        val count = if (literalInitials || (protected && code.length > 4) || pick.strong) 1 else 2
         for (slot in 0 until minOf(count, hits.size)) {
             val hit = hits[slot]
             val at = minOf(position + slot, items.size)
@@ -163,6 +185,29 @@ internal class StripCorrections(
             if (spelling.isNullOrEmpty() || code.startsWith(spelling)) return@with
         }
         promote(at, 0)
+        // On a narrow strip only two questions fit. Once the untrusted engine
+        // head has yielded to the literal place, keep its paired repair visible
+        // too. Move the existing ticket, never synthesize a second selection.
+        val repair = backup
+        if (at == 1 && question && literalLocation == literal && repair?.contextBackup == true &&
+            ids.getOrNull(2) == ADAPTIVE_INDEX_BASE && words[2] == repair.word &&
+            !protectedChoice(words[2], ids[2])) {
+            promote(2, 1)
+        }
+    }
+
+    // When two whole questions fill the strip, offer one literal and one repair.
+    // Keep the second literal in the list with its own selection identity.
+    fun pairVisibleQuestions(page: StripEntries, guaranteed: Int) = with(page) {
+        val repair = backup ?: return@with
+        if (guaranteed != 2 || !repair.contextBackup || repair.missingCityOnset ||
+            words.size < 3 || words[1] != literalLocation || ids[1] != QUESTION_INDEX_BASE ||
+            ids[2] != ADAPTIVE_INDEX_BASE || words[2] != repair.word ||
+            favorites.isNotEmpty() || (0..2).any { protectedChoice(words[it], ids[it]) }) return@with
+        val head = words[0]
+        val subject = org.fcitx.fcitx5.android.input.candidates.CommonReadings.questionStart(code)?.second ?: return@with
+        if (head.length == words[1].length && head.startsWith(subject) && head.endsWith("吗") &&
+            head.all { it in '㐀'..'鿿' }) promote(2, 1)
     }
 
     // A complete location reading has its own whole-spelling ticket. Keep the

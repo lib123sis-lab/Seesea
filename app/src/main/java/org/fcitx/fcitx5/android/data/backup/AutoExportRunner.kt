@@ -12,9 +12,6 @@ import java.util.zip.ZipFile
 import kotlinx.coroutines.runBlocking
 import org.fcitx.fcitx5.android.R
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** Stage privately, then publish to the selected tree or Download/Seesea. */
 object AutoExportRunner {
@@ -23,7 +20,7 @@ object AutoExportRunner {
     /** Automatic exports never run more often than this, even when the job is retried. */
     private const val MIN_INTERVAL_MS = 12L * 60L * 60L * 1000L
 
-    /** Automatic exports keep only the newest few archives, newest first. */
+    /** Retention bounds for legacy generations only. */
     private const val MAX_BACKUPS = BackupChain.LIMIT
     private const val MAX_TOTAL_BYTES = 200L * 1024L * 1024L
 
@@ -46,7 +43,7 @@ object AutoExportRunner {
         return digest(Json.encodeToString(stable).toByteArray())
     }
 
-    private fun matchesArchive(context: Context, uri: Uri, length: Long, expected: String): Boolean = runCatching {
+    internal fun matchesArchive(context: Context, uri: Uri, length: Long, expected: String): Boolean = runCatching {
         val hash = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(65536)
         var total = 0L
@@ -87,102 +84,45 @@ object AutoExportRunner {
         if (reference > 0 && now - reference < interval) return
         val tree = AutoExportPrefs.customDirectory(app)
         val privateOnly = tree == null && !AutoExportDownloads.available(app)
-        val location = tree?.toString() ?: if (privateOnly) "private" else "downloads"
+        val local = File(dir, BackupSlot.FILE_NAME)
         val record = app.getSharedPreferences("auto-export-checks", Context.MODE_PRIVATE)
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))
-        val age = now - record.getLong("written", 0L)
-        val chain = runCatching {
-            require(record.getString("location", null) == location && age in 0L until retentionDays * DAY_MS)
-            require(tree == null || AutoExportTree.hasWriteGrant(app, tree))
-            Json.decodeFromString<List<BackupParent>>(record.getString("chain", null).orEmpty()).also { list ->
-                require(list.size in 1..MAX_BACKUPS)
-                for (parent in list) {
-                    parent.validate()
-                    val uri = Uri.parse(requireNotNull(record.getString(parent.sha256, null)))
-                    require(matchesArchive(app, uri, parent.length, parent.sha256))
-                }
-            }
-        }.getOrDefault(emptyList())
-        val base = chain.firstOrNull()?.name?.removePrefix("fcitx5-auto-")?.removeSuffix(".zip")
-        var previous = if (base != null && chain.size < MAX_BACKUPS && stamp > base) runCatching {
-            val manifest = Json.decodeFromString<BackupManifest>(record.getString("manifest", null).orEmpty())
-            BackupSchema.validate(manifest, app.packageName, Long.MAX_VALUE)
-            BackupPrevious(chain.last(), manifest)
-        }.getOrNull() else null
-        fun prepare(prior: BackupPrevious?) = runBlocking {
-            AndroidBackupCatalog.prepare(app, previous = prior)
-        }
-        var prepared = prepare(previous)
-        try {
-            val id = runCatching { contentId(prepared.manifest, prepared.archive) }.getOrNull()
-            if (chain.isNotEmpty() && id != null && record.getString("id", null) == id) {
+        val location = tree?.toString() ?: if (privateOnly) "private" else "downloads"
+        runBlocking { AndroidBackupCatalog.prepare(app) }.use { prepared ->
+            val archive = prepared.archive
+            val id = runCatching { contentId(prepared.manifest, archive) }.getOrNull()
+            val lastUri = record.getString("lastUri", null)?.let(Uri::parse)
+            if (id != null && record.getString("completeId", null) == id &&
+                record.getString("completeLocation", null) == location && lastUri != null &&
+                matchesArchive(app, lastUri, record.getLong("lastLength", 0), record.getString("lastHash", null).orEmpty())) {
                 AutoExportPrefs.setLastWriteError(app, null)
                 AutoExportPrefs.setLastRun(app, now)
                 return
             }
-            if (previous != null && chain.sumOf { it.length } + prepared.archive.length() > MAX_TOTAL_BYTES) {
-                prepared.close()
-                previous = null
-                prepared = prepare(null)
-            }
-            val suffix = if (previous == null) "" else "-d${chain.size}-$base"
-            val archive = File(dir, "fcitx5-auto-$stamp$suffix.zip")
-            check(!archive.exists()) { "同名备份已存在，请稍后再试" }
-            val staged = File.createTempFile("export-", ".tmp", dir)
-            try {
-                prepared.archive.copyTo(staged, overwrite = true)
-                check(staged.renameTo(archive))
-            } finally {
-                staged.delete()
-            }
-            var destination: Uri? = if (privateOnly) Uri.fromFile(archive) else null
-            val (bytes, hash) = BackupArchive.hash(prepared.archive, prepared.archive.length())
-            fun verify(uri: Uri) {
-                check(matchesArchive(app, uri, bytes, hash))
-                destination = uri
-            }
-            val copied = runCatching {
-                when {
-                    tree != null -> AutoExportTree.write(app, tree, archive, retentionDays, MAX_BACKUPS, MAX_TOTAL_BYTES) { verify(it) }
-                    privateOnly -> false
-                    else -> AutoExportDownloads.write(app, archive) { verify(it) }
-                }
+            val copied = !privateOnly && runCatching {
+                BackupPublication.publish(app, archive, automatic = true)
             }.getOrDefault(false)
-            if (copied || privateOnly) {
-                val next = if (previous == null) emptyList() else chain
-                val editor = record.edit()
-                if (previous == null) editor.clear()
-                val item = BackupParent(archive.name, hash, bytes)
-                editor.putString(hash, requireNotNull(destination).toString())
-                    .putString("chain", Json.encodeToString(next + item))
-                    .putString("manifest", Json.encodeToString(prepared.manifest))
-                    .putString("location", location)
-                    .putString("id", runCatching { contentId(prepared.manifest, prepared.archive) }.getOrNull())
-                    .putLong("written", if (previous == null) now else now - age).apply()
-            } else if (previous != null) {
-                // A private fallback must remain portable without access to the failed provider.
-                archive.delete()
-                prepared.close()
-                prepared = prepare(null)
-                val full = File(dir, "fcitx5-auto-$stamp.zip")
-                val temp = File.createTempFile("export-", ".tmp", dir)
+            if (!copied) {
+                // The fallback must also be independently restorable. Never overwrite
+                // a good copy before the replacement has been written and checked.
+                val staged = File.createTempFile("export-", ".tmp", dir)
                 try {
-                    prepared.archive.copyTo(temp, overwrite = true)
-                    check(!full.exists() && temp.renameTo(full))
+                    archive.copyTo(staged, overwrite = true)
+                    BackupSlot.verify(archive) { staged.inputStream() }
+                    android.system.Os.rename(staged.absolutePath, local.absolutePath)
                 } finally {
-                    temp.delete()
+                    staged.delete()
                 }
             }
-            if (copied) {
-                archive.delete()
-                if (tree == null) pruneDownloads(app, retentionDays)
+            if (copied || privateOnly) {
+                val uri = if (privateOnly) Uri.fromFile(local) else BackupPublication.lastUri(app, tree)
+                val (size, sha) = BackupArchive.hash(archive, archive.length())
+                record.edit().putString("completeId", id).putString("completeLocation", location)
+                    .putString("lastUri", uri?.toString()).putLong("lastLength", size).putString("lastHash", sha).apply()
             }
             AutoExportPrefs.setLastWriteError(app, if (copied || privateOnly) null else
                 app.getString(R.string.i18n_settings_auto_export_location_write_failed) + " · backups/auto")
             AutoExportPrefs.setLastRun(app, System.currentTimeMillis())
             prune(dir, retentionDays)
-        } finally {
-            runCatching { prepared.close() }
         }
     }
 

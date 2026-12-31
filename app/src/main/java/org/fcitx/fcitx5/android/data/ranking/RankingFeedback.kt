@@ -15,19 +15,33 @@ internal class RankingFeedback private constructor(
         const val SELECTIONS = "selections.tsv"
         const val SKIPS = "skips.tsv"
 
-        fun parse(entries: List<UserCandidateRanker.Entry>, taps: String, passes: String): RankingFeedback {
-            val usage = entries.associate { Key(it.code, it.word) to it.lastUsedMs }
+        fun parse(entries: List<UserCandidateRanker.Entry>, taps: String, passes: String) =
+            parse(entries, taps.lineSequence(), passes.lineSequence())
+
+        fun parse(entries: List<UserCandidateRanker.Entry>, taps: Sequence<String>, passes: Sequence<String>): RankingFeedback {
             val selections = mutableMapOf<Key, Selection>()
             val skips = mutableMapOf<Key, SkipRow>()
-            for (line in taps.lineSequence().filter { it.isNotEmpty() }) {
+            for (line in taps.filter { it.isNotEmpty() }) {
+                require(selections.size < entries.size)
                 val p = line.split('\t', limit = 6)
                 require(p.size == 5)
                 val key = Key(p[0], p[1])
                 val selection = Selection(p[2].toInt(), p[3].toLong(), p[4].toLong())
-                require(usage[key] == selection.used && selection.count in 1..255 && selection.at >= 0)
+                require(selection.count in 1..255 && selection.at >= 0)
                 require(selections.put(key, selection) == null)
             }
-            for (line in passes.lineSequence().filter { it.isNotEmpty() }) {
+            // Parsed usage rows are unique. Probe the sparse selection map rather than allocating
+            // a second map of every historical usage key and its boxed timestamp.
+            if (selections.isNotEmpty()) {
+                var matched = 0
+                for (entry in entries) {
+                    val tap = selections[Key(entry.code, entry.word)] ?: continue
+                    require(tap.used == entry.lastUsedMs)
+                    matched++
+                }
+                require(matched == selections.size)
+            }
+            for (line in passes.filter { it.isNotEmpty() }) {
                 val p = line.split('\t', limit = 5)
                 require(p.size == 4 && p[0].isNotBlank() && p[1].isNotBlank())
                 val skip = SkipRow(p[2].toInt(), p[3].toLong())

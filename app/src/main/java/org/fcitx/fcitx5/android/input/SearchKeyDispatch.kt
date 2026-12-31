@@ -28,6 +28,7 @@ internal class SearchKeyDispatch(private val ime: FcitxInputMethodService, priva
         } else flush()
     }
     private var pending: Pending? = null
+    internal val awaitingRestart get() = pending != null
     private var clearedUntil = 0L
 
     // Selection may already have collapsed when the tap arrives, while
@@ -187,7 +188,9 @@ internal class SearchKeyDispatch(private val ime: FcitxInputMethodService, priva
         val session = ime.inputSessionId
         val editor = ime.currentInputConnection ?: return
         if (key.act.length == 1 && key.act[0] in 'a'..'z' &&
-            key.states == org.fcitx.fcitx5.android.core.KeyStates.Virtual && !ime.isEnglishKeyboardActive()) {
+            key.states == org.fcitx.fcitx5.android.core.KeyStates.Virtual &&
+            (!ime.isEnglishKeyboardActive() || (!ime.languagePolicy.asciiOnly &&
+                ime.languagePolicy.selected == org.fcitx.fcitx5.android.data.keyboard.KeyboardMode.English))) {
             ime.postLetter(key, editor)
             return
         }

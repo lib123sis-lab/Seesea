@@ -55,6 +55,9 @@ struct Engine {
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx{nullptr, llama_free};
     std::string path;
     bool compact = false;
+    int threads = 3;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point throttleUntil{};
     std::unique_ptr<FILE, decltype(&fclose)> source{nullptr, fclose};
 
     Engine(const std::string &file, int fd, int64_t offset) : path(file) {
@@ -87,7 +90,7 @@ struct Engine {
 #endif
     }
 
-    void allocate(bool small) {
+    void allocate(bool small, int parallelism = 3) {
         ctx.reset();
 #ifndef VOICE_EDIT_BYTES
         workers.reset();
@@ -98,14 +101,15 @@ struct Engine {
         compact = small;
         // Only the final prompt token or the current generation step needs logits.
         if (small) cp.n_outputs_max = 1;
-        cp.n_threads = cp.n_threads_batch = 3;
+        threads = small ? std::clamp(parallelism, 3, 5) : 3;
+        cp.n_threads = cp.n_threads_batch = threads;
         cp.abort_callback = stopped;
         ctx.reset(llama_init_from_model(model.get(), cp));
         if (!ctx) throw std::runtime_error("Cannot allocate translation context");
 #ifndef VOICE_EDIT_BYTES
         if (small) {
             // Without a pool ggml starts and joins workers for every output token.
-            // The two helper threads sleep between graphs and leave with this model.
+            // Helper threads sleep between graphs and leave with this model.
             auto params = ggml_threadpool_params_default(cp.n_threads);
             params.poll = 0;
             workers.reset(ggml_threadpool_new(&params));
@@ -114,7 +118,7 @@ struct Engine {
 #endif
     }
 
-    std::string infer(const std::string &prompt, const Partial &partial) {
+    std::string infer(const std::string &prompt, const Partial &partial, int parallelism) {
         auto vocab = llama_model_get_vocab(model.get());
         std::vector<llama_token> ids(1024);
         // Caller supplies all chat tags including BOS. Parse special tokens once.
@@ -147,7 +151,17 @@ struct Engine {
             }
         }
 #endif
-        if (!ctx || (compact && !fixed)) allocate(fixed != 0);
+        // Resize the sleeping pool only at an utterance boundary. A power/thermal
+        // downgrade applies to the next leg even when the model is still resident.
+        if (!ctx || (compact && !fixed) || (fixed && threads != parallelism))
+            allocate(fixed != 0, parallelism);
+        // The decoder uses spin barriers. On a busy or asymmetric CPU one descheduled
+        // helper can stall every token. Use the original worker count for the rest of
+        // this request and the next leg if we observe that stall, without regenerating
+        // tokens or changing the sampler, model or context.
+        bool expanded = compact && threads > 3 && Clock::now() >= throttleUntil;
+        if (compact && threads > 3)
+            llama_set_n_threads(ctx.get(), expanded ? threads : 3, expanded ? threads : 3);
         auto mem = llama_get_memory(ctx.get());
         llama_memory_clear(mem, true);
         struct ClearVoice {
@@ -194,7 +208,7 @@ struct Engine {
         const int vocabSize = llama_vocab_n_tokens(vocab);
 #endif
         std::string out;
-        using Clock = std::chrono::steady_clock;
+
         Clock::time_point next{};
         for (int i=0; i<512; ++i) {
 #ifdef VOICE_EDIT_BYTES
@@ -212,13 +226,20 @@ struct Engine {
                 partial(out);
                 next = Clock::now() + std::chrono::milliseconds(45);
             }
+            const auto before = expanded ? Clock::now() : Clock::time_point{};
             decode(&token, 1);
+            if (expanded && Clock::now() - before >= std::chrono::milliseconds(100)) {
+                expanded = false;
+                throttleUntil = Clock::now() + std::chrono::seconds(15);
+                llama_set_n_threads(ctx.get(), 3, 3);
+            }
         }
         throw std::invalid_argument("Translation exceeds output limit");
     }
 };
 std::unique_ptr<Engine> engine;
-std::string run(const std::string &path, const std::string &prompt, const Partial &partial = {}, int fd = -1, int64_t offset = 0) {
+std::string run(const std::string &path, const std::string &prompt, const Partial &partial = {},
+                int fd = -1, int64_t offset = 0, int parallelism = 3) {
     check();
     static const bool init = [] {
 #ifndef HY_CLI
@@ -229,7 +250,7 @@ std::string run(const std::string &path, const std::string &prompt, const Partia
     }();
     if (engine && engine->path != path) engine.reset();
     if (!engine) engine = std::make_unique<Engine>(path, fd, offset);
-    return engine->infer(prompt, partial);
+    return engine->infer(prompt, partial, parallelism);
 }
 }
 
@@ -275,7 +296,14 @@ static std::string bytes(JNIEnv* env, jbyteArray data) {
     return s;
 }
 extern "C" JNIEXPORT jbyteArray JNICALL JNI_METHOD(infer)(
-        JNIEnv* env, jobject receiver, jbyteArray prompt, jlong ticket, jint fd, jlong offset) {
+        JNIEnv* env, jobject receiver, jbyteArray prompt, jlong ticket, jint fd, jlong offset
+#ifndef VOICE_EDIT_BYTES
+        , jint parallelism
+#endif
+        ) {
+#ifdef VOICE_EDIT_BYTES
+    constexpr int parallelism = 3;
+#endif
     request = ticket;
     struct PendingException {};
     jclass cls = env->GetObjectClass(receiver);
@@ -291,7 +319,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL JNI_METHOD(infer)(
             if (!env->ExceptionCheck()) env->CallVoidMethod(receiver, publish, data);
             env->DeleteLocalRef(data);
             if (env->ExceptionCheck()) throw PendingException{};
-        }, fd, offset);
+        }, fd, offset, parallelism);
         auto result = env->NewByteArray(text.size());
         if (result) env->SetByteArrayRegion(result, 0, text.size(), reinterpret_cast<const jbyte *>(text.data()));
         return result;

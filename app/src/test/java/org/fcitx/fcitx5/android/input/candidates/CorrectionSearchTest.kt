@@ -6,6 +6,62 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CorrectionSearchTest {
+    @Test fun wholeSyllableInsertionAndDeletionMustNotReverseIntent() {
+        val rows = listOf("网络不稳定\twang'luo'bu'wen'ding", "现在不方便说话\txian'zai'bu'fang'bian'shuo'hua",
+            "我去买菜\two'qu'mai'cai", "不要葱花\tbu'yao'cong'hua", "接受邀请\tjie'shou'yao'qing",
+            "我不帮忙\two'bu'bang'mang", "我们已经到了\two'men'yi'jing'dao'le", "我爱看电影\two'ai'kan'dian'ying")
+        val db = CorrectionSearch(rows.asSequence())
+        val inputs = listOf("wangluowending", "xianzaifangbianshuohua", "wobuqumaicai", "yaoconghua",
+            "bujieshouyaoqing", "wobangmang", "womenyijingdao", "wokandianying")
+        for ((typed, row) in inputs.zip(rows)) {
+            val word = row.substringBefore('\t')
+            val hits = db.find(typed, none)
+            val hit = hits.firstOrNull { it.word == word }
+            assertNotNull("Keep $word as an alternative to $typed: $hits", hit)
+            assertFalse("$typed -> $word", hit!!.strong)
+            assertNull(org.fcitx.fcitx5.android.input.candidates.horizontal.previewOmission(typed, hits))
+        }
+    }
+    @Test fun distantSubstitutionsMustNotRewriteCompleteReadingsEvenWithOnlyOneHit() {
+        val rows = sequenceOf("口述\tkou'shu", "复试资料\tfu'shi'zi'liao", "好友邀请\thao'you'yao'qing",
+            "队友\tdui'you", "先发\txian'fa", "初稿\tchu'gao", "先导预告\txian'dao'yu'gao",
+            "晚上见\twan'shang'jian", "去哪\tqu'na")
+        val search = CorrectionSearch(rows)
+        for (key in listOf("koushuziliao", "duiyouyaoqing", "xianfachugao", "wanshangquna")) {
+            assertFalse(key, search.find(key, none).any { it.strong || it.edits >= 3 })
+        }
+        assertTrue(search.find("haoyouyaoqign", none).any { it.word == "好友邀请" })
+    }
+
+    @Test fun twoSubstitutionsDoNotRewriteAnEntireValidSyllable() {
+        val search = CorrectionSearch(sequenceOf(
+            "复试资料\tfu'shi'zi'liao", "历史\tli'shi", "口水鸡\tkou'shui'ji", "口述\tkou'shu"))
+        for (key in listOf("lishiziliao", "koushushi")) {
+            assertFalse(key, search.find(key, none).any { it.strong })
+        }
+        assertTrue(search.find("fushiziliao", none).none { it.word == "复试资料" })
+        assertTrue(search.find("fushizilao", none).any { it.word == "复试资料" })
+    }
+
+    @Test fun immediateInteriorRepairsMatchSearchAndDeferToRealWords() {
+        val names = listOf("杭州\thang'zhou","杭州市\thang'zhou'shi","北京\tbei'jing","北京市\tbei'jing'shi")
+        val index = CorrectionSearch(names.asSequence())
+        val enabled = org.fcitx.fcitx5.android.data.correction.CorrectionPolicy()
+        for (code in listOf("nizaihangouma","niquguohazhouma","nimenzaibeingma")) {
+            val hit = requireNotNull(index.immediateLocation(code,enabled))
+            assertEquals(index.find(code,none).single(),hit)
+            assertTrue(hit.contextBackup)
+            assertNull(index.immediateLocation(code,enabled.copy(spelling=false)))
+        }
+        for (code in listOf("nizaihangzhouma","nizaingzhouma","nizaihangou","nizaihangzhma","nizaima"))
+            assertNull(code,index.immediateLocation(code,enabled))
+        for (more in listOf(listOf("你在邗沟吗\tni'zai'han'gou'ma"),
+                listOf("同名\thang'zhou","同名市\thang'zhou'shi"))) {
+            assertNull(CorrectionSearch((names+more).asSequence()).immediateLocation("nizaihangouma",enabled))
+        }
+    }
+
+
     @Test fun locationAnswersRequireBothIndependentReadingsAndAnInteriorGap() {
         val rows = listOf("杭州\thang'zhou", "杭州市\thang'zhou'shi", "北京\tbei'jing", "北京市\tbei'jing'shi")
         val index = CorrectionSearch(rows.asSequence())

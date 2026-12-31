@@ -97,12 +97,12 @@ object ToolbarPreferences {
     /** 主工具栏顺序：只含已知工具，空表回落到默认四项（解析逻辑在 [ToolbarLayout.mainOrder]）。 */
     fun mainOrder(context: Context): List<String> {
         val grid = order(context, "grid-order")
-        return ToolbarLayout.withInk(ToolbarLayout.mainOrder(order(context, "order"), grid), grid, true)
+        return ToolbarLayout.withInk(ToolbarLayout.mainOrder(order(context, "order"), grid), grid)
     }
 
     /** 更多面板顺序：排除主工具栏已占用的 id，管理器收尾（[ToolbarLayout.gridOrder]）。 */
     fun gridOrder(context: Context): List<String> =
-        ToolbarLayout.gridOrder(order(context, "grid-order"), mainOrder(context))
+        ToolbarLayout.completeGrid(order(context, "grid-order"), mainOrder(context))
 
     /** 主工具栏实际绘制顺序，末尾永远有 more。 */
     fun visibleMain(context: Context): List<String> =
@@ -116,7 +116,6 @@ object ToolbarPreferences {
 
     internal fun available(context: Context, id: String) = when (id) {
         "penguin" -> org.fcitx.fcitx5.android.data.theme.ThemeManager.isCharacter()
-        ToolbarLayout.INK_ID -> org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(context).snapshot().handwritingAdded
         else -> true
     }
 

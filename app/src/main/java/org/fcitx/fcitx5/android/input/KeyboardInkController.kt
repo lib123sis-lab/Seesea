@@ -8,7 +8,6 @@ package org.fcitx.fcitx5.android.input
 
 import android.view.MotionEvent
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
@@ -21,7 +20,6 @@ import org.fcitx.fcitx5.android.input.keyboard.NineKeySentenceKeyboard
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
 import org.fcitx.fcitx5.android.input.popup.PopupComponent
 import org.fcitx.fcitx5.android.input.preedit.PreeditLifecycle
-import org.fcitx.fcitx5.android.input.toolbar.LiftBar
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 
 /** Owns pending samples and the handwriting overlay for one keyboard host. */
@@ -33,7 +31,6 @@ internal class KeyboardInkController(
     private val kawaiiBar: KawaiiBarComponent,
     private val popup: PopupComponent,
     private val keyboardHeightDragHandle: KeyboardHeightDragHandle,
-    private val bottomPaddingSpace: LiftBar,
     private val touchSlopPx: Int,
     // Replay directly to the view tree, bypassing gesture arbitration.
     private val replay: (MotionEvent) -> Boolean
@@ -43,29 +40,9 @@ internal class KeyboardInkController(
     private var keyboardHandwriting: KeyboardHandwritingOverlay? = null
     val isOpen get() = keyboardHandwriting?.isOpen == true
 
-    private val inkModes by lazy { KeyboardModeStore.of(context) }
-    private var inkKeyboardAdded = false
-    private val inkModeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key == KeyboardModeStore.KEY_ENABLED) {
-            inkKeyboardAdded = inkModes.snapshot().handwritingAdded
-            bottomPaddingSpace.refresh()
-            if (!inkKeyboardAdded) {
-                reset()
-                keyboardHandwriting?.close()
-            }
-        }
-    }
+    fun attach(refreshHandle: () -> Unit) = refreshHandle()
 
-    fun attach(refreshHandle: () -> Unit) {
-        inkModes.addListener(inkModeListener)
-        refreshHandle()
-        inkKeyboardAdded = inkModes.snapshot().handwritingAdded
-    }
-
-    fun detach() {
-        inkModes.removeListener(inkModeListener)
-        reset()
-    }
+    fun detach() = reset()
 
     fun close() { keyboardHandwriting?.close() }
 
@@ -156,7 +133,7 @@ internal class KeyboardInkController(
     fun onDown(event: MotionEvent) {
         val tool = event.getToolType(0)
         if ((tool != MotionEvent.TOOL_TYPE_STYLUS && tool != MotionEvent.TOOL_TYPE_FINGER) ||
-            !inkKeyboardAdded || isOpen || keyboardWindow.hasLocalInput || !windowManager.isMainKeyboard ||
+            host.service.languagePolicy.asciiOnly || isOpen || keyboardWindow.hasLocalInput || !windowManager.isMainKeyboard ||
             !InputToolPreferences.handwritingOnKeyboard(context) ||
             !InputToolPreferences.enabled(context, InputToolPreferences.Tool.HANDWRITING)) return
 

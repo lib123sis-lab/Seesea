@@ -458,6 +458,8 @@ internal class EditorComposition(
         AppPrefs.getInstance().internal.composingHostStyle.getValue()
     )
 
+    fun showEnglishPrefix(word: String) = updateComposingText(spelling(word))
+
     fun updateComposingText(rawText: FormattedText) {
         val text = normalizeComposingText(rawText)
         val ic = ime.currentInputConnection ?: return

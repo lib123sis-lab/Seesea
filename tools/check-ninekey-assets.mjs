@@ -327,7 +327,9 @@ async function verifyDescriptor({ updateDescriptor }) {
       changed++;
     }
     for (const [field, actual] of Object.entries(extraActual)) {
-      if (descriptor[field] !== actual) {
+      // Gradle omits these legacy fields. Adding them back unconditionally
+      // changes the asset lock again on the next otherwise identical build.
+      if (descriptor[field] !== undefined && descriptor[field] !== actual) {
         descriptor[field] = actual;
         changed++;
       }

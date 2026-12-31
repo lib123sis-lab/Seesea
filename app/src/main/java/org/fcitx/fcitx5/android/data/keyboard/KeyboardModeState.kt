@@ -36,8 +36,7 @@ enum class KeyboardMode(val id: String, val profile: String? = null) {
 
     /**
      * M-70：旧 `input-tools.mode` 的兼容投影值。
-     * `FcitxInputMethodService` 在编辑器 startInput 时仍按它选初始引擎；这份投影只允许
-     * [KeyboardModeStore.select] 写入，任何 UI/控制器都不得再直接写旧偏好。
+     * 仅供旧版兼容。多个非英语键盘也投影为 ENGLISH，不能用它判断编辑器的启动布局。
      */
     val imeModeName: String
         get() = when (this) {
@@ -71,7 +70,8 @@ data class KeyboardModeSnapshot(
     val enabled: List<KeyboardMode> get() = enabledIds.mapNotNull(KeyboardMode::of)
 
     val selected: KeyboardMode
-        get() = KeyboardMode.of(selectedId) ?: enabled.firstOrNull() ?: KeyboardMode.Pinyin26
+        get() = KeyboardMode.of(selectedId)?.takeIf { it.id in enabledIds }
+            ?: enabled.firstOrNull() ?: KeyboardMode.Pinyin26
 
     /** 可「添加键盘」回来的内置模式；为空时设置页不显示添加入口。 */
     val missing: List<KeyboardMode>

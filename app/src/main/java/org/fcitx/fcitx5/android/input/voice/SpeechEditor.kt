@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 
 /** Inference can approve a source span, but can never contribute text. */
 internal object SpeechEditor {
@@ -17,7 +18,9 @@ internal object SpeechEditor {
     private val action = Regex("(发给|通知|联系|转给|安排给)([\\u3400-\\u9fff]{2,4})[，,。 ]*(?:不对|说错了)[，,。 ]*(?:改成|是)?\\1([\\u3400-\\u9fff]{2,4})")
     private val unsafe = Regex("[没勿别否禁止不无未非]|不要|取消|或者|还是|如果|假如|是否|[?？]")
     private val objectBoundary = Regex("((?:接|等|找|联系|通知|发给)[你她他])(说错了)")
-    private fun eligible(text: String) = text.length in 4..512 && !protected.containsMatchIn(text) && !DictationRepair.disallow(text) && SpeechEditGuard.allow(text.replace(objectBoundary, "$1，$2"))
+    private fun eligible(text: String) = text.length in 4..512 && !protected.containsMatchIn(text) &&
+        !DictationIntent.preserve(text) && !DictationRepair.disallow(text) &&
+        SpeechEditGuard.allow(text.replace(objectBoundary, "$1，$2"))
 
     // Compile the small parser off the UI thread. Never load either recognizer here.
     fun prepare() {
@@ -87,16 +90,21 @@ internal object SpeechEditor {
         if (SpeechEditNative.busy() || VoiceMemoryGuard.conserve(VoiceMemoryGuard.headroom(context))) return done(text)
         val ticket = SpeechEditNative.next()
         var delivered = false
-        val limit = scope.launch {
-            delay(120)
-            delivered = true
-            SpeechEditNative.cancel(ticket)
-            done(text)
+        val limit = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                delay(120)
+                delivered = true
+                done(text)
+            } finally {
+                // Cancel the native ticket on timeout *and* on editor/window teardown.
+                SpeechEditNative.cancel(ticket)
+            }
         }
         scope.launch(Dispatchers.Default) {
             val answer = runCatching { SpeechEditNative.run(context, text, ticket) }.getOrDefault("")
             kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
-                if (!delivered) {
+                if (!delivered && limit.isActive) {
+                    delivered = true
                     limit.cancel()
                     done(if (answer == proposed) proposed else accept(text, answer))
                 }

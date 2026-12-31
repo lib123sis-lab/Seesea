@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.voice
 
 /** One decoder stream. Only the current generation may consume or change its session draft. */
+@androidx.annotation.Keep // Do not narrow callback parameters to VoiceWindow's generated lambdas.
 internal class VoiceRecordingDraft(
     private val session: VoiceDictationSession,
     private val language: String

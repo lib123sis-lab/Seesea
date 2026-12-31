@@ -35,8 +35,9 @@ internal class QueuedLetters<T> {
         // The IME has one active editor. Superseded jobs can still complete,
         // but must no longer keep a preview alive (including a reused editor).
         val previous = waiting.firstOrNull()
-        if (previous != null && (previous.session != pending.session || previous.editor !== pending.editor))
+        if (previous != null && (previous.session != pending.session || previous.editor !== pending.editor)) {
             waiting.clear()
+        }
         waiting.add(pending)
     }
 
@@ -78,7 +79,7 @@ internal class QueuedLetters<T> {
     }
 
     @Synchronized
-    fun hasUnsent(batch: Batch<T>) = batch.entries.isNotEmpty()
+    fun canDispatch(batch: Batch<T>) = batch in waiting && batch.entries.isNotEmpty()
 
     @Synchronized
     fun take(batch: Batch<T>): T? {

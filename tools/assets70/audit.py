@@ -13,6 +13,7 @@ PINS = {
     "handwriting/handwritten/model.ncnn.bin": "86a4802e3c8b2ddf1180f3de361546517d708674381e58b3d10b766dc8fba49e",
     "handwriting/handwritten/charset.json": "31f5700027c8692122cec5281d12c6382506b36d56075331cd73718f624d4ed2",
     "translation/Hy-MT2-1.8B-1.25Bit.gguf": "27b50a028f454891d3a38368bd8e3517f2c5d17c8196c881361f40dc095b7601",
+    "translation/pp-ocrv5-det.onnx": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
     "handwriting/rec.onnx": "da72dc72ca4dc220df0dfde68c1dedc31c58d3e76a25871122e5056227d50092",
     "voice/qwen3-asr/conv_frontend.onnx": "4be5a99e302566bfa94af3ae394764da02fc141693d70b849531f284ff954a4b",
     "voice/qwen3-asr/encoder.int8.onnx": "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9",
@@ -80,7 +81,7 @@ def compare(actual, expected):
         raise ValueError("Missing or changed: " + ", ".join(sorted(differences)))
 
 
-def verify_apk(path, files):
+def verify_apk(path, files, qa_shared_asr=False):
     with zipfile.ZipFile(path) as apk:
         names = [n[7:] for n in apk.namelist() if n.startswith("assets/") and not n.endswith("/")]
         if len(names) != len(set(names)):
@@ -90,7 +91,15 @@ def verify_apk(path, files):
             with apk.open("assets/" + name) as stream:
                 actual[name] = digest(stream)
         required = REQUIRED | set(PINS) | {k for k in files if k.startswith(("theme/landmark/", "theme/scenery/"))}
-        compare(actual, {k: files[k] for k in required | actual.keys()})
+        expected = {k: files[k] for k in required | actual.keys()}
+        if qa_shared_asr:
+            # Only the APK in this explicit experiment may differ. Never alter the source lock.
+            decoder = "voice/qwen3-asr/decoder.int8.onnx"
+            entry = apk.getinfo("assets/" + decoder)
+            if entry.file_size != 640444264 or entry.compress_type != zipfile.ZIP_STORED:
+                raise ValueError("Unexpected QA decoder length or compression")
+            expected[decoder] = "6d378c92da48cc264c6c523f6b616b0ae78d968113e2ea3499de45c00829c569"
+        compare(actual, expected)
         print(f"APK matching assets: {len(actual)}, additional generated/local/dependency assets: {len(names)-len(actual)}")
 
 
@@ -98,10 +107,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--write-lock", action="store_true")
     parser.add_argument("--apk", type=Path)
+    parser.add_argument("--qa-shared-asr", action="store_true",
+                        help="Check the pinned shared-embedding decoder in an isolated QA APK")
     args = parser.parse_args()
+    if args.qa_shared_asr and (not args.apk or args.write_lock):
+        parser.error("--qa-shared-asr requires --apk and cannot change the source lock")
     current = inventory()
     if args.apk:
-        verify_apk(args.apk, current)
+        verify_apk(args.apk, current, args.qa_shared_asr)
     if args.write_lock:
         LOCK.write_bytes((json.dumps(current, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode())
     else:

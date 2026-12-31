@@ -16,6 +16,17 @@ import org.fcitx.fcitx5.android.input.candidates.LatinCandidates
 class ExpandedDedupTest {
 
     @Test
+    fun exactGeneratedLearnedAndNativeAlternativesKeepTheirActionsOutsideTheStrip() {
+        for (start in listOf(-104_000, -105_000, -105_100, -105_200)) {
+            for (id in start - 7..start) assertEquals(id, ExpandedDedup.pinnedIndex(3, id))
+            assertEquals(-100_003, ExpandedDedup.pinnedIndex(3, start - 8))
+        }
+        // A segment action must never masquerade as a whole sentence.
+        assertEquals(-100_003, ExpandedDedup.pinnedIndex(3, -105_300))
+        assertEquals(-100_003, ExpandedDedup.pinnedIndex(3, -106_000))
+    }
+
+    @Test
     fun startOffsetSkipsTheChipsTheStripAlreadyShows() {
         // `xian` 1/42 with four chips on the strip: the grid must begin at the fifth candidate.
         assertEquals(4, ExpandedDedup.startOffset(stripVisibleCount = 4, total = 42))

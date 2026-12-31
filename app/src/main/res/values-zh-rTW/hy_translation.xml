@@ -43,4 +43,11 @@
     <string name="hy_polish">潤飾</string>
     <string name="hy_replace">取代所選文字</string>
     <string name="hy_review_tap">預覽 · 點按確認取代</string>
+    <string name="hy_camera">拍照翻譯</string>
+    <string name="hy_camera_denied">請允許使用相機後再拍照</string>
+    <string name="hy_camera_error">無法開啟相機或讀取相片</string>
+    <string name="hy_photo_empty">沒有辨識到清晰文字，請靠近後重拍</string>
+    <string name="hy_photo_error">相片翻譯失敗，請重試</string>
+    <string name="hy_photo_saved">譯圖已儲存至剪貼簿</string>
+    <string name="hy_photo_unsaved">翻譯完成，圖片未能儲存至剪貼簿</string>
 </resources>

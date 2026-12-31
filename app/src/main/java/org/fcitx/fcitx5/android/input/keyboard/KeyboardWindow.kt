@@ -91,16 +91,18 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     private var sensitiveEditor = true
     private var currentIme: InputMethodEntry? = null
     private fun preferredTextLayout(): String =
-        if (AppPrefs.getInstance().internal.nineKeyKeyboard.getValue()) {
+        if (!service.languagePolicy.asciiOnly && AppPrefs.getInstance().internal.nineKeyKeyboard.getValue()) {
             NineKeySentenceKeyboard.Name
         } else {
             TextKeyboard.Name
         }
     private var lastSymbolType: String by AppPrefs.getInstance().internal.lastSymbolLayout
 
-    private fun textMode() = KeyboardLayouts.textMode(
-        sensitiveEditor, pendingPinyin, currentIme?.uniqueName, directMode, phoneticMode,
-    )
+    private fun textMode() = service.languagePolicy.let { policy ->
+        KeyboardLayouts.textMode(
+            policy.asciiOnly, pendingPinyin, currentIme?.uniqueName, directMode, phoneticMode, policy.englishEnabled,
+        )
+    }
 
     /** The keyboard that is currently attached, for windows that need to route actions back. */
     val activeKeyboard: BaseKeyboard? get() = attached?.view?.value
@@ -126,7 +128,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     private fun resetLocalBar() {
         clearLocalBar()
         val keyboard = activeKeyboard as? TextKeyboard ?: return
-        if (sensitiveEditor || keyboard.parent !== keyboardView) return
+        if (sensitiveEditor || service.languagePolicy.asciiOnly || keyboard.parent !== keyboardView) return
         val language = attached?.language ?: return
         val session = service.inputSessionId
         localBar = LocalCodeBar(bar, language, theme, { prefix ->
@@ -163,8 +165,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     }
 
     private fun layoutForEditor(info: EditorInfo?): String {
-        // The mode controller keeps password editors on the English text keyboard.
-        if (info != null && PasswordFieldPolicy.isPassword(info)) return TextKeyboard.Name
+        // Never apply a cached nine-key layout to an ASCII-only editor.
+        if (service.languagePolicy.asciiOnly || (info != null && PasswordFieldPolicy.isPassword(info))) return TextKeyboard.Name
         return when ((info?.inputType ?: InputType.TYPE_NULL) and InputType.TYPE_MASK_CLASS) {
             InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE -> NumberKeyboard.Name
             else -> preferredTextLayout()
@@ -217,7 +219,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
         // The input thread may still be activating pinyin. Never block this frame
         // on a native snapshot or copy the outgoing English label to the new keys.
         val entry = currentIme
-        if (pendingPinyin && !sensitiveEditor && next is TextKeyboard &&
+        if (pendingPinyin && !service.languagePolicy.asciiOnly && next is TextKeyboard &&
             (entry == null || entry.uniqueName == "keyboard-us")) {
             next.showPendingPinyin()
         } else if (entry != null) {
@@ -230,10 +232,16 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     /** 用户反馈 ②：键盘切换后 InputView 需要重算 preedit 条（九键折叠 / 26 键恢复）。 */
     var onActiveKeyboardChanged: (() -> Unit)? = null
 
+    private var layoutRevision = 0L
+
     fun switchLayout(to: String, remember: Boolean = true) {
+        val owner = service.inputSessionId
+        val request = ++layoutRevision
         val requested = to.ifEmpty { lastSymbolType }
         val target = if (requested == TextKeyboard.Name) preferredTextLayout() else requested
         val render = Runnable {
+            // An earlier posted render must not undo a newer synchronous switch.
+            if (request != layoutRevision || owner != service.inputSessionId) return@Runnable
             val next = layouts.find(target, textMode())
             if (next == null) {
                 if (remember) lastSymbolType = PickerWindow.Key.Symbol.name
@@ -267,8 +275,13 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
         val budgetStart = System.nanoTime()
         activeKeyboard?.onInputSessionStarted()
         sensitiveEditor = capFlags.has(CapabilityFlag.PasswordOrSensitive)
+        val policy = service.languagePolicy
+        directMode = policy.selected.takeIf { !policy.asciiOnly && it.direct }
+        phoneticMode = policy.selected.takeIf { !policy.asciiOnly && it.profile != null }
+        pendingPinyin = policy.engine != "keyboard-us"
         if (::keyboardView.isInitialized) resetLocalBar()
-        currentIme = fcitx.runImmediately { inputMethodEntryCached }
+        currentIme = fcitx.runImmediately { inputMethodEntryCached }.takeIf { it.uniqueName == policy.engine }
+        if (currentIme == null && pendingPinyin) (activeKeyboard as? TextKeyboard)?.showPendingPinyin()
         switchLayout(layoutForEditor(info), remember = false)
         MainThreadBudget.record("keyboard.onStartInput", System.nanoTime() - budgetStart)
     }
@@ -278,7 +291,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     }
 
     override fun onImeUpdate(ime: InputMethodEntry) {
-        if (pendingPinyin && !sensitiveEditor && ime.uniqueName == "keyboard-us") return
+        if (ime.uniqueName == "keyboard-us" && (pendingPinyin || !service.languagePolicy.acceptsUsEngine)) return
         currentIme = ime
         if (currentLayoutName == TextKeyboard.Name) {
             refreshLayoutForEditor()

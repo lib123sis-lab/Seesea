@@ -5,6 +5,7 @@ import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
 
 import android.content.Context
 import org.fcitx.fcitx5.android.data.lexicon.PinyinAbbrevIndex
+import org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon
 
 /** Immutable after publication. Both keyboards query the same readings and keep their own commit paths. */
 internal class CommonReadings private constructor(private val scores: Map<String, Int> = emptyMap()) {
@@ -167,6 +168,12 @@ internal class CommonReadings private constructor(private val scores: Map<String
     // Prepared once during lexicon loading. The first six/twelve core tickets stay
     // in source order; only unseen, ranked initials compete for the expanded tail.
     private val namedEntities = HashSet<String>()
+    private val secondaryNames = HashSet<String>()
+
+    // The lexicon gives reviewed supplements without corpus frequency a
+    // one-point source bonus. Preserve deliberate short everyday readings.
+    internal fun supplementalScore(word: String): Int =
+        if (word.length >= 3 || word in secondaryNames) scores[word] ?: 0 else 0
     private val rankedTail = HashMap<String, List<String>>()
     private fun prepareTail() {
         if (scores.isEmpty()) return
@@ -515,7 +522,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
     }
 
     private fun add(word: String, reading: String, priority: Map<String, Int>) {
-        if (word.length !in 2..16) return
+        if (word.length !in 2..SeeseaLexicon.MAX_PHRASE_LENGTH) return
         // One scan instead of splitting each syllable into a String and joining
         // it three times. Preserve the canonical single-space form for locking.
         val normalized = StringBuilder(reading.length)
@@ -1061,6 +1068,9 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 val category = parts.getOrNull(offset + 2)
                 if (category in nameCategories) namedEntities.add(word)
                 val categories = category?.split(',').orEmpty()
+                if (word.length == 2 && categories.any {
+                    it.startsWith("文学·") || it == "人名" || it == "外文人名"
+                }) secondaryNames.add(word)
                 if (word.length == 2 && categories.any { it in pairCategories }) verifiedPairs.add(word)
                 if (word.isNotEmpty() && "日常交流" in categories) {
                     val head = word.take(1)
@@ -1080,7 +1090,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 timber.log.Timber.w(error, "Missing nine-key initials priorities")
                 emptyList()
             }
-            val source = org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.load(context)
+            val source = SeeseaLexicon.load(context)
             current = build(source.rows.asSequence(), priorities, source.scores)
             AdaptiveCorrection.install(source.rows)
         }

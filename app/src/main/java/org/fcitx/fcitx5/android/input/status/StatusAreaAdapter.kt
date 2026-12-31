@@ -41,6 +41,7 @@ abstract class StatusAreaAdapter internal constructor(
                 current = { entries.getOrNull(holder.bindingAdapterPosition) === entry })
         } else {
             root.setOnTouchListener(null)
+            ControlGestures.bindPlainTool(root)
             ControlGestures.applyMode(root, HandleMode.ENABLED, root.getChildAt(0))
         }
         holder.ui.root.setOnLongClickListener(null)

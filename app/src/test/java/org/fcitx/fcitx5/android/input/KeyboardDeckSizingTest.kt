@@ -37,6 +37,26 @@ class KeyboardDeckSizingTest {
         assertEquals(108, result.panel)
     }
 
+    @Test fun floatingResizeUsesReleasePositionEvenIfLastMovementWasCoalesced() {
+        val resize = KeyboardResize.Floating(6, 852f, 12f, Snapshot(), Rect(0f, 0f, 864f, 804f))
+        fun move(action: Int, x: Float, y: Float) {
+            if (resize.acceptsPosition(action, 1)) {
+                resize.latest = org.fcitx.fcitx5.android.input.adaptive.FloatingKeyboardPlacement.resize(
+                    resize.bounds, resize.edges, resize.dx(x), resize.dy(y), 1080f, 0f, 2400f, 300f, 200f
+                )
+            }
+        }
+        val up = android.view.MotionEvent.ACTION_UP
+        assertFalse(resize.acceptsPosition(up, 1))
+        assertTrue(resize.begin(796f, 39f, 1, 8))
+        move(android.view.MotionEvent.ACTION_MOVE, 796f, 39f)
+        assertEquals(Rect(0f, 27f, 808f, 804f), resize.latest)
+        assertFalse(resize.acceptsPosition(up, 2))
+        assertFalse(resize.acceptsPosition(android.view.MotionEvent.ACTION_CANCEL, 1))
+        move(up, 680f, 96f)
+        assertEquals(Rect(0f, 84f, 692f, 804f), resize.latest)
+    }
+
     @Test fun resizeArmsOnlyForOnePointerBeyondSlopAndUsesOriginalCoordinates() {
         val resize = KeyboardResize.Floating(2, 20f, 30f, Snapshot(), Rect(0f, 0f, 400f, 200f))
         assertFalse(resize.begin(22f, 24f, 1, 8))

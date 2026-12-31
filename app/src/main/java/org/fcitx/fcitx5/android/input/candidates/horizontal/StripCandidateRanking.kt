@@ -200,10 +200,12 @@ internal class StripCandidateRanking(private val host: Host, private val queries
         }
         val exactCache = HashMap<String, Boolean>(16)
         val learned by lazy(LazyThreadSafetyMode.NONE) { queries.learnedWordsForPreedit(code) }
+        var primaryPath: List<String>? = null
+            private set
         val sentences by lazy(LazyThreadSafetyMode.NONE) {
             runCatching {
                 val combined = LinkedHashSet<String>()
-                val words = queries.sentenceExtraWords(code, combined)
+                val words = queries.sentenceExtraWords(code, combined) { primaryPath = it }
                 val decoded = queries.decodedSentenceWords(code)
                 words to if (combined.isEmpty()) decoded else combined.toList() + decoded
             }.getOrDefault(emptyList<String>() to emptyList())

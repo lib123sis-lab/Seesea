@@ -184,6 +184,54 @@ class InputTelemetryTest {
         assertEquals(1, telemetry.summary().events)
     }
 
+    @Test
+    fun `a backup persists even a partial batch before restart`() {
+        val store = FakeStore()
+        val workers = mutableListOf<() -> Unit>()
+        val log = InputTelemetry(store, batchSize = 2, dispatcher = { workers.add(it) })
+        repeat(3) { log.record(event(timestamp = it.toLong())) }
+        assertTrue(store.lines.isEmpty())
+        val exported = log.exportBytes()
+        assertTrue(exported.contentEquals(telemetry(store).exportBytes()))
+        workers.forEach { it() }
+        assertEquals(3, store.lines.size)
+        assertEquals(2, store.appendCalls)
+    }
+
+    @Test
+    fun `a failed merge does not displace live or pending events`() {
+        val store = FakeStore()
+        val unavailable = object : TelemetryStore by store {
+            override fun replace(lines: List<String>) = error("storage unavailable")
+        }
+        val log = telemetry(unavailable)
+        log.record(event(timestamp = 1))
+        val imported = telemetry().apply { record(event(timestamp = 2)) }
+        assertTrue(runCatching { log.merge(imported.exportBytes().decodeToString()) }.isFailure)
+        log.flush()
+        assertEquals(1, log.retainedCount())
+        assertEquals(1, telemetry(store).retainedCount())
+    }
+
+    @Test
+    fun `a pick during replacement survives both merge and restart`() {
+        val store = FakeStore()
+        lateinit var log: InputTelemetry
+        val racing = object : TelemetryStore by store {
+            override fun replace(lines: List<String>) {
+                log.record(event(timestamp = 3))
+                store.replace(lines)
+            }
+        }
+        log = telemetry(racing)
+        log.record(event(timestamp = 1))
+        val imported = telemetry().apply { record(event(timestamp = 2)) }
+        assertEquals(1, log.merge(imported.exportBytes().decodeToString()))
+        assertEquals(3, log.retainedCount())
+        assertTrue(log.exportBytes().contentEquals(telemetry(store).exportBytes()))
+        assertEquals(3, store.lines.size)
+    }
+
     // ---------------------------------------------------------------- flushing
 
     @Test

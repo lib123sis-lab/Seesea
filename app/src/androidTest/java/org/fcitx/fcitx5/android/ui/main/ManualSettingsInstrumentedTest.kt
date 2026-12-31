@@ -455,10 +455,21 @@ class ManualSettingsInstrumentedTest {
         val row = boundRow(ClipboardPageFragment.RETENTION_KEY)
         main {
             val slider = row.findViewById<Slider>(R.id.manual_hours)
-            assertArrayEquals(intArrayOf(1, 2, 3, 6, 12, 18, 24), ClipboardManager.RETENTION_HOUR_OPTIONS)
-            assertEquals(6f, slider.valueTo, 0f)
+            val choices = intArrayOf(1, 3, 12, 24, 72, 168, 720)
+            assertArrayEquals(choices, ClipboardManager.RETENTION_HOUR_OPTIONS)
+            assertEquals(choices.lastIndex.toFloat(), slider.valueTo, 0f)
             assertEquals(1f, slider.stepSize, 0f)
             assertEquals(ClipboardManager.retentionHours(), ClipboardManager.RETENTION_HOUR_OPTIONS[slider.value.toInt()])
+            val ticks = row.findViewById<android.widget.LinearLayout>(R.id.manual_retention_ticks)
+            assertEquals(choices.size, ticks.childCount)
+            choices.forEachIndexed { index, hours ->
+                val expected = if (hours <= 24) activity.getString(R.string.manual_hours, hours)
+                    else activity.getString(R.string.manual_days, hours / 24)
+                assertEquals(expected, (ticks.getChildAt(index) as android.widget.TextView).text.toString())
+                slider.value = index.toFloat()
+                assertEquals(expected, row.findViewById<android.widget.TextView>(R.id.manual_hours_value).text.toString())
+            }
+            slider.value = choices.indexOf(ClipboardManager.retentionHours()).toFloat()
         }
         main {
             val group = requireNotNull(screen().preferenceScreen)

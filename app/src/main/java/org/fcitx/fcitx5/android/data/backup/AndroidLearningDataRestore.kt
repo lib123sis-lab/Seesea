@@ -5,6 +5,7 @@
 package org.fcitx.fcitx5.android.data.backup
 
 import org.fcitx.fcitx5.android.data.ranking.RankingFeedback
+import org.fcitx.fcitx5.android.data.ranking.RankingBackupIO
 
 import android.content.Context
 import org.fcitx.fcitx5.android.data.ranking.LearningRecords
@@ -50,27 +51,35 @@ object AndroidLearningDataRestore {
             val file = requireNotNull(backup.files["entries/user-ranking/usage.tsv"]) { "学习记录缺失" }
             require(file.isFile && file.canonicalFile == file.absoluteFile &&
                 file.length() <= MAX_PAYLOAD_BYTES) { "学习记录文件不合法" }
-            UserCandidateRanker.parseBackup(readBounded(file))
+            file.inputStream().use { input -> RankingBackupIO.read(input) { UserCandidateRanker.parseBackup(it) } }
                 ?: throw IllegalArgumentException("学习记录格式不合法")
         }
         val metaFile = backup.manifest.entries.firstOrNull {
             it.root == BackupRoot.USER_RANKING && it.path == "learning-meta.json"
         }?.let { backup.files["entries/user-ranking/learning-meta.json"] }
-        val meta = metaFile?.takeIf { it.isFile && it.length() <= MAX_PAYLOAD_BYTES }?.let {
+        val meta = metaFile?.takeIf { it.isFile && it.length() <= BackupRanking.limit("learning-meta.json") }?.let {
             LearningRecords.parseMeta(it.readText(Charsets.UTF_8))
         }
         require(pinned != null || locks != null || entry != null) { "备份不含学习记录" }
-        fun feedbackFile(name: String): String? {
+        fun feedbackFile(name: String): File? {
             if (backup.manifest.entries.none { it.root == BackupRoot.USER_RANKING && it.path == name }) return null
             val file = requireNotNull(backup.files["entries/user-ranking/$name"])
-            require(file.isFile && file.canonicalFile == file.absoluteFile)
-            return readBounded(file)
+            require(file.isFile && file.canonicalFile == file.absoluteFile && file.length() <= BackupRanking.limit(name))
+            return file
         }
         val taps = feedbackFile(RankingFeedback.SELECTIONS)
         val passes = feedbackFile(RankingFeedback.SKIPS)
         val feedback = if (taps == null && passes == null) null else {
             require(entry != null && taps != null && passes != null)
-            RankingFeedback.parse(entries, taps, passes)
+            taps.inputStream().use { tapStream ->
+                RankingBackupIO.read(tapStream) { tapLines ->
+                    passes.inputStream().use { passStream ->
+                        RankingBackupIO.read(passStream) { passLines ->
+                            RankingFeedback.parse(entries, tapLines, passLines)
+                        }
+                    }
+                }
+            }
         }
         // A snapshot can be restored repeatedly. Keep additive semantics only for older exports.
         return Plan(pinned, locks, entries,
@@ -81,6 +90,8 @@ object AndroidLearningDataRestore {
     /** Merges the plan into the live stores and returns the number of changed rows/stores. */
     fun apply(context: Context, plan: Plan): Int {
         var changed = 0
+        val ranker = if (plan.entries.isNotEmpty() || plan.feedback != null)
+            UserCandidateRanker.get(context).also { it.requireLoaded() } else null
         if (plan.pinned != null) {
             val store = context.getSharedPreferences(INPUT_TOOLS, Context.MODE_PRIVATE)
             val before = store.getString(PINNED, null).orEmpty()
@@ -99,18 +110,13 @@ object AndroidLearningDataRestore {
                 changed++
             }
         }
-        if (plan.entries.isNotEmpty()) {
-            changed += if (plan.summedCounts) UserCandidateRanker.get(context).mergeSummed(plan.entries)
-            else UserCandidateRanker.get(context).merge(plan.entries)
-            org.fcitx.fcitx5.android.data.ranking.LearningAliasStore.refresh(context)
+        if (ranker != null) {
+            changed += if (plan.summedCounts) ranker.mergeSummed(plan.entries) else ranker.merge(plan.entries)
+            plan.feedback?.let { changed += ranker.mergeFeedback(it) }
+            ranker.flushChecked()
+            if (plan.entries.isNotEmpty()) org.fcitx.fcitx5.android.data.ranking.LearningAliasStore.refresh(context)
         }
-        plan.feedback?.let { changed += UserCandidateRanker.get(context).mergeFeedback(it) }
         return changed
-    }
-
-    private fun readBounded(file: File): String {
-        require(file.length() <= MAX_PAYLOAD_BYTES) { "学习记录文件过大" }
-        return file.readText(Charsets.UTF_8)
     }
 
     internal fun validPinned(raw: String): Boolean {

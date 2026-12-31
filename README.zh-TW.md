@@ -6,37 +6,38 @@ Seesea 是以 Fcitx5 為基礎開發的 Android 開源輸入法。你可以切�
 
 [官網](https://lib123sis-lab.github.io/Seesea/index.zh-TW.html) · [兩分鐘認識 Seesea](https://lib123sis-lab.github.io/Seesea/Seesea-overview.zh-TW.mp4) · [支持開發者](https://lib123sis-lab.github.io/Seesea/support.zh-TW.html)
 
-**[⚡ 加速下載](https://lib123sis-lab.github.io/Seesea/index.zh-TW.html#download)　·　[最新版本 0.81（1762）](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1762)　·　[從 0.70 升級](https://lib123sis-lab.github.io/Seesea/index.zh-TW.html#migration)**
+**[⚡ 加速下載](https://lib123sis-lab.github.io/Seesea/index.zh-TW.html#download)　·　[最新版本 0.81（1772）](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1772)　·　[從 0.70 升級](https://lib123sis-lab.github.io/Seesea/index.zh-TW.html#migration)**
 
 > 從中國大陸下載時，建議優先使用官網。官網支援平行下載、備用鏡像站和逐段驗證。
 
-Android APK 2133.19 MB（2,133,191,087 位元組）· Windows EXE 79.72 MB（79,717,326 位元組）
+Android APK 2138.18 MB（2,138,180,153 位元組）· Windows EXE 79.72 MB（79,717,326 位元組）
 
 | 下載來源 | Android 6 以上 · ARM64 | Windows 10 / 11 · x64 |
 |---|---|---|
-| GitHub | [下載 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-arm64-v8a.apk) | [下載 EXE](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
-| 中國大陸鏡像站（第三方代理） | [APK 鏡像](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-arm64-v8a.apk) | [EXE 鏡像](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| GitHub | [下載 APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-arm64-v8a.apk) | [下載 EXE](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| 中國大陸鏡像站（第三方代理） | [APK 鏡像](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-arm64-v8a.apk) | [EXE 鏡像](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
 | 官網 | [平行下載 APK](https://lib123sis-lab.github.io/Seesea/index.zh-TW.html#download) | [平行下載 EXE](https://lib123sis-lab.github.io/Seesea/index.zh-TW.html#windows) |
 
 Windows 互聯用戶端可讓電腦與 Android 手機或平板互傳檔案和剪貼簿內容。將兩台裝置連上同一個區域網路，並在兩端啟用多端互聯。從附近裝置中選擇接收方，傳送後在接收端確認。
 
 三種下載方式提供相同的已簽署 APK。支援平行下載的瀏覽器會自動逐段驗證。若使用第三方鏡像站，請核對檔案的 [SHA-256 雜湊值](https://lib123sis-lab.github.io/Seesea/SHA256SUMS.txt)。
 
-[更新紀錄與檔案雜湊值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1762) · [整合指南](docs/INTEGRATION.md) · [參與開發](CONTRIBUTING.md) · [討論區](https://github.com/lib123sis-lab/Seesea/discussions)
+[更新紀錄與檔案雜湊值](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.81-1772) · [整合指南](docs/INTEGRATION.md) · [參與開發](CONTRIBUTING.md) · [討論區](https://github.com/lib123sis-lab/Seesea/discussions)
 
-## 0.81（1762）更新內容
+## 0.81（1772）更新內容
 
-- 改善首次啟動及快速連打時的反應，減少刪除後殘留的拼音混入下一個詞的情況。記憶體不足時，候選字詞也能更快顯示。
-- 調整全拼、簡拼與九鍵的候選排序，減少候選列重新整理時，正確的首選被擠到後面的情況。
-- 新增文學作品中的人名和符號讀音。輸入 dayuhao 即可選取「>」。
-- 連寫多個字時，更準確地判斷字與字的分界，並重新檢查可能漏掉的字，讓部分原本缺漏的完整詞語再次出現在候選列。
-- 語音改寫時，從中文翻成英文再譯回中文的速度更快，逐詞產生譯文時也減少了重複運算。
+- 在翻譯頁拍照就能翻譯圖片中的文字，翻譯後的圖片會自動存入剪貼簿。
+- 首次輸入和連續打字更快，並改善候選詞排序、擴充詞庫。輸入 dbc 可選「打不出」，輸入 bksj 可選「布考斯基」。
+- 改善多字手寫辨識，修正快速切換輸入欄位時英文漏字的問題。未啟用英文時，也較少誤切到英文鍵盤。
+- 工具列的手寫功能和地球鍵的輸入方式清單可分開設定，工具列管理也補齊了缺少的工具。修正計算機底部被遮住的問題，按鍵音和震動沿用鍵盤設定。
+- 剪貼簿內容可保留 1、3、12、24 小時或 3、7、30 天。
+- 在同一資料夾中，手動和自動備份共用一份完整的 Seesea-user-data.zip，每次匯出都會更新這個檔案。
 
 ## 安裝與升級
 
 Seesea 支援執行 Android 6.0 以上版本的 ARM64 裝置。APK 內建離線模型。安裝後，請在 Android 的鍵盤設定中啟用 Seesea 並選為目前使用的輸入法。
 
-**從 0.81（1742、1752）、0.72、0.74、0.76、0.78 或 0.80（1702、1712 或 1722）升級** — 前往 **「關於 → 檢查更新」** 即可安裝 0.81（1762）。若已安裝的 APK 符合支援的版本，Seesea 會優先下載差異更新檔。驗證失敗時會改為下載完整 APK。建議使用 Wi-Fi。
+使用 0.81（1742、1752、1762）、0.72、0.74、0.76、0.78 或 0.80（1702、1712、1722）時，可前往「關於 → 檢查更新」升級至 0.81（1772）。若已安裝的 APK 符合支援的版本，會優先下載差異更新檔。版本不符或驗證失敗時，會下載完整 APK。建議使用 Wi-Fi。
 
 **從 0.70 正式版升級** — 目前的應用程式套件名稱為 `seesea.ime`。請先保留舊版，確認資料已還原後再移除。
 
@@ -59,7 +60,7 @@ Seesea 支援執行 Android 6.0 以上版本的 ARM64 裝置。APK 內建離線�
 
 ## 取得原始碼
 
-0.81（1762）提供[僅供閱讀的程式碼壓縮檔](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-code.zip)，以及包含模型和詞庫的[完整原始碼壓縮檔](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-source.zip)。主分支包含最新範例和貢獻者文件。
+0.81（1772）提供[僅供閱讀的程式碼壓縮檔](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-code.zip)，以及包含模型和詞庫的[完整原始碼壓縮檔](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-source.zip)。主分支包含最新範例和貢獻者文件。
 
 執行候選字範例需要 JDK 17 與 Git LFS。
 
@@ -72,7 +73,7 @@ chmod +x gradlew
 ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample
 ```
 
-若大型檔案仍是 Git LFS 指標，請下載 [0.81 原始碼快照](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1762/Seesea-0.81-source.zip)。你可以直接解壓縮，或在專案根目錄執行 `python tools/release/restore_snapshot_assets.py Seesea-0.81-source.zip`。
+若大型檔案仍是 Git LFS 指標，請下載 [0.81 原始碼快照](https://github.com/lib123sis-lab/Seesea/releases/download/v0.81-1772/Seesea-0.81-source.zip)。你可以直接解壓縮，或在專案根目錄執行 `python tools/release/restore_snapshot_assets.py Seesea-0.81-source.zip`。
 
 Android 專案使用 SDK 35、Build Tools 35.0.1 和 Python 3.11 以上版本。在 Windows 上請以 `.\gradlew.bat` 取代 `./gradlew`。若使用 PowerShell 7.2 以上版本，也可執行 `pwsh -File tools/release/build-local.ps1`。這個指令碼會略過寫入 Gradle 建置快取、驗證結果，並在建置成功後移除重複的資源副本。若要保留中間檔案，請加上 `-KeepCopies` 參數。
 

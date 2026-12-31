@@ -9,8 +9,11 @@ import java.util.function.ToDoubleBiFunction;
 final class InkLineContext {
     private InkLineContext() {}
 
-    // Outside the three ordinary glyph choices, retain at most the remainder of the top 64.
+    // Outside the three ordinary glyph choices, keep at most 61 reserves for
+    // a sentence. An isolated pair can devote a wider search to its weak half.
     static final class Pool {
+        private static final int PAIR_RESERVES = 192 - 3;
+        static final double PAIR_MARGIN = .75;
         private final int[] glyphs;
         private final double[] costs;
         final double maxDeficit;
@@ -19,6 +22,12 @@ final class InkLineContext {
         private int count, retained;
 
         Pool() { this(false); }
+
+        static Pool forPair() { return new Pool(PAIR_RESERVES, 5); }
+
+        boolean collect(double margin) {
+            return ordinaryLimit != PAIR_RESERVES || margin <= PAIR_MARGIN;
+        }
 
         Pool(boolean endpoint) {
             this(endpoint ? 5 : 61, endpoint ? 4 : 3, true);

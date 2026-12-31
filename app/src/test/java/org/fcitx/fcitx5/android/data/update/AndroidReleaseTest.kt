@@ -5,12 +5,48 @@ import org.junit.Assert.*
 import org.junit.Test
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.runBlocking
+import java.io.IOException
 
 class AndroidReleaseTest {
     private val url = "https://github.com/lib123sis-lab/Seesea/releases/download/v0.70/Seesea-0.70-arm64-v8a.apk"
     private val digest = "ef0e1c403f9f7f7481187f3446edb6621e685808b57050d0d3d9bbbd3105358d"
     private val asset = """{"name":"Seesea-0.70-arm64-v8a.apk","size":816714604,"state":"uploaded","browser_download_url":"$url","digest":"sha256:$digest"}"""
     private val body = """{"tag_name":"v0.70","draft":false,"prerelease":false,"assets":[$asset]}"""
+
+    @Test fun announcementKeepsOnlyFreshStableUpdatesWithNotes() {
+        val current = body.replace("\"draft\"", "\"body\":\"### 0.70 更新（1402）\\n- 示例说明\",\"draft\"")
+        val now = 1_800_000_000_000L
+        fun parse(release: String, at: Long = now) =
+            AndroidRelease.announcement("""{"generatedAt":$at,"release":$release}""", now)
+        assertEquals(AndroidRelease.parse(current), parse(current))
+        for (wrong in listOf(body, current.replace("github.com", "example.net"),
+            current.replace("false", "true"), current.replace(asset, "$asset,$asset"))) {
+            assertThrows(IllegalArgumentException::class.java) { parse(wrong) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { parse(current, now - 31L * 86400000) }
+        assertThrows(IllegalArgumentException::class.java) { parse(current, now + 2L * 86400000) }
+    }
+
+    @Test fun corruptAnnouncementFallsBackAndBridgeBypassesIt() = runBlocking {
+        val calls = mutableListOf<String>()
+        val update = AndroidRelease.discover(false, "0.69", 1302) { url ->
+            calls += url
+            when (calls.size) {
+                1 -> "YQ==\nYg==\n{}"
+                2 -> throw IOException()
+                else -> "[$body]"
+            }
+        }
+        assertEquals("0.70", update.version)
+        assertEquals(AndroidRelease.COMPACT, calls.first())
+        assertTrue(calls.drop(1).all { it.endsWith("?per_page=10") })
+        val bridge = AndroidRelease.discover(true, "0.71", 1422) { url ->
+            assertTrue(url.endsWith("/tags/v0.72"))
+            body.replace("0.70", "0.72").replace("\"draft\"", "\"body\":\"### 0.72 更新（1432）\\n- Migration guide\",\"draft\"")
+        }
+        assertEquals(1432, bridge.code)
+    }
 
     @Test fun migrationRequiresSignedTargetMetadata() {
         val next = body.replace("0.70", "0.72").replace("\"draft\"", "\"body\":\"### 0.72 更新（1432）\\n- Migration guide\",\"draft\"")

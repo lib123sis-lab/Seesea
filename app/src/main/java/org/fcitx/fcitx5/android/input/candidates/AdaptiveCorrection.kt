@@ -17,7 +17,8 @@ internal object AdaptiveCorrection {
                    val substitutions: List<Int>, val strong: Boolean, val abbreviated: Boolean,
                    val contextBackup: Boolean = false, val missingCityOnset: Boolean = false)
 
-    @Volatile private var index: CorrectionSearch? = null
+    private val index = CorrectionIndex()
+    internal fun ready() = index.current != null
     private const val PREFS = "local_typing_slips"
 
     internal fun accidentalEcho(code: String, leader: String, word: String, reading: String?): Boolean {
@@ -34,15 +35,25 @@ internal object AdaptiveCorrection {
         ?.takeLast(12)?.ifBlank { null }
 
     fun install(rows: List<String>) {
-        index = CorrectionSearch(rows.asSequence()) { WordBigramProvider.get()?.takeIf { it.isLoaded } }
+        var table: CorrectionSearch? = null
+        try {
+            table = CorrectionSearch(rows.asSequence()) { WordBigramProvider.get()?.takeIf { it.isLoaded } }
+        } finally {
+            index.publish(table)
+        }
     }
 
     fun suggest(code: String, weights: (Int, Char) -> Int, previous: String?,
                 policy: CorrectionPolicy = CorrectionPolicy(), checkActive: () -> Unit = {}): List<Hit> =
-        index?.find(code, weights, previous, policy, checkActive).orEmpty()
+        index.current?.find(code, weights, previous, policy, checkActive).orEmpty()
 
-    internal fun delayMillis(length: Int, nine: Boolean): Long = when {
+    internal fun immediateLocation(code: String, policy: CorrectionPolicy) =
+        if (code.length in 11..30 && code.endsWith("ma")) index.current?.immediateLocation(code, policy) else null
+
+    internal fun delayMillis(length: Int, nine: Boolean, pending: Boolean = false): Long = when {
         nine -> if (length >= 12) 32L else 60L
+        pending && length >= 12 -> 16L
+        pending && length >= 8 -> 24L
         length < 6 -> 80L
         length < 12 -> 45L
         else -> 24L
@@ -51,12 +62,18 @@ internal object AdaptiveCorrection {
     /** Capture touch evidence while it belongs to this edit. Only a surviving query reads preferences. */
     fun schedule(
         scope: CoroutineScope, context: Context, code: String, previous: String?,
-        personal: Boolean, policy: CorrectionPolicy, nine: Boolean,
+        personal: Boolean, policy: CorrectionPolicy, nine: Boolean, pending: Boolean = false,
         publish: (List<Hit>) -> Unit,
     ): Job {
         val touch = if (personal) KeyTouchEvidence.weights(code) else null
         return scope.launch {
-            delay(delayMillis(code.length, nine))
+            delay(delayMillis(code.length, nine, pending))
+            val table = index.await()
+            ensureActive()
+            if (table == null) {
+                publish(emptyList())
+                return@launch
+            }
             val hits = withContext(Dispatchers.Default) {
                 val prefs by lazy(LazyThreadSafetyMode.NONE) {
                     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -65,7 +82,7 @@ internal object AdaptiveCorrection {
                 val weights = queryWeights(code, touch) { key ->
                     effective(prefs.getInt(key, 0), prefs.getLong("day_$key", today), today)
                 }
-                suggest(code, weights, previous, policy) { ensureActive() }
+                table.find(code, weights, previous, policy) { ensureActive() }
             }
             ensureActive()
             publish(hits)

@@ -43,4 +43,11 @@
     <string name="hy_polish">润色</string>
     <string name="hy_replace">替换选中文字</string>
     <string name="hy_review_tap">预览 · 点按确认替换</string>
+    <string name="hy_camera">拍照翻译</string>
+    <string name="hy_camera_denied">请允许使用相机后再拍照</string>
+    <string name="hy_camera_error">无法打开相机或读取照片</string>
+    <string name="hy_photo_empty">没有识别到清晰文字，请靠近后重拍</string>
+    <string name="hy_photo_error">照片翻译失败，请重试</string>
+    <string name="hy_photo_saved">译图已保存到剪贴板</string>
+    <string name="hy_photo_unsaved">翻译完成，图片未能保存到剪贴板</string>
 </resources>

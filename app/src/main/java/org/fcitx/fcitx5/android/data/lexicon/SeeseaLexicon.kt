@@ -13,6 +13,7 @@ internal class SeeseaLexicon private constructor(
     val places: Map<String, String>
 ) {
     companion object {
+        const val MAX_PHRASE_LENGTH = 16
         @Volatile private var installed: SeeseaLexicon? = null
         // Consult only an already published dictionary on the input thread.
         fun knownTitle(code: String): String? = installed?.titles?.get(code)
@@ -46,7 +47,7 @@ internal class SeeseaLexicon private constructor(
                 if (word.length == 4 && sources == "music-vocabulary") {
                     titles.putIfAbsent(reading.replace("'", ""), word)
                 }
-                if (word.length !in 2..16 || (sources == "music-vocabulary" && word.length > 2) ||
+                if (word.length !in 2..MAX_PHRASE_LENGTH || (sources == "music-vocabulary" && word.length > 2) ||
                     word.any { it !in '一'..'鿿' }) continue
                 rows.add(line)
                 val weight = score.toInt()

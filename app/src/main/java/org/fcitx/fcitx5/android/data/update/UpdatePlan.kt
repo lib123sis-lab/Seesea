@@ -6,11 +6,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
-import java.security.Signature
-import java.security.cert.CertificateFactory
 import java.util.zip.GZIPInputStream
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
@@ -38,17 +34,9 @@ internal data class UpdatePlan(
         private fun valid(hashes: List<String>, size: Long) =
             hashes.size.toLong() == (size + UNIT - 1) / UNIT && hashes.all(digest::matches)
 
-        @OptIn(ExperimentalEncodingApi::class)
         fun parse(text: String, asset: ReleaseTransport.Release): UpdatePlan {
-            val fields = text.split('\n', limit = 3)
-            val der = Base64.decode(fields[0])
-            require(hex(MessageDigest.getInstance("SHA-256").digest(der)) == AndroidRelease.SIGNER)
-            val cert = CertificateFactory.getInstance("X.509").generateCertificate(der.inputStream())
-            val signed = Signature.getInstance("SHA256withRSA")
-            signed.initVerify(cert)
-            signed.update(("Seesea-update-v1\n" + fields[2]).toByteArray())
-            require(signed.verify(Base64.decode(fields[1])))
-            return Json.decodeFromString<UpdatePlan>(fields[2]).also { p ->
+            val payload = SignedMetadata.verify(text, SignedMetadata.PLAN, AndroidRelease.SIGNER)
+            return Json.decodeFromString<UpdatePlan>(payload).also { p ->
                 require(p.target == asset.sha256 && p.size == asset.size && valid(p.hashes, p.size))
                 require(p.routes.size <= 12 && p.routes.all { it.matches(Regex("https://[a-z0-9.-]+/[a-zA-Z0-9_./-]*")) })
                 require(p.deltas.size <= 8 && p.deltas.all {

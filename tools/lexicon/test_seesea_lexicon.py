@@ -33,6 +33,15 @@ class LexiconTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(lex.read_pairs())
 
+    def test_common_pairs_with_competing_segmentations(self):
+        curated, _, _ = lex.overlay()
+        freq = lex.frequency()
+        for word, reading in (("鲜花", "xian'hua"), ("鲜艳", "xian'yan"),
+                              ("花园", "hua'yuan"), ("花粉", "hua'fen"), ("花瓶", "hua'ping")):
+            key = (word, reading)
+            self.assertTrue(key in curated, word)
+            self.assertGreaterEqual(lex.rank(key, freq, curated), 100)
+
     def test_no_frequency_stacking(self):
         pair = ("今天", "jin'tian")
         freq = {"今天": 58}

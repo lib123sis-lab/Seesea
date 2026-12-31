@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.modes
 
 import org.fcitx.fcitx5.android.input.InputToolPreferences
+import org.fcitx.fcitx5.android.input.NativeInputOwnership
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.input.handwriting.InkPad
 import android.os.SystemClock
@@ -71,7 +72,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
      * M-70 模式契约：`language-page-keyboards` 是 selectedId 的唯一真相，
      * 旧 `input-tools.mode` 只是由 [KeyboardModeStore.select] 输出的兼容投影。
      */
-    private val selectionStore by lazy { KeyboardModeStore.of(service) }
+    private val selectionStore get() = service.keyboardModes
 
     /**
      * M-70 编辑器契约：所有异步动作在发起时固定 session/revision/layout，
@@ -103,11 +104,6 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     private var sessionActive = false
     private var engineRequest: EditorRequest? = null
 
-    /** M-70：启动时只读模式契约的 selectedId，不再读 `input-tools.mode` 的第二份状态。 */
-    private val savedKeyboardMode: KeyboardMode
-        get() = runCatching { selectionStore.snapshot().selected }
-            .getOrDefault(KeyboardMode.Pinyin26)
-
     private fun KeyboardMode.toMode(): Mode = when (this) {
         KeyboardMode.Pinyin26, KeyboardMode.Pinyin9, KeyboardMode.Xiaohe, KeyboardMode.Ziranma, KeyboardMode.Microsoft -> Mode.PINYIN
         KeyboardMode.Handwriting -> Mode.HANDWRITING
@@ -120,7 +116,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         sessionActive = true
         // M-70：selectedId 是模式真相，nine_key_keyboard 只是渲染器结果。
         // 恢复时以契约里的 selectedId 为准；手写/英语才回退读渲染器标志。
-        val saved = savedKeyboardMode
+        val saved = service.languagePolicy.selected
         doubleMode = saved.takeIf { it.profile != null }
         nineKey = when (saved) {
             KeyboardMode.Pinyin9 -> true
@@ -133,10 +129,11 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         }
         val restored = if (!virtualKeyboard && saved == KeyboardMode.Handwriting) Mode.PINYIN else saved.toMode()
         select(
-            if (HandwritingWindow.isPassword(service.currentInputEditorInfo)) Mode.ENGLISH else restored,
+            if (service.languagePolicy.asciiOnly) Mode.ENGLISH else restored,
             false,
             preserveComposition = true,
-            persistSelection = false,
+            persistSelection = !service.languagePolicy.asciiOnly && restored == saved.toMode() &&
+                service.keyboardIntent.awaiting(saved),
             direct = saved.takeIf { it.direct },
         )
     }
@@ -168,9 +165,9 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         modeEnabled(KeyboardMode.Handwriting) &&
             InputToolPreferences.enabled(service, InputToolPreferences.Tool.HANDWRITING)
 
-    /** 模式契约的唯一可用性判定：数据读取失败时按可用处理，避免旧偏好把键盘锁死。 */
+    /** Never implicitly opt into English when a stale binding outlives its preference. */
     private fun modeEnabled(mode: KeyboardMode): Boolean =
-        runCatching { mode.id in selectionStore.snapshot().enabledIds }.getOrDefault(true)
+        runCatching { mode.id in selectionStore.snapshot().enabledIds }.getOrDefault(mode != KeyboardMode.English)
 
     private fun choiceEnabled(choice: InputModeCycle.Choice): Boolean = when (choice) {
         InputModeCycle.Choice.PINYIN_26 -> modeEnabled(doubleMode ?: KeyboardMode.Pinyin26)
@@ -198,7 +195,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
 
     /** A saved key binding may outlive the keyboard's membership in the enabled list. */
     internal fun selectEnabledKeyboard(id: String) {
-        if (!sessionActive || service.currentInputConnection == null ||
+        if (!sessionActive || service.languagePolicy.asciiOnly || service.currentInputConnection == null ||
             HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
         val keyboard = SeeseaKeyboard.ofId(id) ?: return
         if (id !in selectionStore.snapshot().enabledIds) {
@@ -217,7 +214,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     }
 
     fun nextShort() {
-        if (!sessionActive || service.currentInputConnection == null ||
+        if (!sessionActive || service.languagePolicy.asciiOnly || service.currentInputConnection == null ||
             HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
         val enabled = selectionStore.snapshot().enabledIds.filter { SeeseaKeyboard.ofId(it) != null }
         val next = InputModeCycle.shortNext(currentKeyboard().id, enabled) ?: return
@@ -236,7 +233,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     }
 
     fun nextLong() {
-        if (!sessionActive) return
+        if (!sessionActive || service.languagePolicy.asciiOnly) return
         val handwriting = handwritingAvailable()
         val password = HandwritingWindow.isPassword(service.currentInputEditorInfo)
         val current = choice()
@@ -287,7 +284,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
      * no-op because the layout flag is already set.
      */
     internal fun chooseLayout(target: KeyboardLayoutChoice) {
-        if (!sessionActive || service.currentInputConnection == null ||
+        if (!sessionActive || service.languagePolicy.asciiOnly || service.currentInputConnection == null ||
             HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
         // M-70：先校验目标布局仍在本机启用列表里，已移除的 26/9 不再能被工具栏切进去。
         val targetMode = if (target.nineKey) KeyboardMode.Pinyin9 else KeyboardMode.Pinyin26
@@ -338,17 +335,18 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     internal fun handwritingAdded() = selectionStore.snapshot().handwritingAdded
 
     fun toggleHandwritingSurface() {
-        if (!sessionActive || !handwritingAdded() || service.currentInputConnection == null ||
+        if (!sessionActive || service.languagePolicy.asciiOnly || service.currentInputConnection == null ||
             HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
         // From plain typing or the dedicated pad, enter keyboard ink. From ink, open the pad.
         val onKeys = KeyCommands.nextInkOnKeys(mode == Mode.HANDWRITING, InputToolPreferences.handwritingOnKeyboard(service))
         InputToolPreferences.setEnabled(service, InputToolPreferences.Tool.HANDWRITING, true)
         InputToolPreferences.setHandwritingOnKeyboard(service, onKeys)
-        select(Mode.HANDWRITING, remember = false, persistSelection = true)
+        // The tool can use ink without registering a keyboard or replacing the user's selection.
+        select(Mode.HANDWRITING, remember = false, persistSelection = false, inkTool = true)
     }
 
     fun typingOnly() {
-        if (!sessionActive || !handwritingAdded()) return
+        if (!sessionActive) return
         InputToolPreferences.setHandwritingOnKeyboard(service, false)
         closeHandwritingOnKeyboard?.invoke()
         if (mode == Mode.HANDWRITING) select(Mode.PINYIN)
@@ -362,9 +360,16 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         persistSelection: Boolean = remember,
         direct: KeyboardMode? = null,
         phonetic: KeyboardMode? = null,
+        inkTool: Boolean = false,
     ) {
         if (!sessionActive) return
-        if (requested == Mode.HANDWRITING && !handwritingAdded()) return
+        val asciiOnly = service.languagePolicy.asciiOnly
+        // ASCII is an editor override only. A picker, binding or late tool return
+        // must not turn a shared US engine into a persisted English selection.
+        if (asciiOnly && !preserveComposition) return
+        if (!asciiOnly && requested == Mode.ENGLISH &&
+            !modeEnabled(direct?.takeIf { it.direct } ?: KeyboardMode.English)) return
+        if (requested == Mode.HANDWRITING && !inkTool && !handwritingAdded()) return
         if(remember && requested==Mode.HANDWRITING && !InputToolPreferences.enabled(service,InputToolPreferences.Tool.HANDWRITING)) {
             Toast.makeText(service,service.getString(R.string.i18n_m2_mode_handwriting_disabled),Toast.LENGTH_LONG).show()
             return
@@ -382,13 +387,14 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         val switching = !preserveComposition && (previous != target ||
             (target == Mode.PINYIN && phonetic != null && phonetic.id != oldId))
         val owner = service.inputSessionId
+        val leavingEnglish = switching && previous == Mode.ENGLISH && directMode == null
+        val switchEpoch = service.keyDispatchEpoch
+        if (leavingEnglish) service.showPendingEnglishBeforeSwitch()
         if (switching && previous == Mode.PINYIN) {
             // An unfinished engine activation still exposes the preceding layout's native cache.
             if (engineRequest == null) drafts.save(owner, oldId, currentCode())
             if (nineKey) activeNineKey()?.clearLocalSessionOnSwitch(target.name)
             service.detachModeSpelling()
-        } else if (switching && previous == Mode.ENGLISH && directMode == null) {
-            service.finishEnglishForSwitch()
         }
         if (phonetic != null) {
             doubleMode = phonetic.takeIf { it.profile != null }
@@ -397,10 +403,14 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         if (previous == Mode.HANDWRITING && target != previous) pausedInk = suspendInk?.invoke()
         val previousLayoutFlag = AppPrefs.getInstance().internal.nineKeyKeyboard.getValue()
         val oldDirect = directMode
-        directMode = direct?.takeIf { target == Mode.ENGLISH && it.direct &&
-            !HandwritingWindow.isPassword(service.currentInputEditorInfo) }
+        directMode = direct?.takeIf { target == Mode.ENGLISH && it.direct && !asciiOnly }
         mode = target
         val newId = currentKeyboard().id
+        val nextMode = requireNotNull(KeyboardMode.of(newId))
+        if (persistSelection && !preserveComposition && !asciiOnly) {
+            service.keyboardIntent.request(service.languagePolicy.selected, nextMode)
+        }
+        service.expectKeyboard(nextMode)
         val restore = if (switching && target == Mode.PINYIN) drafts.get(owner, newId) else ""
         if (restore.isNotEmpty()) service.prepareModeReplay()
         val restoreNine = target == Mode.PINYIN && nineKey
@@ -410,7 +420,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         AppPrefs.getInstance().internal.nineKeyKeyboard.setValue(target == Mode.PINYIN && nineKey)
         val restoreEditorLayout = !remember && preserveComposition
         val renderer = windows.getEssentialWindow(KeyboardWindow) as KeyboardWindow
-        renderer.pendingPinyin = target == Mode.PINYIN && !restoreEditorLayout
+        renderer.pendingPinyin = target == Mode.PINYIN
         if (target == Mode.PINYIN) switchActiveKeyboardNow(restoreEditorLayout)
         // M-70：一次异步切换只属于发起时的编辑器/组合/布局；返回时任何一项变了都丢弃。
         revision++
@@ -419,11 +429,18 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         engineRequest = request
         val connection = service.currentInputConnection
         fun current() = sessionActive && editor.isCurrent(request) &&
+            (target != Mode.ENGLISH || service.languagePolicy.ownsUsLayout(newId, asciiOnly)) &&
             connection != null && connection === service.currentInputConnection
         service.lifecycleScope.launch {
             try {
                 var activeIme: InputMethodEntry? = null
                 service.awaitFcitxJob {
+                    if (!current()) return@awaitFcitxJob
+                    val retainedEnglish = if (leavingEnglish) {
+                        NativeInputOwnership.finishQueuedEnglish(current = ::current) {
+                            service.finishEnglishForSwitch(switchEpoch)
+                        }
+                    } else null
                     if (!current()) return@awaitFcitxJob
                     val engine = if (target == Mode.ENGLISH) "keyboard-us" else if (profile != null) "shuangpin" else "pinyin"
                     val engineReady = (preserveComposition || (!switching && target == Mode.PINYIN)) && currentIme().uniqueName == engine
@@ -432,11 +449,12 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                     // shown. Restoring that view must not erase the new composition.
                     if (!engineReady) {
                         // Native reset may commit the preedit. Cancel it before changing engines.
-                        if (switching && (clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty())) {
-                            sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
-                            if (!current()) return@awaitFcitxJob
+                        NativeInputOwnership.finishingEnglish(retainedEnglish) {
+                            if (switching && (clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty())) {
+                                sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
+                            }
+                            if (current()) reset()
                         }
-                        reset()
                     }
                     if (!current()) return@awaitFcitxJob
                     val enabled = enabledIme().map { it.uniqueName }
@@ -445,12 +463,16 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                         val available = availableIme()
                         if (!current()) return@awaitFcitxJob
                         check(available.any { it.uniqueName == engine }) { service.getString(R.string.i18n_m2_mode_engine_unavailable, engine) }
-                        setEnabledIme((enabled + engine).toTypedArray())
+                        NativeInputOwnership.finishingEnglish(retainedEnglish) {
+                            setEnabledIme((enabled + engine).toTypedArray())
+                        }
                     }
                     if (!current()) return@awaitFcitxJob
                     if (profile != null) applyDoublePinyin(profile)
                     if (!current()) return@awaitFcitxJob
-                    if (!engineReady) activateIme(engine)
+                    if (!engineReady) NativeInputOwnership.finishingEnglish(retainedEnglish) {
+                        activateIme(engine)
+                    }
                     if (current()) activeIme = currentIme()
                     if (!restoreNine && restore.isNotEmpty() && activeIme?.uniqueName == engine) {
                         for (key in restore) {
@@ -512,6 +534,8 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                     renderer.pendingPinyin = false
                     mode = previous
                     directMode = oldDirect
+                    service.keyboardIntent.complete(nextMode)
+                    service.expectKeyboard(requireNotNull(KeyboardMode.of(oldId)))
                     (windows.getEssentialWindow(KeyboardWindow) as KeyboardWindow).directMode = oldDirect
                     doubleMode = oldPhonetic
                     (windows.getEssentialWindow(KeyboardWindow) as KeyboardWindow).phoneticMode = doubleMode
@@ -621,7 +645,10 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         }
     }
 
-    fun returnToMode() = select(mode, false)
+    fun returnToMode() {
+        if (sessionActive && service.languagePolicy.asciiOnly) windows.attachWindow(KeyboardWindow)
+        else select(mode, false, direct = directMode, inkTool = mode == Mode.HANDWRITING)
+    }
 
     private var calculatorPreedit: String = ""
     private var calculatorPreeditState: EditorSnapshot? = null
@@ -743,7 +770,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
      * 面板不增删键盘（不写 `order`）；齿轮只到 Seesea 的「语言与键盘」。
      */
     fun picker() {
-        if (!sessionActive) return
+        if (!sessionActive || service.languagePolicy.asciiOnly) return
         // M-70：面板请求绑定发起时的 session/revision/layout；面板本身是 IME 对话框，
         // 不能用 InputConnection 对象同一性否决用户点击（M-23 实测 gear 可点、卡片被误判）。
         val request = editor.begin(EditorSurface.PICKER)
@@ -756,7 +783,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         KeyboardPickerDialog(context, service).show(
             checkedId = currentKeyboard().id,
             onSelect = { keyboard ->
-                if (current()) {
+                if (current() && keyboard.id in selectionStore.snapshot().enabledIds) {
                     applyKeyboard(keyboard)
                 } else {
                     Log.d(
@@ -797,10 +824,14 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
      */
     private fun publishKeyboardSelection() {
         runCatching {
-            val id = currentKeyboard().id
+            val selected = requireNotNull(KeyboardMode.of(currentKeyboard().id))
+            val id = selected.id
+            service.keyboardIntent.complete(selected)
             if (!selectionStore.select(id)) {
                 Log.w(javaClass.simpleName, "mode contract rejected current=$id (not enabled)")
             } else {
+                // The synchronous 26/9 path has no engine activation callback.
+                service.expectKeyboard(selected)
                 Log.d(javaClass.simpleName, "mode contract selected=$id")
             }
         }

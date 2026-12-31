@@ -4,7 +4,8 @@
  */
 package org.fcitx.fcitx5.android.input.candidates.expanded
 
-import org.fcitx.fcitx5.android.input.candidates.horizontal.isCommonIndex
+import org.fcitx.fcitx5.android.input.bar.CandidateEmoji
+import org.fcitx.fcitx5.android.input.candidates.horizontal.isExpandedReading
 import org.fcitx.fcitx5.android.input.candidates.horizontal.isContractionIndex
 
 import org.fcitx.fcitx5.android.input.candidates.LatinCandidates
@@ -58,6 +59,18 @@ internal object ExpandedDedup {
     }
 
     private val clockText = Regex("""(?:[0-9]{1,2}[:时点][0-9]{1,2}分?|[一二三四五六七八九十零〇两]{1,3}[时点][一二三四五六七八九十零〇两]{1,3}分)""")
+
+    /** A compact nine-key row may fit every word and its picker. Only the existing action
+     * can change surfaces, and only if the complete grid, including deep matches, is empty. */
+    fun emptyGridPicker(
+        items: List<Pair<String, Int>>, shown: Set<String>, digits: String?,
+        remaining: List<Pair<String, Int>>,
+    ): Pair<String, Int>? {
+        if (digits.isNullOrEmpty() || remaining.isNotEmpty() ||
+            items.size < 3 || shown.size != items.size) return null
+        val tail = items.last()
+        return tail.takeIf { CandidateEmoji.isEntry(it.second) && items.all { item -> item.first in shown } }
+    }
 
     /** Move duplicate kinds of shortcuts behind text, never rewrite a selection index. */
     fun <T> balance(items: List<T>, label: (T) -> String): List<T> {
@@ -151,7 +164,7 @@ internal object ExpandedDedup {
         val fallback = -100_000 - position
         val index = originalIndex ?: return fallback
         return when {
-            FocusedOptions.isEdit(index) || isCommonIndex(index) -> index
+            FocusedOptions.isEdit(index) || isExpandedReading(index) -> index
             isContractionIndex(index) || LatinCandidates.isLatinIndex(index) -> index
             else -> fallback
         }

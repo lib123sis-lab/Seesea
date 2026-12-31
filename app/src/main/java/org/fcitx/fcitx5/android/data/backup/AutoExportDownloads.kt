@@ -20,6 +20,21 @@ internal object AutoExportDownloads {
     @Suppress("DEPRECATION")
     private fun legacy() = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Seesea")
 
+    fun existing(context: Context): android.net.Uri? {
+        if (!available(context)) return null
+        if (Build.VERSION.SDK_INT < 29) {
+            val file = File(legacy(), BackupSlot.FILE_NAME)
+            return if (file.isFile && file.canonicalFile == file.absoluteFile) android.net.Uri.fromFile(file) else null
+        }
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        return context.contentResolver.query(collection, arrayOf(MediaColumns._ID),
+            "${MediaColumns.RELATIVE_PATH}=? AND ${MediaColumns.DISPLAY_NAME}=? AND ${MediaColumns.IS_PENDING}=0",
+            arrayOf("$PATH/", BackupSlot.FILE_NAME), null)?.use { cursor ->
+            check(cursor.count <= 1)
+            if (cursor.moveToFirst()) ContentUris.withAppendedId(collection, cursor.getLong(0)) else null
+        }
+    }
+
     fun write(context: Context, source: File, publishedUri: (android.net.Uri) -> Unit = {}): Boolean {
         if (Build.VERSION.SDK_INT < 29) {
             val folder = legacy()
@@ -27,7 +42,7 @@ internal object AutoExportDownloads {
             val staged = File.createTempFile(".seesea-", ".tmp", folder)
             try {
                 source.copyTo(staged, overwrite = true)
-                val file = File(folder, source.name)
+                val file = File(folder, BackupSlot.FILE_NAME)
                 check(!file.exists() && staged.renameTo(file))
                 android.media.MediaScannerConnection.scanFile(context, arrayOf(file.path), null, null)
                 try {
@@ -43,7 +58,7 @@ internal object AutoExportDownloads {
         }
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaColumns.DISPLAY_NAME, source.name)
+            put(MediaColumns.DISPLAY_NAME, BackupSlot.FILE_NAME)
             put(MediaColumns.MIME_TYPE, "application/zip")
             put(MediaColumns.RELATIVE_PATH, "$PATH/")
             put(MediaColumns.IS_PENDING, 1)

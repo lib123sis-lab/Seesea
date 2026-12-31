@@ -75,6 +75,7 @@ internal class StripCandidateQueries(private val host: Host) {
         val englishMode: Boolean
         val preeditHadCommittedPart: Boolean
         fun requestRender()
+        fun pendingWordReady()
         fun t9EnglishActive(): Boolean
     }
 
@@ -242,6 +243,14 @@ internal class StripCandidateQueries(private val host: Host) {
         val session: Long, val edit: Long, val personal: Boolean, val previous: String?,
         val key: Long, var preview: Boolean,
     ) {
+        // Adoption runs before the next frame replaces the preview row. Until
+        // then a tap/space on that row still belongs to this exact search.
+        private val startedAsPreview = preview
+
+        fun ownsOmission(typed: String, epoch: Long, panel: String): Boolean =
+            startedAsPreview && code == typed && key == epoch && policy.spelling &&
+                (preview || panel == code)
+
         fun matches(other: Search?) = other != null && code == other.code && policy == other.policy &&
             editor === other.editor && session == other.session && edit == other.edit &&
             personal == other.personal && previous == other.previous && (!preview || key == other.key)
@@ -260,14 +269,16 @@ internal class StripCandidateQueries(private val host: Host) {
 
     // The panel can prefetch before the bulk event refreshes the cursor window.
     // The same spelling after a cursor move or with a different cue is a new search.
-    private fun currentSearch(code: String, preview: Boolean = false): Search? {
+    private fun currentSearch(
+        code: String, preview: Boolean = false, epoch: Long = host.service.keyDispatchEpoch,
+    ): Search? {
         val editor = host.service.currentInputConnection ?: return null
         val policy = CorrectionPolicy.read(host.context)
         if (!policy.active) return null
         val personal = PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)
         return Search(code, policy, editor, host.service.inputSessionId, host.service.directEditGeneration,
             personal, if (personal && !preview) AdaptiveCorrection.previousContext(contextPreviousText) else null,
-            host.service.keyDispatchEpoch, preview)
+            epoch, preview)
     }
 
     private var adaptiveJob: Job? = null
@@ -278,6 +289,13 @@ internal class StripCandidateQueries(private val host: Host) {
         if (adaptiveSearch?.preview == true) return null
         val hit = adaptiveHits.firstOrNull { it.word == word } ?: return null
         return hit.takeIf { adaptiveSearch?.matches(currentSearch(code)) == true }
+    }
+
+    fun previewGap(code: String, epoch: Long): String? {
+        val job = adaptiveSearch ?: return null
+        if (!job.ownsOmission(code, epoch, host.panelPreedit)) return null
+        val word = previewOmission(code, adaptiveHits) ?: return null
+        return word.takeIf { job.matches(currentSearch(code, preview = job.preview, epoch = epoch)) }
     }
 
     private fun resetSearch() {
@@ -307,8 +325,15 @@ internal class StripCandidateQueries(private val host: Host) {
         resetSearch()
         if (search == null) return emptyList()
         adaptiveSearch = search
+        // A unique interior city gap is also the first exit of CorrectionSearch.find.
+        // Its literal and ambiguity checks ran when the lexicon was built. Keep this
+        // as a secondary option, with the same selection ticket as the delayed path.
+        AdaptiveCorrection.immediateLocation(code, search.policy)?.let { hit ->
+            adaptiveHits = listOf(hit)
+            return if (preview) emptyList() else adaptiveHits
+        }
         adaptiveJob = AdaptiveCorrection.schedule(
-            host.service.lifecycleScope, host.context, code, search.previous, search.personal, search.policy, nine = false
+            host.service.lifecycleScope, host.context, code, search.previous, search.personal, search.policy, nine = false, pending = preview
         ) { suggestions ->
             if (adaptiveSearch !== search) return@schedule
             adaptiveJob = null
@@ -323,7 +348,8 @@ internal class StripCandidateQueries(private val host: Host) {
             if (suggestions.isNotEmpty()) {
                 adaptiveHits = suggestions
                 if (pending == null) host.requestRender()
-            } else if (pending != null) resetSearch() // An unready index is not a definitive miss.
+                else if (previewOmission(code, suggestions) != null) host.pendingWordReady()
+            } else if (pending != null || !AdaptiveCorrection.ready()) resetSearch() // An unready index is not a definitive miss.
         }
         return emptyList()
     }
@@ -804,7 +830,8 @@ internal class StripCandidateQueries(private val host: Host) {
         return emptyList()
     }
 
-    fun sentenceExtraWords(preedit: String, combinations: MutableSet<String>): List<String> {
+    fun sentenceExtraWords(preedit: String, combinations: MutableSet<String>,
+                           onPrimary: (List<String>) -> Unit): List<String> {
         val letters = preedit.lowercase().filter { it in 'a'..'z' }
         if (letters.length < 4) return emptyList()
         val snapshot = NineKeyLexicon.current() ?: return emptyList()
@@ -814,6 +841,8 @@ internal class StripCandidateQueries(private val host: Host) {
             ?.let(paths::add)
         paths.addAll(PinyinLattice.segmentations(preedit, NineKeySyllables.current()))
         if (paths.isEmpty()) return emptyList()
+        val primary = paths.first()
+        if (primary.size in 4..6 && primary.joinToString("") == letters) onPrimary(primary)
         val words = LinkedHashSet<String>(SentenceWordSources.MAX_EXTRA_WORDS)
         // Memoize only raw sources within this frame. Syllable boundaries
         // still select different combinations, and no editor data survives.

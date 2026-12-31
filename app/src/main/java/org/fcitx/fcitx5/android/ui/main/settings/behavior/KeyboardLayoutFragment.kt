@@ -9,12 +9,7 @@ import androidx.preference.PreferenceViewHolder
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 
-/**
- * 「键盘布局」二级页：两张键盘缩略图 + QWERTY / QWERTZ 分段。
- *
- * QWERTZ 需要单独的键位表（fcitx 侧目前只有 qwerty 一种字母排布），所以这里先只做
- * 视觉切分并把 QWERTZ 标成「暂未支持」，避免给出选了却不生效的假开关。
- */
+/** Preserve restored navigation to the old layout route as a read-only comparison. */
 class KeyboardLayoutFragment : PaddingPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -49,11 +44,11 @@ class KeyboardLayoutFragment : PaddingPreferenceFragment() {
         }
     }
 
-    /** QWERTY / QWERTZ 分段；QWERTZ 目前只影响预览，不改键位表。 */
     private class SegmentPreference(context: Context) : Preference(context) {
         init {
             key = "layout_page_segment"
             isPersistent = false
+            isSelectable = false
             layoutResource = R.layout.preference_widget_seesea_segments_qwertz
         }
 
@@ -61,10 +56,8 @@ class KeyboardLayoutFragment : PaddingPreferenceFragment() {
             super.onBindViewHolder(holder)
             val qwerty = holder.findViewById(R.id.segment_qwerty) as? TextView ?: return
             val qwertz = holder.findViewById(R.id.segment_qwertz) as? TextView ?: return
-            qwerty.isSelected = true
-            qwertz.isSelected = false
-            qwertz.alpha = 0.45f
-            qwertz.setOnClickListener(null)
+            qwerty.background = null
+            qwertz.background = null
         }
     }
 }

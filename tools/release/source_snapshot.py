@@ -25,6 +25,7 @@ FILES.update({
     'README.zh-TW.md',
     'data/seesea-evaluation/LICENSE',
     'data/seesea-evaluation/README.md',
+    'docs/BACKUP_NAMING.md',
     'docs/COMPACT-KEYBOARD.md',
     'docs/HANDWRITING-CASIA-RESEARCH.md',
     'docs/HANDWRITING-FUSION-REPLAY.md',
@@ -37,6 +38,7 @@ FILES.update({
     'docs/UPDATES.md',
     'examples/candidates/CandidateExample.kt',
     'examples/candidates/run.gradle',
+    'tests/backup/test_verify_backup_name.py',
     'tests/handwriting/CommonReplay.java',
     'tests/handwriting/ConsensusReplay.java',
     'tests/handwriting/DirectionBench.java',
@@ -44,8 +46,11 @@ FILES.update({
     'tests/handwriting/HandwritingDecisionTest.java',
     'tests/handwriting/InkLineCount.java',
     'tests/handwriting/PotFeatures.java',
+    'tests/handwriting/SingleGlyphDecoderTest.java',
     'tests/keyboard/CommaBench.java',
     'tests/keyboard/KeyboardViewportSizingTest.java',
+    'tests/lifecycle/test_lifecycle_contracts.py',
+    'tests/tablet/run_editor_restore_host_tests.py',
     'tests/theme/GlassPolicyTest.java',
 })
 PRIVATE = re.compile(r'(?i)(?:^|/)(?:local-support|\.gradle|\.git|__pycache__|local\.properties|\.env)(?:/|$)|\.(?:p12|pfx|dpapi|keystore|jks|apk|log|pem|key)$')

@@ -84,3 +84,21 @@ libime_pinyindict /tmp/check/native.txt /tmp/check/check.dict
 libime_pinyindict -d /tmp/check/check.dict /tmp/check/check.txt
 cmp /tmp/native.txt /tmp/check/check.txt
 ```
+
+## 新场景词的筛选与同码顺序
+
+日常短句、外出求助、校园、文艺、动漫与软件开发等补录项统一进入 verified-vocabulary.tsv 的“场景补录”段。只加入人工确认的完整词音，不批量拼装词根，不把个人输入或某个模拟用户身份作为特征。先查六张来源与 t9-full，纠正多音字、同形不同义和拼音边界后，再验证整词、数字全码、简拼及其同码原词。低频本身不构成删除依据。保留人名、术语与同音异译，纠正错误读音时按整词复核，不能全局替换单字读音。
+
+在仓库根执行以下离线步骤。日常修改只重排标记之后的补录段。然后按文首生成运行资产，核对描述文件和资源清单。无须安装训练依赖。
+
+```sh
+python -B tools/lexicon/test_scene_order.py
+python -B tools/lexicon/train_scene_order.py --write
+python -B tools/lexicon/train_scene_order.py --check
+python -B tools/lexicon/seesea_lexicon.py
+python -B tools/lexicon/test_seesea_lexicon.py
+```
+
+train_scene_order.py 在已有全拼词里取首字母相同、词频相差至少三倍的词对。目标取自 Jieba，排除六张补充词表的词与存在多组首字母的词。特征来自 WBM1 和原全拼词表的单字及相邻字统计。按完整简拼码划分约 80% 训练、20% 测试，同码不得跨组。输出整词基准与成对逻辑回归的偏好准确率，平局按半分。只以训练分数确定新行之间的先后，原有行顺序、词频列、设备个人词、固定与学习记录保持原逻辑。完整词音同分时保留人工次序。APK 中无需加载额外模型。
+
+离线比较衡量的是语料频率偏好。端上验收还须另列历史问题、补录新词、独立留出题、同音旧词，并区分末键后的早读、稳定首选、可见前三、展开页和最终编辑框。不可将测试题回填为训练样本，或以查到字典中的整词替代真实上屏。

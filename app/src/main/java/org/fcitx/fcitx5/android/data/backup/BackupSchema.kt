@@ -127,7 +127,7 @@ internal object BackupSchema {
             if (entry.root == BackupRoot.PINNED_IMAGES) require(entry.bytes in 1..(16L*1024*1024) &&
                 entry.sha256 == entry.path.substringBefore('.')) { "钉住图片大小或摘要不匹配" }
             if (entry.root == BackupRoot.LEARNING_STATE) require(entry.bytes in 64..org.fcitx.fcitx5.android.data.learning.CorrectionLearning.MAX_STATE_BYTES.toLong()) { "纠偏记录大小不合法" }
-            if (entry.root == BackupRoot.USER_RANKING) require(entry.bytes in 0L..org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker.MAX_IMPORT_BYTES.toLong()) { "学习记录大小不合法" }
+            if (entry.root == BackupRoot.USER_RANKING) require(entry.bytes in 0L..BackupRanking.limit(entry.path).toLong()) { "学习记录大小不合法" }
             if (entry.root == BackupRoot.INPUT_TELEMETRY) require(entry.bytes in 0..(2L * 1024 * 1024)) { "输入统计大小不合法" }
             if (entry.root == BackupRoot.MY_DICTIONARY) require(entry.bytes in 1..PortableDictionary.MAX_BYTES)
             if (entry.root == BackupRoot.APPEARANCE) {

@@ -74,14 +74,22 @@ class ToolbarLayoutTest {
         assertTrue(ToolbarLayout.LIFT_TOOLS.containsAll(ToolbarLayout.TOOLS))
         assertFalse("globe" in ToolbarLayout.LIFT_TOOLS)
     }
-    @Test fun inkSwitchFollowsHandwritingAndStaysInOnePanel() {
+    @Test fun partialOrdersRecoverEveryToolExactlyOnceWithManagerLast() {
+        val main = ToolbarLayout.withInk(listOf("layout", "clipboard"), listOf("ink-mode"))
+        val grid = ToolbarLayout.completeGrid(listOf("manager", "ink-mode", "layout", "ink-mode", "gone"), main)
+        assertEquals("ink-mode", grid.first())
+        assertEquals("manager", grid.last())
+        assertEquals(ToolbarLayout.TOOLS.sorted(), (main + grid.dropLast(1)).sorted())
+        assertEquals(grid, ToolbarLayout.completeGrid(grid, main))
+        assertEquals(ToolbarLayout.TOOLS.toSet(), ToolbarLayout.completeGrid(emptyList(), emptyList()).dropLast(1).toSet())
+    }
+    @Test fun inkToolIsIndependentOfGlobeListAndStaysInOnePanel() {
         val old = listOf("clipboard", "layout")
-        val main = ToolbarLayout.withInk(old, emptyList(), true)
+        val main = ToolbarLayout.withInk(old, emptyList())
         assertEquals(old + "ink-mode", main)
-        assertEquals(old, ToolbarLayout.withInk(main, emptyList(), false))
-        assertEquals(main, ToolbarLayout.withInk(main, emptyList(), true))
+        assertEquals(main, ToolbarLayout.withInk(main, emptyList()))
         val (after, grid) = ToolbarLayout.moveAcross(main, listOf("manager"), "ink-mode", "grid-order", 0)
-        assertEquals(old, ToolbarLayout.withInk(after.toList(), grid.toList(), true))
+        assertEquals(old, ToolbarLayout.withInk(after.toList(), grid.toList()))
         assertEquals(listOf("ink-mode", "night", "system-settings", "compact-keyboard", "manager"), ToolbarLayout.gridOrder(grid.toList(), old))
     }
 

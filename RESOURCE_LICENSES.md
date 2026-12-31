@@ -72,6 +72,7 @@ app/src/main/assets/theme/v057/mascots.png由本轮内置imagegen依据用户提
 |Vosk中文/英文小模型|assets/voice/NOTICE.txt和Apache2文本|保留固定模型归档及声明，不声称真实识别率|
 |FrequencyWords 2018 法语、德语、俄语补全|[Hermit Dave / OpenSubtitles](https://github.com/hermitdave/FrequencyWords/tree/master/content/2018)，keyboards/COMPLETION-LICENSE.txt|各取频次前两万条中的字母词，生成前缀索引。三个索引单独适用 CC BY-SA 4.0。|
 |PP-OCRv5 rec.onnx|handwriting/SOURCES.txt、handwriting/PADDLE-LICENSE-APACHE-2.0.txt|保留来源修订和许可|
+|[PP-OCRv5 mobile det](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/tree/e6f4fa85f00e168c862bc462aebca69eef9b3d3d) · translation/pp-ocrv5-det.onnx|PaddlePaddle，Apache-2.0，licenses/APACHE-2.0.txt|照片文字检测。保留来源修订及许可，模型 SHA-256 为 a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d|
 |[ONNX Runtime Android 1.22.0](https://github.com/microsoft/onnxruntime/tree/v1.22.0)|handwriting/ORT-LICENSE-MIT.txt、licenses/onnxruntime-1.22.0-ThirdPartyNotices.txt|手写和语言模型共用 Java 接口与原生库，语音使用独立的静态链接引擎|
 |Tegaki handwriting-zh_CN.model / Zinnia|handwriting/SOURCES.txt、LGPL2.1/BSD文本|保留模型哈希及许可|
 |中英/英中OPUS-MT量化权重及分词器|translation/NOTICE.txt、manifest.json、CC-BY4/Apache2、SentencePiece/ORT许可|保留原权重及固定来源，未训练替代品|

@@ -4,6 +4,7 @@
     <string name="manual_local_clipboard">Local clipboard</string>
     <string name="manual_suggest">Suggest recently copied content on the keyboard</string>
     <string name="manual_hours">%1$d h</string>
+    <string name="manual_days">%1$d days</string>
     <string name="manual_expiry">Pinned items do not expire.</string>
     <string name="manual_pin">Pin</string>
     <string name="manual_unpin">Unpin</string>

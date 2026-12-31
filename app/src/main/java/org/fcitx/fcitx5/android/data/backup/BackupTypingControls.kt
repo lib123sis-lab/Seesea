@@ -4,6 +4,7 @@ package org.fcitx.fcitx5.android.data.backup
 import android.content.Context
 import androidx.preference.PreferenceManager
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
+import org.fcitx.fcitx5.android.data.clipboard.ClipboardRetention
 import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
 import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
 
@@ -18,7 +19,7 @@ internal object BackupTypingControls {
     private val bool = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.BOOLEAN)
     val rules = mapOf(
         HOURS to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, predicate = {
-            it as Int in org.fcitx.fcitx5.android.data.clipboard.retentionHourOptions
+            ClipboardRetention.fromBackup(it as Int) != null
         }),
         TypingPreferences.EMOJI_RECOMMEND to bool,
         NEIGHBOR to bool, FILTER to bool, INHERIT_NINE to bool,
@@ -37,8 +38,7 @@ internal object BackupTypingControls {
             CorrectionPolicy.SPELL to policy.spelling,
             CorrectionPolicy.MODE to p.getInt(CorrectionPolicy.MODE,1),
             CorrectionPolicy.CUSTOM to p.getInt(CorrectionPolicy.CUSTOM,CorrectionPolicy.automaticMask(context)),
-            HOURS to ClipboardManager.retentionHours().takeIf { it in ClipboardManager.RETENTION_HOUR_OPTIONS }
-                .let { it ?: ClipboardManager.DEFAULT_RETENTION_HOURS },
+            HOURS to ClipboardManager.retentionHours(),
             TypingPreferences.EMOJI_RECOMMEND to TypingPreferences.emojiRecommendEnabled(context),
             // Older readers expect a master flag. Only report off if every mode is off.
             NEIGHBOR to (policy.active || p.getInt(CorrectionPolicy.MODE, 1) != 0),
@@ -53,8 +53,11 @@ internal object BackupTypingControls {
 
     fun hasInput(values: Map<String, Any>) = values.keys.any { it in inputRules }
 
+    internal fun restoredHours(values: Map<String, Any>): Int? =
+        (values[HOURS] as? Int)?.let(ClipboardRetention::fromBackup)
+
     fun applyClipboard(values: Map<String, Any>) {
-        (values[HOURS] as? Int)?.let(ClipboardManager::writeRetentionHours)
+        restoredHours(values)?.let(ClipboardManager::writeRetentionHours)
     }
 
     /** Map the portable controls to their real stores before any preference is edited. */

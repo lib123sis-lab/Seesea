@@ -337,7 +337,11 @@ internal class NineKeyFull private constructor(
     }
 
     /** Reuse the immutable index without treating digit collisions as homophones. */
-    fun spelledWords(code: String, limit: Int = 6): List<String> {
+    fun spelledWords(code: String, limit: Int = 6): List<String> =
+        spelledWords(code, limit, null)
+
+    /** Apply the digit, letter and boundary tests before charging a candidate slot. */
+    internal fun spelledWords(code: String, limit: Int, requiredReading: String?): List<String> {
         if (limit <= 0 || code.length !in 3..40 || code.any { it !in 'a'..'z' }) return emptyList()
         val digits = NineKeyCandidateRules.encodeDigits(code)
         val bucket = lowerBound(digits)
@@ -348,6 +352,7 @@ internal class NineKeyFull private constructor(
             if (packed != null) {
                 if (!packed.matchesSpelling(i, code)) continue
             } else if (pinyins[i].replace("'", "") != code) continue
+            if (requiredReading != null && pinyins[i] != requiredReading) continue
             val word = words[i]
             if (word.length < 2 || word in results) continue
             results.add(word)

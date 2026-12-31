@@ -13,13 +13,13 @@
   "t11": "Ab Android 6.0 · ARM64 · seesea.ime",
   "t12": "APK herunterladen",
   "t13": "Falls der Download langsam ist, probiere einen der Spiegelserver unten aus. Prüfe vor der Installation die Prüfsumme.",
-  "t14": "Neu in 0.81 (Build 1762)",
-  "t15": "Die Tastatur reagiert beim Start und beim schnellen Tippen flüssiger. Gelöschte Pinyin-Eingaben landen seltener im nächsten Wort. Auch bei knappem Arbeitsspeicher erscheinen Vorschläge schneller.",
-  "t16": "Bei vollständigem und abgekürztem Pinyin sowie auf der Neunertastatur rutscht der passende erste Vorschlag beim Aktualisieren der Liste seltener nach hinten.",
-  "t17": "Das Wörterbuch enthält jetzt weitere Namen aus der Literatur und die Pinyin-Schreibweisen für Symbole. Gib dayuhao ein, um „>“ auszuwählen.",
-  "t18": "Die Handschrifterkennung trennt aufeinanderfolgende Zeichen genauer und prüft, ob Zeichen fehlen. So erscheinen einige bislang fehlende Wörter wieder vollständig in den Vorschlägen.",
-  "t19": "Beim Überarbeiten von Diktaten geht die Übersetzung vom Chinesischen ins Englische und wieder zurück schneller, da die Berechnungen früherer Wörter weiterverwendet werden.",
-  "t20": "Nutzt du 0.81 (1742, 1752), 0.72, 0.74, 0.76, 0.78 oder 0.80 (Build 1702, 1712 oder 1722)? Öffne „Info → Nach Updates suchen“, um 0.81 (Build 1762) zu installieren. Bei einer kompatiblen APK lädt Seesea ein kleineres Update herunter. Schlägt die Prüfung fehl, lädt Seesea die vollständige APK. Wir empfehlen WLAN.",
+  "t14": "Neu in 0.81 (Build 1772)",
+  "t15": "Fotografiere den Text in der Übersetzungsansicht. Seesea kopiert das Bild mit der Übersetzung automatisch in die Zwischenablage.",
+  "t16": "Die Tastatur reagiert beim Start und beim Weitertippen schneller. Das Wörterbuch ist größer und die Vorschläge sind besser sortiert. Mit dbc findest du „打不出“, mit bksj „布考斯基“.",
+  "t17": "Seesea erkennt mehrere handgeschriebene Zeichen besser. Beim schnellen Feldwechsel gehen keine englischen Buchstaben mehr verloren. Die englische Tastatur erscheint seltener, wenn Englisch deaktiviert ist.",
+  "t18": "Wähle, wie lange Einträge in der Zwischenablage bleiben sollen. Zur Wahl stehen 1, 3, 12 oder 24 Stunden sowie 3, 7 oder 30 Tage.",
+  "t19": "Im selben Ordner aktualisieren manuelle und automatische Backups die Datei Seesea-user-data.zip. Sie enthält immer eine vollständige Sicherung.",
+  "t20": "Nutzt du 0.81 (1742, 1752, 1762), 0.72, 0.74, 0.76, 0.78 oder 0.80 (1702, 1712, 1722)? Öffne „Info → Nach Updates suchen“, um 0.81 (Build 1772) zu installieren. Für passende APKs lädt Seesea nur die Änderungen herunter. Gibt es kein passendes Update oder schlägt die Prüfung fehl, lädt Seesea die vollständige APK. Wir empfehlen WLAN.",
   "t21": "Noch auf 0.70? Hol dir die Übergangsversion 0.71",
   "t22": "Wenn du die stabile Version 0.70 verwendest,",
   "t23": "lade Version 0.71 herunter",
@@ -81,5 +81,6 @@
   "copyFail": "Markiere und kopiere die Prüfsumme oben",
   "fast": "Beschleunigt",
   "fastAPK": "Schnelldownload · 4 Verbindungen",
-  "speed": "Jeder Teil wird beim Herunterladen geprüft. Falls dein Browser die Datei nicht speichern kann, nutze einen der direkten Links unten."
+  "speed": "Jeder Teil wird beim Herunterladen geprüft. Falls dein Browser die Datei nicht speichern kann, nutze einen der direkten Links unten.",
+  "toolbarUpdate": "Du kannst die Handschrifttaste in der Symbolleiste unabhängig vom Menü der Globustaste einrichten. In den Einstellungen der Symbolleiste sind fehlende Werkzeuge wieder verfügbar. Der Rechner ist unten nicht mehr verdeckt. Seine Tasten übernehmen die Ton- und Vibrationseinstellungen der Tastatur."
 }

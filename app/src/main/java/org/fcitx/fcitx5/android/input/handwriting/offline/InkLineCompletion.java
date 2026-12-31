@@ -2,16 +2,106 @@
 package org.fcitx.fcitx5.android.input.handwriting.offline;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleBiFunction;
 
 import org.fcitx.fcitx5.android.input.handwriting.offline.InkLineContext.Pool;
 
-/** Restore one dictionary-backed line when two glyphs have to change together.
- * Only use scores already computed for this pen trace. Never replace a leader. */
+/** Restore dictionary-backed alternatives using existing visual scores. */
 final class InkLineCompletion {
     private InkLineCompletion() {}
+
+    static List<String> manual(List<String> lines, ToDoubleBiFunction<String,String> support, Predicate<String> known) {
+        if (support == null || lines.isEmpty()) return Collections.emptyList();
+        List<String> allowed = new ArrayList<>(2);
+        for (String line : lines) {
+            if (line.codePointCount(0,line.length()) != 2 || !known.test(line)) continue;
+            int at = line.offsetByCodePoints(0,1);
+            double value = support.applyAsDouble(line.substring(0,at), line.substring(at));
+            if (Double.isFinite(value) && value >= 2) allowed.add(line);
+            if (allowed.size() == 2) break;
+        }
+        return allowed;
+    }
+
+    // Once another glyph has been corrected, all remaining unsupported edges
+    // must isolate exactly one glyph. Never rewrite a rare but attested link.
+    static List<String> isolated(List<String> lines, double[][] costs, Pool[] pools,
+                                 ToDoubleBiFunction<String,String> support, Predicate<String> known) {
+        if (support == null || pools == null || lines.isEmpty() || pools.length < 4) return lines;
+        int[] head = lines.get(0).codePoints().toArray();
+        int n = head.length;
+        if (n != pools.length) return lines;
+        int start = -1, last = -1;
+        for (int i = 0; i + 1 < n; i++) {
+            double edge = support.applyAsDouble(new String(head,i,1), new String(head,i+1,1));
+            if (!Double.isFinite(edge) || edge < 0) return lines;
+            if (edge != 0) continue;
+            if (start < 0) start = i;
+            if (i > start + 1) return lines;
+            last = i;
+        }
+        if (start < 0 || start == last && start != 0 && last != n-2) return lines;
+        int pos = start != last ? last : start == 0 ? 0 : n-1;
+        if (costs[pos] == null || !(costs[pos][1] <= 1) || pools[pos] == null) return lines;
+        for (int i = start; i <= last; i++) if (known.test(new String(head,i,2))) return lines;
+        Pool pool = pools[pos];
+        String answer = null;
+        outer: for (int k = 0; k < pool.size() && pool.cost(k) <= 2.5; k++) {
+            head[pos] = pool.codePoint(k);
+            boolean matched = false;
+            for (int i = start; i <= last; i++) {
+                double value = support.applyAsDouble(new String(head,i,1), new String(head,i+1,1));
+                if (!Double.isFinite(value) || value < 2) continue outer;
+                matched |= known.test(new String(head,i,2));
+            }
+            if (!matched) continue;
+            if (answer != null) return lines;
+            answer = new String(head,0,n);
+        }
+        if (answer == null || lines.contains(answer)) return lines;
+        List<String> copy = new ArrayList<>(lines);
+        copy.add(Math.min(3, copy.size()), answer);
+        return copy;
+    }
+
+    // A clear anchor lets the other glyph use a larger share of the search.
+    // These two lower-scoring dictionary matches are manual choices only.
+    static List<String> pairs(List<String> lines, double[][] costs, Pool[] pools,
+                              ToDoubleBiFunction<String,String> support, Predicate<String> known) {
+        if (support == null || pools == null || lines.isEmpty() || pools.length != 2) return lines;
+        int pos = costs[0] == null ? 1 : 0;
+        if (costs[1-pos] != null || costs[pos] == null || !(costs[pos][1] <= Pool.PAIR_MARGIN)) return lines;
+        Pool pool = pools[pos];
+        int[] head = lines.get(0).codePoints().toArray();
+        if (head.length != 2 || pool == null) return lines;
+        String best = null, next = null;
+        double high = -1, second = -1;
+        for (int k = 0; k < pool.size(); k++) {
+            head[pos] = pool.codePoint(k);
+            String word = new String(head,0,2);
+            if (!known.test(word) || lines.contains(word)) continue;
+            double value = support.applyAsDouble(new String(head,0,1), new String(head,1,1));
+            if (!Double.isFinite(value) || value < 2) continue;
+            double score = value - .05 * pool.cost(k);
+            if (score > high) {
+                next = best;
+                second = high;
+                high = score;
+                best = word;
+            } else if (score > second) {
+                next = word;
+                second = score;
+            }
+        }
+        if (best == null) return lines;
+        List<String> copy = new ArrayList<>(lines);
+        copy.add(best);
+        if (next != null) copy.add(next);
+        return copy;
+    }
 
     static List<String> add(List<String> lines, List<List<String>> groups, double[][] costs,
                             Pool[] pools, ToDoubleBiFunction<String, String> support,

@@ -16,8 +16,8 @@ import org.fcitx.fcitx5.android.R
  * 只列 Seesea 自己已启用的键盘（[SeeseaKeyboard]），绝不列系统里其它输入法。
  */
 internal enum class SeeseaKeyboard(val id: String, val labelRes: Int) {
-    PINYIN_26("pinyin_26", R.string.i18n_m2_mode_pinyin26),
-    PINYIN_9("pinyin_9", R.string.i18n_m2_mode_pinyin9),
+    PINYIN_26("pinyin_26", R.string.settings_language_mode_pinyin_26),
+    PINYIN_9("pinyin_9", R.string.settings_language_mode_pinyin_9),
     HANDWRITING("handwriting", R.string.i18n_m2_mode_handwriting),
     ENGLISH("english", R.string.i18n_m2_mode_english),
     WUBI("wubi", R.string.layout_wubi),

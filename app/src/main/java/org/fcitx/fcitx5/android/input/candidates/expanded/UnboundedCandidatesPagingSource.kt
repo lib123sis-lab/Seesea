@@ -263,7 +263,7 @@ class UnboundedCandidatesPagingSource(
                 val order = deferComposition?.let { defer ->
                     org.fcitx.fcitx5.android.input.candidates.BackupPriority.order(items.size, { i ->
                         val id = items[i].index
-                        id >= 0 || org.fcitx.fcitx5.android.input.candidates.horizontal.isCommonIndex(id)
+                        id >= 0 || org.fcitx.fcitx5.android.input.candidates.horizontal.isExpandedReading(id)
                     }) { i -> defer(items[i].text) }
                 }
                 val rows = (order?.map { items[it] } ?: items) + tail

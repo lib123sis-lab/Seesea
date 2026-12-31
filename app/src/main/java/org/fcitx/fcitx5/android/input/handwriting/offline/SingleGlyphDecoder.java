@@ -37,11 +37,6 @@ public final class SingleGlyphDecoder {
         }
     }
     public static Result decode(float[][] frames, String[] alphabet, boolean chinese) {
-        Result all=decodeInternal(frames,alphabet,chinese,false);
-        if(!chinese)return all;
-        return new Result(all,decodeInternal(frames,alphabet,true,true));
-    }
-    private static Result decodeInternal(float[][] frames, String[] alphabet, boolean chinese, boolean hanOnly) {
         if (alphabet.length<2 || !"".equals(alphabet[0])) throw new IllegalArgumentException("Missing CTC blank");
         for(float[] row:frames) {
             if(row.length!=alphabet.length) throw new IllegalArgumentException("Model alphabet mismatch");
@@ -52,29 +47,49 @@ public final class SingleGlyphDecoder {
             }
             if(Math.abs(sum-1)>.01) throw new IllegalArgumentException("Model output is not a probability distribution");
         }
-        if(frames.length==0) return new Result(new ArrayList<>(),1,0);
+        if(frames.length==0) {
+            Result empty=new Result(new ArrayList<>(),1,0);
+            return chinese?new Result(empty,empty):empty;
+        }
+        double[] blankLogs=new double[frames.length];
         double blankLog=0;
-        for(float[] row:frames) blankLog+=Math.log(row[0]);
-        double blank=Math.exp(blankLog), total=0;
+        for(int t=0;t<frames.length;t++) {
+            blankLogs[t]=Math.log(frames[t][0]);
+            blankLog+=blankLogs[t];
+        }
+        double blank=Math.exp(blankLog), total=0, hanTotal=0;
         ArrayList<Candidate> ranked=new ArrayList<>();
+        ArrayList<Candidate> han=chinese?new ArrayList<>():null;
         for(int c=1;c<alphabet.length;c++) {
             String label=alphabet[c];
             if(label==null || label.codePointCount(0,label.length())!=1)continue;
             int cp=label.codePointAt(0);
-            if(chinese ? !(hanOnly ? isHan(cp) : RecognitionAlphabet.chinese(cp)) : cp<33 || cp>126)continue;
+            if(chinese ? !RecognitionAlphabet.chinese(cp) : cp<33 || cp>126)continue;
             // Three states: leading blanks, one contiguous label run, trailing blanks.
             // A label following a trailing blank would decode to two glyphs and is excluded.
             double before=0, inside=Double.NEGATIVE_INFINITY, after=Double.NEGATIVE_INFINITY;
-            for(float[] row:frames) {
-                double b=Math.log(row[0]), ch=Math.log(row[c]);
+            for(int t=0;t<frames.length;t++) {
+                double b=blankLogs[t], ch=Math.log(frames[t][c]);
                 double nextAfter=logAdd(inside,after)+b;
                 double nextInside=logAdd(before,inside)+ch;
                 before+=b; inside=nextInside; after=nextAfter;
             }
             double probability=Math.exp(logAdd(inside,after));
             total+=probability;
-            if(probability>=MIN_CANDIDATE_PROBABILITY) ranked.add(new Candidate(label,probability));
+            boolean ideograph=chinese && isHan(cp);
+            if(ideograph) hanTotal+=probability;
+            if(probability>=MIN_CANDIDATE_PROBABILITY) {
+                Candidate score=new Candidate(label,probability);
+                ranked.add(score);
+                if(ideograph) han.add(score);
+            }
         }
+        Result all=rank(ranked,blank,total);
+        return chinese?new Result(all,rank(han,blank,hanTotal)):all;
+    }
+
+    // Keep the original independent rejection thresholds, even with a dominant symbol.
+    private static Result rank(ArrayList<Candidate> ranked,double blank,double total) {
         ranked.sort(Comparator.comparingDouble((Candidate c)->c.probability).reversed());
         if(ranked.isEmpty() || ranked.get(0).probability<MIN_BEST_PROBABILITY ||
                 ranked.get(0).probability<=blank*1.2 || total<.1) {

@@ -17,7 +17,8 @@ import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.data.backup.AndroidBackupCatalog
 import org.fcitx.fcitx5.android.data.backup.BackupExportPreparation
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.utils.iso8601UTCDateTime
+import org.fcitx.fcitx5.android.data.backup.BackupPublication
+import org.fcitx.fcitx5.android.data.backup.BackupSlot
 import org.fcitx.fcitx5.android.utils.materialTextInput
 import org.fcitx.fcitx5.android.utils.toast
 import timber.log.Timber
@@ -63,8 +64,16 @@ internal class ModularBackupExport(private val fragment: Fragment) {
                     prepared = AndroidBackupCatalog.prepare(context.applicationContext) { operation.ensureActive() }
                 }
                 operation.ensureActive()
-                chooseSaveLocation(requireNotNull(prepared))
-                prepared = null // The document result now owns the staged archive.
+                val ready = requireNotNull(prepared)
+                val saved = withContext(NonCancellable + Dispatchers.IO) {
+                    BackupPublication.publish(applicationContext, ready.archive, automatic = false)
+                }
+                if (saved) {
+                    context.toast(context.getString(R.string.i18n_fix2_backup_saved))
+                } else {
+                    chooseSaveLocation(ready)
+                    prepared = null // The document result now owns the staged archive.
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -82,12 +91,7 @@ internal class ModularBackupExport(private val fragment: Fragment) {
         val token = prepared.archive.parentFile!!.name
         pendingToken = token
         try {
-            // 98: the save-as name carries the device and app version so a user with several
-            // backups can tell them apart in the system file picker.
-            val device = (android.os.Build.MODEL ?: "android").replace(Regex("[^A-Za-z0-9._-]"), "-").take(24)
-            val version = prepared.manifest.metadata.versionName.replace(Regex("[^A-Za-z0-9._-]"), "-").take(16)
-            launcher.launch(BackupDocument.request(applicationContext,
-                "fcitx5-user-data_${device}_v${version}_${iso8601UTCDateTime(prepared.manifest.metadata.exportedAt)}.zip"))
+            launcher.launch(BackupDocument.request(applicationContext, BackupSlot.FILE_NAME))
         } catch (error: Exception) {
             pendingToken = null
             throw error // prepare's finally closes the staged archive.
@@ -102,9 +106,7 @@ internal class ModularBackupExport(private val fragment: Fragment) {
             try {
                 withContext(NonCancellable + Dispatchers.IO) {
                     val archive = AndroidBackupCatalog.pendingArchive(context.applicationContext, token)
-                    archive.inputStream().use { input ->
-                        requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { context.getString(R.string.i18n_fix2_backup_open_failed) }.use { output -> input.copyTo(output) }
-                    }
+                    BackupPublication.publish(applicationContext, archive, automatic = false, picked = uri)
                 }
                 context.toast(context.getString(R.string.i18n_fix2_backup_saved))
             } catch (e: CancellationException) {

@@ -3,9 +3,23 @@ package org.fcitx.fcitx5.android.data.ranking
 
 import android.content.Context
 import android.system.Os
+import android.system.OsConstants
 import java.io.File
 import java.io.IOException
+import java.io.Writer
 import kotlin.math.ln
+
+/** Persist the directory entry after the staged file itself has been synced. */
+internal fun replaceLearningFile(source: File, destination: File) {
+    val parent = requireNotNull(destination.absoluteFile.parentFile)
+    val fd = Os.open(parent.path, OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW, 0)
+    try {
+        Os.rename(source.path, destination.path)
+        Os.fsync(fd)
+    } finally {
+        Os.close(fd)
+    }
+}
 
 /**
  * 二.2 三层记忆：会话层 / 应用层 / 长期层。
@@ -45,32 +59,52 @@ class LearningMemory(
     /** 默认 [Storage]：写到 [file]，先写临时文件再原子替换。 */
     class FileStorage(
         private val file: File,
-        private val replace: (File, File) -> Unit = { source, destination -> Os.rename(source.path, destination.path) },
+        private val replace: (File, File) -> Unit = ::replaceLearningFile,
     ) : Storage {
-        override fun read(): String? {
+        private fun readable(): Boolean {
             if (!file.exists()) {
                 var parent = file.parentFile
                 while (parent != null && !parent.exists()) parent = parent.parentFile
                 if (parent != null && (!parent.isDirectory || !parent.canRead() || !parent.canExecute())) {
                     throw IOException("Learning memory directory is inaccessible")
                 }
-                return null
+                return false
             }
             if (!file.isFile) throw IOException("Learning memory path is not a file")
-            return file.readText()
+            return true
         }
 
-        override fun write(content: String) {
-            file.parentFile?.mkdirs()
+        override fun read(): String? = if (readable()) file.readText() else null
+
+        internal fun forEachLine(action: (String) -> Unit) {
+            if (readable()) java.io.InputStreamReader(file.inputStream(), Charsets.UTF_8.newDecoder()).buffered().useLines {
+                it.forEach(action)
+            }
+        }
+
+        override fun write(content: String) = writeBuffered { it.write(content) }
+
+        internal fun writeBuffered(encode: (Writer) -> Unit) {
+            val parent = file.absoluteFile.parentFile ?: throw IOException("Missing memory directory")
+            if (!parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
+                throw IOException("Cannot create learning memory directory")
+            }
             if (file.exists() && !file.isFile) throw IOException("Learning memory path is not a file")
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(content)
+            val tmp = File(parent, file.name + ".tmp")
             try {
+                tmp.outputStream().use { stream ->
+                    val writer = stream.bufferedWriter()
+                    encode(writer)
+                    writer.flush()
+                    stream.fd.sync()
+                }
                 // POSIX rename replaces an existing file atomically on Android (API 23+).
                 replace(tmp, file)
             } catch (error: Exception) {
                 // A failed replacement must not delete or truncate the previous good database.
                 throw IOException("Could not replace learning memory file", error)
+            } finally {
+                if (tmp.isFile) tmp.delete()
             }
         }
     }

@@ -88,16 +88,22 @@ internal class KeyPreviewGesture(private val holdMs: Long) {
 
     fun up(
         key: KeyRef, dx: Float, dy: Float, time: Long, density: Float, slop: Int,
-        bindings: Set<KeyGesture> = emptySet()
+        bindings: Set<KeyGesture> = emptySet(), liveSlop: Int = slop
     ): KeyGesture? {
         // Lifting often hooks back toward the key. Use the farthest actual sample,
         // never combine the X and Y extremes of two different points.
         val rebound = peakX * peakX + peakY * peakY > dx * dx + dy * dy
-        val direction = stroke(key, if (rebound) peakX else dx, if (rebound) peakY else dy,
-            density, slop, bindings)
+        val x = if (rebound) peakX else dx
+        val y = if (rebound) peakY else dy
+        val direction = stroke(key, x, y, density, slop, bindings)
+        // A short preview flick may select an unassigned direction for editing.
+        // Executing a saved action requires the same travel as its live control.
+        val pending = direction != null && direction in bindings &&
+            direction != Companion.direction(key, x, y, density, liveSlop, bindings)
         return when {
-            direction != null && HandleMode.isHandle(key) -> direction
+            direction != null && HandleMode.isHandle(key) -> direction.takeUnless { pending }
             locked -> KeyGesture.HOLD
+            pending -> null
             direction == KeyGesture.LEFT && slide?.settled(time) == true -> KeyGesture.STAY
             direction != null -> direction
             else -> {
@@ -167,9 +173,11 @@ internal class KeyTrial(
     private var active: View? = null
     private var pending: View? = null
     private val deliverTap = Runnable {
+        val button = pending
         val item = gesture.takeTap()
         cancel()
-        if (item != null) onFinish(item)
+        if (item != null && button != null && button.isAttachedToWindow && button.isShown &&
+            button.hasWindowFocus()) onFinish(item)
     }
 
     private fun clearTimer() {
@@ -178,6 +186,7 @@ internal class KeyTrial(
     }
 
     fun cancel() {
+        active?.parent?.requestDisallowInterceptTouchEvent(false)
         active?.isPressed = false
         active = null
         gesture.reset()
@@ -189,13 +198,19 @@ internal class KeyTrial(
     fun attach(view: View, key: KeyRef, bindings: () -> Set<KeyGesture>) {
         val density = view.resources.displayMetrics.density
         // A device's full-size scrolling threshold can span most of a preview key.
-        val slop = minOf(ViewConfiguration.get(view.context).scaledTouchSlop, (density * 7).roundToInt())
+        val liveSlop = ViewConfiguration.get(view.context).scaledTouchSlop
+        val slop = minOf(liveSlop, (density * 7).roundToInt())
         var first = -1
         var x = 0f
         var y = 0f
         view.setOnTouchListener { button, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    // A second target may receive a split ACTION_DOWN from its parent.
+                    if (active != null) {
+                        cancel()
+                        return@setOnTouchListener true
+                    }
                     clearTimer()
                     gesture.finishBeforeDown(key, event.eventTime)?.let { previous ->
                         onCount(null)
@@ -214,11 +229,14 @@ internal class KeyTrial(
                     y = event.y
                     gesture.down(key, event.eventTime, density)
                 }
-                MotionEvent.ACTION_CANCEL -> cancel()
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN ->
+                    if (active === button || pending === button) cancel()
                 MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (active === button) {
                     val index = event.findPointerIndex(first)
-                    if (index < 0 || event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.actionIndex != index)
+                    if (index < 0 || event.pointerCount != 1 || !button.isShown || !button.hasWindowFocus()) {
+                        cancel()
                         return@setOnTouchListener true
+                    }
                     for (sample in 0 until event.historySize) {
                         val time = event.getHistoricalEventTime(sample)
                         gesture.move(event.getHistoricalX(index, sample) - x, event.getHistoricalY(index, sample) - y,
@@ -228,10 +246,11 @@ internal class KeyTrial(
                     val dy = event.getY(index) - y
                     gesture.move(dx, dy, event.eventTime - event.downTime, event.eventTime, slop)
                     if (event.actionMasked != MotionEvent.ACTION_MOVE) {
+                        button.parent?.requestDisallowInterceptTouchEvent(false)
                         active = null
                         button.isPressed = false
                         val assigned = bindings()
-                        val action = gesture.up(key, dx, dy, event.eventTime, density, slop, assigned)
+                        val action = gesture.up(key, dx, dy, event.eventTime, density, slop, assigned, liveSlop)
                         if (action != null && action.tapCount > 0) {
                             val item = KeySlot(key, action)
                             if (onTap(item, assigned) == PreviewTap.SWITCH) {

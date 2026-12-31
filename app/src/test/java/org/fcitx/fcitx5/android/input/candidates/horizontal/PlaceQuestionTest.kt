@@ -41,6 +41,28 @@ class PlaceQuestionTest {
         assertArrayEquals(intArrayOf(8, QUESTION_INDEX_BASE, ADAPTIVE_INDEX_BASE, 9), page.ids)
     }
 
+    @Test fun twoVisibleQuestionsKeepAValidNativeReadingAndTheUniqueRepairWithTheirOwnTickets() {
+        val code = "nizaihangouma"
+        val hits = org.fcitx.fcitx5.android.input.candidates.CorrectionSearch(source.rows.asSequence())
+            .find(code, { _, _ -> 0 })
+        fun rank(visible: Int, native: String = "你在汉沟吗"): StripEntries {
+            val corrections = frame(code)
+            val page = StripEntries(arrayOf(native, "你在"), intArrayOf(8, 9))
+            corrections.apply(page, hits, true, emptyList(), null)
+            assertTrue(corrections.reserve(page, null))
+            assertTrue(corrections.offerPlace(page, null, source.places::get))
+            corrections.preferComplete(page, emptyList(), null)
+            corrections.pairVisibleQuestions(page, visible)
+            return page
+        }
+        val compact = rank(2)
+        assertArrayEquals(arrayOf("你在汉沟吗", "你在杭州吗", "你在邗沟吗", "你在"), compact.words)
+        assertArrayEquals(intArrayOf(8, ADAPTIVE_INDEX_BASE, QUESTION_INDEX_BASE, 9), compact.ids)
+        assertEquals("你在邗沟吗", rank(3).words[1])
+        assertEquals("你在邗沟吗", rank(2, "你在汉沟").words[1])
+        assertEquals("你在邗沟吗", rank(2, "你不在这吗").words[1])
+    }
+
     @Test fun completeLiteralPlaceCanLeadOnlyWhenTheEngineHeadIsUntrustedAndBroken() {
         val code = "nizaihangouma"
         val hits = org.fcitx.fcitx5.android.input.candidates.CorrectionSearch(source.rows.asSequence())
@@ -56,8 +78,8 @@ class PlaceQuestionTest {
         }
         val raw = "李再含狗马"
         val result = rank(raw)
-        assertArrayEquals(arrayOf("你在邗沟吗", raw, "你在杭州吗", "你在"), result.words)
-        assertArrayEquals(intArrayOf(QUESTION_INDEX_BASE, 8, ADAPTIVE_INDEX_BASE, 9), result.ids)
+        assertArrayEquals(arrayOf("你在邗沟吗", "你在杭州吗", raw, "你在"), result.words)
+        assertArrayEquals(intArrayOf(QUESTION_INDEX_BASE, ADAPTIVE_INDEX_BASE, 8, 9), result.ids)
         assertEquals(raw, rank(raw, trusted = true).words.first())
         assertEquals(raw, rank(raw, offer = false).words.first())
         assertEquals("你在邗沟", rank("你在邗沟").words.first())
@@ -83,12 +105,13 @@ class PlaceQuestionTest {
             corrections.preferComplete(page, emptyList(), null)
             stable.displayed(code, page.words)
             assertEquals("revision $revision", literal, page.words[0])
-            assertEquals(raw, page.words[1])
-            assertEquals(ticket, page.ids[1])
+            val nativeSlot = if (repair) 2 else 1
+            assertEquals(raw, page.words[nativeSlot])
+            assertEquals(ticket, page.ids[nativeSlot])
             assertEquals(QUESTION_INDEX_BASE, page.ids[0])
             if (repair) {
-                assertEquals("你在杭州吗", page.words[2])
-                assertEquals(ADAPTIVE_INDEX_BASE, page.ids[2])
+                assertEquals("你在杭州吗", page.words[1])
+                assertEquals(ADAPTIVE_INDEX_BASE, page.ids[1])
             } else assertFalse("你在杭州吗" in page.words)
         }
     }

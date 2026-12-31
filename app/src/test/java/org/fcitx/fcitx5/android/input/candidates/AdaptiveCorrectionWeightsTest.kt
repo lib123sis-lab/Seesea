@@ -25,6 +25,13 @@ class AdaptiveCorrectionWeightsTest {
         assertEquals(0, weights(1, 'n'))
     }
 
+    @Test fun onlyPendingLongSpellingsStartAShadowLookupEarlier() {
+        assertEquals(16L, AdaptiveCorrection.delayMillis(12, false, pending = true))
+        assertEquals(24L, AdaptiveCorrection.delayMillis(8, false, pending = true))
+        assertEquals(45L, AdaptiveCorrection.delayMillis(7, false, pending = true))
+        assertEquals(32L, AdaptiveCorrection.delayMillis(12, true, pending = true))
+    }
+
     @Test fun delayKeepsTheExistingLayoutThresholds() {
         assertEquals(80L, AdaptiveCorrection.delayMillis(5, false))
         assertEquals(45L, AdaptiveCorrection.delayMillis(6, false))

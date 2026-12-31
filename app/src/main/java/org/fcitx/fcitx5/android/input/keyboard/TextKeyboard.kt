@@ -106,6 +106,7 @@ class TextKeyboard(
     val `return`: ImageKeyView by lazy { findViewById(R.id.button_return) }
 
     private val showLangSwitchKey = AppPrefs.getInstance().keyboard.showLangSwitchKey
+    private val englishLayout = layoutScope == KeyLayout.ENGLISH
 
     @Keep
     private val showLangSwitchKeyListener = ManagedPreference.OnChangeListener<Boolean> { _, v ->
@@ -231,8 +232,13 @@ class TextKeyboard(
         // internal schema names such as "朙月拼音" to the user.
         // During engine warm-up the cached entry is a diagnostic placeholder.
         // Do not claim a language until we know which engine is active.
-        space.mainText.text = if (ime.uniqueName.isBlank()) context.getString(R.string.keyboard_space_label)
-            else language?.let { DirectAlphabet.name(it, context) } ?: ime.localizedDisplayName(context)
+        space.mainText.text = when {
+            ime.uniqueName.isBlank() -> context.getString(R.string.keyboard_space_label)
+            language != null -> DirectAlphabet.name(language, context)
+            // Passwords still use the ASCII engine even when English is not an enabled layout.
+            ime.uniqueName == "keyboard-us" && !englishLayout -> context.getString(R.string.keyboard_space_label)
+            else -> ime.localizedDisplayName(context)
+        }
         if (org.fcitx.fcitx5.android.BuildConfig.APPLICATION_ID.endsWith(".benchmark")) {
             space.updateNativeDescription(space.mainText.text)
         }

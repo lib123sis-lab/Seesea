@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.voice
 
 import org.fcitx.fcitx5.android.data.translation.HyRewrite
+import org.fcitx.fcitx5.android.input.translation.DictationContext
 
 /** Edit a dictation, never the surrounding editor. Keep uncertainties and requests as such. */
 internal object SpokenChinese {
@@ -115,13 +116,19 @@ internal object SpokenChinese {
 
     fun needsReview(source: String, translated: String): Boolean {
         if (source == translated) return false
+        if (DictationIntent.scopeChanged(source, translated)) return true
+        if (DictationContext.extraText(source, translated) || DictationContext.addedEnglish(source, translated)) return true
+        if (DictationReviewScope.notationOnly(source, translated) && !verbatim.containsMatchIn(source)) return false
+        if (source.any(Char::isDigit) && DictationContext.amountsChanged(source, translated)) return true
         val pairs = aligned(source, translated) ?: return true
         return pairs.any { (a, b) ->
             if (a == b) return@any false
             val original = instruction(a)
             val proposed = instruction(b)
             if (original != null || proposed != null) return@any original != proposed
-            a.isBlank() || b.isBlank() || HyRewrite.checked(a, b) != b || omittedDetail(a, b)
+            a.isBlank() || b.isBlank() || HyRewrite.checked(a, b) != b ||
+                DictationIntent.changed(a, b) || omittedDetail(a, b) ||
+                DictationReviewScope.changed(a, b)
         }
     }
 
@@ -150,6 +157,7 @@ internal object SpokenChinese {
     }
 
     private fun polish(source: String, translated: String): String {
+        DictationIntent.restoreAction(source, translated)?.let { return it }
         // Arrival is an event. Keep this sentence only when the return leg
         // reduced it to a location with the same speaker, place and ending.
         if ('到' in source || "抵达" in source) {
@@ -336,7 +344,7 @@ internal object SpokenChinese {
         .map { it.value }.toList()
 
     fun suggest(source: String, punctuation: Boolean): String {
-        if (source.length !in 4..512 || verbatim.containsMatchIn(source) ||
+        if (source.length !in 4..512 || verbatim.containsMatchIn(source) || DictationIntent.preserve(source) ||
             VoiceRulePunctuator.hasSpokenCommands(source)) return source
         val input = if ("否则" in source && !marker.containsMatchIn(source) &&
             !DictationRepair.disallow(source) && SpeechEditGuard.allow(source)) {

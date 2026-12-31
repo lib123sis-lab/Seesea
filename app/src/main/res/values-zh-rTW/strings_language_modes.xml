@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_language_mode_pinyin_26">拼音（二十六鍵）</string>
     <string name="settings_language_mode_pinyin_9">拼音（九鍵）</string>
-    <string name="settings_language_mode_handwriting">拼音（手寫）</string>
+    <string name="settings_language_mode_handwriting">手寫</string>
     <string name="settings_language_mode_english">英語</string>
 
     <string name="settings_language_mode_desc_pinyin_26">簡體中文 · 全鍵盤拼音</string>

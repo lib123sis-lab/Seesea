@@ -40,27 +40,19 @@ internal object ReleaseTransport {
 
     suspend fun lookup(api: String): String {
         val conn = URL(api).openConnection() as HttpsURLConnection
+        val compact = api == AndroidRelease.COMPACT
         try {
             conn.instanceFollowRedirects = api.endsWith(".plan")
             conn.useCaches = false
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 12_000
+            conn.connectTimeout = if (compact) 3000 else 10_000
+            conn.readTimeout = if (compact) 3000 else 12_000
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("User-Agent", "Seesea/${org.fcitx.fcitx5.android.BuildConfig.VERSION_NAME}")
             conn.setRequestProperty("Cache-Control", "no-cache")
             if (conn.responseCode != 200 || conn.url.protocol != "https") throw IOException("Release lookup failed")
-            val bytes = java.io.ByteArrayOutputStream()
-            conn.inputStream.use { stream ->
-                val buffer = ByteArray(8192)
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val count = stream.read(buffer)
-                    if (count < 0) break
-                    if (bytes.size() + count > 262144) throw IOException("Oversized metadata")
-                    bytes.write(buffer, 0, count)
-                }
-            }
-            return bytes.toString("UTF-8")
+            val owner = currentCoroutineContext()
+            val limit = if (compact) ReleasePayload.RELEASE_LIMIT else ReleasePayload.LIMIT
+            return ReleasePayload.read(conn.inputStream, limit) { owner.ensureActive() }
         } finally {
             conn.disconnect()
         }

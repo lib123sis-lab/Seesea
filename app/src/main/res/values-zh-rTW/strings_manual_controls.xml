@@ -3,7 +3,8 @@
     <string name="manual_recent_hint">查看或釘選內容</string>
     <string name="manual_local_clipboard">本機剪貼簿</string>
     <string name="manual_suggest">在鍵盤上提示最近複製的內容</string>
-    <string name="manual_hours">%1$d 小時</string>
+    <string name="manual_hours">%1$d小時</string>
+    <string name="manual_days">%1$d天</string>
     <string name="manual_expiry">到期自動清除，已釘選的內容除外。</string>
     <string name="manual_pin">釘選</string>
     <string name="manual_unpin">取消釘選</string>

@@ -20,6 +20,17 @@ class HandwritingFusionTest {
         assertTrue(HandwritingFusion.keyboardWords(noMatch).isEmpty())
     }
 
+    @Test fun compactWordAlternativesRequireAnExistingResultAndPreserveItsLeader() {
+        val image = NeuralModel.Recognition(null, emptyList(), emptyList(), 2, false, 0, 0, 0, 0)
+        val result = NeuralModel.Fused(image, emptyList(), false, 0, 0, false)
+        result.manualPairs = listOf("春天", "秋天")
+        assertTrue(HandwritingFusion.keyboardWords(result).isEmpty())
+        val base = "晴青清情睛".map { HandwritingFusion.Fused(it.toString(), 0f, 0f, 0f, 0f) }
+        val choices = HandwritingFusion.includeRetry(base, result)
+        assertEquals(listOf("晴", "青", "清", "情", "春天", "秋天", "睛"), choices.map { it.text })
+        assertEquals(base.first(), choices.first())
+    }
+
     @Test fun aRecoveredLongLineRemainsWholeInTheCandidateList() {
         val image = NeuralModel.Recognition(null, emptyList(), emptyList(), 2, false, 0, 0, 0, 0)
         val result = NeuralModel.Fused(image, emptyList(), false, 0, 0, false)

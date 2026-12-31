@@ -57,6 +57,6 @@ app/src/main 包含输入服务、设置、模型与主题。lib/lexicon 维护�
 
 源码快照以 `python -B tools/release/source_snapshot.py <新目录>` 导出至仓库外尚不存在的目录，排除本机配置、历史记录与付款资源。进入导出目录后先运行上方源码核验，再启动 Gradle，避免生成文件干扰全量校验。在原 Git 工作区可另用 `python -B tools/ci/verify_source.py --require-committed` 对照 HEAD 检查 LFS 资源。远端可用性仍需独立检出验证。tools/release/history_scan.py 扫描本地可达 Git 文件对象，仅报告路径模式与常见密钥特征。分发前须复核第三方表情、词库和影像授权、各原生库对应源码、个人资料、公开范围及正式签名兼容性。
 
-## 0.81（1762）构建参数
+## 0.81（1772）构建参数
 
-本次构建使用毫秒时间戳 `1798567236735`，构建提交字段为 `N/A`。在已准备好离线依赖的环境中运行 `python -B tools/release/reproduce_apk.py gradle-args --timestamp-ms 1798567236735` 可逐行输出对应的 Gradle 参数。正式签名凭据与本地支持资源不随源码发布。
+本次构建使用毫秒时间戳 `1798703381763`，构建提交字段为 `N/A`。在已准备好离线依赖的环境中运行 `python -B tools/release/reproduce_apk.py gradle-args --timestamp-ms 1798703381763` 可逐行输出对应的 Gradle 参数。正式签名凭据与本地支持资源不随源码发布。

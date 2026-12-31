@@ -15,9 +15,6 @@ import java.io.File
 internal object AutoExportTree {
 
     private const val MIME_ZIP = "application/zip"
-    private const val DAY_MS = 24L * 60L * 60L * 1000L
-
-    private data class Entry(val uri: Uri, val name: String, val modified: Long, val size: Long)
 
     /** True when the tree URI still carries the persisted write grant saved by the picker. */
     fun hasWriteGrant(context: Context, treeUri: Uri): Boolean =
@@ -69,109 +66,68 @@ internal object AutoExportTree {
         return value.take(head) + "\u2026" + value.takeLast(tail)
     }
 
-    /**
-     * Copies [source] into the selected tree, preserving older files and
-     * pruning the copied archives with the same retention rules as the app-private directory.
-     * Returns false when the tree cannot be written (for example after a revoked grant).
-     */
+    /** The caller must verify ownership of this candidate before replacing its contents. */
+    internal fun existing(context: Context, treeUri: Uri): Uri? = runCatching {
+        val treeId = DocumentsContract.getTreeDocumentId(treeUri)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeId)
+        val id = archiveId(context.contentResolver, children) ?: return@runCatching null
+        DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+    }.getOrNull()
+
+    /** Create a new archive only. Replacing a known backup belongs to the caller. */
     fun write(
         context: Context,
         treeUri: Uri,
         source: File,
-        retentionDays: Int,
-        maxBackups: Int,
-        maxTotalBytes: Long,
         publishedUri: (Uri) -> Unit = {}
-    ): Boolean {
+    ): Boolean = runCatching {
+        val length = source.length()
+        if (!source.isFile || length <= 0 || !hasWriteGrant(context, treeUri)) return@runCatching false
         val resolver = context.contentResolver
-        val treeId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
-            ?: return false
-        val parent = runCatching {
-            DocumentsContract.buildDocumentUriUsingTree(treeUri, treeId)
-        }.getOrNull() ?: return false
-        if (!hasWriteGrant(context, treeUri)) return false
+        val treeId = DocumentsContract.getTreeDocumentId(treeUri)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeId)
+        if (archiveId(resolver, children) != null) return@runCatching false
 
-        if (entries(resolver, treeUri, treeId).any { it.name == source.name }) return false
-
-        val created = runCatching {
-            DocumentsContract.createDocument(resolver, parent, MIME_ZIP, source.name)
-        }.getOrNull() ?: return false
-
-        val copied = runCatching {
-            resolver.openOutputStream(created)?.use { output ->
-                source.inputStream().use { input -> input.copyTo(output) }
-            } == source.length()
-        }.getOrDefault(false)
-        if (!copied) {
-            runCatching { DocumentsContract.deleteDocument(resolver, created) }
-            return false
-        }
-
+        val parent = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeId)
+        val created = DocumentsContract.createDocument(resolver, parent, MIME_ZIP, BackupSlot.FILE_NAME)
+            ?: return@runCatching false
+        var published = false
         try {
-            publishedUri(created)
-        } catch (e: Exception) {
-            runCatching { DocumentsContract.deleteDocument(resolver, created) }
-            return false
+            // Reject provider-added suffixes and conflicting documents before writing any data.
+            check(archiveId(resolver, children) == DocumentsContract.getDocumentId(created))
+            val copied = resolver.openOutputStream(created)?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            }
+            check(copied == length)
+            publishedUri(created) // The runner reads back and verifies the length and SHA-256.
+            published = true
+        } finally {
+            if (!published) runCatching { DocumentsContract.deleteDocument(resolver, created) }
         }
-        runCatching { prune(resolver, treeUri, treeId, retentionDays, maxBackups, maxTotalBytes) }
-        return true
-    }
+        true
+    }.getOrDefault(false)
 
-    private fun entries(resolver: ContentResolver, treeUri: Uri, treeId: String): List<Entry> {
-        val children = runCatching {
-            DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeId)
-        }.getOrNull() ?: return emptyList()
+    /** A failed, partial or ambiguous listing cannot establish that the name is available. */
+    private fun archiveId(resolver: ContentResolver, children: Uri): String? {
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-            DocumentsContract.Document.COLUMN_SIZE
+            DocumentsContract.Document.COLUMN_MIME_TYPE
         )
-        val result = mutableListOf<Entry>()
-        runCatching {
-            resolver.query(children, projection, null, null, null)?.use { cursor ->
-                val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                val modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                val sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                while (cursor.moveToNext()) {
-                    if (idColumn < 0 || nameColumn < 0) continue
-                    val mime = if (mimeColumn >= 0) cursor.getString(mimeColumn) else null
-                    val name = cursor.getString(nameColumn) ?: continue
-                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
-                    if (!AutoExportDownloads.automatic.matches(name)) continue
-                    val documentId = cursor.getString(idColumn) ?: continue
-                    val uri = runCatching {
-                        DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
-                    }.getOrNull() ?: continue
-                    result += Entry(
-                        uri = uri,
-                        name = name,
-                        modified = if (modifiedColumn >= 0) cursor.getLong(modifiedColumn) else 0L,
-                        size = if (sizeColumn >= 0) cursor.getLong(sizeColumn) else 0L
-                    )
-                }
+        return requireNotNull(resolver.query(children, projection, null, null, null)).use { cursor ->
+            check(!cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING))
+            check(cursor.extras.getString(DocumentsContract.EXTRA_ERROR) == null)
+            val id = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val name = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mime = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            var match: String? = null
+            while (cursor.moveToNext()) {
+                if (requireNotNull(cursor.getString(name)) != BackupSlot.FILE_NAME) continue
+                check(requireNotNull(cursor.getString(mime)) != DocumentsContract.Document.MIME_TYPE_DIR)
+                check(match == null)
+                match = requireNotNull(cursor.getString(id))
             }
+            match
         }
-        return result
-    }
-
-    private fun prune(
-        resolver: ContentResolver,
-        treeUri: Uri,
-        treeId: String,
-        retentionDays: Int,
-        maxBackups: Int,
-        maxTotalBytes: Long
-    ) {
-        val cutoff = System.currentTimeMillis() - retentionDays.coerceAtLeast(1) * DAY_MS
-        val items = entries(resolver, treeUri, treeId).map { entry ->
-            BackupChain.Stored(entry.name, entry.modified, entry.size) {
-                check(DocumentsContract.deleteDocument(resolver, entry.uri))
-            }
-        }
-        BackupChain.prune(items, cutoff, maxBackups, maxTotalBytes)
     }
 }

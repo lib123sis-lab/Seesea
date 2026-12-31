@@ -814,6 +814,16 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
 
     private fun syncCorrections(measure: ((String) -> Unit)? = null) {
         runCatching {
+            val prefs = CorrectionPolicy.prefs(context)
+            val storage = FcitxApplication.getInstance().directBootAwareContext
+            val file = java.io.File(storage.getExternalFilesDir(null) ?: storage.filesDir, "config/conf/pinyin.conf")
+            fun stamp() = NativeCorrectionStamp.compute(file, prefs.all, org.fcitx.fcitx5.android.BuildConfig.VERSION_CODE)
+            val before = stamp()
+            if (measure != null && before != null && before == prefs.getString(NativeCorrectionStamp.KEY, null)) {
+                measure("verified-pinyin")
+                return
+            }
+            prefs.edit().remove(NativeCorrectionStamp.KEY).apply()
             val cfg = getFcitxInputMethodConfig("pinyin")?.findByName("cfg")
             measure?.invoke("read-pinyin")
             if (cfg?.findByName("Fuzzy") != null) {
@@ -822,6 +832,9 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                 if (changed) {
                     setFcitxInputMethodConfig("pinyin", cfg)
                     measure?.invoke("write-pinyin")
+                } else if (measure != null && before != null && before == stamp()) {
+                    // A successful comparison is required. A write may still be pending on disk.
+                    prefs.edit().putString(NativeCorrectionStamp.KEY, before).apply()
                 }
             } else {
                 val addon = getFcitxAddonConfig("pinyin")?.findByName("cfg") ?: return

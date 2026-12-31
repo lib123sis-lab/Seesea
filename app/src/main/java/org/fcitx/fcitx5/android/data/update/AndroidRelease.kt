@@ -8,6 +8,8 @@ import android.os.Build
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.security.GeneralSecurityException
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.fcitx.fcitx5.android.BuildConfig
@@ -17,8 +19,8 @@ internal object AndroidRelease {
     private const val BRIDGE = "org.fcitx.fcitx5.android"
     internal const val SIGNER = "fa7523ce6804df3d308df77a675a01281d4bebb948000d2bfb84ae4d1c04f643"
     private const val REPO = "lib123sis-lab/Seesea"
-    private val API = "https://api.github.com/repos/$REPO/releases" +
-        if (BuildConfig.APPLICATION_ID == BRIDGE) "/tags/v0.72" else "?per_page=10"
+    private const val API = "https://api.github.com/repos/$REPO/releases"
+    internal const val COMPACT = "https://lib123sis-lab.github.io/Seesea/updates/latest.plan"
     private val versionPattern = Regex("[0-9]{1,9}([.][0-9]{1,9}){1,3}")
 
     val installedLabel get() = BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
@@ -124,11 +126,42 @@ internal object AndroidRelease {
         require(it.version == "0.72" && it.code == 1432 && !it.preview && it.notes.isNotBlank())
     }
 
-    suspend fun latest(): Update {
-        for (url in listOf(API, "https://gh-proxy.org/$API", "https://gh-proxy.com/$API")) {
+    @kotlinx.serialization.Serializable
+    private data class Announcement(val generatedAt: Long, val release: ReleaseTransport.Metadata)
+
+    internal fun announcement(payload: String, now: Long): Update {
+        val signed = Json.decodeFromString<Announcement>(payload)
+        // A stale site deployment must not permanently suppress discovery on GitHub.
+        require(signed.generatedAt in (now - 30L * 86_400_000L)..(now + 86_400_000L))
+        return parse(signed.release).also {
+            require(it.code != null && !it.preview && it.notes.isNotBlank())
+            require(signed.release.assets.size == 1)
+        }
+    }
+
+    suspend fun latest(): Update = discover(BuildConfig.APPLICATION_ID == BRIDGE,
+        BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, ReleaseTransport::lookup)
+
+    internal suspend fun discover(bridge: Boolean, installed: String, installedCode: Int,
+                                  lookup: suspend (String) -> String): Update {
+        if (!bridge) {
             try {
-                val response = ReleaseTransport.lookup(url)
-                return if (BuildConfig.APPLICATION_ID == BRIDGE) migration(response) else select(response)
+                val payload = SignedMetadata.verify(lookup(COMPACT), SignedMetadata.RELEASE, SIGNER)
+                val update = announcement(payload, System.currentTimeMillis())
+                if (update.newerThan(installed, installedCode)) return update
+            } catch (_: IOException) {
+                currentCoroutineContext().ensureActive()
+            } catch (_: IllegalArgumentException) {
+                currentCoroutineContext().ensureActive()
+            } catch (_: GeneralSecurityException) {
+                currentCoroutineContext().ensureActive()
+            }
+        }
+        val api = API + if (bridge) "/tags/v0.72" else "?per_page=10"
+        for (url in listOf(api, "https://gh-proxy.org/$api", "https://gh-proxy.com/$api")) {
+            try {
+                val response = lookup(url)
+                return if (bridge) migration(response) else select(response)
             } catch (_: IOException) {
                 currentCoroutineContext().ensureActive()
             } catch (_: IllegalArgumentException) {

@@ -41,6 +41,23 @@ class PendingCorrectionTest {
         }
     }
 
+    @Test fun shownOmissionSurvivesHandoffToIdenticalReadingUntilNextFrame() {
+        val code = "yiqishghuo"
+        val ticket = request(code, preview = true)
+        assertTrue(ticket.ownsOmission(code, 4L, "yiqi"))
+        assertTrue(ticket.adopt(request(code), code, null))
+        assertTrue(ticket.ownsOmission(code, 4L, code))
+        assertFalse(ticket.ownsOmission(code, 5L, code))
+        assertFalse(ticket.ownsOmission(code, 4L, "yiqi"))
+        assertFalse(ticket.ownsOmission("yiqishghu", 4L, code))
+        assertFalse(request(code).ownsOmission(code, 4L, code))
+        assertFalse(request(code, preview = true, policy = CorrectionPolicy(spelling = false))
+            .ownsOmission(code, 4L, code))
+        assertFalse(ticket.matches(request(code, previous = "其他")))
+        assertFalse(ticket.matches(request(code, session = 7L)))
+        assertFalse(ticket.matches(request(code, edit = 5L)))
+    }
+
     @Test fun rejectDeleteRetypeSwitchAndReconfiguredOwner() {
         val code = "jinjinuwei"
         val ticket = request(code, preview = true)

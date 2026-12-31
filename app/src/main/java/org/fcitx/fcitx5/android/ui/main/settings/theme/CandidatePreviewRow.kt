@@ -2,13 +2,13 @@
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import android.content.Context
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
-import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.barInk
 import org.fcitx.fcitx5.android.design.DesignTokens
 import org.fcitx.fcitx5.android.input.bar.ui.CandidateUi
@@ -32,7 +32,10 @@ internal fun candidatePreviewRow(context: Context, theme: Theme, examples: List<
             val width = View.MeasureSpec.getSize(widthMeasureSpec) - startSlot - endSlot
             val size = CandidateChipBudget.visibleCount(width, resources.displayMetrics.density,
                 examples.firstOrNull().orEmpty(), examples.size)
-            if (width > 0 && size != count) {
+            if (width <= 0 && count != 0) {
+                count = 0
+                removeAllViews()
+            } else if (width > 0 && size != count) {
                 count = size
                 removeAllViews()
                 addView(icon(R.drawable.ic_seesea_more_vert), startSlot, stripHeight)
@@ -44,6 +47,7 @@ internal fun candidatePreviewRow(context: Context, theme: Theme, examples: List<
                         setTag(R.id.library_sample, true)
                         text = examples[index]
                         isSingleLine = true
+                        ellipsize = TextUtils.TruncateAt.END
                         setHorizontallyScrolling(false)
                         gravity = Gravity.CENTER
                         CandidateTypography.applyLabel(this)

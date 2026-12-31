@@ -68,7 +68,10 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         // The first engine announcement can arrive several seconds after
         // the first key. A confirmed change of layout must still clear it.
         if (ime.uniqueName.isEmpty() && engineName.isEmpty()) return
-        if (ime.uniqueName != "pinyin" || !pinyinEngine || !service.waitingForSpelling()) clearPendingKeys()
+        if (awaitingTypedKeys) {
+            val samePinyin = ime.uniqueName == "pinyin" && engineName != "shuangpin" && pinyinEngine
+            if (!samePinyin || (!service.waitingForSpelling() && !waitingForPanel())) clearPendingKeys()
+        }
         engineName = ime.uniqueName
     }
     private var panel = FcitxEvent.InputPanelEvent.Data()
@@ -128,6 +131,14 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     private val progress = PendingSpelling.Progress()
     private val eraseEchoes = PendingSpelling.EraseEchoes()
     private var previewDeadline = 0L
+    private var panelDeadline = 0L
+
+    // Never extend a preview on a status change. Start, commit and hide
+    // explicitly cancel pendingKeys even when the engine name stays the same.
+    private fun waitingForPanel() = PendingSpelling.awaitingPanel(
+        engineName, inputView.fullPinyinActive, pendingKeys, panel.preedit.toString(),
+        panel.preedit.cursor, erasedFrom, android.os.SystemClock.uptimeMillis() < panelDeadline
+    )
     private val expireKeys = object : Runnable {
         override fun run() {
             if (awaitingTypedKeys && ui.root.isAttachedToWindow && service.isInputViewShown &&
@@ -154,8 +165,11 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     private fun armPreviewTimeout() {
         ui.root.removeCallbacks(expireKeys)
         // Retain a real queued preview across startup, with a hard stop if the engine fails.
-        previewDeadline = android.os.SystemClock.uptimeMillis() + 8_000L
-        ui.root.postDelayed(expireKeys, if (pendingKeys.length < 5) 750L else 1800L)
+        val now = android.os.SystemClock.uptimeMillis()
+        val delay = if (pendingKeys.length < 5) 750L else 1800L
+        previewDeadline = now + 8_000L
+        panelDeadline = now + delay
+        ui.root.postDelayed(expireKeys, delay)
     }
 
     internal fun clearPendingKeys() {

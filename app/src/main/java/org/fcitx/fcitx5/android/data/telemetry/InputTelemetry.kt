@@ -8,6 +8,7 @@ package org.fcitx.fcitx5.android.data.telemetry
 import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.net.Uri
+import org.fcitx.fcitx5.android.data.ranking.LearningMemory
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -92,17 +93,8 @@ class FileTelemetryStore(private val file: File) : TelemetryStore {
     }
 
     override fun replace(lines: List<String>) {
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(buildString { lines.forEach { append(it).append('\n') } })
-        if (!tmp.renameTo(file)) {
-            // Windows-style rename over an existing file can fail; fall back to delete + rename
-            // and finally to a plain overwrite so compaction never loses the whole file.
-            file.delete()
-            if (!tmp.renameTo(file)) {
-                file.writeText(tmp.readText())
-                tmp.delete()
-            }
+        LearningMemory.FileStorage(file).writeBuffered { out ->
+            for (line in lines) out.append(line).append('\n')
         }
     }
 
@@ -173,8 +165,7 @@ class InputTelemetry(
             dataRevision++
             pending += event.toTsv()
             if (pending.size >= batchSize) {
-                batches.addLast(pending.toList())
-                pending.clear()
+                queuePendingLocked()
                 true
             } else false
         }
@@ -206,13 +197,14 @@ class InputTelemetry(
      * hides or when the settings page wants to show current numbers.
      */
     fun flush() {
-        synchronized(lock) {
-            if (pending.isNotEmpty()) {
-                batches.addLast(pending.toList())
-                pending.clear()
-            }
-        }
+        synchronized(lock) { queuePendingLocked() }
         drainBatches()
+    }
+
+    private fun queuePendingLocked() {
+        if (pending.isEmpty()) return
+        batches.addLast(pending.toList())
+        pending.clear()
     }
 
     // ---------------------------------------------------------------- querying
@@ -242,8 +234,12 @@ class InputTelemetry(
         snapshot.forEach { writer.append(it.toTsv()).append('\n') }
     }
 
-    /** Same document as [export], for the regular data export archive. */
-    fun exportBytes(): ByteArray = buildString { export(this) }.toByteArray(Charsets.UTF_8)
+    /** Backup runs on the IO dispatcher. Persist all decisions in the snapshot before returning. */
+    fun exportBytes(): ByteArray {
+        val bytes = buildString { export(this) }.toByteArray(Charsets.UTF_8)
+        flush()
+        return bytes
+    }
 
     /**
      * Merges a document previously produced by [export]. Duplicate events are dropped and the
@@ -254,22 +250,33 @@ class InputTelemetry(
         val incoming = document.lineSequence().mapNotNull { parseTsv(it) }.toList()
         if (incoming.isEmpty()) return 0
         return synchronized(ioLock) {
-            val (addedCount, mergedLines) = synchronized(lock) {
+            val addedCount: Int
+            val queued: Int
+            val revision: Long
+            val merged = synchronized(lock) {
                 ensureLoadedLocked()
                 val present = ring.mapTo(HashSet()) { it.toTsv() }
                 val added = incoming.filter { present.add(it.toTsv()) }
                 if (added.isEmpty()) return 0
-                val merged = (ring + added).sortedBy { it.timestamp }.takeLast(capacity)
-                ring.clear()
-                ring.addAll(merged)
-                dataRevision++
-                pending.clear()
-                // The replacement contains the whole ring, including previously queued batches.
-                batches.clear()
-                added.size to ring.map { it.toTsv() }
+                addedCount = added.size
+                // Keep all pending lines retryable if the replacement fails. New taps during
+                // IO land in separate batches and must survive a successful merge as well.
+                queuePendingLocked()
+                queued = batches.size
+                revision = dataRevision
+                (ring + added).sortedBy { it.timestamp }.takeLast(capacity)
             }
-            runCatching { store.replace(mergedLines) }
-            synchronized(lock) { persistedLines = mergedLines.size }
+            store.replace(merged.map { it.toTsv() })
+            synchronized(lock) {
+                val additional = (dataRevision - revision).coerceAtMost(capacity.toLong()).toInt()
+                val recent = ring.takeLast(additional)
+                ring.clear()
+                ring.addAll(merged.takeLast(capacity - additional))
+                ring.addAll(recent)
+                repeat(queued) { batches.removeFirst() }
+                persistedLines = merged.size
+                dataRevision++
+            }
             addedCount
         }
     }
@@ -426,7 +433,7 @@ class InputTelemetry(
         fun exportSnapshot(context: Context): ByteArray? {
             if (!isEnabled(context)) return null
             return runCatching {
-                get(context).let { telemetry -> telemetry.takeIf { it.summary().isNotEmpty }?.exportBytes() }
+                get(context).let { telemetry -> telemetry.takeIf { it.retainedCount() > 0 }?.exportBytes() }
             }.getOrNull()
         }
 

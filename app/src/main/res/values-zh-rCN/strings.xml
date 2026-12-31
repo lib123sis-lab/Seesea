@@ -412,7 +412,7 @@
     <string name="settings_keyboard_layout_title">英文</string>
     <string name="settings_keyboard_layout_qwerty">QWERTY</string>
     <string name="settings_keyboard_layout_qwertz">QWERTZ</string>
-    <string name="settings_keyboard_layout_note">QWERTZ 需要单独的键位表，暂未支持；右图只是示意 z 与 y 会互换。</string>
+    <string name="settings_keyboard_layout_note">拼音全键盘和英语使用 QWERTY 布局。德语使用 QWERTZ 布局，包含 Ü、Ö 和 Ä。</string>
     <string name="language_page_app_language">应用界面语言</string>
     <string name="language_page_group_general">通用</string>
     <string name="language_page_remove_keyboard">移除键盘</string>

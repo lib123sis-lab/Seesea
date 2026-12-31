@@ -20,7 +20,8 @@ object HyNative {
     }
 
     @Synchronized
-    fun translate(fd: Int, offset: Long, prompt: String, current: () -> Boolean = { true }, onPartial: (String) -> Unit = {}): String {
+    fun translate(fd: Int, offset: Long, prompt: String, current: () -> Boolean = { true },
+                  parallelism: Int = 3, onPartial: (String) -> Unit = {}): String {
         check(active == 0L)
         val ticket = ++sequence
         library.value
@@ -30,7 +31,7 @@ object HyNative {
             // Publish the ticket before checking the epoch. Cancellation during the
             // first library load would otherwise miss the ticket and run a stale request.
             if (!current()) throw java.util.concurrent.CancellationException()
-            return infer(prompt.encodeToByteArray(), ticket, fd, offset)
+            return infer(prompt.encodeToByteArray(), ticket, fd, offset, parallelism)
                 .decodeToString(throwOnInvalidSequence = true).trim()
         } finally {
             active = 0L
@@ -50,7 +51,7 @@ object HyNative {
         if (active == 0L && library.isInitialized()) unload()
     }
 
-    private external fun infer(prompt: ByteArray, ticket: Long, fd: Int, offset: Long): ByteArray
+    private external fun infer(prompt: ByteArray, ticket: Long, fd: Int, offset: Long, parallelism: Int): ByteArray
     private external fun stop(ticket: Long)
     private external fun unload()
 }

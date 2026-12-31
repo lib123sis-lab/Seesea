@@ -37,11 +37,17 @@ tasks.register("assembleSeeseaPreview") {
 }
 
 // Source tables stay in the checkout. Never silently ship a stale compiled projection.
+val lexiconAssets = layout.projectDirectory.dir("src/main/assets")
+val lexiconTestInputs = files(lexiconAssets.file("lexicon/manifest.json"), lexiconAssets.file("lexicon/full.slx"),
+    lexiconAssets.file("lexicon/readings.tsv"), lexiconAssets.file("usr/share/fcitx5/pinyin/t9-full.txt"),
+    lexiconAssets.file("ranking/jieba-pos.tsv"), lexiconAssets.dir("dictionaries").asFileTree.matching { include("*.tsv") })
+// The JVM replay tests read the checked-in tables directly, outside the classpath.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    inputs.files(lexiconTestInputs).withPropertyName("seeseaLexicon").withPathSensitivity(PathSensitivity.RELATIVE)
+}
 val verifySeeseaLexicon by tasks.registering {
-    val assets = layout.projectDirectory.dir("src/main/assets")
-    inputs.files(assets.file("lexicon/manifest.json"), assets.file("lexicon/full.slx"),
-        assets.file("lexicon/readings.tsv"), assets.file("usr/share/fcitx5/pinyin/t9-full.txt"),
-        assets.file("ranking/jieba-pos.tsv"), assets.dir("dictionaries").asFileTree.matching { include("*.tsv") })
+    val assets = lexiconAssets
+    inputs.files(lexiconTestInputs)
     doLast {
         val manifest = JsonSlurper().parse(assets.file("lexicon/manifest.json").asFile) as Map<*, *>
         check(manifest["format"] == "SLX1")
@@ -177,7 +183,7 @@ android {
         )
         noCompress += "gguf"
         // Mapped directly from the APK. Avoid a 16–28 MB Java array per session.
-        noCompress += listOf("rec.onnx", "char_path.ort", "char_image.ort")
+        noCompress += listOf("rec.onnx", "pp-ocrv5-det.onnx", "char_path.ort", "char_image.ort")
         noCompress += listOf("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx")
         // Only the ranking ONNX needs openFd. Sherpa streams deflated assets.
         noCompress += "word-lm-all-int8.onnx"

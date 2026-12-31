@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KeyboardModeVisibilityTest {
+    @Test fun staleEnglishSelectionNeverOverridesTheEnabledOrder() {
+        val ids = KeyboardMode.entries.map { it.id }
+        for (mode in KeyboardMode.entries - KeyboardMode.English) {
+            val state = KeyboardModeSnapshot(ids, listOf(mode.id), ids, "english", emptyMap())
+            assertEquals(mode, state.selected)
+            assertEquals(KeyboardMode.English, state.copy(enabledIds = state.enabledIds + "english").selected)
+        }
+    }
+
     @Test fun inkVisibilityFollowsMembershipNotSelectionOrOrder() {
         val all = KeyboardMode.compatible.map { it.id }
         val typing = KeyboardMode.Pinyin26.id

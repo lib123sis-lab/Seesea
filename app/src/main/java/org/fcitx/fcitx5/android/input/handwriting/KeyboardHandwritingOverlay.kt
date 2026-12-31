@@ -89,7 +89,7 @@ internal class KeyboardHandwritingOverlay(
         preedit = !isPreeditEmpty() || service.currentPreeditCode.isNotEmpty() ||
             !NineKeyLocalCandidates.preedit().isNullOrEmpty() ||
             !PreeditLifecycle.lastShownPreedit.isNullOrEmpty(),
-        toolEnabled = InputToolPreferences.enabled(context, tool),
+        toolEnabled = !service.languagePolicy.asciiOnly && InputToolPreferences.enabled(context, tool),
     )
 
     fun open(): Boolean {
@@ -235,13 +235,13 @@ internal class KeyboardHandwritingOverlay(
             val connected = HandwritingFusion.connected(raw)
             val whole = if (prior.isNotEmpty() && HandwritingPreferences.rerankEnabled(context)) {
                 HandwritingBigram.prepare(context.applicationContext)
-                HandwritingFusion.keyboardWords(result, connected) { fused ->
+                HandwritingFusion.keyboardBaseWords(result, connected) { fused ->
                     val items = fused.map { HandwritingRerankItem(it.text, it.fused.toDouble(), it.share.toDouble()) }
                     val order = HandwritingRerank.rerank(items, prior, HandwritingBigram.scorer(),
                         HandwritingPreferences.rerankWeights(context)).map { it.text }
                     fused.sortedBy { order.indexOf(it.text).let { i -> if (i < 0) Int.MAX_VALUE else i } }
                 }
-            } else HandwritingFusion.keyboardWords(result, connected)
+            } else HandwritingFusion.keyboardBaseWords(result, connected)
             // A pause alone can be a slow writer. Preserve the whole-pad leader.
             val phrases = if (groups.size in 2..5 && whole.none { it.codePointCount(0, it.length) >= groups.size }) {
                 try {
@@ -256,7 +256,8 @@ internal class KeyboardHandwritingOverlay(
             } else emptyList()
             val index = if (allowPersonal) UserShortcutIndex.current else null
             val combined = KeyboardInkTiming.combine(whole, phrases) { index?.containsInkWord(it) == true }
-            HandwritingFusion.supplement(combined, result.additional) { it }.take(HandwritingFusion.SCROLLABLE_LIMIT)
+            val base = HandwritingFusion.supplement(combined, result.additional) { it }.take(HandwritingFusion.SCROLLABLE_LIMIT)
+            HandwritingFusion.withNarrowPair(base, result.narrowPair)
         }, { words ->
             if (valid()) {
                 if (words.isNotEmpty()) render(words, stamp)

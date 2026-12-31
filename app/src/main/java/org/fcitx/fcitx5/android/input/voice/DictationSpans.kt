@@ -15,12 +15,13 @@ internal object DictationSpans {
     }
     private val unit = Regex("^$number($units)$")
     private val date = Regex("(?:($number)月)?($number)[日号]")
+    private val explicitYear = Regex("([0-9零〇一二三四五六七八九]{4})年\\s*$")
     private val clock = Regex("($number)(?:点(?:($number)分)?|[:：]([0-9]{2}))")
     private val signed = Regex("(?:负|[-−－+＋±])\\s*$")
 
     // Never discard a valid original just because a malformed correction was
     // recognized as a complete span. Without an explicit year February may have 29 days.
-    fun validReplacement(text: String): Boolean {
+    fun validReplacement(text: String, preceding: String = ""): Boolean {
         for (m in date.findAll(text)) {
             val month = m.groups[1]?.let { VoiceNumberNormalizer.field(it.value) ?: return false }
             val day = VoiceNumberNormalizer.field(m.groupValues[2]) ?: return false
@@ -31,6 +32,15 @@ internal object DictationSpans {
                 else -> return false
             }
             if (day !in 1..limit) return false
+            if (month == 2 && day == 29) {
+                val year = explicitYear.find(preceding + text.take(m.range.first))?.groupValues?.get(1)
+                if (year != null) {
+                    val y = year.fold(0) { total, ch ->
+                        total * 10 + (ch.digitToIntOrNull() ?: "零一二三四五六七八九".indexOf(ch).coerceAtLeast(0))
+                    }
+                    if (y == 0 || y % 4 != 0 || (y % 100 == 0 && y % 400 != 0)) return false
+                }
+            }
         }
         for (m in clock.findAll(text)) {
             val hour = VoiceNumberNormalizer.field(m.groupValues[1]) ?: return false
@@ -90,7 +100,7 @@ internal object DictationSpans {
                 before.endsWith("百分之") || signed.containsMatchIn(before) ||
                 after.firstOrNull()?.let { it in "零一二三四五六七八九十百千万两0123456789" } == true) return text
             val (old, new) = m.destructured
-            if (!validReplacement(new)) return text
+            if (!validReplacement(new, before)) return text
             if (unit.matchEntire(old)?.groupValues?.last() != unit.matchEntire(new)?.groupValues?.last()) return text
             if (prefix.containsMatchIn(old) && !prefix.containsMatchIn(new)) return text
             if (old.endsWith("点") && after.startsWith("点")) return text

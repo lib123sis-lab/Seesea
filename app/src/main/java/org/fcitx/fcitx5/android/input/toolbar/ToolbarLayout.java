@@ -82,9 +82,9 @@ public final class ToolbarLayout {
   else if(!out.contains("layout"))out.add(Math.min(1,out.size()),"layout");
   return out;
  }
- public static List<String> withInk(List<String> main,List<String> grid,boolean enabled) {
+ public static List<String> withInk(List<String> main,List<String> grid) {
   List<String> out=new ArrayList<>(main);
-  if(!enabled||grid.contains(INK_ID))out.remove(INK_ID);
+  if(grid.contains(INK_ID))out.remove(INK_ID);
   else if(!out.contains(INK_ID))out.add(INK_ID);
   return out;
  }
@@ -105,6 +105,13 @@ public final class ToolbarLayout {
    if(!main.contains(id)&&!out.contains(id))out.add(id);
   out.add(MANAGER_ID);
   return out;
+ }
+ /** Management and More must see the same tools even after importing a partial order. */
+ public static List<String> completeGrid(List<String> saved,List<String> main) {
+  List<String> result=gridOrder(saved,main);
+  for(String id:TOOLS)
+   if(!main.contains(id)&&!result.contains(id))result.add(result.size()-1,id);
+  return result;
  }
  /** 主工具栏最终绘制顺序：只留已知工具与未隐藏项，末尾补固定的 more。 */
  public static List<String> visible(Set<String> hidden,List<String> order) {

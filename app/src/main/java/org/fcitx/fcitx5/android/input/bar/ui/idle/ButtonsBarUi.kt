@@ -151,10 +151,9 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
     }
 
 
-    private val keyboardModes = org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(ctx)
     private val preferences = ToolbarPreferences.preferences(ctx)
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "hidden" || key == "order" || key == null || key == org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.KEY_ENABLED) root.post { rebuild() }
+        if (key == "hidden" || key == "order" || key == "grid-order" || key == null) root.post { rebuild() }
     }
     internal var translating = false
         set(value) {
@@ -190,8 +189,8 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
     init {
         theme.bind(root) { _, _ -> rebuild() }
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { preferences.registerOnSharedPreferenceChangeListener(preferenceListener); keyboardModes.addListener(preferenceListener); rebuild() }
-            override fun onViewDetachedFromWindow(v: View) { preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener); keyboardModes.removeListener(preferenceListener) }
+            override fun onViewAttachedToWindow(v: View) { preferences.registerOnSharedPreferenceChangeListener(preferenceListener); rebuild() }
+            override fun onViewDetachedFromWindow(v: View) { preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener) }
         })
     }
 }

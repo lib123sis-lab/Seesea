@@ -25,6 +25,7 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragPolicy
 import org.fcitx.fcitx5.android.input.preedit.PreeditComponent
 import org.fcitx.fcitx5.android.input.status.StatusAreaWindow
 import org.fcitx.fcitx5.android.input.toolbar.LiftBar
+import org.fcitx.fcitx5.android.input.calculator.CalculatorWindow
 import org.fcitx.fcitx5.android.input.translation.DraftViewport
 import org.fcitx.fcitx5.android.input.wm.InputWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
@@ -328,11 +329,12 @@ internal class KeyboardDeck(
         // Carry the panel surface behind the navigation inset. Only the controls need
         // safe padding. The extra search grip clearance belongs to the main keyboard.
         val coverBottom = fillLift && (active is HandwritingWindow ||
-            active is StatusAreaWindow)
+            active is StatusAreaWindow || active is CalculatorWindow)
         val safeBottom = if (coverBottom) floatingSafeBottom.coerceIn(0, paddingBottom) else 0
         when (active) {
             is HandwritingWindow -> active.setSafeBottom(safeBottom)
             is StatusAreaWindow -> active.setSafeBottom(safeBottom)
+            is CalculatorWindow -> active.setSafeBottom(safeBottom)
             else -> Unit
         }
         val outerBottom = if (coverBottom) 0 else paddingBottom

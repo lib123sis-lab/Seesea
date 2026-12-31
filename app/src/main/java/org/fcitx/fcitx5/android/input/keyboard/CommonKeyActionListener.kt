@@ -233,6 +233,7 @@ class CommonKeyActionListener :
             if (action !is FcitxKeyAction) service.searchKeys.flush()
             val pinyinGesture = (action is KeyAction.BackspaceGestureStartAction || action is DeleteSelectionAction) &&
                 source == KeyActionListener.Source.Keyboard && modes.currentMode == InputModeController.Mode.PINYIN
+            val beforeDispatch = service.keyDispatchEpoch
             val tapRelease = service.noteKeyDispatched(
                 action !is KeyAction.LayoutSwitchAction,
                 backspaceDown = pinyinGesture && action is KeyAction.BackspaceGestureStartAction,
@@ -241,7 +242,7 @@ class CommonKeyActionListener :
             )
             // Inspect the visible full-reading ticket before a space clears the spelling preview.
             if (action is SymAction && action.sym.sym == FcitxKeyMapping.FcitxKey_space &&
-                modes.currentMode == InputModeController.Mode.PINYIN && horizontalCandidate.selectPendingWord())
+                modes.currentMode == InputModeController.Mode.PINYIN && horizontalCandidate.selectPendingWord(beforeDispatch))
                 return@KeyActionListener
             val erasedUnsent = action === backspaceTap && source == KeyActionListener.Source.Keyboard &&
                 modes.currentMode == InputModeController.Mode.PINYIN && service.eraseUnsentLetter()

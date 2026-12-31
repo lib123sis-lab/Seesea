@@ -35,6 +35,7 @@ internal interface OfflineVoiceDecoder : AutoCloseable {
 }
 
 /** Callbacks a decoder worker delivers; all of them are posted to the main thread. */
+@androidx.annotation.Keep // Preserve the listener contract for release tests with synthetic PCM.
 internal interface VoiceRecognitionListener {
     fun onPartialResult(hypothesis: String?)
     fun onResult(hypothesis: String?)

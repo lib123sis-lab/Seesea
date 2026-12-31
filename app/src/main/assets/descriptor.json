@@ -1,5 +1,5 @@
 {
-    "sha256": "e1be3ff73ad545846ce052d1d80503adcb12abe05d7c597fb1cbed54c843eaab",
+    "sha256": "8b958a02ec76e5f8a464e52f900f99f011d3613bff37e409eccacc6eaf1938cb",
     "files": {
         "README.md": "44f14481e629d9e10ae43dc91151ac0fefa271dc0fb52c4944ec3f2add5d9dbc",
         "corrector": "",
@@ -325,7 +325,7 @@
         "ninekey": "",
         "ninekey/initials-priority.txt": "a71ec862f8011b3b30883d9ea552c1151fc4b388e16d45147c6c755959c5d5de",
         "ninekey/initials-ranked.tsv": "10b514f5b975ebfdb9e6ec54d8df19892e8aeb90c5c54c48c3fa69c47f0e47ba",
-        "ninekey/t9-abbrev.tsv": "fb3909c79155d1a940e68ab12d1d71eb0d666194f39d4c350743ac7950b4ae37",
+        "ninekey/t9-abbrev.tsv": "b53e8a83e0be908ea8f4b024ae67d330443c55f275db60f8db3c72b6390dfa58",
         "ninekey/t9-chars.tsv": "c336eb23c8e5d268d8658d298099632f99f9c8e0bffa098cacfe0f4bc77520e9",
         "ninekey/t9-emoji.tsv": "5a576b5b0deb2e09a4f6903151dd8fb48259c8f24d2f6230c0bf995b3598fd13",
         "ninekey/t9-hotword-initials.tsv": "aec72ad26cd22955dcf2c87b462c64dbb275a9a0ac98f9314c04f536375b52c2",
@@ -333,9 +333,9 @@
         "ninekey/t9-syllables.tsv": "f083d87c69673189fb080218bbb138b29d82dc77519e25c93c82e93d02ff5dbe",
         "packmapping.pb": "57c5a248613ff2c967e9f497080d09d10de39561926abe33286c3975bbb9731e",
         "pinyin": "",
-        "pinyin/abbrev-letters.tsv": "935b8e70727d6dfb03281717be8f3d310aa0e6dabb8b6bb7d4ff0cd2ff8b2b8c",
+        "pinyin/abbrev-letters.tsv": "97260ca337a103e99d7b3a264e60c322e01debd182e5bd544f7b744f2cc4066d",
         "pinyin/syllable-chars.tsv": "7931faf4ef9e72a87876bb050f10aec6ff56e2f434dd62e28302f176cde53878",
-        "release-notes.txt": "8efece198878e9d4b6daed6bfc01b82e4591689cee2978d7ea3be20b29cd2121",
+        "release-notes.txt": "a1c04483ea18a7913e10e315d82c32d72dd6e7f71e1345a9293aedbb102c4c04",
         "usr": "",
         "usr/share": "",
         "usr/share/fcitx5": "",

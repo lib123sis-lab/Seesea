@@ -22,5 +22,13 @@ internal object SyncImageStaging {
         check(file.renameTo(result)) { "Cannot publish staged sync image" }
         return result
     }
+    fun expireHistory(files: List<File>, cutoff: Long): Boolean {
+        var changed = false
+        for (file in files) {
+            if (file.name.startsWith("history-") && file.lastModified() < cutoff && file.delete()) changed = true
+        }
+        return changed
+    }
+
     fun clear(directory: File) { directory.listFiles()?.filter { it.isFile && candidate.matches(it.name) }?.forEach { it.delete() } }
 }

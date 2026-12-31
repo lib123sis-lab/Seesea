@@ -107,19 +107,18 @@ object SyncImages {
     private fun files(context: Context) = File(context.filesDir.canonicalFile, "clipboard-sync/images")
         .listFiles()?.filter { cachedName.matches(it.name) }?.sortedByDescending { it.lastModified() }.orEmpty()
 
-    internal fun expireHistory(context: Context, cutoff: Long): Boolean {
-        var changed = false
-        for (file in files(context)) {
-            if (file.name.startsWith("history-") && file.lastModified() < cutoff && file.delete()) changed = true
-        }
-        return changed
-    }
+    internal fun expireHistory(context: Context, cutoff: Long): Boolean =
+        SyncImageStaging.expireHistory(files(context), cutoff)
 
-    fun publish(context: Context, image: Staged, valid: () -> Boolean, historyTime: Long? = null): Cached? {
+    fun publish(
+        context: Context, image: Staged, valid: () -> Boolean, historyTime: Long? = null,
+        localOnly: Boolean = false
+    ): Cached? {
         val dir = File(context.filesDir.canonicalFile, "clipboard-sync/images")
         if (historyTime != null) {
             val duplicate = files(context).firstOrNull {
-                it.length() == image.file.length() && runCatching { PinnedImageAssets.inspect(it).name }.getOrNull() == image.key
+                (!localOnly || it.name.startsWith("history-")) &&
+                    it.length() == image.file.length() && runCatching { PinnedImageAssets.inspect(it).name }.getOrNull() == image.key
             }
             if (!valid()) return null
             if (duplicate != null) {

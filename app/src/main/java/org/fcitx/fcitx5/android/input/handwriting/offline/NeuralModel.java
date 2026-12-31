@@ -108,8 +108,9 @@ public final class NeuralModel implements AutoCloseable {
         public List<String> additional=Collections.emptyList();
         public InkDirections.Match directional;
         public CommonGlyphs common;
-        public String corroboratedGlyph, repairedGlyph;
+        public String corroboratedGlyph, repairedGlyph, narrowPair;
         public List<String> lineWords=Collections.emptyList();
+        public List<String> manualPairs=Collections.emptyList();
         public final Recognition image;
         public final List<ZinniaModel.Match> track;
         public final boolean shapeLike, rasterOnlyLeader;
@@ -134,11 +135,12 @@ public final class NeuralModel implements AutoCloseable {
 
     public Fused recognizeFused(List<float[][]> strokes, boolean chinese,
             Consumer<List<ZinniaModel.Match>> onTrack, List<ZinniaModel.Match> preview) throws Exception {
-        return recognizeFused(strokes, chinese, onTrack, preview, true);
+        return recognizeFused(strokes, chinese, onTrack, preview, null);
     }
 
     private Fused recognizeFused(List<float[][]> strokes, boolean chinese,
-            Consumer<List<ZinniaModel.Match>> onTrack, List<ZinniaModel.Match> preview, boolean allowPair) throws Exception {
+            Consumer<List<ZinniaModel.Match>> onTrack, List<ZinniaModel.Match> preview, InkConsensus.LineGlyph lineGlyph) throws Exception {
+        boolean allowPair = lineGlyph == null;
         RecognitionWorker.checkCurrentJob();
         if(chinese && JoinedTrace.erratic(strokes)){
             if(onTrack!=null)onTrack.accept(Collections.emptyList());
@@ -205,6 +207,7 @@ public final class NeuralModel implements AutoCloseable {
         Fused result=new Fused(image,track,shapeLike,trackMillis,millis(started),rasterOnlyLeader);
         result.additional=extra;
         if(allowPair && chinese && image!=null && strokes.size()>=3){
+            InkLinePath manual = new InkLinePath();
             InkLayout.Line line = new InkLayout.Line(strokes);
             // An empty raster result does not mean the stroke recognizer also missed the glyph.
             boolean missed = image.candidates.isEmpty() && track.isEmpty();
@@ -217,10 +220,26 @@ public final class NeuralModel implements AutoCloseable {
             }
             if(cuts!=null && (missed || cuts.length>=3 || line.width>1.68*line.height)){
                 try {
-                    result.lineWords=readLine(strokes,cuts,false);
+                    result.lineWords=readLine(strokes,cuts,false,false,true,manual);
                 } catch(CancellationException cancelled){throw cancelled;}
                 catch(Exception | LinkageError e){
                     Timber.tag(LogTags.HANDWRITING).w(e,"Separated glyph retry unavailable");
+                }
+            } else if (cuts != null && cuts.length == 2 && !image.suspectTrace &&
+                    image.candidates.stream().noneMatch(c -> c.text.codePointCount(0,c.text.length()) > 1) &&
+                    InkLineRepair.compactPair(strokes, cuts[0])) {
+                // Two close glyphs can look like a single wide glyph. Keep its accepted
+                // reading and allow only strongly attested words as manual alternatives.
+                try {
+                    java.util.function.ToDoubleBiFunction<String, String> support =
+                            HandwritingRerank.readyLinePairs(context);
+                    if (support != null) {
+                        result.manualPairs = InkLineCompletion.manual(readLine(strokes, cuts, false, true, false, null),
+                                support, HandwritingRerank::isLineWord);
+                    }
+                } catch (CancellationException cancelled) { throw cancelled; }
+                catch (Exception | LinkageError e) {
+                    Timber.tag(LogTags.HANDWRITING).w(e, "Compact word retry unavailable");
                 }
             }
             if (line.width >= 2.8f * line.height && (missed || !result.lineWords.isEmpty())) {
@@ -229,7 +248,7 @@ public final class NeuralModel implements AutoCloseable {
                     InkLineSegments.Regrouped retry = InkLineSegments.regroup(strokes, cuts);
                     if (retry != null) {
                         List<String> recovered = readLine(retry.ink, retry.ends,
-                                missed && result.lineWords.isEmpty(), false, result.lineWords.isEmpty());
+                                missed && result.lineWords.isEmpty(), false, result.lineWords.isEmpty(), manual);
                         if (result.lineWords.isEmpty()) {
                             result.lineWords = recovered;
                         } else {
@@ -262,7 +281,7 @@ public final class NeuralModel implements AutoCloseable {
                             java.util.function.ToDoubleBiFunction<String, String> pairs =
                                     HandwritingRerank.readyLinePairs(context);
                             if (pairs != null) {
-                                String spare = InkLineCompletion.longer(readLine(strokes, retry, true, true, false),
+                                String spare = InkLineCompletion.longer(readLine(strokes, retry, true, true, false, null),
                                         retry.length, pairs, HandwritingRerank::isLineWord);
                                 if (spare != null) result.lineWords = java.util.Arrays.asList(leader, spare);
                             }
@@ -280,17 +299,51 @@ public final class NeuralModel implements AutoCloseable {
                     RecognitionWorker.checkCurrentJob();
                     int[] recovered = InkLineSegments.recoverOrWideGlyph(strokes);
                     if (recovered != null && recovered.length > 1) {
-                        result.lineWords = readLine(strokes, recovered, true, true, false);
+                        result.lineWords = readLine(strokes, recovered, true, true, false, null);
                     } else if (recovered != null && !image.suspectTrace && !consensusUnavailable &&
                             strokes.size() <= 50 && InkLayout.analyze(strokes).lines.size() == 1) {
                         if (consensus == null) consensus = new InkConsensus(assets);
-                        String manual = image.uncertainCandidates.isEmpty() ? null
+                        String uncertainGlyph = image.uncertainCandidates.isEmpty() ? null
                                 : image.uncertainCandidates.get(0).text;
-                        result.repairedGlyph = InkWideGlyph.recover(line, manual, consensus::wideView);
+                        result.repairedGlyph = InkWideGlyph.recover(line, uncertainGlyph, consensus::wideView);
                     }
                 } catch (CancellationException cancelled) { throw cancelled; }
                 catch (Exception | LinkageError e) {
                     Timber.tag(LogTags.HANDWRITING).w(e, "Empty line retry unavailable");
+                }
+            }
+            if (!result.lineWords.isEmpty() && !image.suspectTrace) {
+                try {
+                    RecognitionWorker.checkCurrentJob();
+                    String accepted = image.candidates.isEmpty() ? null : image.candidates.get(0).text;
+                    result.lineWords = InkLinePreference.review(result.lineWords, accepted,
+                            HandwritingRerank.readyLinePairs(context), HandwritingRerank::isLineWord);
+                } catch (CancellationException cancelled) { throw cancelled; }
+                catch (Exception | LinkageError e) {
+                    Timber.tag(LogTags.HANDWRITING).w(e, "Line ranking unavailable");
+                }
+            }
+            result.lineWords = manual.appendTo(result.lineWords);
+            // This route is disjoint from normal line decoding. It must never
+            // create a leader or feed a phrase back into the glyph recognizer.
+            if (!missed && !image.suspectTrace && !consensusUnavailable && !line.multiple() &&
+                    line.width >= line.height && image.candidates.stream().allMatch(
+                            c -> c.text.codePointCount(0, c.text.length()) == 1)) {
+                int split = InkLineRepair.narrowCut(strokes, line.width, line.height);
+                if (split >= 0 && InkLayout.analyze(strokes).lines.size() == 1) {
+                    try {
+                        RecognitionWorker.checkCurrentJob();
+                        java.util.function.ToDoubleBiFunction<String, String> pairs =
+                                HandwritingRerank.readyLinePairs(context);
+                        if (pairs != null) {
+                            if (consensus == null) consensus = new InkConsensus(assets);
+                            result.narrowPair = InkLineRepair.narrowPair(strokes, split, consensus::predict,
+                                    pairs, HandwritingRerank::isLineWord);
+                        }
+                    } catch (CancellationException cancelled) { throw cancelled; }
+                    catch (Exception | LinkageError e) {
+                        Timber.tag(LogTags.HANDWRITING).w(e, "Narrow word retry unavailable");
+                    }
                 }
             }
         }
@@ -320,7 +373,7 @@ public final class NeuralModel implements AutoCloseable {
             RecognitionWorker.checkCurrentJob();
             result.common = predictCommon(strokes);
             if (!track.isEmpty() || !image.candidates.isEmpty()) {
-                result.corroboratedGlyph = confirmGlyph(strokes, image, track);
+                result.corroboratedGlyph = confirmGlyph(strokes, image, track, lineGlyph);
             }
             RecognitionWorker.checkCurrentJob();
         }
@@ -348,15 +401,11 @@ public final class NeuralModel implements AutoCloseable {
         return result;
     }
 
-    private List<String> readLine(List<float[][]> strokes,int[] ends,boolean emptyBeforeRegrouping) throws Exception {
-        return readLine(strokes, ends, emptyBeforeRegrouping, false, true);
-    }
-
     private List<String> readLine(List<float[][]> strokes, int[] ends, boolean emptyBeforeRegrouping,
-                                  boolean boundedRetry, boolean allowPromotion) throws Exception {
+                                  boolean boundedRetry, boolean allowPromotion, InkLinePath manual) throws Exception {
         List<List<String>> groups=new ArrayList<>();
         double[][] costs=ends.length>=2 ? new double[ends.length][3] : null;
-        InkLineContext.Pool[] pools = ends.length >= 3 && ends.length <= 6
+        InkLineContext.Pool[] pools = ends.length >= 2 && ends.length <= InkLineSegments.SHORT_LIMIT
                 ? new InkLineContext.Pool[ends.length] : null;
         // Keep the two-model evidence aligned even when an independent
         // recognizer changes the order. It may supply a backup, never a leader.
@@ -373,10 +422,13 @@ public final class NeuralModel implements AutoCloseable {
             InkLineContext.Pool pool = null;
             boolean endpoint = index == 0 || index == ends.length - 1;
             if (pools != null) {
-                pools[index] = pool = !endpoint && ends.length == 3
-                        ? new InkLineContext.Pool(13, 4) : new InkLineContext.Pool(endpoint);
+                pools[index] = pool = ends.length == 2 ? InkLineContext.Pool.forPair()
+                        : !endpoint && ends.length == 3 ? new InkLineContext.Pool(13, 4)
+                        : new InkLineContext.Pool(endpoint);
             }
-            List<String> words=consensus.lineChoices(glyph,costs==null ? null : costs[index],pool);
+            InkConsensus.LineGlyph evidence = consensus.lineGlyph(glyph, costs == null ? null : costs[index],
+                    pool, !boundedRetry);
+            List<String> words = evidence.words;
             if(words.isEmpty())return Collections.emptyList();
             if(costs!=null && words.size()==1)costs[groups.size()]=null;
             if (pools != null) {
@@ -384,7 +436,7 @@ public final class NeuralModel implements AutoCloseable {
                 visualCosts[index] = costs[index];
             }
             if(!boundedRetry && words.size()>1){
-                String verified=HandwritingFusion.bestCluster(recognizeFused(glyph,true,null,null,false));
+                String verified=HandwritingFusion.bestCluster(recognizeFused(glyph,true,null,null,evidence));
                 if(verified!=null && !verified.equals(words.get(0)) && words.contains(verified)){
                     if (pools != null) {
                         words = new ArrayList<>(words);
@@ -417,8 +469,7 @@ public final class NeuralModel implements AutoCloseable {
             for(int k=0;k<groups.size();k++)pair.append(groups.get(k).get(k==j || k==j-1?1:0));
             lines.add(Math.min(4,lines.size()),pair.toString());
         }
-        if (groups.size() < 2 || lines.size() < 2 ||
-                groups.size() == 2 && (verifiedChange || !allowPromotion)) return lines;
+        if (groups.size() < 2 || lines.size() < 2) return lines;
         java.util.function.ToDoubleBiFunction<String, String> support = HandwritingRerank.readyLinePairs(context);
         List<String> ordered=InkLineAlternatives.order(groups, lines, support, costs);
         try {
@@ -426,23 +477,40 @@ public final class NeuralModel implements AutoCloseable {
             // When regrouping only supplies a spare line, changing its leader
             // would replace an existing tap choice. Also protect earlier decisions.
             boolean prefer = allowPromotion && !verifiedChange && ordered.get(0).equals(lines.get(0));
-            if (groups.size() == 2)
-                return InkLinePreference.order(lines, groups, costs, false, support, HandwritingRerank::isLineWord);
+            if (groups.size() == 2) {
+                if (allowPromotion && !verifiedChange)
+                    ordered = InkLinePreference.order(lines, groups, costs, false, support, HandwritingRerank::isLineWord);
+                return InkLineCompletion.pairs(ordered, visualCosts, pools, support, HandwritingRerank::isLineWord);
+            }
             List<String> prior = ordered;
             if (!boundedRetry) ordered = InkLineRepair.add(strokes, ends, costs, ordered, consensus::predict, support);
             RecognitionWorker.checkCurrentJob();
+            String visualHead = prior.get(0);
+            if (verifiedChange && visual != null) {
+                StringBuilder raw = new StringBuilder();
+                for (List<String> glyph : visual) raw.append(glyph.get(0));
+                visualHead = raw.toString();
+            }
+            if (!boundedRetry && ordered == prior && pools != null)
+                ordered = InkLineRepair.join(strokes, ends, visualCosts, visualHead, ordered, consensus::lineChoices,
+                        support, HandwritingRerank::isLineWord);
             List<String> contextual = InkLineContext.add(ordered, groups, costs, pools, support, emptyBeforeRegrouping);
             if (pools == null || support == null) return contextual;
-            java.util.function.UnaryOperator<List<String>> complete = list ->
-                    InkLineCompletion.add(list, visual, visualCosts, pools, support, HandwritingRerank::isLineWord);
+            java.util.function.UnaryOperator<List<String>> complete = list -> {
+                List<String> result = InkLineCompletion.add(list, visual, visualCosts, pools, support,
+                        HandwritingRerank::isLineWord);
+                if (result == list)
+                    result = InkLineCompletion.isolated(list, visualCosts, pools, support, HandwritingRerank::isLineWord);
+                if (!boundedRetry && allowPromotion && manual != null)
+                    manual.collect(result, visual, visualCosts, pools, support, HandwritingRerank::isLineWord);
+                return result;
+            };
             if (contextual != prior) return complete.apply(prefer && ordered == prior
                     ? InkLinePreference.order(contextual, groups, costs, false, support, HandwritingRerank::isLineWord)
                     : contextual);
             List<String> source = ordered;
             if (verifiedChange) {
-                StringBuilder raw = new StringBuilder();
-                for (List<String> glyph : visual) raw.append(glyph.get(0));
-                source = Collections.singletonList(raw.toString());
+                source = Collections.singletonList(visualHead);
                 contextual = InkLineContext.add(source, visual, visualCosts, pools, support, emptyBeforeRegrouping);
             }
             boolean separated = false;
@@ -470,13 +538,16 @@ public final class NeuralModel implements AutoCloseable {
         }
     }
 
-    private String confirmGlyph(List<float[][]> strokes, Recognition image, List<ZinniaModel.Match> track) {
+    private String confirmGlyph(List<float[][]> strokes, Recognition image, List<ZinniaModel.Match> track,
+                                InkConsensus.LineGlyph lineGlyph) {
         if (strokes.isEmpty() || strokes.size()>50) return null;
         for (float[][] stroke : strokes) if (stroke.length==0) return null;
         if(!consensusUnavailable) {
             try {
                 if(consensus==null) consensus=new InkConsensus(assets);
-                String agreed=consensus.predict(strokes);
+                // The same segment already ran both models immediately before
+                // this independent recognition pass. Preserve abstention and fallback.
+                String agreed = lineGlyph == null ? consensus.predict(strokes) : lineGlyph.vote;
                 if(agreed!=null) return agreed;
             } catch(CancellationException e) {
                 throw e;

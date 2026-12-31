@@ -4,15 +4,51 @@ package org.fcitx.fcitx5.android.input.candidates.horizontal
 import org.fcitx.fcitx5.android.input.bar.CandidateChipType
 import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates.PLACEHOLDER_INDEX
+import org.fcitx.fcitx5.android.input.candidates.NineKeyFull
+import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidateRules
 import org.junit.Assert.*
 import org.junit.Test
 
 class StripCorrectionsTest {
+    @Test fun protectLiteralInitialsBeforeSpendingAnySlotsOnCrossCodeAlternatives() {
+        val native = arrayOf("住宅建设", "制造技术", "在职教师")
+        val page = StripEntries(native.copyOf(), intArrayOf(3, 1, 2))
+        val guesses = listOf(hit("自动驾驶", false).copy(target = "zdjs", abbreviated = true),
+            hit("制霉菌素", false).copy(target = "zmjs", abbreviated = true))
+        frame("zzjs").apply(page, guesses, true, listOf("住宅建设"), null)
+        assertArrayEquals(native + "自动驾驶", page.words)
+        assertArrayEquals(intArrayOf(3, 1, 2, ADAPTIVE_INDEX_BASE), page.ids)
+
+        val reading = "zhu'zhai'jian'she"
+        val full = NineKeyFull.parse(sequenceOf("${NineKeyCandidateRules.encodeDigits(reading)}=住宅建设|$reading"))
+        full.warmPinyinIndex()
+        val nativeOnly = StripEntries(native.copyOf(), intArrayOf(3, 1, 2))
+        frame("zzjs", full = full).apply(nativeOnly, guesses, true, emptyList(), null)
+        assertArrayEquals(page.words, nativeOnly.words)
+        assertArrayEquals(page.ids, nativeOnly.ids)
+
+        val partial = StripEntries(arrayOf("枝", "芝"), intArrayOf(5, 4))
+        frame("zzjs").apply(partial, guesses.take(1), true, emptyList(), null)
+        assertEquals("自动驾驶", partial.words[1])
+    }
+
+    @Test fun literalAbbreviationsMayHaveSyntheticIds() {
+        val reading = "bu'ke'si'yi"
+        val full = NineKeyFull.parse(sequenceOf("${NineKeyCandidateRules.encodeDigits(reading)}=不可思议|$reading"))
+        full.warmPinyinIndex()
+        val page = StripEntries(arrayOf("不", "不可思议", "比"), intArrayOf(3, -77, 4))
+        val guess = hit("边际收益", false).copy(target = "bjsy", abbreviated = true)
+        frame("bksy", types = mapOf(-77 to CandidateChipType.ABBREV), full = full)
+            .apply(page, listOf(guess), true, emptyList(), null)
+        assertEquals("不可思议", page.words[1])
+        assertEquals(-77, page.ids[1])
+    }
+
     private fun frame(
         code: String = "nihoa", pins: Set<String> = emptySet(), hidden: Set<String> = emptySet(),
         types: Map<Int, CandidateChipType> = emptyMap(), exact: List<String> = emptyList(),
-        promoted: String? = null,
-    ) = StripCorrections(code, exact, pins, types, null,
+        promoted: String? = null, full: NineKeyFull? = null,
+    ) = StripCorrections(code, exact, pins, types, full,
         StripFrameLookups({ emptyList() }, { emptyList() }), promoted, hidden::contains)
 
     private fun hit(word: String = "你好", strong: Boolean = true, context: Boolean = false) =

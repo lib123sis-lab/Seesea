@@ -59,6 +59,9 @@ internal class EditorCommits(
         val arithmeticStart = arithmeticCaret.start
         val arithmeticOwner = ime.inputSessionId
         val arithmeticMovement = ime.directEditGeneration
+        fun ownsPendingWord() = ic === ime.currentInputConnection &&
+            arithmeticOwner == ime.inputSessionId && arithmeticMovement == ime.directEditGeneration &&
+            dispatch == ime.keyDispatchEpoch && !ime.searchKeys.awaitingRestart
         val arithmeticEligible = arithmeticToken != null && arithmeticToken == ArithmeticCommittedSuggestions.epoch() &&
             composition.editorActive && ime.isInputViewShown && payload == "=" && payloadCursor == -1 && ArithmeticEditorPolicy.allows(ime.currentInputEditorInfo?.inputType) &&
             composition.composing.isEmpty() && !PreeditLifecycle.isComposing && NineKeyLocalCandidates.preedit() == null &&
@@ -94,10 +97,11 @@ internal class EditorCommits(
             return false
         }
         val start = composition.commitStart(committedComposition)
-        undo.commitHistory.record(ime, payload, start, ime.currentInputEditorInfo, ime.inputSessionId, ime.directEditGeneration, ic)
         val hostHasComposition = committedComposition.isNotEmpty() && runCatching {
             ic.getTextBeforeCursor(committedComposition.length, 0)?.toString() == committedComposition
         }.getOrDefault(false)
+        if (pendingCode != null && !ownsPendingWord()) return false
+        undo.commitHistory.record(ime, payload, start, ime.currentInputEditorInfo, ime.inputSessionId, ime.directEditGeneration, ic)
         val skipHostWrite = plan.finishComposing && hostHasComposition
         val committedSpellings = if (plan.finishComposing) {
             listOf(
@@ -141,7 +145,8 @@ internal class EditorCommits(
         } else if (payloadCursor == -1) {
             selection.predict(start + payload.length)
             val hostAccepted = ic.commitText(payload, 1)
-            if (pendingCode != null && !hostAccepted) return false
+            if (pendingCode != null && !ownsPendingWord()) return false
+            if (!hostAccepted && (pendingCode != null || verifiedRemainder != null)) return false
             if (hostAccepted && !remainderPlan.reseat) confirmedWord = payload
             if (remainderPlan.reseat && (verifiedRemainder == null || hostAccepted)) {
                 composition.seatRemainder(ic, start + payload.length, remainderPlan)
@@ -151,7 +156,8 @@ internal class EditorCommits(
                 // Nothing is left to type: libime still owns `committedComposition` unless it is
                 // reset here, and it would repaint that preedit on the next frame — the classic
                 // "pinyin stays in the strip after the word was committed" residue.
-                composition.resetEnginePreedit("partial-commit")
+                // Pending words have their own ordered reset behind the queued keystrokes.
+                if (pendingCode == null) composition.resetEnginePreedit("partial-commit")
             }
             if (arithmeticToken != null) {
                 afterArithmeticCommit(ic, arithmeticToken, arithmeticOwner, arithmeticMovement,
@@ -167,6 +173,7 @@ internal class EditorCommits(
             }
             composition.resetEnginePreedit("cursor-commit")
         }
+        if (pendingCode != null && !ownsPendingWord()) return false
         // Clear pending key previews only for the same editor and cursor generation.
         if (ic === ime.currentInputConnection && arithmeticOwner == ime.inputSessionId &&
             arithmeticMovement == ime.directEditGeneration) {

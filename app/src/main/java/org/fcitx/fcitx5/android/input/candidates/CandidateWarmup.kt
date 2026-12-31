@@ -44,7 +44,11 @@ internal object CandidateWarmup {
         firstSpelling.onInput(SystemClock.uptimeMillis())
     }
 
+    internal fun afterTrimDelay(firstRequest: Long) =
+        firstSpelling.afterTrimDelay(firstRequest, SystemClock.uptimeMillis())
+
     fun onFirstEngineReady() {
+        firstSpelling.onEngineReady()
         engineReady.complete(SystemClock.uptimeMillis())
     }
 
@@ -86,9 +90,13 @@ internal object CandidateWarmup {
     private suspend fun run(context: Context) {
         val app = context.applicationContext
         val ledger = WarmupLedger(STAGES)
+        val primaryStart = SystemClock.uptimeMillis()
         warm(ledger, "abbrev-letters") { PinyinAbbrevIndex.install(app) }
         warm(ledger, "single-syllable-chars") { SingleSyllableChars.warm() }
         warm(ledger, "nine-key-lexicon") { NineKeyLexicon.prewarm(app) }
+        // The small primary indexes above are available even while native startup
+        // competes for CPU. Begin the full corpus as soon as a key needs it.
+        firstSpelling.waitForCore(firstSpelling.coreBudget(SystemClock.uptimeMillis() - primaryStart))
         warm(ledger, "common-readings") { CommonReadings.install(app) }
         warm(ledger, "word-bigram") {
             org.fcitx.fcitx5.android.data.lm.WordBigramProvider.install(app)

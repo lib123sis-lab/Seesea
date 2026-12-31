@@ -15,9 +15,9 @@
     <string name="i18n_license_sherpa_title">sherpa-onnx 2.0.4</string>
     <string name="i18n_license_sherpa_summary">Apache-2.0 · 语音识别运行库</string>
     <string name="i18n_license_sherpa_note">负责在本机运行 Qwen3-ASR-0.6B 语音识别模型。</string>
-    <string name="i18n_license_paddle_title">PaddleOCR PP-OCRv5 rec</string>
-    <string name="i18n_license_paddle_summary">Apache-2.0 · 手写候选使用的印刷体识别模型</string>
-    <string name="i18n_license_paddle_note">来源：https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx（修订 ed152b8b495f84de93cda5709d768548a9127622）。</string>
+    <string name="i18n_license_paddle_title">PaddleOCR PP-OCRv5 mobile det / rec</string>
+    <string name="i18n_license_paddle_summary">Apache-2.0 · 拍照文字检测、拍照及手写文字识别</string>
+    <string name="i18n_license_paddle_note">来源：https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx（修订 ed152b8b495f84de93cda5709d768548a9127622）。\nhttps://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx (e6f4fa85f00e168c862bc462aebca69eef9b3d3d)</string>
     <string name="i18n_license_handwritten_title">Handwritten</string>
     <string name="i18n_license_handwritten_summary">常用汉字离线识别 · Apache-2.0</string>
     <string name="i18n_license_handwritten_note">Ismantic/Handwritten 使用 CASIA HWDB1.1 训练，采用 MobileNetV2 INT8。原始数据另有使用条件。</string>

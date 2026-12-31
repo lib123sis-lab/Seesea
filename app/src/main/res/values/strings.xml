@@ -413,7 +413,7 @@
     <string name="settings_keyboard_layout_title">English</string>
     <string name="settings_keyboard_layout_qwerty">QWERTY</string>
     <string name="settings_keyboard_layout_qwertz">QWERTZ</string>
-    <string name="settings_keyboard_layout_note">QWERTZ needs its own key table and is not supported yet; the preview shows where z and y would swap.</string>
+    <string name="settings_keyboard_layout_note">Pinyin and English use QWERTY. German uses QWERTZ and includes Ü, Ö and Ä.</string>
     <string name="language_page_app_language">App language</string>
     <string name="language_page_group_general">General</string>
     <string name="language_page_remove_keyboard">Remove keyboard</string>

@@ -40,8 +40,6 @@ import org.fcitx.fcitx5.android.utils.MainThreadBudget
 import org.mechdancer.dependency.manager.must
 import timber.log.Timber
 
-internal const val PENDING_WORD_INDEX = Int.MIN_VALUE + 65
-
 internal class CandidateSelectionController(private val host: Host,
     private val queries: StripCandidateQueries,
     private val clearEmojiExpiry: () -> Unit,
@@ -239,10 +237,10 @@ internal class CandidateSelectionController(private val host: Host,
             }
         }
             .onFailure { timber.log.Timber.w(it, "aux chip commit failed") }
-        if (pendingCode != null && committed.getOrDefault(false) != true) return false
+        if (!committed.getOrDefault(false)) return false
         // The pending letters already precede this barrier. A new tap must not cancel it.
         host.service.discardEngineComposition("aux-chip", orderedClear = pendingCode != null)
-        if (committed.isSuccess && selectionCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
+        if (selectionCode.isNotEmpty() && PasswordFieldPolicy.allowsLearning(host.service.currentInputEditorInfo)) {
             runCatching {
                 UserCandidateRanker.get(host.context).recordAsync(
                     word,
@@ -253,7 +251,7 @@ internal class CandidateSelectionController(private val host: Host,
             }
         }
         host.service.characterAction(org.fcitx.fcitx5.android.data.theme.CharacterActionPolicy.Action.SUCCESS)
-        return committed.isSuccess
+        return true
     }
 
     /**
@@ -292,7 +290,7 @@ internal class CandidateSelectionController(private val host: Host,
         ) return false
         val index = host.adapter.nativeIndices.firstOrNull() ?: return false
         val text = host.adapter.candidates.firstOrNull() ?: return false
-        if (index == PENDING_WORD_INDEX || index >= 0 || (index != MATH_SYMBOL_INDEX && text.none { it in '㐀'..'鿿' }) ||
+        if (isPendingWordIndex(index) || index >= 0 || (index != MATH_SYMBOL_INDEX && text.none { it in '㐀'..'鿿' }) ||
             HiddenCandidates.isHidden(text)) return false
         val live = host.service.currentPreeditCode
         if (live.isBlank() || live.filter { it in 'a'..'z' } != host.panelPreedit.filter { it in 'a'..'z' }) return false
@@ -329,7 +327,7 @@ internal class CandidateSelectionController(private val host: Host,
     }
 
     private fun bindSelection(index: Int, text: String): () -> Unit {
-        if (index == PENDING_WORD_INDEX) return { host.requestRender() }
+        if (isPendingWordIndex(index)) return { host.requestRender() }
         if (isContractionIndex(index)) {
             val connection = host.service.currentInputConnection
             val session = host.service.inputSessionId

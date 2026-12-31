@@ -20,6 +20,7 @@ import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.candidates.EmailChipPaging
 import org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions
 import org.fcitx.fcitx5.android.data.theme.*
+import org.fcitx.fcitx5.android.data.pinyin.customphrase.PinyinCustomPhrase
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.ShapeDrawable
@@ -149,6 +150,7 @@ class HorizontalCandidateComponent :
         override val englishMode: Boolean get() = this@HorizontalCandidateComponent.englishMode
         override val preeditHadCommittedPart: Boolean get() = this@HorizontalCandidateComponent.preeditHadCommittedPart
         override fun requestRender() = this@HorizontalCandidateComponent.requestRender()
+        override fun pendingWordReady() = scheduleStrip(true)
         override fun t9EnglishActive(): Boolean = this@HorizontalCandidateComponent.t9EnglishActive()
     })
 
@@ -189,6 +191,24 @@ class HorizontalCandidateComponent :
         if (previewDelayed) requestRender()
     }
 
+    // Start only after key dispatch. The worker is still debounced and cannot publish
+    // until its editor, epoch, spelling and live context have been checked.
+    private var previewQueryPosted = false
+    private val previewQuery = Runnable {
+        previewQueryPosted = false
+        if (preeditComponent.awaitingSuffix(panelPreedit)) prefetchCorrection(preeditComponent.pendingSpelling)
+    }
+
+    private fun prefetchCorrection(pending: String) {
+        if (pending.length in 8..40 && !doublePinyin && !englishMode && !t9EnglishActive() &&
+            !preeditHadCommittedPart && !paging.deepActive && !passwordFieldNow() &&
+            service.currentInputEditorInfo != null && service.isInputViewShown &&
+            NineKeyLocalCandidates.preedit() == null && !NineKeyLocalCandidates.hasLocalChips() &&
+            lastCommittedSegment.isEmpty()) {
+            queries.corrections(pending, eligible = true, preview = true)
+        }
+    }
+
     private fun checkPreviewPage() {
         // Stop speculative lookups sharing the serial engine before the next
         // panel arrives. Leave the visible page and the actual key queue intact.
@@ -198,6 +218,9 @@ class HorizontalCandidateComponent :
             queryFrame.previewAhead()) {
             queries.clearCandidateRefinements()
         }
+        if (!previewQueryPosted && preeditComponent.awaitingTypedKeys &&
+            preeditComponent.pendingSpelling.length in 8..40 && !doublePinyin && !englishMode &&
+            view.isAttachedToWindow) previewQueryPosted = view.post(previewQuery)
         if (!preeditComponent.awaitingTypedKeys) {
             clearPreviewCheck()
         } else if (previewDelayed) {
@@ -209,6 +232,8 @@ class HorizontalCandidateComponent :
     }
 
     private fun clearPreviewCheck() {
+        if (previewQueryPosted) view.removeCallbacks(previewQuery)
+        previewQueryPosted = false
         if (previewCheckPosted) view.removeCallbacks(checkPendingPage)
         previewCheckPosted = false
         previewDelayed = false
@@ -233,7 +258,12 @@ class HorizontalCandidateComponent :
         }
         preeditRemainder.onTypingKey(key)
         preeditComponent.previewTypedKey(key, ::requestRender)
-        if (preeditComponent.awaitingTypedKeys && panelPreedit.isEmpty()) requestRender()
+        if (preeditComponent.awaitingTypedKeys) {
+            val pending = preeditComponent.pendingSpelling
+            val local = pending.length >= 4 && !doublePinyin && !englishMode &&
+                org.fcitx.fcitx5.android.data.lexicon.PinyinAbbrevIndex.provisionalPhrases(pending).isNotEmpty()
+            if (panelPreedit.isEmpty() || pendingWordEditor != null || local) scheduleStrip(local)
+        }
         checkPreviewPage()
     }
 
@@ -241,6 +271,11 @@ class HorizontalCandidateComponent :
         forgetPendingWord()
         clearPreviewCheck()
         preeditComponent.clearPendingKeys()
+        if (adapter.nativeIndices.firstOrNull() == PENDING_WORD_INDEX) {
+            adapter.updateCandidates(emptyArray(), 0)
+            publishExpandState(0, 0)
+            bar.refreshCandidateStrip()
+        }
         org.fcitx.fcitx5.android.input.candidates.KeyTouchEvidence.clear()
     }
 
@@ -296,7 +331,7 @@ class HorizontalCandidateComponent :
         override fun clearOffer() { this@HorizontalCandidateComponent.contextualUnitOffer = null }
     }, queries, ::clearEmojiExpiry, paging)
 
-    // This ticket is keyboard-owned. It must never address an index in the old native page.
+    private var pendingWordPage: PendingWordPage? = null
     private var pendingWordSession = -1L
     private var pendingWordMovement = -1L
     private var pendingWordEditor: android.view.inputmethod.InputConnection? = null
@@ -306,54 +341,69 @@ class HorizontalCandidateComponent :
         pendingWordMovement == service.directEditGeneration
 
     private fun forgetPendingWord() {
-        pendingWordCode = ""
+        pendingWordPage = null
         pendingWordEditor = null
         pendingWordSession = -1L
         pendingWordMovement = -1L
     }
 
-    private var pendingWordCode = ""
-
-    private fun earlyWord(code: String): String? {
-        if (!service.fullPinyinActive || doublePinyin || englishMode ||
+    private fun earlyWords(code: String, epoch: Long = service.keyDispatchEpoch): List<String> {
+        if (!service.fullPinyinActive || doublePinyin || englishMode || service.searchKeys.awaitingRestart ||
             preeditHadCommittedPart || lastCommittedSegment.isNotEmpty() ||
             t9EnglishActive() || !NineKeyLocalCandidates.code().isNullOrEmpty() ||
             pinnedCandidates.isNotEmpty() || passwordFieldNow() || !service.isInputViewShown ||
-            service.currentInputConnection == null || paging.deepActive) return null
-        val word = org.fcitx.fcitx5.android.data.lexicon.PinyinAbbrevIndex.provisionalPhrase(code)
-            ?: (if (code.length in 10..24 && code.endsWith("ma"))
+            service.currentInputConnection == null || paging.deepActive ||
+            SingleSyllableChars.preferLiteralReading(code)) return emptyList()
+        val words = org.fcitx.fcitx5.android.data.lexicon.PinyinAbbrevIndex.provisionalPhrases(
+            code, { NineKeyLexicon.current()?.full?.spelledWords(it, 13).orEmpty() },
+            { org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.frequency(it) }
+        ).ifEmpty {
+            val literal = if (code.length in 10..24 && code.endsWith("ma"))
                 org.fcitx.fcitx5.android.input.candidates.CommonReadings.current.provisionalQuestion(
                     code, NineKeyLexicon.current()?.full, HiddenCandidates::isHidden
-                ) else null)
-            ?: return null
-        if (HiddenCandidates.isHidden(word) || PinnedCandidates.words(context, code).isNotEmpty() ||
-            org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions.find(code) != null) return null
-        return word
+                ) else null
+            listOfNotNull(literal ?: queries.previewGap(code, epoch))
+        }
+        val head = words.firstOrNull() ?: return emptyList()
+        // Never replace a personal choice or demote a hidden leader into an automatic fallback.
+        val slots = UserCandidateRanker.get(context).selectionSlots(code)
+        if (slots?.first?.let { it != head && !HiddenCandidates.isHidden(it) } == true ||
+            slots?.visible?.let { it !in words && !HiddenCandidates.isHidden(it) } == true) return emptyList()
+        val custom = org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex.current.first(code)
+        if (custom != null && custom != head && !HiddenCandidates.isHidden(custom)) return emptyList()
+        if (words.any(HiddenCandidates::isHidden) || PinnedCandidates.words(context, code).isNotEmpty() ||
+            org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions.find(code) != null) return emptyList()
+        return words
     }
 
-    internal fun selectPendingWord(): Boolean {
-        if (adapter.nativeIndices.singleOrNull() != PENDING_WORD_INDEX) return false
+    internal fun selectPendingWord(beforeSpace: Long): Boolean {
+        val page = pendingWordPage ?: return false
+        // A visible pending page owns this space. On a stale ticket, never fall
+        // through to the native leader of a shorter, unrelated prefix.
+        if (!page.current(beforeSpace) || page.code != preeditComponent.pendingSelectionCode()) return false
+        selectPendingWord(page, PENDING_WORD_INDEX, page.words.first(), beforeSpace)
+        return true
+    }
+
+    private fun selectPendingWord(
+        page: PendingWordPage, index: Int, word: String, epoch: Long = service.keyDispatchEpoch,
+    ): Boolean {
+        if (page !== pendingWordPage) return false
         val code = preeditComponent.pendingSelectionCode()
-        val word = adapter.candidates.singleOrNull() ?: return false
-        if (!validPendingEditor() || code.isEmpty() || code != pendingWordCode || earlyWord(code) != word) {
+        if (!validPendingEditor() || !page.current(epoch) || code != page.code ||
+            !page.accepts(index, word, code, earlyWords(code, epoch), adapter.candidates, adapter.nativeIndices)) {
             forgetPendingWord()
             requestRender()
             return false
         }
         forgetPendingWord()
-        return selection.commitPendingWord(PENDING_WORD_INDEX, word, code).also { if (!it) requestRender() }
+        return selection.commitPendingWord(index, word, code).also { if (!it) requestRender() }
     }
 
-    private fun pendingWordTap(word: String): () -> Unit {
-        val code = pendingWordCode
-        val owner = service.inputSessionId
-        val connection = service.currentInputConnection
-        val generation = service.directEditGeneration
+    private fun pendingWordTap(index: Int, word: String): () -> Unit {
+        val page = pendingWordPage
         return {
-            if (code == pendingWordCode && owner == service.inputSessionId &&
-                connection === service.currentInputConnection && generation == service.directEditGeneration &&
-                adapter.candidates.singleOrNull() == word) selectPendingWord()
-            Unit
+            if (page != null) selectPendingWord(page, index, word)
         }
     }
 
@@ -396,24 +446,29 @@ class HorizontalCandidateComponent :
      */
     private val touchGate = CandidateTouchGate()
     private val queryFrame = StripQueryFrame()
-    private var renderScheduled = false
+    private val drawQueue = StripDrawQueue()
 
-    private fun requestRender() {
-        if (renderScheduled) return
+    private fun requestRender() = scheduleStrip(false)
+
+    private fun scheduleStrip(ready: Boolean) {
         if (touchGate.deferRender()) return
-        renderScheduled = true
-        if (BuildConfig.DEBUG) queuedAt = System.nanoTime()
-        // The first spelling is already drawn. Do not wait an extra vsync before
-        // preparing its first page. Coalesce later edits as usual.
-        if (adapter.itemCount == 0 && (preeditComponent.pendingSpelling.length == 1 ||
-                panelPreedit.length == 1 || NineKeyLocalCandidates.code()?.length == 1) &&
-            view.isAttachedToWindow) view.post(renderFrame)
-        else view.postOnAnimation(renderFrame)
+        val empty = adapter.itemCount == 0
+        val prompt = view.isAttachedToWindow && (
+            (ready && (empty || adapter.nativeIndices.firstOrNull() == NineKeyLocalCandidates.PLACEHOLDER_INDEX)) ||
+                (empty && (preeditComponent.pendingSpelling.length == 1 ||
+                    panelPreedit.length == 1 || NineKeyLocalCandidates.code()?.length == 1))
+            )
+        val action = drawQueue.request(prompt)
+        if (action == StripDrawQueue.Action.KEEP) return
+        if (action == StripDrawQueue.Action.UPGRADE) view.removeCallbacks(renderFrame)
+        else if (BuildConfig.DEBUG) queuedAt = System.nanoTime()
+        // Re-read spelling, page and editor at execution. Do not rank inline during key dispatch.
+        if (action == StripDrawQueue.Action.FRAME || !view.post(renderFrame)) view.postOnAnimation(renderFrame)
     }
 
     private var queuedAt = 0L
     private val renderFrame = Runnable {
-        renderScheduled = false
+        if (!drawQueue.consume()) return@Runnable
         // DOWN may arrive between posting and running this frame.
         if (touchGate.deferRender()) return@Runnable
         if (BuildConfig.DEBUG) {
@@ -425,7 +480,7 @@ class HorizontalCandidateComponent :
 
     /** Space may arrive after the new spelling but before the strip's frame callback. */
     internal fun flushStripForSpace() {
-        if (!renderScheduled) return
+        if (!drawQueue.scheduled) return
         view.removeCallbacks(renderFrame)
         renderFrame.run()
     }
@@ -859,7 +914,43 @@ class HorizontalCandidateComponent :
      */
     internal fun currentRankedTexts(): List<String> = lastSnapshotTexts.toList()
 
-    /** Use the current strip page and exclude only chips whose complete text is on screen. */
+    // INVISIBLE retains each word's geometry, original click binding and scroll anchor.
+    // This is the picker action only: it must never hide an emoji suggestion or a word.
+    private var gridPicker: CandidateViewHolder? = null
+
+    internal fun restoreGridPicker() {
+        val old = gridPicker ?: return
+        gridPicker = null
+        old.itemView.visibility = View.VISIBLE
+    }
+
+    internal fun placeGridPicker(entry: Pair<String, Int>?): Boolean {
+        if (entry == null) {
+            restoreGridPicker()
+            return false
+        }
+        val last = adapter.itemCount - 1
+        val holder = view.findViewHolderForAdapterPosition(last) as? CandidateViewHolder
+        if (wordMode != HandleMode.ENABLED || englishMode || paging.deepActive || paging.stripPage != 0 ||
+            last < 2 || holder == null || holder.bindingAdapter !== adapter ||
+            holder.bindingAdapterPosition != last || !CandidateEmoji.isEntry(entry.second) ||
+            holder.idx != entry.second || holder.text != entry.first ||
+            !CandidateLongPressIdentity.matches(last, entry.second, entry.first, adapter.nativeIndices, adapter.candidates)
+        ) {
+            restoreGridPicker()
+            return false
+        }
+        if (gridPicker === holder) return true
+        restoreGridPicker()
+        if (!holder.itemView.isShown || holder.itemView.isPressed ||
+            view.scrollState != RecyclerView.SCROLL_STATE_IDLE || touchGate.deferRender()) return false
+        holder.itemView.visibility = View.INVISIBLE
+        gridPicker = holder
+        return true
+    }
+
+    /** Complete layout slots, including the temporary picker slot. The static grid moves
+     * its picker only after ordinary text deduplication has found nothing else to show. */
     internal fun visibleStripTexts(): Set<String> {
         if (wordMode != HandleMode.ENABLED) return emptySet()
         val first = layoutManager.findFirstCompletelyVisibleItemPosition()
@@ -977,8 +1068,20 @@ class HorizontalCandidateComponent :
 
     val adapter: HorizontalCandidateViewAdapter by lazy {
         object : HorizontalCandidateViewAdapter(theme) {
+            override fun onViewRecycled(holder: CandidateViewHolder) {
+                if (gridPicker === holder) {
+                    restoreGridPicker()
+                    lastLaidOutStripTexts = emptySet()
+                }
+                super.onViewRecycled(holder)
+            }
+
             override fun onBindViewHolder(holder: CandidateViewHolder, position: Int) {
                 super.onBindViewHolder(holder, position)
+                if (gridPicker === holder && (!CandidateEmoji.isEntry(holder.idx) || position != itemCount - 1)) {
+                    restoreGridPicker()
+                    lastLaidOutStripTexts = emptySet()
+                }
                 val index = holder.idx
                 val expected = holder.text
                 // 三.1: typed chips are drawn with a short prefix; `expected` stays
@@ -1028,7 +1131,7 @@ class HorizontalCandidateComponent :
                 }
                 // Cap by character count to retain the minimum visible choices.
                 applyAdaptiveChipWidth(holder)
-                if (index == PENDING_WORD_INDEX) {
+                if (isPendingWordIndex(index)) {
                     // A lone preview must not fill the row. Its label and tap target
                     // belong in the first slot even before the rest of the page arrives.
                     holder.itemView.updateLayoutParams<FlexboxLayoutManager.LayoutParams> {
@@ -1036,7 +1139,7 @@ class HorizontalCandidateComponent :
                         minWidth = holder.itemView.minimumWidth
                     }
                 }
-                var select = if (index == PENDING_WORD_INDEX) pendingWordTap(expected)
+                var select = if (isPendingWordIndex(index)) pendingWordTap(index, expected)
                     else selection.selectionAction(index, expected)
                 holder.itemView.setOnClickListener {
                     val expanded = windowManager.currentInputWindow as? BaseExpandedCandidateWindow<*>
@@ -1060,7 +1163,7 @@ class HorizontalCandidateComponent :
     // Anchor only a provisional word to the letters the user actually typed.
     // Acknowledging a prefix is not a new edit. Other rows still track the panel.
     private fun pressReading(): String =
-        if (adapter.nativeIndices.singleOrNull() == PENDING_WORD_INDEX && validPendingEditor())
+        if (adapter.nativeIndices.firstOrNull() == PENDING_WORD_INDEX && validPendingEditor())
             preeditComponent.pendingSelectionCode()
         else panelPreedit
 
@@ -1079,7 +1182,7 @@ class HorizontalCandidateComponent :
         view.setTag(R.id.candidate_long_press_binding, null)
         CandidateLongPressAccessibility.clear(view)
         view.setOnTouchListener(null)
-        if (index == PENDING_WORD_INDEX || index == NineKeyLocalCandidates.PLACEHOLDER_INDEX || index == arithmeticCommittedIndex ||
+        if (isPendingWordIndex(index) || index == NineKeyLocalCandidates.PLACEHOLDER_INDEX || index == arithmeticCommittedIndex ||
             index == contextualUnitIndex) return
         lateinit var press: CandidatePress
         val owner = service.inputSessionId
@@ -1195,6 +1298,7 @@ class HorizontalCandidateComponent :
             }
 
             override fun onDetachedFromWindow() {
+                restoreGridPicker()
                 touchGate.end()
                 queries.clearCandidateRefinements()
                 spellPreferences.unregisterOnSharedPreferenceChangeListener(spellPreferenceListener)
@@ -1297,68 +1401,68 @@ class HorizontalCandidateComponent :
         replace(visible.texts, visible.nativeIndices)
     }
 
+    internal fun hasPendingWord() = validPendingEditor() &&
+        pendingWordPage?.code == preeditComponent.pendingSpelling &&
+        adapter.nativeIndices.firstOrNull() == PENDING_WORD_INDEX
+
     private fun renderCandidates() {
-        // Do not bind a prefix page to the complete spelling already painted by the keyboard.
-        if (!englishMode && !preeditHadCommittedPart &&
-            preeditComponent.awaitingSuffix(panelPreedit)) {
-            // A delayed prefix is never selectable. Only the complete local reading
-            // may get a keyboard-owned ticket while the native page catches up.
-            val pending = preeditComponent.pendingSpelling
-            if (pending.isEmpty() && preeditComponent.awaitingTypedKeys &&
-                NineKeyLocalCandidates.preedit() == null && !paging.deepActive) {
-                if (adapter.itemCount != 0) {
-                    adapter.updateCandidates(emptyArray(), 0)
-                    publishExpandState(0, 0)
-                }
-                return
-            }
-            val current = adapter.nativeIndices.singleOrNull()
-            val showingPending = current == NineKeyLocalCandidates.PLACEHOLDER_INDEX || current == PENDING_WORD_INDEX
-            if ((adapter.itemCount == 0 || previewDelayed || showingPending) && pending.isNotEmpty() &&
-                NineKeyLocalCandidates.preedit() == null && !paging.deepActive) {
-                val word = earlyWord(pending)
-                val index = if (word == null) NineKeyLocalCandidates.PLACEHOLDER_INDEX else PENDING_WORD_INDEX
-                val display = word ?: pending
-                val renew = word != null && !validPendingEditor()
-                if (renew || current != index || adapter.candidates.singleOrNull() != display || pendingWordCode != pending) {
-                    // Search in the existing debounced worker while the engine still owns
-                    // only the prefix. A correction never becomes an early selectable chip.
-                    if (word == null && pending.length in 8..40 && !doublePinyin && !t9EnglishActive() &&
-                        !passwordFieldNow() && service.currentInputEditorInfo != null && service.isInputViewShown &&
-                        !NineKeyLocalCandidates.hasLocalChips() && lastCommittedSegment.isEmpty()) {
-                        queries.corrections(pending, eligible = true, preview = true)
-                    }
-                    pendingWordCode = pending
-                    pendingWordSession = service.inputSessionId
-                    pendingWordMovement = service.directEditGeneration
-                    pendingWordEditor = if (word != null) service.currentInputConnection else null
-                    adapter.updateCandidates(arrayOf(display), 0, intArrayOf(index), rebindWidths = renew)
-                    publishExpandState(0, 0)
-                }
+        val started = System.nanoTime()
+        try {
+            if (!englishMode && !preeditHadCommittedPart && preeditComponent.awaitingSuffix(panelPreedit)) {
+                // Keep a complete, selectable local reading visible even before the engine has a page.
+                val visible = pendingWordEditor != null
+                renderPendingSpelling()
+                if (visible != hasPendingWord()) bar.refreshCandidateStrip()
+            } else renderRankedCandidates()
+        } finally {
+            MainThreadBudget.record("candidates.render", System.nanoTime() - started)
+        }
+    }
+
+    private fun renderPendingSpelling() {
+        // A delayed prefix is never selectable. Only the complete local reading
+        // may get a keyboard-owned ticket while the native page catches up.
+        val pending = preeditComponent.pendingSpelling
+        if (pending.isEmpty() && preeditComponent.awaitingTypedKeys &&
+            NineKeyLocalCandidates.preedit() == null && !paging.deepActive) {
+            forgetPendingWord()
+            if (adapter.itemCount != 0) {
+                adapter.updateCandidates(emptyArray(), 0)
+                publishExpandState(0, 0)
             }
             return
         }
-        forgetPendingWord()
-        if (!preeditComponent.awaitingTypedKeys) clearPreviewCheck()
-        // Partial echoes leave the batch pending until the final event or preview timeout.
-        if (!doublePinyin && !englishMode && panelPreedit.isNotEmpty()) {
-            queryFrame.flush(panelPreedit, queries.contacts::scheduleContacts, queries::scheduleWordQueries)
-        } else queryFrame.reset()
-        if (englishMode && !t9EnglishActive()) {
-            // This is the current composing text, not next-word prediction.
-            // A plain text field can disable suggestions and still show its own keystrokes.
-            val type = service.currentInputEditorInfo?.inputType ?: 0
-            val permitted = (type and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
-                !passwordFieldNow() && service.isInputViewShown
-            preeditComponent.showEnglishComposition(if (permitted) service.appliedHostComposition() else null)
+        val current = adapter.nativeIndices.firstOrNull()
+        val showingPending = current == NineKeyLocalCandidates.PLACEHOLDER_INDEX || current == PENDING_WORD_INDEX
+        if (pending.isNotEmpty() && NineKeyLocalCandidates.preedit() == null && !paging.deepActive) {
+            val words = earlyWords(pending)
+            if (words.isEmpty()) {
+                if (adapter.itemCount != 0 && !previewDelayed && !showingPending) return
+                if (current == NineKeyLocalCandidates.PLACEHOLDER_INDEX && adapter.candidates.singleOrNull() == pending) return
+                // Search in the existing debounced worker while the engine still owns
+                // only the prefix. Weak or conflicting suggestions must wait for the full page.
+                prefetchCorrection(pending)
+                forgetPendingWord()
+                adapter.updateCandidates(arrayOf(pending), 0, intArrayOf(NineKeyLocalCandidates.PLACEHOLDER_INDEX))
+            } else {
+                val prior = pendingWordPage
+                if (prior != null && prior.current(service.keyDispatchEpoch) &&
+                    validPendingEditor() && prior.accepts(PENDING_WORD_INDEX, words.first(),
+                        pending, words, adapter.candidates, adapter.nativeIndices)) return
+                val page = PendingWordPage(pending, words, service.keyDispatchEpoch)
+                pendingWordPage = page
+                pendingWordSession = service.inputSessionId
+                pendingWordMovement = service.directEditGeneration
+                pendingWordEditor = service.currentInputConnection
+                // A different spelling can produce identical labels. Rebind their captured page.
+                adapter.updateCandidates(words.toTypedArray(), 0, page.indices,
+                    rebindWidths = current == PENDING_WORD_INDEX)
+            }
+            publishExpandState(0, 0)
         }
-        // S6: candidate rendering runs on the main thread for every keystroke; a strip that misses
-        // one frame is what users describe as a lagging keyboard.
-        val budgetStart = System.nanoTime()
-        // R1: composition rules live in CandidateMerge so they can be tested without a RecyclerView.
-        // 用户开始新的输入时，上一轮的下一词预测立即让位（避免预测词混进新候选）。
-        // 清单 G78：候选条只展示每个「同长、只差一字」变体族的第一条，避免近义长句占满条位。
-        // 展开窗直接读 NineKeyLocalCandidates.expandedTexts()，不受这里影响，仍能看到全部。
+    }
+
+    private fun visibleLocalWords(): Pair<List<String>, List<PinyinCustomPhrase>> {
         val localTexts = NineKeyLocalCandidates.texts().filterNot(HiddenCandidates::isHidden)
         val localShortcuts = NineKeyLocalCandidates.shortcuts.let { rows ->
             if (rows.isEmpty()) rows else {
@@ -1374,6 +1478,116 @@ class HorizontalCandidateComponent :
         val local = org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex.insert(
             CandidateVariantCollapse.collapse(localTexts, attested = attested), localShortcuts
         )
+        return local to localShortcuts
+    }
+
+    private fun emailSuggestions(displayIndices: IntArray): List<String> {
+        val hasRealChips = displayIndices.any {
+            it != NineKeyLocalCandidates.PLACEHOLDER_INDEX &&
+                it != CandidateEmoji.ENTRY_INDEX &&
+                it != emojiAuxIndex
+        }
+        return if (panelPreedit.isEmpty() && !hasRealChips) {
+            // G85：`zhang@` 之后先给 8 条裸后缀，再接「本地部分补全」的完整地址（≤4 条）。
+            // 顺序是追加，既有的 8 条位置不动；分页/total 都按 emailChips.size 算，所以
+            // 新 chip 自动计入容量，不会出现「翻页数和实际 chip 数对不上」。
+            org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.committedChips() +
+                CandidateChipWiring.emailLocalChips(
+                    org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.pendingLocalPart()
+                )
+        } else {
+            emptyList()
+        }
+    }
+
+    private fun prepareEmailPage(emailChips: List<String>): Int {
+        val emailShown = emailChips.isNotEmpty()
+        // v0.5.8：`@` 后缀行不是引擎候选，容量必须按后缀数量算——引擎 total 此时是 0，拿它
+        // 当 max 会算出 0 个位置。按可见容量分页后一次只把一页交给 Flexbox，翻页由
+        // pageCandidates 消费；完整 8 个仍留在 snapshot 里给展开窗。
+        val emailPageSize = if (emailShown) {
+            CandidateStripCapacity.capacity(
+                view.width,
+                context.dp(CandidateStripCapacity.EMAIL_CHIP_WIDTH_DP),
+                emailChips.size,
+                context.dp(CandidateStripCapacity.TRAILING_RESERVE_DP)
+            ).coerceAtMost(MAX_EMAIL_CHIPS_PER_PAGE)
+        } else 0
+        if (emailShown) {
+            paging.emailPageCount = EmailChipPaging.pageCount(emailChips.size, emailPageSize)
+            paging.emailPage = EmailChipPaging.clampPage(paging.emailPage, paging.emailPageCount)
+            paging.emailPageChips = emailChips
+        } else {
+            paging.emailPage = 0
+            paging.emailPageCount = 1
+            paging.emailPageChips = emptyList()
+        }
+        return emailPageSize
+    }
+
+    private fun appendToolsAndFilter(entries: StripEntries, emailShown: Boolean, localEmpty: Boolean): Boolean {
+        // An explicit '=' offers one result for the already-committed expression. It owns this
+        // idle row; tapping it appends the result only after the service revalidates the editor.
+        val arithmeticOffer = if (panelPreedit.isEmpty() && !emailShown) service.currentArithmeticOffer() else null
+        if (arithmeticOffer != null) {
+            entries.replace(arrayOf(arithmeticOffer.result), intArrayOf(arithmeticCommittedIndex))
+        }
+        contextualUnitOffer = if (!emailShown && !t9EnglishActive() && localEmpty) {
+            service.contextualUnitOffer(panelPreedit)
+        } else null
+        contextualUnitOffer?.unit?.display?.let { unit ->
+            if (unit !in entries.words) entries.insert(minOf(1, entries.words.size), unit, contextualUnitIndex)
+        }
+        if (!emailShown && !englishMode && !t9EnglishActive() &&
+            !preeditHadCommittedPart && !PasswordFieldPolicy.isPassword(service.currentInputEditorInfo) &&
+            InputToolPreferences.emojiRecommendEnabled(context)
+        ) {
+            val digits = NineKeyLocalCandidates.code().takeIf {
+                NineKeyLocalCandidates.preedit() != null
+            }
+            val face = KaomojiSuggestions.match(panelPreedit, digits, entries.words)
+            if (face != null) entries.replace(KaomojiSuggestions.place(entries.words, entries.ids, face))
+        }
+        // G13：刚上屏的词若与某个 emoji 有稳定关联，就在这一条候选的末尾补一枚建议 chip。
+        // 只追加、绝不插队，所以中文/英文/预测候选的位次不变；已有 emoji chip 时整条不出。
+        if (!emailShown && arithmeticOffer == null) {
+            recommendEmojiChip(entries.words, entries.ids)?.let {
+                entries.insert(entries.words.size, it, emojiRecommendIndex)
+            }
+        }
+        // Shortcuts, decoded sentences and auxiliary words can enter after engine filtering.
+        if (!englishMode && !doublePinyin && !t9EnglishActive() && localEmpty)
+            entries.removeSpills(panelPreedit)
+        entries.removeHidden()
+        if (panelPreedit.length >= 6 && !englishMode && !t9EnglishActive() && localEmpty &&
+            !emailShown && !preeditHadCommittedPart && arithmeticOffer == null &&
+            !paging.deepActive && paging.stripPage == 0 && !passwordFieldNow()
+        ) {
+            entries.replace(StripPromotion.repeatBackups(panelPreedit, entries.words, entries.ids))
+        }
+        return arithmeticOffer != null
+    }
+
+    private fun renderRankedCandidates() {
+        forgetPendingWord()
+        if (!preeditComponent.awaitingTypedKeys) clearPreviewCheck()
+        // Partial echoes leave the batch pending until the final event or preview timeout.
+        if (!doublePinyin && !englishMode && panelPreedit.isNotEmpty()) {
+            queryFrame.flush(panelPreedit, queries.contacts::scheduleContacts, queries::scheduleWordQueries)
+        } else queryFrame.reset()
+        if (englishMode && !t9EnglishActive()) {
+            // This is the current composing text, not next-word prediction.
+            // A plain text field can disable suggestions and still show its own keystrokes.
+            val type = service.currentInputEditorInfo?.inputType ?: 0
+            val permitted = (type and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+                !passwordFieldNow() && service.isInputViewShown
+            preeditComponent.showEnglishComposition(if (permitted) service.appliedHostComposition() else null)
+        }
+        // R1: composition rules live in CandidateMerge so they can be tested without a RecyclerView.
+        // 用户开始新的输入时，上一轮的下一词预测立即让位（避免预测词混进新候选）。
+        // 清单 G78：候选条只展示每个「同长、只差一字」变体族的第一条，避免近义长句占满条位。
+        // 展开窗直接读 NineKeyLocalCandidates.expandedTexts()，不受这里影响，仍能看到全部。
+        val (local, localShortcuts) = visibleLocalWords()
         // m02287: the strip must render the same layered order as the expanded window.
         // Without this the bar kept the raw engine order (hangzhou -> 含 first) even when the
         // ranker had already scored 杭州 higher for the dropdown.
@@ -1522,43 +1736,9 @@ class HorizontalCandidateComponent :
         // 这时仍然要显示邮箱后缀，所以这里既要求 preedit 为空，又只把「真实候选」当内容。
         // 常驻 😊 入口不是「真实候选」：它每个 preedit 都挂在候选条末尾，若把它算作内容，
         // @ 上屏后的 emailChips 永远不会显示（v0.5.8「@ 只出 😊」的根因）。
-        val hasRealChips = displayIndices.any {
-            it != NineKeyLocalCandidates.PLACEHOLDER_INDEX &&
-                it != CandidateEmoji.ENTRY_INDEX &&
-                it != emojiAuxIndex
-        }
-        val emailChips = if (panelPreedit.isEmpty() && !hasRealChips) {
-            // G85：`zhang@` 之后先给 8 条裸后缀，再接「本地部分补全」的完整地址（≤4 条）。
-            // 顺序是追加，既有的 8 条位置不动；分页/total 都按 emailChips.size 算，所以
-            // 新 chip 自动计入容量，不会出现「翻页数和实际 chip 数对不上」。
-            org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.committedChips() +
-                CandidateChipWiring.emailLocalChips(
-                    org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.pendingLocalPart()
-                )
-        } else {
-            emptyList()
-        }
+        val emailChips = emailSuggestions(displayIndices)
         val emailShown = emailChips.isNotEmpty()
-        // v0.5.8：`@` 后缀行不是引擎候选，容量必须按后缀数量算——引擎 total 此时是 0，拿它
-        // 当 max 会算出 0 个位置。按可见容量分页后一次只把一页交给 Flexbox，翻页由
-        // pageCandidates 消费；完整 8 个仍留在 snapshot 里给展开窗。
-        val emailPageSize = if (emailShown) {
-            CandidateStripCapacity.capacity(
-                view.width,
-                context.dp(CandidateStripCapacity.EMAIL_CHIP_WIDTH_DP),
-                emailChips.size,
-                context.dp(CandidateStripCapacity.TRAILING_RESERVE_DP)
-            ).coerceAtMost(MAX_EMAIL_CHIPS_PER_PAGE)
-        } else 0
-        if (emailShown) {
-            paging.emailPageCount = EmailChipPaging.pageCount(emailChips.size, emailPageSize)
-            paging.emailPage = EmailChipPaging.clampPage(paging.emailPage, paging.emailPageCount)
-            paging.emailPageChips = emailChips
-        } else {
-            paging.emailPage = 0
-            paging.emailPageCount = 1
-            paging.emailPageChips = emptyList()
-        }
+        val emailPageSize = prepareEmailPage(emailChips)
         val entries = if (emailShown) {
             val chips = EmailChipPaging.slice(emailChips, emailPageSize, paging.emailPage)
             StripEntries(chips.toTypedArray(), StripPublication.emailIndices(chips.size, paging.emailPage * emailPageSize))
@@ -1616,7 +1796,9 @@ class HorizontalCandidateComponent :
                 val compactReadings = if (completeSyllable) readings.lookup(code, false).exactOnly()
                     else readings.lookup(code, correctionPolicy)
                 val baseReadings = if (completeSyllable || paging.deepActive || local.isNotEmpty())
-                    compactReadings else compactReadings.withPackedWord(code, frame.full)
+                    compactReadings else SceneHomophones.enrich(compactReadings, entries.words.firstOrNull(),
+                        readings::supplementalScore, { frame.lookups.words(code) }, HiddenCandidates::isHidden
+                    ).withPackedWord(code, frame.full)
                         .takeUnless { it !== compactReadings && HiddenCandidates.isHidden(it.exact.first()) }
                         ?: compactReadings
                 verified = baseReadings.exact
@@ -1728,49 +1910,11 @@ class HorizontalCandidateComponent :
                 }
             }
         }
-        // An explicit '=' offers one result for the already-committed expression. It owns this
-        // idle row; tapping it appends the result only after the service revalidates the editor.
-        val arithmeticOffer = if (panelPreedit.isEmpty() && !emailShown) service.currentArithmeticOffer() else null
-        if (arithmeticOffer != null) {
-            entries.replace(arrayOf(arithmeticOffer.result), intArrayOf(arithmeticCommittedIndex))
-        }
-        contextualUnitOffer = if (!emailShown && !t9EnglishActive() && local.isEmpty()) {
-            service.contextualUnitOffer(panelPreedit)
-        } else null
-        contextualUnitOffer?.unit?.display?.let { unit ->
-            if (unit !in entries.words) entries.insert(minOf(1, entries.words.size), unit, contextualUnitIndex)
-        }
-        if (!emailShown && !englishMode && !t9EnglishActive() &&
-            !preeditHadCommittedPart && !PasswordFieldPolicy.isPassword(service.currentInputEditorInfo) &&
-            InputToolPreferences.emojiRecommendEnabled(context)
-        ) {
-            val digits = NineKeyLocalCandidates.code().takeIf {
-                NineKeyLocalCandidates.preedit() != null
-            }
-            val face = KaomojiSuggestions.match(panelPreedit, digits, entries.words)
-            if (face != null) entries.replace(KaomojiSuggestions.place(entries.words, entries.ids, face))
-        }
-        // G13：刚上屏的词若与某个 emoji 有稳定关联，就在这一条候选的末尾补一枚建议 chip。
-        // 只追加、绝不插队，所以中文/英文/预测候选的位次不变；已有 emoji chip 时整条不出。
-        if (!emailShown && arithmeticOffer == null) {
-            recommendEmojiChip(entries.words, entries.ids)?.let {
-                entries.insert(entries.words.size, it, emojiRecommendIndex)
-            }
-        }
-        // Shortcuts, decoded sentences and auxiliary words can enter after engine filtering.
-        if (!englishMode && !doublePinyin && !t9EnglishActive() && local.isEmpty())
-            entries.removeSpills(panelPreedit)
-        entries.removeHidden()
-        if (panelPreedit.length >= 6 && !englishMode && !t9EnglishActive() && local.isEmpty() &&
-            !emailShown && !preeditHadCommittedPart && arithmeticOffer == null &&
-            !paging.deepActive && paging.stripPage == 0 && !passwordFieldNow()
-        ) {
-            entries.replace(StripPromotion.repeatBackups(panelPreedit, entries.words, entries.ids))
-        }
+        val arithmeticActive = appendToolsAndFilter(entries, emailShown, local.isEmpty())
         // Apply explicit positions last, after context, emoji and spell suggestions.
         // The dropdown mirrors this snapshot. Never reuse a native prefix ticket for
         // a full shortcut, even if the decoder happened to return the same text.
-        val personal = if (emailShown || arithmeticOffer != null || englishMode ||
+        val personal = if (emailShown || arithmeticActive || englishMode ||
             preeditHadCommittedPart || PasswordFieldPolicy.isPassword(service.currentInputEditorInfo)
         ) emptyList() else if (localShortcuts.isNotEmpty()) {
             // Side-column selection already restricted these to a specific pronunciation.
@@ -1857,7 +2001,7 @@ class HorizontalCandidateComponent :
                 INITIAL_INDEX_BASE, HiddenCandidates::isHidden))
         }
         if (local.isEmpty() && !englishMode && !t9EnglishActive() && !emailShown &&
-            arithmeticOffer == null && !preeditHadCommittedPart && paging.stripPage == 0 && personal.isEmpty() &&
+            !arithmeticActive && !preeditHadCommittedPart && paging.stripPage == 0 && personal.isEmpty() &&
             explicitPin == null && !passwordFieldNow() && PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) {
             val move = UserCandidateRanker.get(context).sharedMove(entries.words.asList(), ranking.phraseCode())
             if (move != null) {
@@ -1962,7 +2106,7 @@ class HorizontalCandidateComponent :
             corrections.question(entries) { CorrectionPolicy.read(context).near }
         }
         val suggestions = queries.corrections(panelPreedit, trackSegment && !doublePinyin &&
-            arithmeticOffer == null && !preeditHadCommittedPart && corrections?.active != true &&
+            !arithmeticActive && !preeditHadCommittedPart && corrections?.active != true &&
             !whole && local.isEmpty() && !paging.deepActive && personal.isEmpty() && userFirst == null && explicitPin == null)
         if (suggestions.isNotEmpty()) {
             if (corrections == null) corrections = newCorrections()
@@ -1993,7 +2137,7 @@ class HorizontalCandidateComponent :
         }
         // A two-key syllable must not be interpreted as two initials by the
         // full-pinyin correction layer. Keep native click indices with the words.
-        if (doublePinyin && panelPreedit.isNotEmpty() && !emailShown && arithmeticOffer == null) {
+        if (doublePinyin && panelPreedit.isNotEmpty() && !emailShown && !arithmeticActive) {
             entries.replace(DoublePinyinStrip.nativeChoices(engineTexts, engineIndices, committedWord))
             gridDefer = null
             qualityCode = ""
@@ -2057,6 +2201,19 @@ class HorizontalCandidateComponent :
                 ReadingPresentation.reserveBackup(pair.second, entries.words, entries.ids, ::isFavorite)
             }
         }
+        // Only propose the alternate when no exact phrase or reserved slot owns this row.
+        if (rankFirstPage && !doublePinyin && frame.primaryPath != null && frame.full != null &&
+            verified.isEmpty() && packedReadings.isEmpty() && priorityPair == null &&
+            personal.isEmpty() && userFirst == null && explicitPin == null && entries.words.size >= 2 &&
+            (0..1).none { i -> isFavorite(entries.words[i]) || entries.ids[i] in learnedIndices ||
+                ranking.auxChipTypes[entries.ids[i]] == CandidateChipType.CONTACT }) {
+            val alternative = PhraseAlternative.lookup(requireNotNull(frame.primaryPath), entries.words[0], frame.full)
+            if (alternative != null && !HiddenCandidates.isHidden(alternative)) {
+                val at = entries.words.indexOf(alternative)
+                if (at == -1) entries.insert(1, alternative, PHRASE_ALTERNATIVE_INDEX)
+                else if (at > 1) entries.promote(at, 1)
+            }
+        }
         // Restore user slots last, with live engine indices from this revision.
         val reserved = corrections?.reserve(entries, gridDefer) == true
         if (reserved) {
@@ -2064,7 +2221,7 @@ class HorizontalCandidateComponent :
             questionActive = true
             gridDefer = corrections?.defer
         }
-        if (rankLiteral && !doublePinyin && arithmeticOffer == null &&
+        if (rankLiteral && !doublePinyin && !arithmeticActive &&
             panelPreedit.endsWith("ma") && (corrections != null || queries.sentenceDecodeEnabled())) {
             if (corrections == null) corrections = newCorrections()
             if (corrections.offerPlace(entries, gridDefer) {
@@ -2076,7 +2233,7 @@ class HorizontalCandidateComponent :
         }
         // Insert before slicing every page. Removing a slot on page two skips a native word.
         val operator = if (trackSegment && !preeditHadCommittedPart && !doublePinyin &&
-            !paging.deepActive && local.isEmpty() && personal.isEmpty() && arithmeticOffer == null)
+            !paging.deepActive && local.isEmpty() && personal.isEmpty() && !arithmeticActive)
             MathSymbolSuggestions.find(panelPreedit)?.takeUnless { HiddenCandidates.isHidden(it.symbol) }
         else null
         if (operator != null) {
@@ -2086,25 +2243,28 @@ class HorizontalCandidateComponent :
                 !HiddenCandidates.isHidden(it) && entries.words.firstOrNull()?.let(::isFavorite) != true }
             entries.offerMathSymbol(operator.symbol, name)
         }
-        val slots = if ((rankFirstPage || operator != null) && !doublePinyin && arithmeticOffer == null &&
+        val slots = if ((rankFirstPage || operator != null) && !doublePinyin && !arithmeticActive &&
             PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo))
             UserCandidateRanker.get(context).selectionSlots(lastCode) {
                 it in entries.words || it in texts
             } else null
         // Resolve aliases against the entire spelling index, not just the frequent phrases.
         if (canCheckSegments && !doublePinyin && !preeditHadCommittedPart && paging.stripPage == 0 &&
-            panelPreedit.length in 4..40 && arithmeticOffer == null) {
+            panelPreedit.length in 4..40 && !arithmeticActive) {
             val key = org.fcitx.fcitx5.android.data.lexicon.canonicalPinyin(panelPreedit)
             if (key != panelPreedit || texts.any { PinyinSpill.matches(it, panelPreedit) }) {
                 ranking.recoverReading(entries, key, frame)
             }
         }
         if (slots != null) entries.restoreSelections(slots.first, slots.visible, texts, nativeIndices, HiddenCandidates::isHidden)
-        else if (rankFirstPage && !doublePinyin && arithmeticOffer == null) {
+        else if (rankFirstPage && !doublePinyin && !arithmeticActive) {
             val exact = verified.singleOrNull()
             if (corrections == null && exact != null && exact.length >= 4 && exact != entries.words.firstOrNull())
                 corrections = newCorrections()
             corrections?.preferComplete(entries, matchingInitials, trustedHead)
+            if (reserved && entries.words.size >= 3 && personal.isEmpty()) {
+                corrections?.pairVisibleQuestions(entries, CandidateChipBudget.minChipCountOf(entries.words.first()))
+            }
         }
         // The literal-syllable and stable passes can move a semantic emoji
         // behind every Han character. Retain the original commit ticket.
@@ -2122,7 +2282,6 @@ class HorizontalCandidateComponent :
             entries.dedupeMixedScript(::candidateText)
         }
         val finalTexts = entries.words
-        val finalIndices = entries.ids
         stableStrip.displayed(panelPreedit, finalTexts)
         if (trackSegment && !preeditHadCommittedPart)
             continuation.update(panelPreedit, "", finalTexts.firstOrNull())
@@ -2137,78 +2296,14 @@ class HorizontalCandidateComponent :
         paging.stripPageItems = if (emailShown) emailChips.size else finalTexts.size
         // Item 44: counts only, no candidate text.
         CandidateSourceStats.record(local.size, engineTexts.size, pinnedCandidates.size)
-        val displayCount = finalTexts.size
-        val maxSpanCount = maxSpanCountPref.getValue().coerceAtLeast(CandidateChipBudget.COMPACT_SPANS)
-        when (fillStyle) {
-            NeverFillWidth -> {
-                layoutMinWidth = 0
-                layoutFlexGrow = 0f
-            }
-            AutoFillWidth -> {
-                // v0.5.8：邮箱后缀不按 6 等分设 minWidth。按内容测量再 flexGrow 平分一行，
-                // 一页两枚就各占半行，既不会被右缘裁掉，也不会把第 3 枚挤到屏幕外。
-                layoutMinWidth = if (emailShown) 0 else {
-                    view.width / maxSpanCount - dividerDrawable.intrinsicWidth
-                }
-                // Grow the chips from the first layout pass. With fewer candidates than
-                // span slots each chip is guaranteed to fit, and when the row overflows
-                // flexGrow has no positive free space to distribute, so a second layout
-                // pass (setting flexGrow after measuring) is unnecessary.
-                layoutFlexGrow = 1f
-            }
-            AlwaysFillWidth -> {
-                layoutMinWidth = 0
-                layoutFlexGrow = 1f
-            }
-        }
-        // G79：指示器的分母必须与这一帧真正交给 adapter 的分页口径一致。邮箱后缀行有自己的
-        // 每页条数（56dp），其余行用上面的引擎/本地容量。
-        val defaultCapacity = if (emailShown) {
-            emailPageSize.coerceAtLeast(1)
-        } else {
-            CandidateChipBudget.visibleCount(
-                view.width, context.resources.displayMetrics.density,
-                finalTexts.firstOrNull().orEmpty(), finalTexts.size,
-                engineTotal.coerceAtLeast(engineTexts.size).coerceAtLeast(local.size)
-            )
-        }
-        // G82：容量变化（旋转/分屏/字号）后旧页码会指向不存在的区间，回到第一页。候选变少时
-        // 也夹回最后一页，避免点过一次分页器后候选条变空白。
-        val stripCapacity = segmentWeak?.let { weak ->
-            org.fcitx.fcitx5.android.input.candidates.BackupPriority.segmentCapacity(
-                defaultCapacity, finalTexts.size
-            ) { i ->
-                val id = finalIndices[i]
-                !(reserved && id in (ADAPTIVE_INDEX_BASE - 1)..ADAPTIVE_INDEX_BASE) &&
-                    (id >= 0 || id in nativeAlternativeIndices || isCommonIndex(id)) &&
-                    ranking.auxChipTypes[id] != CandidateChipType.CONTACT && weak(finalTexts[i])
-            }
-        } ?: defaultCapacity
-        val stripRange = paging.preparePage(stripCapacity)
-        val page = if (emailShown) {
-            StripEntries(finalTexts, finalIndices)
-        } else if (paging.deepActive) {
-            StripPublication.slice(paging.deepTexts, paging.deepIndices, stripRange)
-        } else {
-            val presentation = queries.nativeSentenceAlternatives
-            val focus = if (slots == null && !questionActive && singleInitial == null && personal.isEmpty() && paging.stripPage == 0 && !englishMode && !preeditHadCommittedPart &&
-                local.isEmpty() && NineKeyLocalCandidates.preedit() == null &&
-                presentation.anchor.isNotEmpty()
-            ) {
-                presentation.focusedFirstPage(
-                    finalTexts.asList(),
-                    finalTexts.indices.asSequence().filter { finalIndices[it] >= 0 }.map { finalTexts[it] },
-                )
-            } else null
-            if (focus == null) StripPublication.slice(finalTexts, finalIndices, stripRange)
-            else {
-                val prefix = presentation.verifiedPrefix?.takeIf {
-                    !HiddenCandidates.isHidden(it.text) && service.canCommitVerifiedSentencePrefix(it)
-                }
-                StripPublication.focusedPage(finalTexts, finalIndices, stripRange, focus, verified,
-                    presentation.anchor, prefix?.text, ::isFavorite)
-            }
-        }
+        configureChipWidths(emailShown)
+        val page = visiblePage(
+            entries, if (emailShown) emailPageSize else null,
+            engineTotal.coerceAtLeast(engineTexts.size).coerceAtLeast(local.size),
+            segmentWeak, reserved, verified, ::isFavorite,
+            canFocus = slots == null && !questionActive && singleInitial == null &&
+                personal.isEmpty() && local.isEmpty()
+        )
         // Adaptive spelling chips also set questionActive. They must not bypass
         // backup checks when the original full reading still owns the first slot.
         if (literalInput && !doublePinyin && !paging.deepActive && paging.stripPage == 0 &&
@@ -2236,6 +2331,100 @@ class HorizontalCandidateComponent :
                 page.words[0], engineBaseTexts, engineBaseIndices, HiddenCandidates::isHidden)
             if (stem != null) page.insert(page.words.size, engineBaseTexts[stem], engineBaseIndices[stem])
         }
+        bindPublishedPage(entries, page, total, emailChips, local.size, promotedAbbrev != null)
+    }
+
+    private fun visiblePage(
+        entries: StripEntries, emailPage: Int?, available: Int, segmentWeak: ((String) -> Boolean)?,
+        reserved: Boolean, verified: List<String>, isFavorite: (String) -> Boolean, canFocus: Boolean
+    ): StripEntries {
+        val finalTexts = entries.words
+        val finalIndices = entries.ids
+        val emailShown = emailPage != null
+        // G79：指示器的分母必须与这一帧真正交给 adapter 的分页口径一致。邮箱后缀行有自己的
+        // 每页条数（56dp），其余行用上面的引擎/本地容量。
+        val defaultCapacity = if (emailPage != null) {
+            emailPage.coerceAtLeast(1)
+        } else {
+            CandidateChipBudget.visibleCount(
+                view.width, context.resources.displayMetrics.density,
+                finalTexts.firstOrNull().orEmpty(), finalTexts.size,
+                available
+            )
+        }
+        // G82：容量变化（旋转/分屏/字号）后旧页码会指向不存在的区间，回到第一页。候选变少时
+        // 也夹回最后一页，避免点过一次分页器后候选条变空白。
+        val stripCapacity = segmentWeak?.let { weak ->
+            org.fcitx.fcitx5.android.input.candidates.BackupPriority.segmentCapacity(
+                defaultCapacity, finalTexts.size
+            ) { i ->
+                val id = finalIndices[i]
+                !(reserved && id in (ADAPTIVE_INDEX_BASE - 1)..ADAPTIVE_INDEX_BASE) &&
+                    (id >= 0 || id in nativeAlternativeIndices || isCommonIndex(id)) &&
+                    ranking.auxChipTypes[id] != CandidateChipType.CONTACT && weak(finalTexts[i])
+            }
+        } ?: defaultCapacity
+        val stripRange = paging.preparePage(stripCapacity)
+        return if (emailShown) {
+            StripEntries(finalTexts, finalIndices)
+        } else if (paging.deepActive) {
+            StripPublication.slice(paging.deepTexts, paging.deepIndices, stripRange)
+        } else {
+            val presentation = queries.nativeSentenceAlternatives
+            val focus = if (canFocus && paging.stripPage == 0 && !englishMode && !preeditHadCommittedPart &&
+                NineKeyLocalCandidates.preedit() == null &&
+                presentation.anchor.isNotEmpty()
+            ) {
+                presentation.focusedFirstPage(
+                    finalTexts.asList(),
+                    finalTexts.indices.asSequence().filter { finalIndices[it] >= 0 }.map { finalTexts[it] },
+                )
+            } else null
+            if (focus == null) StripPublication.slice(finalTexts, finalIndices, stripRange)
+            else {
+                val prefix = presentation.verifiedPrefix?.takeIf {
+                    !HiddenCandidates.isHidden(it.text) && service.canCommitVerifiedSentencePrefix(it)
+                }
+                StripPublication.focusedPage(finalTexts, finalIndices, stripRange, focus, verified,
+                    presentation.anchor, prefix?.text, isFavorite)
+            }
+        }
+    }
+
+    private fun configureChipWidths(emailShown: Boolean) {
+        val maxSpanCount = maxSpanCountPref.getValue().coerceAtLeast(CandidateChipBudget.COMPACT_SPANS)
+        when (fillStyle) {
+            NeverFillWidth -> {
+                layoutMinWidth = 0
+                layoutFlexGrow = 0f
+            }
+            AutoFillWidth -> {
+                // v0.5.8：邮箱后缀不按 6 等分设 minWidth。按内容测量再 flexGrow 平分一行，
+                // 一页两枚就各占半行，既不会被右缘裁掉，也不会把第 3 枚挤到屏幕外。
+                layoutMinWidth = if (emailShown) 0 else {
+                    view.width / maxSpanCount - dividerDrawable.intrinsicWidth
+                }
+                // Grow the chips from the first layout pass. With fewer candidates than
+                // span slots each chip is guaranteed to fit, and when the row overflows
+                // flexGrow has no positive free space to distribute, so a second layout
+                // pass (setting flexGrow after measuring) is unnecessary.
+                layoutFlexGrow = 1f
+            }
+            AlwaysFillWidth -> {
+                layoutMinWidth = 0
+                layoutFlexGrow = 1f
+            }
+        }
+    }
+
+    /** Publish the complete list and its visible slice together, before issuing any new click tickets. */
+    private fun bindPublishedPage(
+        all: StripEntries, page: StripEntries, total: Int, emailChips: List<String>,
+        localSize: Int, resetAnchor: Boolean,
+    ) {
+        val finalTexts = all.words
+        val finalIndices = all.ids
+        val emailShown = emailChips.isNotEmpty()
         // U4: equal-slot auto-fill is exactly what squeezed a long first candidate; switch that
         // style to content-aware widths. The email page keeps its fixed 56dp cells.
         val stripPageTexts = page.words
@@ -2252,7 +2441,7 @@ class HorizontalCandidateComponent :
         adapter.perPositionWidth = useHeadWidth
         val headChanged = adapter.candidates.firstOrNull() != stripPageTexts.firstOrNull()
         // DiffUtil may reuse unchanged rows across engine revisions. Renew their click tickets.
-        publication.publish(finalTexts, finalIndices, total, emailChips, local.size,
+        publication.publish(finalTexts, finalIndices, total, emailChips, localSize,
             NineKeyLocalCandidates.code(), NineKeyLocalCandidates.preedit(), ranking::snapshotLayerOf)
         val renewTickets = publication.renewTickets(candidateRevision)
         adapter.updateCandidates(stripPageTexts, total, stripPageIndices, rebindWidths = prefixLayoutChanged || widthModeChanged || renewTickets)
@@ -2262,7 +2451,22 @@ class HorizontalCandidateComponent :
         // The layout can retain a later candidate as its scroll anchor across adapter diffs.
         // A new composition or a changed head must expose the first candidate again.
         if (publication.anchorAtStart(lastCode, paging.stripPage, !paging.deepActive && !emailShown, headChanged) ||
-            promotedAbbrev != null) view.scrollToPosition(0)
+            resetAnchor) view.scrollToPosition(0)
+        bindStripGroups(stripPageTexts, stripPageIndices)
+        StripPresentation.announceStrip(view, stripPageTexts)
+        // not sure why empty candidates won't trigger `FlexboxLayoutManager#onLayoutCompleted()`
+        if (finalTexts.isEmpty()) {
+            refreshExpanded(0)
+        }
+        // Local candidates are published while the keyboard's digit buffer is active; they can be
+        // the only chips on the strip, so the bar has to re-evaluate its visibility even when the
+        // engine sent no candidate event (e.g. an unrecognized nine-key digit run).
+        bar.refreshCandidateStrip()
+        // G82：停留信号看的是用户眼前这一页，而不是完整列表的首项。
+        noteDwellOnPageChange(stripPageTexts)
+    }
+
+    private fun bindStripGroups(stripPageTexts: Array<String>, stripPageIndices: IntArray) {
         // 二.9: segmented chips keep their section order on the strip; give each section its own
         // separator group so the user sees "段1候选 | 段2候选" instead of one flat run.
         val segmentGroups = segmentGroupsByWord()
@@ -2281,18 +2485,6 @@ class HorizontalCandidateComponent :
                 else -> CandidateGroups.groupOf(stripPageTexts[i], index)
             }
         })
-        StripPresentation.announceStrip(view, stripPageTexts)
-        // not sure why empty candidates won't trigger `FlexboxLayoutManager#onLayoutCompleted()`
-        if (displayCount == 0) {
-            refreshExpanded(0)
-        }
-        // Local candidates are published while the keyboard's digit buffer is active; they can be
-        // the only chips on the strip, so the bar has to re-evaluate its visibility even when the
-        // engine sent no candidate event (e.g. an unrecognized nine-key digit run).
-        bar.refreshCandidateStrip()
-        // G82：停留信号看的是用户眼前这一页，而不是完整列表的首项。
-        noteDwellOnPageChange(stripPageTexts)
-        MainThreadBudget.record("candidates.render", System.nanoTime() - budgetStart)
     }
 
     private fun noteDwellOnPageChange(shown: Array<String>) {
@@ -2339,7 +2531,8 @@ class HorizontalCandidateComponent :
             else queries.scheduleWordQueries(panelPreedit)
         }
         applyPinnedOrder(resetVisible = false)
-        requestRender()
+        scheduleStrip(visible.texts.isNotEmpty() && panelPreedit.isNotEmpty() &&
+            !preeditComponent.awaitingSuffix(panelPreedit))
     }
 
     private var candidateActionMenu: PopupWindow? = null

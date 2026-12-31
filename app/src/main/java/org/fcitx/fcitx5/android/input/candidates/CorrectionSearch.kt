@@ -14,6 +14,9 @@ internal class CorrectionSearch @JvmOverloads constructor(
     private data class Form(val word: String, val code: String, val kind: Int, val frequency: Int,
                             val letters: Long, val digits: Long)
     private val byLength = Array(65) { ArrayList<Form>() }
+    // Available before the optional UI syllable index is warm. Keep the actual
+    // dictionary syllables, not all substrings of concatenated readings.
+    private val syllableKeys = HashSet<String>()
     private val keyDigits = "22233344455566677778889999"
     private fun symbol(c: Char, nine: Boolean) = if (nine) keyDigits[c - 'a'] else c
     private fun mask(code: String, nine: Boolean): Long {
@@ -31,6 +34,8 @@ internal class CorrectionSearch @JvmOverloads constructor(
     // confirmed pairs. A hit here is a backup, never an instruction to replace literal text.
     private val cities: List<Form>
     private val destinations: Set<String>
+    private val interiorCities: Map<String, Form?>
+    private val literalQuestions: Set<String>
 
     init {
         val municipal = HashMap<String, String>()
@@ -41,6 +46,7 @@ internal class CorrectionSearch @JvmOverloads constructor(
             val syllables = fields.getOrNull(1)?.split('\'', ' ') ?: continue
             if (word.length < 2 || word.length != syllables.size ||
                 syllables.any { it.isEmpty() || it.any { c -> c !in 'a'..'z' } }) continue
+            syllableKeys.addAll(syllables)
             val freq = fields.getOrNull(4)?.toIntOrNull() ?: 0
             val verifiedInitial = fields.getOrNull(2)?.contains("常用词简拼") == true
             fun add(code: String, kind: Int) {
@@ -73,14 +79,33 @@ internal class CorrectionSearch @JvmOverloads constructor(
         cities = byLength.asSequence().flatten().filter {
             it.kind == 0 && municipal[it.word] == it.code
         }.distinctBy { it.word }.toList()
+        // This tiny index is built alongside the lexicon, never on the typing thread.
+        // An ambiguous deletion stays ambiguous, even if a third matching city follows it.
+        interiorCities = buildMap {
+            for (city in cities) for (i in 1 until city.code.length - 2) {
+                val key = city.code.removeRange(i, i + 2)
+                if (key.length < 4 || missingPair(key, city.code) !in 1 until key.length) continue
+                if (!containsKey(key)) put(key, city)
+                else if (get(key) != city) put(key, null)
+            }
+            for (city in cities) remove(city.code)
+        }
+        literalQuestions = byLength.asSequence().flatten()
+            .filter { it.kind != 2 && it.code.length in 11..30 && it.code.endsWith("ma") }
+            .mapTo(HashSet()) { it.code }
         destinations = cities.filter { (it.word to it.code) in journeys }.mapTo(HashSet()) { it.word }
+    }
+
+    internal fun immediateLocation(code: String, policy: CorrectionPolicy): AdaptiveCorrection.Hit? {
+        if (!policy.spelling || code in literalQuestions) return null
+        return locationBackup(code, leading = false)
     }
 
     private fun locationBackup(code: String, leading: Boolean): AdaptiveCorrection.Hit? {
         if (code.length !in 11..30 || !code.endsWith("ma")) return null
         val (start, subject) = CommonReadings.questionStart(code) ?: return null
         val body = code.substring(start.length, code.length - 2)
-        if (body.length < 4 || cities.any { it.code == body }) return null
+        if (body.length < 4 || leading && cities.any { it.code == body }) return null
         val city = if (leading) {
             // With no left anchor in the city itself, protect literal words and initials.
             // Count all competing alignments before checking independent travel evidence.
@@ -89,7 +114,7 @@ internal class CorrectionSearch @JvmOverloads constructor(
                 it.word in destinations && missingPair(body, it.code) == 0
             }
         } else {
-            cities.singleOrNull { missingPair(body, it.code) in 1 until body.length }
+            interiorCities[body]
         } ?: return null
         return AdaptiveCorrection.Hit(subject + city.word + "吗", start + city.code + "ma",
             0, 2, emptyList(), strong = false, abbreviated = false, contextBackup = true,
@@ -199,6 +224,23 @@ internal class CorrectionSearch @JvmOverloads constructor(
         return direct
     }
 
+    /** A high edit distance is insufficient evidence to discard a complete
+     * phonetic reading just because the phrase is outside the short dictionary. */
+    private fun fullySpelled(code: String): Boolean {
+        val reachable = BooleanArray(code.length + 1)
+        reachable[0] = true
+        for (i in code.indices) {
+            if (!reachable[i]) continue
+            for (end in i + 1..minOf(i + 6, code.length)) {
+                if (!reachable[end] && code.substring(i, end) in syllableKeys) {
+                    if (end == code.length) return true
+                    reachable[end] = true
+                }
+            }
+        }
+        return false
+    }
+
     private fun search(code: String, nine: Boolean, weights: (Int, Char) -> Int,
                        previous: String?, policy: CorrectionPolicy, checkActive: () -> Unit,
                        evidence: CorrectionEvidence? = null, literal: Boolean = false): List<AdaptiveCorrection.Hit> {
@@ -208,6 +250,7 @@ internal class CorrectionSearch @JvmOverloads constructor(
         val tail = evidence?.tail ?: previous?.let(ReadingContext::tail)
         val queryBits = mask(code, false)
         val scratch = Distance(code, limit)
+        var validReading: Boolean? = null
         val candidates = HashMap<String, AdaptiveCorrection.Hit>()
         val exact = HashSet<String>()
         var scanned = 0
@@ -271,6 +314,14 @@ internal class CorrectionSearch @JvmOverloads constructor(
                 // touch, learned or contextual support before offering such a rewrite.
                 if (!nine && changes.isNotEmpty() && edits > 1 && code.length < 4 * edits &&
                     !contextual && !corroborated) continue
+                // A substitution plus one more edit can replace an entire syllable.
+                // Preserve omission and transposition paths as well as genuine
+                // context/touch evidence. A lone fuzzy hit is not such evidence.
+                val distant = edits >= 3 || (edits == 2 && changes.isNotEmpty())
+                if (!nine && distant && !contextual && !corroborated) {
+                    val spelled = validReading ?: fullySpelled(code).also { validReading = it }
+                    if (spelled) continue
+                }
                 val spellingBonus = when {
                     // Do not let a speculative substitution tie a transposition or an
                     // omission merely because the other word has a high global count.
@@ -317,13 +368,34 @@ internal class CorrectionSearch @JvmOverloads constructor(
             best.take(3).drop(1).firstOrNull {
                 it.edits == 2 && !it.abbreviated && movedGap(code, leader.target, it.target)
             } else null
-        val clear = !speculative && alternative == null && exact.isEmpty() && margin >= (if (nine || leader.abbreviated) 10 else 5) &&
+        val wholeSyllable = !nine && !leader.abbreviated && leader.edits == 2 &&
+            changesWholeSyllable(code, leader.target)
+        val clear = !speculative && !wholeSyllable && alternative == null && exact.isEmpty() && margin >= (if (nine || leader.abbreviated) 10 else 5) &&
             code.length >= (if (nine) 7 else 5) && code.length >= leader.edits * 4 &&
             (!leader.abbreviated || code.length >= 6) && leader.score >= 100 - leader.edits * 25 -
                 (if (code.length >= 12 && leader.word.length >= 4 && margin >= 16) 12 else 0)
         return best.take(3).filter { it.score >= leader.score - 12 || it === alternative }.mapIndexed { i, hit ->
             if (i == 0 && clear) hit.copy(strong = true) else hit
         }
+    }
+
+    // A pair of letters can be a complete syllable, e.g. inserting or deleting
+    // "bu" reverses the meaning. Keep this option, but never predict it ahead
+    // of the literal reading, including on the pending page. Repeated letters
+    // can shift the greedy alignment, so inspect all valid gap positions.
+    private fun changesWholeSyllable(code: String, target: String): Boolean {
+        if (abs(code.length - target.length) != 2) return false
+        val short = if (code.length < target.length) code else target
+        val full = if (code.length < target.length) target else code
+        var start = short.length
+        while (start > 0 && short[start - 1] == full[start + 1]) start--
+        for (i in 0..short.length) {
+            if (i >= start && full.substring(i, i + 2) in syllableKeys &&
+                (i == 0 || fullySpelled(short.substring(0, i))) &&
+                (i == short.length || fullySpelled(short.substring(i)))) return true
+            if (i < short.length && short[i] != full[i]) break
+        }
+        return false
     }
 
     private fun unfinishedOnset(code: String, target: String) =

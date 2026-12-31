@@ -9,6 +9,24 @@ class KeyPreviewParityTest {
     private val a = KeyRef("english", "a")
     private val b = a.copy(id = "b")
 
+    @Test fun assignedDirectionsRequireTheLiveThresholdAndDoNotFallBackToTaps() {
+        fun slide(key: KeyRef, action: KeyGesture, x: Float, y: Float, liveSlop: Int = 8): KeyGesture? {
+            val probe = KeyPreviewGesture(300)
+            probe.down(key, 0, 1f)
+            probe.move(x, y, 80, 80, 7)
+            return probe.up(key, x, y, 90, 1f, 7, setOf(action), liveSlop)
+        }
+        val space = KeyRef("pinyin_26", "space")
+        val dots = KeyRef("bar", "dots")
+        assertNull(slide(space, KeyGesture.UP, 0f, -23f))
+        assertEquals(KeyGesture.UP, slide(space, KeyGesture.UP, 0f, -24f))
+        assertNull(slide(a, KeyGesture.UP_RIGHT, 19f, -18f))
+        assertEquals(KeyGesture.UP_RIGHT, slide(a, KeyGesture.UP_RIGHT, 20f, -18f))
+        assertNull(slide(dots, KeyGesture.RIGHT, 19f, 0f, 24))
+        assertEquals(KeyGesture.RIGHT, slide(dots, KeyGesture.RIGHT, 24f, 0f, 24))
+        assertEquals(KeyGesture.LEFT, slide(KeyRef("pinyin_26", "back"), KeyGesture.LEFT, -10f, 0f))
+    }
+
     @Test fun shortFlicksAndReleaseHooksKeepTheirRealDirection() {
         val strokes = listOf(
             Triple(1, -13, KeyGesture.UP), Triple(-11, -10, KeyGesture.UP_LEFT),

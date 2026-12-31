@@ -3,7 +3,8 @@
     <string name="manual_recent_hint">查看或固定内容</string>
     <string name="manual_local_clipboard">本机剪贴板</string>
     <string name="manual_suggest">在键盘上提示最近复制的内容</string>
-    <string name="manual_hours">%1$d 小时</string>
+    <string name="manual_hours">%1$d小时</string>
+    <string name="manual_days">%1$d天</string>
     <string name="manual_expiry">到期自动清除，已固定的内容除外。</string>
     <string name="manual_pin">固定</string>
     <string name="manual_unpin">取消固定</string>

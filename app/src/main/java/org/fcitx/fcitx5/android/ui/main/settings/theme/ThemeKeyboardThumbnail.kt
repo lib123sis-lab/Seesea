@@ -90,8 +90,7 @@ internal object ThemeKeyboardThumbnail {
     }
 
     fun bind(view: ImageView, theme: Theme, width: Int, height: Int) {
-        cancel(view)
-        if (width <= 0 || height <= 0) return
+        if (width <= 0 || height <= 0) return cancel(view)
         val ctx = view.context
         val saved = KeyboardAppearance.capture(ctx, theme, ThemeManager.prefs.keyBorder.getValue())
         val animated = if (view is GallerySceneView) animatedGalleryAppearance(saved) else null
@@ -106,6 +105,10 @@ internal object ThemeKeyboardThumbnail {
             prefs.showLangSwitchKey.getValue(), prefs.keepLettersUppercase.getValue(),
             ctx.resources.configuration.hashCode(), photo?.let { File(it.croppedFilePath).lastModified() } ?: 0L,
             motion)
+        // RecyclerView may bind the same holder twice during measurement.
+        // Preserve its in-flight decode only while every visual input agrees.
+        if ((view.getTag(R.id.thumbnail_request) as? Request)?.key == key) return
+        cancel(view)
         // Cached keys still need a fresh, independently owned renderer after recycling.
         val cached = if (motion) null else cache.get(key)
         view.setImageBitmap(cached)
@@ -151,6 +154,12 @@ internal object ThemeKeyboardThumbnail {
             val scope = view.findViewTreeLifecycleOwner()?.lifecycleScope ?: CoroutineScope(Dispatchers.Main.immediate)
             job = scope.launch {
                 decoders.withPermit {
+                    // Another holder can finish rendering while this request waits.
+                    if (!key.motion) cache.get(key)?.let {
+                        cancel()
+                        view.setImageBitmap(it)
+                        return@withPermit
+                    }
                     val poster = asset?.let { withContext(Dispatchers.IO) { ThemeSceneryBackdrop.previewBitmap(it) } }
                     val photo = custom?.let { source ->
                         withContext(Dispatchers.IO) {

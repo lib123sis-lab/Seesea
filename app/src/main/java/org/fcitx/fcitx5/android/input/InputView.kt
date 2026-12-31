@@ -507,7 +507,7 @@ class InputView(
 
     private val ink = KeyboardInkController(
         this, keyboardWindow, windowManager, preeditEmptyState, kawaiiBar, popup,
-        keyboardHeightDragHandle, bottomPaddingSpace, touchSlopPx
+        keyboardHeightDragHandle, touchSlopPx
     ) { super.dispatchTouchEvent(it) }
 
     private var consumedToolPress = false
@@ -706,28 +706,28 @@ class InputView(
     }
 
     private fun resizeFloating(gesture: KeyboardResize.Floating, event: MotionEvent) {
-        if (event.actionMasked == MotionEvent.ACTION_MOVE && event.pointerCount == 1) {
-            if (gesture.latest == null && !gesture.crossesSlop(event.rawX, event.rawY, touchSlopPx)) return
-            val maxY = (height - liftInset).coerceAtLeast(0).toFloat()
-            val minY = visiblePreeditHeight.toFloat().coerceIn(0f, maxY)
-            val extras = (if (kawaiiBar.view.visibility == VISIBLE) kawaiiBar.view.height else 0) +
-                floatingDragHandle.height + windowManager.additionalHeightPx
-            val next = FloatingKeyboardPlacement.resize(gesture.bounds, gesture.edges,
-                gesture.dx(event.rawX), gesture.dy(event.rawY), width.toFloat(), minY, maxY,
-                FloatingLayoutProfiles.minimumWidthPx(width) { dp(it) }.toFloat(),
-                (dp(FloatingLayoutProfiles.MIN_HEIGHT_DP) + extras).toFloat())
+        if (!gesture.acceptsPosition(event.actionMasked, event.pointerCount)) return
+        val maxY = (height - liftInset).coerceAtLeast(0).toFloat()
+        val minY = visiblePreeditHeight.toFloat().coerceIn(0f, maxY)
+        val extras = (if (kawaiiBar.view.visibility == VISIBLE) kawaiiBar.view.height else 0) +
+            floatingDragHandle.height + windowManager.additionalHeightPx
+        val next = FloatingKeyboardPlacement.resize(gesture.bounds, gesture.edges,
+            gesture.dx(event.rawX), gesture.dy(event.rawY), width.toFloat(), minY, maxY,
+            FloatingLayoutProfiles.minimumWidthPx(width) { dp(it) }.toFloat(),
+            (dp(FloatingLayoutProfiles.MIN_HEIGHT_DP) + extras).toFloat())
+        if (next != gesture.latest) {
             val density = resources.displayMetrics.density
             floatingWidthDp = (next.width / density).roundToInt()
             floatingKeysHeightDp = ((next.height - extras) / density).roundToInt().coerceAtLeast(1)
             gesture.latest = next
             pendingResizeOrigin = FloatingKeyboardPlacement.Point(next.left, next.top)
             updateKeyboardSize()
-        } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+        }
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
             endResize()
-            val rect = gesture.latest ?: return
-            val bounds = FloatingKeyboardPlacement.bounds(width, height, rect.width.toInt(), rect.height.toInt(),
+            val bounds = FloatingKeyboardPlacement.bounds(width, height, next.width.toInt(), next.height.toInt(),
                 visiblePreeditHeight, liftInset)
-            floatingPosition = bounds.position(rect.left, rect.top)
+            floatingPosition = bounds.position(next.left, next.top)
             saveFloatingProfile()
         }
     }
@@ -1283,6 +1283,8 @@ class InputView(
             updateKeyboardSize()
         }
         updateStripPlacement()
+        // Browser metadata and enabled keyboards can change between startInput and a view rebuild.
+        service.refreshLanguagePolicy(info)
         broadcaster.onStartInput(info, capFlags)
         returnKeyDrawable.updateDrawableOnEditorInfo(info)
         if (focusChangeResetKeyboard || !restarting) {

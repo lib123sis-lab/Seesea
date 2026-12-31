@@ -6,6 +6,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DictationBatchTest {
+    @Test fun contextOnlyForOneUtteranceWithKnownOriginal() {
+        fun planned(original: String, text: String = original, forward: Boolean = true) =
+            DictationBatch.dictation(HyDocument.parts(text, 0), forward, original, text)[0]
+        for (text in listOf("请预留24套。", "9:35集合。", "总共1.6公里。", "改在12月20日。")) {
+            val group = requireNotNull(planned(text))
+            assertTrue(group.wholeUtterance)
+            assertEquals(text, group.text)
+            assertEquals(HyDocument.parts(text, 0).size, group.end)
+        }
+        assertNotNull(planned("移交鲁博士。", "Send to Dr. Lu.", false))
+        assertNotNull(planned("开会时间是八点。", "The meeting is at 8 a.m.", false))
+        assertNull(planned("请通知June。", "Notify June at 7 a.m.", false))
+        assertNull(planned("", "Notify June at 7 a.m.", false))
+        assertNull(planned("请通知June带24套。"))
+    }
+
     private fun group(text: String, en: Boolean = true) =
         DictationBatch.eligible(text, HyDocument.parts(text, 0), en)
 

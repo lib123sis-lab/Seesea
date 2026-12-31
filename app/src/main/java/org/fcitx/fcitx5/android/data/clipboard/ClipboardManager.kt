@@ -16,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import org.fcitx.fcitx5.android.data.clipboard.sync.SyncImages
 import org.fcitx.fcitx5.android.data.clipboard.sync.ImagePayload
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,9 +35,6 @@ import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.clipboardManager
 import org.fcitx.fcitx5.android.utils.timestamp
 import timber.log.Timber
-
-// Reading a backup must not initialise the Android clipboard service.
-internal val retentionHourOptions = intArrayOf(1, 2, 3, 6, 12, 18, 24)
 
 object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Default) {
@@ -297,31 +296,28 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     private val imageUpdates = kotlinx.coroutines.flow.MutableStateFlow(0L)
     internal val imageRevision: kotlinx.coroutines.flow.StateFlow<Long> get() = imageUpdates
 
-    /** Save only the PNG that our picker just generated, never a subsequently copied system URI. */
+    /** A generated sticker or translated photo belongs to local clipboard history,
+     * including its retention period. Never re-read a subsequently copied URI. */
     internal suspend fun rememberSticker(file: java.io.File): Boolean {
         val observed = generation.get()
-        fun allowed() = enabledPref.getValue() && observed == generation.get()
+        val caller = currentCoroutineContext()
+        fun allowed() = caller.isActive && enabledPref.getValue() &&
+            effectiveHistoryLimit() > 0 && observed == generation.get()
         if (!allowed()) return false
         return withContext(Dispatchers.IO) {
-            mutex.withLock {
-                if (!allowed() || !finishPendingPurge()) return@withLock false
-                if (file.length() !in 1L..ImagePayload.MAX_DATA.toLong()) return@withLock false
-                val bytes = file.readBytes()
-                val duplicate = SyncImages.list(appContext).firstOrNull {
-                    it.mime == "image/png" && it.file.length() == bytes.size.toLong() &&
-                        it.file.readBytes().contentEquals(bytes)
+            if (file.length() !in 1L..ImagePayload.MAX_DATA.toLong()) return@withContext false
+            val staged = SyncImages.stage(appContext, ImagePayload.pack(ImagePayload.PNG, file.readBytes()))
+            try {
+                mutex.withLock {
+                    if (!allowed() || !finishPendingPurge()) return@withLock false
+                    val stored = SyncImages.publish(
+                        appContext, staged, ::allowed, historyTime = System.currentTimeMillis(), localOnly = true
+                    )
+                    if (stored != null) imageUpdates.value += 1
+                    stored != null
                 }
-                if (!allowed()) return@withLock false
-                if (duplicate == null || !duplicate.file.setLastModified(System.currentTimeMillis())) {
-                    val staged = SyncImages.stage(appContext, ImagePayload.pack(ImagePayload.PNG, bytes))
-                    try {
-                        if (SyncImages.publish(appContext, staged, ::allowed) == null) return@withLock false
-                    } finally {
-                        SyncImages.discard(staged)
-                    }
-                }
-                imageUpdates.value += 1
-                true
+            } finally {
+                SyncImages.discard(staged)
             }
         }
     }
@@ -487,8 +483,8 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         historyLimit().let { if (it == HISTORY_UNLIMITED) Int.MAX_VALUE else it }
 
     /**
-     * Persists a new count budget and prunes immediately. Age (five-minute default, or a day
-     * budget) and the 2 MiB text budget stay built-in and are not affected by the count choice.
+     * Persists a new count budget and prunes immediately. The age and text byte budgets
+     * are independent of the count choice.
      */
     suspend fun setHistoryLimit(limit: Int) {
         require(limit == HISTORY_UNLIMITED || limit in HISTORY_LIMIT_OPTIONS) {
@@ -506,13 +502,13 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
      * convenience, so a fresh install keeps the last hour unless the user picks a longer budget
      * on the clipboard settings page.
      */
-    const val DEFAULT_RETENTION_HOURS = 1
+    const val DEFAULT_RETENTION_HOURS = ClipboardRetention.DEFAULT_HOURS
 
     /**
      * Age budgets offered by the clipboard settings page, in hours. The first entry is the
      * default; the rest let a user keep a longer history without exposing raw time values.
      */
-    val RETENTION_HOUR_OPTIONS = retentionHourOptions
+    val RETENTION_HOUR_OPTIONS get() = ClipboardRetention.options.copyOf()
 
     /**
      * Hour budget lives in the same SharedPreferences file as the count budget, but under its own
@@ -521,57 +517,28 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
      */
     private const val RETENTION_HOURS_KEY = "clipboard_retention_hours"
 
-    /**
-     * Day-based key written by the previous implementation. It never had a settings entry, so the
-     * only values in the wild are the ones it defaulted to; [migrateLegacyRetentionHours] rewrites
-     * them once and removes the key.
-     */
+    /** Removed after migration to the current hour-based preference. */
     private const val LEGACY_RETENTION_DAYS_KEY = "clipboard_retention_days"
 
-    private const val HOUR_MS = 60L * 60L * 1000L
     private const val INVALID_VALUE = -1
 
     private val retentionPrefs: SharedPreferences
         get() = PreferenceManager.getDefaultSharedPreferences(appContext)
 
-    /**
-     * Age budget currently selected, in hours. A value stored by the old day-based implementation
-     * is migrated on first read; unknown values are clamped into the offered range so a stale
-     * preference cannot disable age pruning.
-     */
+    /** Serialize first-read migration with explicit writes from settings and backup restore. */
+    @Synchronized
     fun retentionHours(): Int {
         val prefs = retentionPrefs
         val stored = prefs.getInt(RETENTION_HOURS_KEY, INVALID_VALUE)
-        if (stored != INVALID_VALUE) {
-            return stored.coerceIn(RETENTION_HOUR_OPTIONS.first(), RETENTION_HOUR_OPTIONS.last())
-        }
-        return migrateLegacyRetentionHours(prefs)
-    }
-
-    /**
-     * Maps the removed day budget onto hours and writes the new key once: the old "five minutes"
-     * sentinel (`0`) becomes the one-hour default, and every long-period day value
-     * (7/30/90/365) collapses to the 24-hour ceiling. No boolean variant ever existed.
-     */
-    private fun migrateLegacyRetentionHours(prefs: SharedPreferences): Int {
-        val legacyDays = prefs.getInt(LEGACY_RETENTION_DAYS_KEY, INVALID_VALUE)
-        val hours = when (legacyDays) {
-            INVALID_VALUE -> DEFAULT_RETENTION_HOURS
-            RETENTION_DAY_SENTINEL -> DEFAULT_RETENTION_HOURS
-            else -> RETENTION_HOUR_OPTIONS.last()
-        }
-        prefs.edit()
-            .putInt(RETENTION_HOURS_KEY, hours)
-            .remove(LEGACY_RETENTION_DAYS_KEY)
-            .apply()
+        val hours = if (stored == INVALID_VALUE) {
+            ClipboardRetention.fromDays(prefs.getInt(LEGACY_RETENTION_DAYS_KEY, INVALID_VALUE))
+        } else ClipboardRetention.normalize(stored)
+        if (hours != stored) writeRetentionHours(hours)
         return hours
     }
 
-    /** Sentinel the old implementation stored for its five-minute default. */
-    private const val RETENTION_DAY_SENTINEL = 0
-
     /** Age budget in milliseconds. */
-    fun retentionWindowMs(): Long = retentionHours() * HOUR_MS
+    fun retentionWindowMs(): Long = ClipboardRetention.windowMillis(retentionHours())
 
     /** Persists a new age budget and prunes immediately. */
     suspend fun setRetentionHours(hours: Int) {
@@ -583,9 +550,10 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
      * Writes the age budget without pruning. The settings reset row uses this: it recreates the
      * page, and the next prune (startup or the next entry) applies the fresh budget.
      */
+    @Synchronized
     fun writeRetentionHours(hours: Int) {
-        require(hours in RETENTION_HOUR_OPTIONS) { "unsupported clipboard retention hours" }
-        retentionPrefs.edit().putInt(RETENTION_HOURS_KEY, hours).apply()
+        require(hours in ClipboardRetention.options) { "unsupported clipboard retention hours" }
+        retentionPrefs.edit().putInt(RETENTION_HOURS_KEY, hours).remove(LEGACY_RETENTION_DAYS_KEY).apply()
     }
 
     /** Byte budget for unpinned history text; pinned entries are excluded on purpose. */

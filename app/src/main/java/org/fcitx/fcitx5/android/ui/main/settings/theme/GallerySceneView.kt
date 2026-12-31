@@ -28,6 +28,7 @@ internal class GallerySceneClock : RecyclerView.OnScrollListener(), Runnable {
     private var elapsed = 0L
     private var sampleAt = 0L
     private var allowed = false
+    private var waitingForVisibility = false
     private val rect = Rect()
 
     fun attach(card: GallerySceneView) {
@@ -52,6 +53,7 @@ internal class GallerySceneClock : RecyclerView.OnScrollListener(), Runnable {
 
     private fun stop() {
         list?.removeCallbacks(this)
+        waitingForVisibility = false
         previous = 0L
         sampleAt = 0L
         cards.forEach { it.pause() }
@@ -59,8 +61,17 @@ internal class GallerySceneClock : RecyclerView.OnScrollListener(), Runnable {
 
     override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) = refresh()
 
+    override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = resumeIfVisible()
+
+    // A nested parent may scroll the list back on screen without scrolling
+    // the RecyclerView itself. Its first draw can wake a dormant clock.
+    fun resumeIfVisible() {
+        if (waitingForVisibility) refresh()
+    }
+
     fun refresh() {
         val host = list ?: return
+        waitingForVisibility = false
         host.removeCallbacks(this)
         if (host.scrollState == RecyclerView.SCROLL_STATE_IDLE) host.post(this) else stop()
     }
@@ -80,13 +91,22 @@ internal class GallerySceneClock : RecyclerView.OnScrollListener(), Runnable {
                 !PowerSavePrefs.animationsPaused(context) && !ScenePower.constrained(context)
             sampleAt = now + 1500L
         }
-        if (allowed && previous != 0L) elapsed += (now - previous).coerceIn(0, 200)
-        previous = if (allowed) now else 0L
+        var visible = false
+        val next = if (allowed && previous != 0L) elapsed + (now - previous).coerceIn(0, 200) else elapsed
         for (card in cards) {
-            if (allowed && card.isShown && card.getLocalVisibleRect(rect)) card.advance(elapsed)
-            else card.pause()
+            val shown = card.isShown && card.getLocalVisibleRect(rect)
+            visible = visible || shown
+            if (allowed && shown) card.advance(next) else card.pause()
         }
-        host.postDelayed(this, if (allowed) 100L else 1500L)
+        previous = if (visible && allowed) now else 0L
+        if (visible) elapsed = next
+        val delay = GalleryRefresh.delay(visible, allowed)
+        if (delay == null) {
+            waitingForVisibility = true
+            sampleAt = 0L
+        } else {
+            host.postDelayed(this, delay)
+        }
     }
 }
 
@@ -173,6 +193,7 @@ internal class GallerySceneView(context: Context, private val clock: GalleryScen
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (scene != null) clock.resumeIfVisible()
         val background = scene
         val keys = drawable
         if (background != null && keys != null) {

@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QueuedLettersTest {
+    @Test fun staleRunsAreRetiredBeforeTheyReachTheDispatcher() {
+        val letters = QueuedLetters<Char>()
+        val editor = Any()
+        val old = letters.offer(1,editor,0,'a')!!
+        val newer = letters.offer(2,editor,0,'b')!!
+        assertFalse(letters.canDispatch(old))
+        assertTrue(letters.canDispatch(newer))
+        // Revoking dispatch does not destroy the contents of a previously claimed batch.
+        assertEquals('a', letters.take(old))
+        assertEquals('b', letters.take(newer))
+    }
+
     @Test fun inlinePrefixOwnsOnlyTheEndOfAnUnselectedSpelling() {
         fun eligible(a: Int, b: Int, end: Int?, inline: String) =
             QueuedLetters.atTypingEnd(a, b, end, inline, "yigeren")

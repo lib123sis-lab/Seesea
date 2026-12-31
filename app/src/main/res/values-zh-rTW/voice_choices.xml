@@ -7,4 +7,9 @@
     <string name="voice_roundtrip_failure">回譯未完成，點下方重試。</string>
     <string name="voice_roundtrip_retry">重試</string>
     <string name="voice_roundtrip_check">回譯句 · 請核對原意</string>
+    <string name="voice_roundtrip_extra">回譯句 · 可能多出說明文字</string>
+    <string name="voice_roundtrip_english">回譯句 · 請核對英文</string>
+    <string name="voice_roundtrip_recipient">回譯句 · 請核對姓名和收件人</string>
+    <string name="voice_roundtrip_numbers">回譯句 · 請核對數字和單位</string>
+    <string name="voice_roundtrip_previous">重試失敗 · 請核對上次回譯</string>
 </resources>

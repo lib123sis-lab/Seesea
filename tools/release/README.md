@@ -2,9 +2,27 @@
 
 发布相关工具：生成/核对 `docs/RELEASES.md`、检查版本与台账一致、检查四份核心文档的链接与单一事实源、发布前门禁、PR 变更片段检查。
 
-安全基调：**默认全部 dry-run/只读**。唯一会写 GitHub 的是 `publish_public_apk.py --apply`，且它只对**已存在的** Release 执行 `gh release upload`（可 `--clobber` 替换同名资产），从不创建/编辑/删除 Release，也不动 tag。其余脚本只调用 `gh api`（GET）、`git` 与本地文件。
+默认不改动 GitHub。`publish_public_apk.py --apply` 向已有 Release 上传文件，`--clobber` 可替换同名附件。`publish-seesea.ps1 -Publish` 会先上传草稿，通过旧版容量检查后公开发布。恢复已有草稿须显式加 `-ResumeDraft`，并再次核对所有附件。签名脚本只在本机生成文件。
+
+## 更新清单与旧版容量
+
+离线复核时，`public.json` 保留完整 REST 发布列表，`draft.json` 保留含全部附件的草稿对象。按原始大小计入上传者、源码和增量附件。脚本把草稿置顶，排除重复标签和其他草稿，保留九条已有公开记录。旧客户端对列表、已签计划各有 256 KiB 上限。默认再给投影列表留 1024 字节，发布后仍需复查实际响应。
+
+```powershell
+python -B -m unittest discover -s tools/release -p 'test_update*.py'
+python -B tools/release/check_update_capacity.py public.json $signedPlan --draft draft.json --projection projected.json --announcement latest.json
+```
+
+正式版本的精简清单由 `sign-plan.ps1 -Plan latest.json -Announcement` 生成，签名域与增量计划分开。发布确认后把 `latest.plan` 同步到官网 `updates/latest.plan`，保留按 APK 摘要命名的原有计划。精简清单文件最多 16 KiB，超过 30 天、签名异常、未发现更高版本或站点不可达时改查 GitHub 列表。迁移客户端仍单独查 0.72。预览不生成此清单。Python 检查大小、结构和附件摘要，实际签名和 APK 重建另用客户端验证。
 
 ## 本地成品检查
+
+用 `checkout_source.py` 在仓库外生成独立检出目录。命令只读取给定的本地 Git 对象与归档，不更新标签或分支。先按 Git 树逐项核对文件，再用源码包补齐与指针摘要、长度一致的 LFS 文件。独立构建使用相同时间戳、构建标记、工具链、模型与原生依赖，另设 Gradle 用户目录和项目缓存。比较命令按解压后的 SHA-256 检查 DEX、资源、原生库和基线配置等全部非签名条目。
+
+```powershell
+python -B tools/release/checkout_source.py $localPublicRepo $tagOrCommit $sourceZip $freshDirectory
+python -B tools/release/reproduce_apk.py compare $signedRelease $independentApk
+```
 
 在仓库根目录运行下列命令。基包与目标包使用同一渠道实际签名原件。检查脚本在临时目录流式重建增量，核对目标包摘要、资源描述、模型字节和打包顺序，退出后移除临时补丁。
 
@@ -134,11 +152,11 @@ python tools/release/pr_check.py --allow-no-fragment   # 明确的 docs-only 例
 ### `verify_backup_name.py`（tools/backup）
 
 ```bash
-python tools/backup/verify_backup_name.py --file backup.zip --device Pixel-8
-python tools/backup/verify_backup_name.py --file backup.zip --device Pixel-8 --apply --check
+python tools/backup/verify_backup_name.py --file Seesea-user-data.zip --check
+python tools/backup/verify_backup_name.py --file backup.zip --apply
 ```
 
-按 `docs/BACKUP_NAMING.md` 生成/校验 `fcitx5-user-data_<device>_v<versionName>_<时间>.zip`（App 风格含 `:`，可移植形式为 `YYYYMMDDTHHMMSSZ`）；只重命名已导出的 ZIP，不改归档内容，不覆盖同名文件。
+手动和自动导出都使用 `Seesea-user-data.zip`。工具默认预览名称，`--check` 只检查，`--apply` 可重命名旧完整包的副本。工具拒绝覆盖同名文件，也拒绝重命名依赖上级备份的旧增量包。详见[备份命名规范](../../docs/BACKUP_NAMING.md)。
 
 ### `check_pat3_wiring.py`
 

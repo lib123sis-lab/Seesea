@@ -1341,6 +1341,10 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
                 resetAdaptive()
                 return@schedule
             }
+            if (hits.isEmpty() && !AdaptiveCorrection.ready()) {
+                resetAdaptive()
+                return@schedule
+            }
             adaptiveHits = hits
             if (hits.isNotEmpty()) {
                 lastPublishSignature = null
@@ -1404,6 +1408,48 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         }
     }
 
+    private fun beginPublication(buffer: String, forceSideColumn: Boolean): Boolean {
+        // 整条候选快照复用：签名不变就不重算、不重画。空串（上屏/清空后）永远放行，避免把
+        // “清空候选条”这种一次性状态也跳掉；音节高亮切换用 forceSideColumn 绕过它。
+        if (buffer.isNotEmpty()) {
+            val signature = publishSignature(buffer)
+            if (!forceSideColumn && signature == lastPublishSignature &&
+                candidatePool.stampMatches(signature) &&
+                NineKeySessionRetention.canReuseStrip(buffer, NineKeyLocalCandidates.code(),
+                    NineKeyLocalCandidates.texts().isNotEmpty(), NineKeyLocalCandidates.isPredictionPage())
+            ) return false
+            if (!candidatePool.stampMatches(signature)) {
+                // B：输入指纹变了（buffer / 点选切分 / 隐藏词 / 词库换代 / DP 结果）→ 旧池作废，
+                // 取词缓存一并失效，这一轮必须整池重算。
+                candidatePool.invalidate()
+                invalidateCandidateMemo()
+            }
+            lastPublishSignature = signature
+        } else {
+            lastPublishSignature = null
+            candidatePool.invalidate()
+        }
+        return true
+    }
+
+    /** Bind delayed selections to the editor and movement that produced the correction. */
+    private fun pageCommit(
+        buffer: String, added: List<AdaptiveCorrection.Hit>, shortcutWords: Set<String>
+    ): (String) -> Unit {
+        val publishedEpoch = adaptiveEpoch
+        val correctionEditor = if (added.isEmpty()) null else imeService()?.inputSessionId
+        val correctionEdit = if (added.isEmpty()) null else imeService()?.directEditGeneration
+        return { text ->
+            val correction = added.firstOrNull { it.word == text }
+            if (correction == null || (publishedEpoch == adaptiveEpoch && buffer == digitBuffer &&
+                    correctionEditor != null && correctionEditor == imeService()?.inputSessionId &&
+                    correctionEdit == imeService()?.directEditGeneration &&
+                    adaptivePolicy == CorrectionPolicy.read(context, true) && !HiddenCandidates.isHidden(text))) {
+                commitLocalCandidate(buffer, text, text in shortcutWords || correction != null, correction)
+            }
+        }
+    }
+
     private fun publishLocalCandidates(
         fixtureActionNs: Long = 0L,
         forceSideColumn: Boolean = false,
@@ -1418,26 +1464,7 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
         // 用户反馈 ②③：九键的 preedit 在本地音节串阶段引擎侧是空的，右列两态改由本地 buffer
         // 驱动；否则 onPreeditUpdate(text) 的 text.isEmpty() 会一直把图标画成「空闲」。
         refreshRightColumnKey(composing = buffer.isNotEmpty())
-        // 整条候选快照复用：签名不变就不重算、不重画。空串（上屏/清空后）永远放行，避免把
-        // “清空候选条”这种一次性状态也跳掉；音节高亮切换用 forceSideColumn 绕过它。
-        if (buffer.isNotEmpty()) {
-            val signature = publishSignature(buffer)
-            if (!forceSideColumn && signature == lastPublishSignature &&
-                candidatePool.stampMatches(signature) &&
-                NineKeySessionRetention.canReuseStrip(buffer, NineKeyLocalCandidates.code(),
-                    NineKeyLocalCandidates.texts().isNotEmpty(), NineKeyLocalCandidates.isPredictionPage())
-            ) return
-            if (!candidatePool.stampMatches(signature)) {
-                // B：输入指纹变了（buffer / 点选切分 / 隐藏词 / 词库换代 / DP 结果）→ 旧池作废，
-                // 取词缓存一并失效，这一轮必须整池重算。
-                candidatePool.invalidate()
-                invalidateCandidateMemo()
-            }
-            lastPublishSignature = signature
-        } else {
-            lastPublishSignature = null
-            candidatePool.invalidate()
-        }
+        if (!beginPublication(buffer, forceSideColumn)) return
         // I: start the timer once per digit run, before segmentation/publish work, not on every
         // republish (a commit would otherwise reset the measurement it just ended).
         if (buffer.isNotEmpty() && buffer != perfInputBuffer) {
@@ -2196,19 +2223,8 @@ class NineKeySentenceKeyboard(context: Context, theme: Theme) :
             if (exactChars.isEmpty() && operator == null) emoji else emptyList(),
             if (operator == null) formatChips else emptyList(), literalLabel, publishedChips)
         expandedRecall.cancel()
-        val publishedEpoch = adaptiveEpoch
-        val correctionEditor = if (added.isEmpty()) null else imeService()?.inputSessionId
-        val correctionEdit = if (added.isEmpty()) null else imeService()?.directEditGeneration
         NineKeyPagePublisher.publish(candidatePool, pool, orderedPublished, shortcuts, publishedChips,
-            if (operator == null) plan else null) { text ->
-            val correction = added.firstOrNull { it.word == text }
-            if (correction == null || (publishedEpoch == adaptiveEpoch && buffer == digitBuffer &&
-                    correctionEditor != null && correctionEditor == imeService()?.inputSessionId &&
-                    correctionEdit == imeService()?.directEditGeneration &&
-                    adaptivePolicy == CorrectionPolicy.read(context, true) && !HiddenCandidates.isHidden(text))) {
-                commitLocalCandidate(buffer, text, text in shortcutWords || correction != null, correction)
-            }
-        }
+            if (operator == null) plan else null, pageCommit(buffer, added, shortcutWords))
         if (fixtureActionNs != 0L && orderedPublished.isNotEmpty()) {
             noteFixtureCandidateFrame(fixtureActionNs)
         }

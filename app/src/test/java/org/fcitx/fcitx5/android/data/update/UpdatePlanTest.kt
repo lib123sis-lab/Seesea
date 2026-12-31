@@ -12,6 +12,26 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class UpdatePlanTest {
+    @Test fun partialRestoreIsDiscardedBeforeVerifiedFullFallback() = runBlocking {
+        val bytes = "verified full body".toByteArray()
+        val full = ReleaseTransport.Release("test", bytes.size.toLong(), hash(bytes), "")
+        val base = folder.newFile().apply { writeText("old") }
+        val target = folder.newFile()
+        val bad = folder.newFile().apply { writeText("incomplete delta") }
+        assertTrue(runCatching { UpdatePlan.restore(base, bad, target, full) }.isFailure)
+        assertFalse(target.exists())
+        ApkTransfer.fallback(target, full.size) { spare ->
+            ReleaseTransport.verifiedCopy(bytes.inputStream(), spare, full.size, full.sha256) {}
+        }
+        assertArrayEquals(bytes, target.readBytes())
+        assertTrue(runCatching {
+            ApkTransfer.fallback(target, full.size) { spare ->
+                ReleaseTransport.verifiedCopy(ByteArray(bytes.size).inputStream(), spare, full.size, full.sha256) {}
+            }
+        }.isFailure)
+        assertArrayEquals(bytes, target.readBytes())
+    }
+
     @get:Rule val folder = TemporaryFolder()
     private fun hash(b: ByteArray) = UpdatePlan.hex(MessageDigest.getInstance("SHA-256").digest(b))
     @Test fun checksReconstructionAndBounds() = runBlocking {

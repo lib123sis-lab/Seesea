@@ -4,20 +4,20 @@
   "sourceRows": {
     "daily-vocabulary": 718,
     "personal-vocabulary": 1004,
-    "common-readings": 3393,
+    "common-readings": 3398,
     "hotwords": 454,
-    "verified-vocabulary": 3643,
+    "verified-vocabulary": 6244,
     "music-vocabulary": 5466
   },
   "overlayTiers": {
     "A": 286,
-    "B": 3216,
+    "B": 3895,
     "C": 303,
-    "D": 8371,
-    "E": 2332
+    "D": 10298,
+    "E": 2331
   },
-  "overlayDuplicates": 170,
-  "uniqueOverlay": 14508,
+  "overlayDuplicates": 171,
+  "uniqueOverlay": 17113,
   "aliases": [
     [
       "233354",
@@ -49,26 +49,26 @@
     ]
   ],
   "rejected": [],
-  "compactRows": 10257,
+  "compactRows": 12862,
   "originalRows": 219379,
   "originalUnique": 219375,
-  "keys": 149899,
-  "fullRows": 223177,
-  "bytes": 5129863,
+  "keys": 152428,
+  "fullRows": 225768,
+  "bytes": 5223578,
   "placeRows": 871,
   "placeSource": "074cd6c5817cddea714e55569d405f4c15b85c8b4bd3dfb4d32e794f9bf99f5f",
   "inputs": {
     "usr/share/fcitx5/pinyin/t9-full.txt": "e96dd918c6b5bfa92ebf8d1c34d4250e95ee5ca1bce1a71f582b4158a3fbd2ec",
     "ranking/jieba-pos.tsv": "a7954c568a5b3df3a3115f8a20b287db18b1e6dcfbcffcac68c24427e54854ba",
-    "dictionaries/daily-vocabulary.tsv": "124bbcd9aa5a35baed675e82d9091c4f41c49341a6b54276ab29d98a9cb275f6",
-    "dictionaries/personal-vocabulary.tsv": "dda6a326c7ef29f8f7dd2664c3b63ba19651ea2eb69dba35b75e49bc22f3d210",
-    "dictionaries/common-readings.tsv": "470ef61dbcacaf53d544f2a80e2f467bee9e21badadc2d60fb515e400ac58c86",
+    "dictionaries/daily-vocabulary.tsv": "006a67def318c1679f5c8d2bd63431bea4f122f6108edbdadc2b6a7baf9f4502",
+    "dictionaries/personal-vocabulary.tsv": "8f202fbb5a104cfb6263670c59ee570676d3f5c57a3df19f7c8626b3be6f1dfa",
+    "dictionaries/common-readings.tsv": "08ec2aee7b3e140359ba8d6e5f763d30fc4906900f98b7bf60511fb41d107356",
     "dictionaries/hotwords.tsv": "418f40ad55568f2bd3a777ab0871cc02a8e1a742f091ea167a311acbbfdc98a7",
-    "dictionaries/verified-vocabulary.tsv": "fe823678729965ecd8b83cf8b05850a2c912abb07e4b0503cd103a9724ca39f6",
-    "dictionaries/music-vocabulary.tsv": "34b607834762109b38637fb1b090df3b57302db87d8a5f855ae28187c44e024c"
+    "dictionaries/verified-vocabulary.tsv": "48dd94595826cb442834bfab3cd62e1fd703f7b026b09b2879072c6e38e4293b",
+    "dictionaries/music-vocabulary.tsv": "af5a11d7059bf7338bb94777cdb0278684848b3c3589300faea4dc8cb453e794"
   },
   "outputs": {
-    "full.slx": "84317ae498daf4940cb293f27c7273731819c835a21bf58263df9744858ea9e7",
-    "readings.tsv": "699e1c129fc6d1a182175ea87b2caf4829ef7532a6d0433dea7f4a26f7a9d5bf"
+    "full.slx": "256a8d7c81dcf268d129487cf6f790c5a341469e3d13f8c8b691cebd01284112",
+    "readings.tsv": "caa2016dbbae959708f798328dcc3ae323619ac07e60632ae8557df079b0a061"
   }
 }

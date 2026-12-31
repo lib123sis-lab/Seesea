@@ -7,11 +7,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KeyboardLayoutsTest {
+    @Test fun coldFrameWithoutAnEnglishSelectionMustNotBorrowTheOldUsEngine() {
+        for (mode in listOf(null, KeyboardMode.Xiaohe, KeyboardMode.Microsoft)) {
+            val expected = mode ?: KeyboardMode.Pinyin26
+            assertEquals(expected, KeyboardLayouts.textMode(false, false, "keyboard-us", null, mode))
+        }
+    }
+
+    @Test fun coldSecureFrameUsesPlainLatinKeysWithoutSelectingEnglish() {
+        assertEquals(KeyboardMode.Pinyin26, KeyboardLayouts.textMode(true, false, "keyboard-us", KeyboardMode.Korean, null))
+    }
+
     @Test fun textModesDistinguishStaleEngineAndSensitiveEditors() {
         val choices = KeyboardMode.entries + listOf(null)
         for (direct in choices) for (phonetic in choices) {
             fun select(sensitive: Boolean, pending: Boolean, ime: String?) =
-                KeyboardLayouts.textMode(sensitive, pending, ime, direct, phonetic)
+                KeyboardLayouts.textMode(sensitive, pending, ime, direct, phonetic, englishEnabled = true)
             val primary = phonetic?.takeIf { it.profile != null } ?: KeyboardMode.Pinyin26
             val local = direct?.takeIf { it.direct } ?: KeyboardMode.English
             assertEquals(KeyboardMode.English, select(true, true, "keyboard-us"))

@@ -68,6 +68,10 @@ import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
+import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
+import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore
+import org.fcitx.fcitx5.android.input.modes.KeyboardSelectionIntent
+import org.fcitx.fcitx5.android.input.modes.KeyboardSessionPolicy
 import org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore
 import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
@@ -101,6 +105,27 @@ import kotlin.math.max
 class FcitxInputMethodService : LifecycleInputMethodService() {
 
     private lateinit var fcitx: FcitxConnection
+
+    internal val keyboardModes by lazy { KeyboardModeStore.of(this) }
+    @Volatile
+    internal var languagePolicy = KeyboardSessionPolicy()
+        private set
+
+    internal val keyboardIntent = KeyboardSelectionIntent()
+
+    internal fun refreshLanguagePolicy(info: EditorInfo?) {
+        languagePolicy = runCatching {
+            val snapshot = keyboardModes.snapshot()
+            val policy = KeyboardSessionPolicy.from(snapshot, PasswordFieldPolicy.isPassword(info), info?.imeOptions ?: 0)
+            if (policy.asciiOnly) policy
+            else policy.copy(selected = keyboardIntent.resolve(policy.selected, snapshot.enabledIds))
+        }.getOrElse { KeyboardSessionPolicy(asciiOnly = PasswordFieldPolicy.isPassword(info)) }
+    }
+
+    /** A direct alphabet may need keyboard-us before its selection has been persisted. */
+    internal fun expectKeyboard(mode: KeyboardMode) {
+        if (!languagePolicy.asciiOnly) languagePolicy = languagePolicy.copy(selected = mode)
+    }
 
     /** Actual Fcitx IM identity, not the editor locale or a cached user choice. */
     @Volatile private var englishKeyboardActive = false
@@ -218,6 +243,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         val prefix = hostComposition.partial.pending
         if (reading.isEmpty() && prefix.isEmpty()) changeTranslationRoute()
         else {
+            englishPrefix.clear()
             revisions.editorChanged()
             revisions.cursorChanged()
             undo.commitHistory.clear()
@@ -265,6 +291,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         if (translator == null) return
         // Clearing the draft starts a new composition on the same editor. Invalidate
         // outstanding native results and queued letters, including a claimed burst.
+        englishPrefix.clear()
         revisions.editorChanged()
         hostComposition.partial.take()
         revisions.cursorChanged()
@@ -275,6 +302,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun changeTranslationRoute() {
+        englishPrefix.clear()
         revisions.editorChanged()
         undo.commitHistory.clear()
         revisions.cursorChanged()
@@ -488,7 +516,14 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private val keyCustomChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         val affected = when (prefs) {
             keyCustomPreferences -> KeyCustomStore.requiresNewKeys(key)
-            bindingModes -> (key == null || key == "enabled") && KeyBindings.hasTools(this)
+            bindingModes -> if (key == null || key == KeyboardModeStore.KEY_ENABLED) {
+                val previous = languagePolicy
+                val enabled = keyboardModes.snapshot().enabledIds
+                val changed = previous.englishEnabled != (KeyboardMode.English.id in enabled) ||
+                    previous.selected.id !in enabled
+                if (changed) refreshLanguagePolicy(currentInputEditorInfo)
+                changed || KeyBindings.hasTools(this)
+            } else false
             else -> when (key) {
                 null, "lift-left", "lift-right", "ink-center" -> true
                 "hidden", "order", "grid-order" -> KeyBindings.hasTools(this)
@@ -583,17 +618,41 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         return true
     }
 
+    private val englishPrefix = EnglishTapPrefix()
+
+    private fun atWordEnd(): Boolean {
+        val caret = selection.latest
+        val span = hostComposition.composing
+        return caret.start == caret.end && caret.end >= 0 && (span.isEmpty() || span.end == caret.end)
+    }
+
+    internal fun showPendingEnglishBeforeSwitch() {
+        val editor = currentInputConnection ?: return
+        if (!englishKeyboardActive || languagePolicy.asciiOnly || translator != null || !editorActive || !atWordEnd()) return
+        englishPrefix.beforeSwitch(editor, inputSessionId, directEditGeneration, keyDispatchEpoch,
+            SystemClock.uptimeMillis(), appliedHostComposition())?.let(hostComposition::showEnglishPrefix)
+    }
+
     internal fun postLetter(key: FcitxAPI.VirtualLetter, editor: InputConnection) {
-        org.fcitx.fcitx5.android.input.candidates.CandidateWarmup.onSpellingInput()
         val session = inputSessionId
+        if (englishKeyboardActive && languagePolicy.selected == KeyboardMode.English &&
+            !languagePolicy.asciiOnly && translator == null && editorActive && atWordEnd()) {
+            englishPrefix.tap(editor, session, directEditGeneration, keyDispatchEpoch,
+                SystemClock.uptimeMillis(), key.act.single(), appliedHostComposition())?.let {
+                hostComposition.showEnglishPrefix(it)
+            }
+        } else {
+            englishPrefix.clear()
+            org.fcitx.fcitx5.android.input.candidates.CandidateWarmup.onSpellingInput()
+        }
         synchronized(letterQueue) {
             if (queuedTapEpoch + 1 != keyDispatchEpoch) letterQueue.barrier()
             queuedTapEpoch = keyDispatchEpoch
             val run = letterQueue.offer(session, editor, directEditGeneration, key) ?: return
             enqueueEngineJob {
-                if (!letterQueue.hasUnsent(run)) return@enqueueEngineJob
+                if (!letterQueue.canDispatch(run)) return@enqueueEngineJob
                 fcitx.runOnReady {
-                    if (!letterQueue.hasUnsent(run)) return@runOnReady
+                    if (!letterQueue.canDispatch(run)) return@runOnReady
                     // Reserve one key at a time, after entering the native dispatcher.
                     // A tap can still cancel the unsent suffix while libime processes the prefix.
                     sendLetters {
@@ -809,6 +868,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
 
             is FcitxEvent.CommitStringEvent -> {
+                englishPrefix.clear()
                 DraftRecoveryStore.clear(this)
                 val text = if (englishKeyboardActive) EnglishLatinWidth.normalize(event.data.text)
                     else event.data.text
@@ -867,15 +927,40 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
             is FcitxEvent.ClientPreeditEvent -> {
                 Timber.d("client-preedit length=%d", event.data.toString().length)
-                hostComposition.updateComposingText(if (englishKeyboardActive) EnglishLatinWidth.normalize(event.data) else event.data)
+                val text = if (englishKeyboardActive) EnglishLatinWidth.normalize(event.data) else event.data
+                val editor = currentInputConnection
+                val projected = if (englishKeyboardActive && editor != null && !languagePolicy.asciiOnly &&
+                    translator == null && editorActive && atWordEnd() && (text.cursor < 0 || text.cursor == text.length)) {
+                    englishPrefix.preedit(editor, inputSessionId, directEditGeneration, keyDispatchEpoch,
+                        SystemClock.uptimeMillis(), text.toString(), appliedHostComposition(),
+                        switching = keyboardIntent.awaiting(languagePolicy.selected))
+                } else {
+                    englishPrefix.clear()
+                    null
+                }
+                if (projected != null) hostComposition.showEnglishPrefix(projected)
+                else hostComposition.updateComposingText(text)
             }
             is FcitxEvent.DeleteSurroundingEvent -> {
                 val (before, after) = event.data
                 undo.handleDeleteSurrounding(before, after)
             }
             is FcitxEvent.IMChangeEvent -> {
+                if (event.data.uniqueName == "keyboard-us" && !languagePolicy.acceptsUsEngine) {
+                    // An old app context or native shortcut can report US after the
+                    // language was removed. A newer switch always wins the queue.
+                    val owner = inputSessionId
+                    englishKeyboardActive = false
+                    if (editorActive) postFcitxJob {
+                        val policy = languagePolicy
+                        if (owner == inputSessionId && !policy.acceptsUsEngine &&
+                            inputMethodEntryCached.uniqueName == "keyboard-us") activateIme(policy.engine)
+                    }
+                    return
+                }
                 englishKeyboardActive = event.data.uniqueName == "keyboard-us"
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    languagePolicy.acceptsSubtype(event.data.uniqueName)) {
                     val im = event.data.uniqueName
                     val subtype = SubtypeManager.subtypeOf(im) ?: return
                     skipNextSubtypeChange = im
@@ -884,7 +969,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 }
             }
             is FcitxEvent.StatusAreaEvent -> {
-                englishKeyboardActive = event.data.im.uniqueName == "keyboard-us"
+                englishKeyboardActive = event.data.im.uniqueName == "keyboard-us" && languagePolicy.acceptsUsEngine
             }
             else -> {}
         }
@@ -1165,14 +1250,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private var englishEcho: EnglishEcho? = null
 
     /** Keep the Latin word as typed. A late native commit must not reset the restored pinyin. */
-    internal fun finishEnglishForSwitch() {
-        if (!englishKeyboardActive) return
-        val word = appliedHostComposition()?.takeIf { it.isNotEmpty() } ?: return
-        englishEcho = EnglishEcho(word, inputSessionId, keyDispatchEpoch,
+    internal fun finishEnglishForSwitch(switchEpoch: Long): String? {
+        if (!englishKeyboardActive) return null
+        val word = appliedHostComposition()?.takeIf { it.isNotEmpty() } ?: return null
+        // Short fallback for native notifications outside the synchronous engine call.
+        englishEcho = EnglishEcho(word, inputSessionId, switchEpoch,
             android.os.SystemClock.uptimeMillis() + 600, switching = true)
         finishComposing()
         hostComposition.latestPanelPreedit = ""
-        inputView?.clearModeSpelling()
+        // An immediate tap on the new layout may already have its own local spelling.
+        if (keyDispatchEpoch == switchEpoch) inputView?.clearModeSpelling()
+        return word
     }
 
     internal fun prepareModeReplay() {
@@ -1263,22 +1351,51 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         selection.predictIfAccepted(start, end) { connection.setSelection(start, end) }
     }
 
+    private val rotationRestart = RotationRestart()
+    private var rotatingEditor: EditorInfo? = null
+
+    private fun rotationEditor(info: EditorInfo?, start: Int, end: Int): RotationRestart.Editor? {
+        val view = inputView ?: return null
+        if (info == null || currentInputConnection == null || view.isDisposed || !isInputViewShown ||
+            !editorActive || inputIdle || serviceDestroyed || translator != null || start != end ||
+            PasswordFieldPolicy.isPassword(info) || !inputDeviceMgr.isVirtualKeyboard) return null
+        return RotationRestart.Editor(currentInputBinding ?: return null, view, editorSession,
+            info.packageName ?: return null, info.fieldId, info.inputType, info.imeOptions, start,
+            keyDispatchEpoch, directEditGeneration)
+    }
+
+    private fun endRotation() {
+        rotationRestart.clear()
+        rotatingEditor = null
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         UiTiming.measure("ime.configChanged", 16L) {
             val previous = lastConfiguration
             val changes = previous?.diff(newConfig) ?: -1
             val paletteOnly = previous != null && (changes and ActivityInfo.CONFIG_UI_MODE.inv()) == 0
             lastConfiguration = Configuration(newConfig)
-            // Android12+ respects input_method.xml configChanges="uiMode".
-            // Older IMS implementations always recreate views: bypass only a pure palette change.
-            // Geometry, locale, density and font changes retain normal framework handling.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || !paletteOnly) {
+            // Even a declared rotation can trigger RESET_NEW_CONFIGURATION on
+            // Android 15. Handle geometry in the existing InputView on every SDK.
+            if (!InputWindowConfiguration.handledInPlace(changes)) {
+                endRotation()
                 super.onConfigurationChanged(newConfig)
+            } else if (previous != null && previous.orientation != newConfig.orientation &&
+                previous.orientation != Configuration.ORIENTATION_UNDEFINED &&
+                newConfig.orientation != Configuration.ORIENTATION_UNDEFINED) {
+                endRotation()
+                val cursor = selection.latest
+                val owner = rotationEditor(currentInputEditorInfo, cursor.start, cursor.end)
+                if (owner != null && (fullPinyinActive && modeSpelling().isNotEmpty() ||
+                        !NineKeyLocalCandidates.code().isNullOrEmpty())) {
+                    rotationRestart.begin(owner, SystemClock.uptimeMillis())
+                }
             }
             if (!paletteOnly && editorActive && !serviceDestroyed) {
                 val previousMode = compactKeyboardMode()
                 startKeyboardSession(keyboardSession.host, restarting = true)
                 if (previousMode != compactKeyboardMode()) applyKeyboardMode()
+                else if (isInputViewShown) configureInputWindow()
             }
             ThemeManager.onSystemPlatteChange(newConfig)
         }
@@ -1588,8 +1705,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val subtype = inputMethodManager.currentInputMethodSubtype ?: return
                 val im = SubtypeManager.inputMethodOf(subtype)
+                refreshLanguagePolicy(currentInputEditorInfo)
                 postFcitxJob {
-                    activateIme(im)
+                    if (languagePolicy.acceptsSubtype(im)) activateIme(im)
                 }
             }
         }
@@ -1616,12 +1734,22 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 return
             }
             postFcitxJob {
-                activateIme(im)
+                if (languagePolicy.acceptsSubtype(im)) activateIme(im)
             }
         }
     }
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+        rotatingEditor = null
+        if (rotationRestart.armed && rotationRestart.take(restarting,
+                rotationEditor(attribute, attribute.initialSelStart, attribute.initialSelEnd),
+                SystemClock.uptimeMillis())) {
+            // The visible keyboard and engine still own this composition. A fresh
+            // start below would clear local nine-key state and focus out pinyin.
+            rotatingEditor = attribute
+            lastCursorAnchorInfo = null
+            return
+        }
         undo.dropRecovery()
         liveOutput?.abandon()
         liveOutput = null
@@ -1637,6 +1765,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         // P0-1: never carry a committed composition into a different editor.
         hostComposition.commitPreeditGuard.clear()
         sessionLifecycle.activate()
+        englishPrefix.clear()
         revisions.editorChanged()
         undo.commitHistory.clear()
         // 三.4: a new editor is a new ranking bucket, and nothing from the previous one applies.
@@ -1662,10 +1791,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         val bindingUid = currentInputBinding?.uid
         val bindingPackage = bindingUid?.let { pkgNameCache.forUid(it) }
         val startSession = editorSession
-        val startEngine = if (org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow.isPassword(attribute) ||
-            getSharedPreferences("input-tools", Context.MODE_PRIVATE).getString("mode", "PINYIN") == "ENGLISH") "keyboard-us"
-        else if (org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.of(this).snapshot().selected.profile != null)
-            "shuangpin" else "pinyin"
+        refreshLanguagePolicy(attribute)
+        val engineFlags = languagePolicy.engineFlags(flags, attribute.imeOptions)
+        if (!languagePolicy.acceptsUsEngine) englishKeyboardActive = false
         // wait until InputContext created/activated
         postFcitxJob {
             if (startSession != editorSession) return@postFcitxJob
@@ -1678,11 +1806,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
             // EditorInfo can be different in onStartInput and onStartInputView,
             // especially in browsers
-            setCapFlags(flags)
+            setCapFlags(engineFlags)
             // Restore before the first physical key, even if Android never opens
             // onStartInputView until after that key requested the candidate window.
             if (startSession == editorSession) {
-                activateIme(startEngine)
+                activateIme(languagePolicy.engine)
                 // Native composition needs focus even when Android suppresses soft keys.
                 focus(true)
             }
@@ -1714,6 +1842,12 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        val sameRotation = restarting && rotatingEditor === info
+        rotatingEditor = null
+        if (sameRotation && !inputIdle && editorActive && inputView?.isDisposed == false) {
+            configureInputWindow()
+            return
+        }
         // G61 观测起点：从收到 onStartInputView 到第一帧可打字的完整跨度。
         val startupRequested = SystemClock.elapsedRealtime()
         if (pendingResumeView) {
@@ -1740,7 +1874,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         undo.learning.setPackage(currentInputEditorInfo?.packageName)
         val uid = currentInputBinding?.uid
         val pkg = uid?.let { pkgNameCache.forUid(it) }
-        val flags = capabilityFlags
+        val flags = languagePolicy.engineFlags(capabilityFlags, info.imeOptions)
         postFcitxJob {
             // 引擎队列等待：耗时如果大，说明 85ms 其实卡在引擎侧而不是视图膨胀。
             UiTiming.logSinceElapsed(
@@ -2017,6 +2151,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onWindowHidden() {
+        endRotation()
         undo.dropRecovery()
         endTranslation()
         // 三.4 SWITCHED: keyboard dismissed with candidates still on screen — none was wanted.
@@ -2064,6 +2199,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        endRotation()
         if (finishingInput) searchKeys.cancel()
         undo.dropRecovery()
         endTranslation()
@@ -2104,6 +2240,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onFinishInput() {
+        endRotation()
         searchKeys.cancel()
         undo.dropRecovery()
         endTranslation()
@@ -2125,6 +2262,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         learningEvidence.endSession()
         DraftRecoveryStore.clear(this)
         sessionLifecycle.finish()
+        englishPrefix.clear()
         revisions.editorChanged()
         undo.commitHistory.clear()
         keyboardSession.finish(CompactKeyboard.mode())
@@ -2139,6 +2277,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onUnbindInput() {
+        endRotation()
         learningEvidence.endSession()
         keyboardSession.finish(CompactKeyboard.mode())
         sessionLifecycle.finish()
@@ -2153,14 +2292,39 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
     }
 
-    private fun releaseRebuildableCaches() = InputCachePolicy.releaseIdle()
+    private var delayedQueryTrim: kotlinx.coroutines.Job? = null
+
+    private fun releaseRebuildableCaches() {
+        val pendingPressure = delayedQueryTrim?.isActive == true
+        delayedQueryTrim?.cancel()
+        InputCachePolicy.releaseIdle(pendingPressure)
+    }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        InputCachePolicy.onTrim(level) { StorageBudget.enforceAsync(this) }
+        InputCachePolicy.onTrim(level, { pressure ->
+            if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && isInputViewShown) {
+                if (delayedQueryTrim?.isActive != true) {
+                    val requested = SystemClock.uptimeMillis()
+                    delayedQueryTrim = lifecycleScope.launch {
+                        while (true) {
+                            val delayMs = org.fcitx.fcitx5.android.input.candidates.CandidateWarmup.afterTrimDelay(requested)
+                            if (delayMs == 0L) break
+                            kotlinx.coroutines.delay(delayMs)
+                        }
+                        InputCachePolicy.releaseQueries(pressure)
+                    }
+                }
+            } else {
+                val requested = pressure || delayedQueryTrim?.isActive == true
+                delayedQueryTrim?.cancel()
+                InputCachePolicy.releaseQueries(requested)
+            }
+        }) { StorageBudget.enforceAsync(this) }
     }
 
     override fun onDestroy() {
+        delayedQueryTrim?.cancel()
         endTranslation()
         learningEvidence.endSession()
         sessionLifecycle.destroy()

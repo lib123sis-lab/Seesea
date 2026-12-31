@@ -50,6 +50,13 @@
         "file:\"data/pinyin/dictionaries\"",
         "store.getDefaultSharedPreferences",
         "type:SharedPreferences"
+      ],
+      "local": [
+        "editor",
+        "file:\"config/conf/pinyin.conf\"",
+        "key.remove:NativeCorrectionStamp.KEY=\"verified_correction_stamp\"",
+        "read.getString:NativeCorrectionStamp.KEY=\"verified_correction_stamp\"",
+        "write.putString:NativeCorrectionStamp.KEY=\"verified_correction_stamp\""
       ]
     },
     "core/data/DataManager.kt": {
@@ -226,22 +233,23 @@
       "adapter": [
         "editor",
         "file:\"backups/auto\"",
-        "file:\"fcitx5-auto-$stamp$suffix.zip\"",
-        "file:\"fcitx5-auto-$stamp.zip\"",
         "file:\"modular-backups\"",
-        "read.getLong:\"written\"",
-        "read.getString:\"chain\"",
-        "read.getString:\"id\"",
-        "read.getString:\"location\"",
-        "read.getString:\"manifest\"",
-        "read.getString:parent.sha256",
+        "read.getLong:\"lastLength\"",
+        "read.getString:\"completeId\"",
+        "read.getString:\"completeLocation\"",
+        "read.getString:\"lastHash\"",
+        "read.getString:\"lastUri\"",
         "store.getSharedPreferences:\"auto-export-checks\"",
-        "write.putLong:\"written\"",
-        "write.putString:\"chain\"",
-        "write.putString:\"id\"",
-        "write.putString:\"location\"",
-        "write.putString:\"manifest\"",
-        "write.putString:hash"
+        "write.putLong:\"lastLength\"",
+        "write.putString:\"completeId\"",
+        "write.putString:\"completeLocation\"",
+        "write.putString:\"lastHash\"",
+        "write.putString:\"lastUri\""
+      ]
+    },
+    "data/backup/AutoExportTree.kt": {
+      "adapter": [
+        "read.getBoolean:DocumentsContract.EXTRA_LOADING"
       ]
     },
     "data/backup/BackupChain.kt": {
@@ -284,6 +292,27 @@
         "key.USER_RANKING:\"user-ranking\""
       ]
     },
+    "data/backup/BackupPublication.kt": {
+      "adapter": [
+        "editor",
+        "key.remove:\"chain\"",
+        "key.remove:\"id\"",
+        "key.remove:\"location\"",
+        "key.remove:\"manifest\"",
+        "key.remove:\"written\"",
+        "read.getString:\"chain\"",
+        "read.getString:\"location\"",
+        "read.getString:key(tree)",
+        "read.getString:parent.sha256",
+        "store.getSharedPreferences:\"auto-export-checks\"",
+        "write.putString:key(tree)"
+      ]
+    },
+    "data/backup/BackupRanking.kt": {
+      "adapter": [
+        "file.outputStream"
+      ]
+    },
     "data/backup/BackupRestoreApply.java": {
       "adapter": [
         "file.FileOutputStream:temporary"
@@ -307,6 +336,11 @@
     "data/backup/BackupSchema.kt": {
       "adapter": [
         "ui-key:\"entries/${item.root}/${item.path}\""
+      ]
+    },
+    "data/backup/BackupSlot.kt": {
+      "adapter": [
+        "file.outputStream"
       ]
     },
     "data/backup/BackupTypingControls.kt": {
@@ -1063,20 +1097,27 @@
     },
     "data/ranking/LearningMemory.kt": {
       "local": [
-        "file.writeText",
+        "file.bufferedWriter",
+        "file.outputStream",
         "file:\"personal.tsv\"",
         "file:\"user-ranking\"",
         "file:file.name+\".tmp\""
       ]
     },
+    "data/ranking/RankingBackupIO.kt": {
+      "adapter": [
+        "file.bufferedWriter"
+      ]
+    },
     "data/ranking/UserCandidateRanker.kt": {
       "adapter": [
-        "file.writeText",
         "file:\"selections.tsv\"",
         "file:\"skips.tsv\"",
         "file:\"usage.tsv\"",
-        "file:\"user-ranking\"",
-        "file:file.name+\".tmp\""
+        "file:\"user-ranking\""
+      ],
+      "local": [
+        "file:file.name+\".delta\""
       ]
     },
     "data/resources/FilePackManager.java": {
@@ -1115,7 +1156,6 @@
       "adapter": [
         "editor",
         "file.appendText",
-        "file.writeText",
         "file:file.name+\".tmp\"",
         "read.getBoolean:PREF_ENABLED=\"input_telemetry_enabled\"",
         "store.getSharedPreferences:PREFS_NAME=\"input-telemetry\"",
@@ -1422,8 +1462,6 @@
     },
     "input/FcitxInputMethodService.kt": {
       "adapter": [
-        "read.getString:\"mode\"",
-        "store.getSharedPreferences:\"input-tools\"",
         "store.getSharedPreferences:org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.PREFS",
         "type:SharedPreferences"
       ]
@@ -1461,11 +1499,6 @@
         "read.getFloat:handPrefix+\"width\"",
         "write.putFloat:handPrefix+\"height\"",
         "write.putFloat:handPrefix+\"width\""
-      ]
-    },
-    "input/KeyboardInkController.kt": {
-      "local": [
-        "type:SharedPreferences"
       ]
     },
     "input/StartupWorkPolicy.kt": {
@@ -1824,6 +1857,16 @@
         "write.putStringSet:entry.hiddenKey",
         "write.putStringSet:hiddenKey",
         "write.putStringSet:key"
+      ]
+    },
+    "input/translation/PhotoImage.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
+    "input/translation/PhotoTranslation.kt": {
+      "local": [
+        "write.putString:\"hy.capture\""
       ]
     },
     "input/translation/TranslationClient.kt": {

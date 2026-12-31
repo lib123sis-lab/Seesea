@@ -67,24 +67,42 @@ final class InkConsensus implements AutoCloseable {
         }
     }
     String predict(List<float[][]> strokes) throws Exception {
-        return inferGlyph(strokes, null, null, null, false);
+        return inferGlyph(strokes, null, null, null, false, false);
+    }
+
+    // One short-lived result per segment. An absent vote is a real abstention,
+    // not a request to run the two independent networks a second time.
+    static final class LineGlyph {
+        final List<String> words;
+        final String vote;
+        LineGlyph(List<String> words, String vote) {
+            this.words = words;
+            this.vote = vote;
+        }
+    }
+
+    LineGlyph lineGlyph(List<float[][]> strokes, double[] costs, InkLineContext.Pool pool,
+                        boolean confirm) throws Exception {
+        List<String> words = new ArrayList<>(3);
+        String vote = inferGlyph(strokes, words, costs, pool, false, confirm);
+        return new LineGlyph(words, vote);
     }
 
     List<String> lineChoices(List<float[][]> strokes, double[] costs, InkLineContext.Pool pool) throws Exception {
         List<String> choices=new ArrayList<>(3);
-        inferGlyph(strokes, choices, costs, pool, false);
+        inferGlyph(strokes, choices, costs, pool, false, false);
         return choices;
     }
 
     InkWideGlyph.View wideView(List<float[][]> strokes) throws Exception {
         List<String> choices = new ArrayList<>(3);
         double[] margins = new double[3];
-        String pathLeader = inferGlyph(strokes, choices, margins, null, true);
+        String pathLeader = inferGlyph(strokes, choices, margins, null, true, false);
         return new InkWideGlyph.View(choices, pathLeader, choices.size() == 1 ? 4 : margins[1]);
     }
 
     private String inferGlyph(List<float[][]> strokes,List<String> choices,double[] costs,
-                              InkLineContext.Pool pool, boolean includePath) throws Exception {
+                              InkLineContext.Pool pool, boolean includePath, boolean confirm) throws Exception {
         InkPlanes ink=new InkPlanes(strokes);
         float[] features=ink.path();
         if(path==null) path=open("char_path.ort");
@@ -92,6 +110,12 @@ final class InkConsensus implements AutoCloseable {
         RecognitionWorker.checkCurrentJob();
         if(image==null) image=open("char_image.ort");
         float[] raster=infer(image,ink.image(),1,9,64,64);
+        return scoreGlyph(seq, raster, bias, labels, choices, costs, pool, includePath, confirm);
+    }
+
+    static String scoreGlyph(float[] seq, float[] raster, float[] bias, int[] labels,
+                             List<String> choices, double[] costs, InkLineContext.Pool pool,
+                             boolean includePath, boolean confirm) {
         if(choices!=null){
             double[] best={-1e30,-1e30,-1e30};
             int[] ids={-1,-1,-1};
@@ -109,7 +133,7 @@ final class InkConsensus implements AutoCloseable {
                 if(costs!=null)costs[k]=best[0]-best[k];
             }
             // Reuse both score vectors only for a tightly clustered top three.
-            if (pool != null && best[2] >= best[0] - pool.maxDeficit) {
+            if (pool != null && best[2] >= best[0] - pool.maxDeficit && pool.collect(best[0] - best[1])) {
                 for (int j = 0; j < seq.length; j++) {
                     if (j == ids[0] || j == ids[1] || j == ids[2]) continue;
                     double deficit = best[0] - (.7 * raster[j] + .3 * seq[j] + .2 * bias[j]);
@@ -121,8 +145,10 @@ final class InkConsensus implements AutoCloseable {
                 for (int i = 1; i < seq.length; i++) if (seq[i] > seq[first]) first = i;
                 return new String(Character.toChars(labels[first]));
             }
-            return null;
+            if (!confirm || choices.size() < 2) return null;
         }
+        // Use all original logits, including non-Han rivals. The displayed
+        // shortlist and its margins alone cannot reproduce this decision.
         return choose(seq,raster,bias,labels);
     }
     static String choose(float[] seq,float[] raster,float[] prior,int[] labels){

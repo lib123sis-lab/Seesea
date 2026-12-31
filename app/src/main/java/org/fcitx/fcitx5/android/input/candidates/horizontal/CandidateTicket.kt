@@ -62,7 +62,15 @@ internal const val QUESTION_INDEX_BASE = -115_100
 // The expanded grid must preserve the whole-reading action even for a single ASCII glyph.
 internal const val MATH_SYMBOL_INDEX = -115_300
 internal const val MATH_NAME_INDEX = -115_301
-internal fun isCommonIndex(index: Int) = index == MATH_SYMBOL_INDEX || index == MATH_NAME_INDEX ||
+internal const val PHRASE_ALTERNATIVE_INDEX = -115_302
+internal fun isCommonIndex(index: Int) = index == PHRASE_ALTERNATIVE_INDEX ||
+    index == MATH_SYMBOL_INDEX || index == MATH_NAME_INDEX ||
     index in (COMMON_INDEX_BASE - 51)..COMMON_INDEX_BASE ||
     index in (QUESTION_INDEX_BASE - 1)..QUESTION_INDEX_BASE ||
     index in (ADAPTIVE_INDEX_BASE - 2)..ADAPTIVE_INDEX_BASE
+
+// Exact and composed whole-code readings outside the visible strip keep their
+// own commit paths. Prefix edits and engine offsets belong to another window.
+internal fun isExpandedReading(index: Int) = isCommonIndex(index) ||
+    index in (SENTENCE_INDEX_BASE - MAX_SENTENCE_CHIPS + 1)..SENTENCE_INDEX_BASE ||
+    index in generatedIndices || index in nativeAlternativeIndices || index in learnedIndices

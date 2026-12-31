@@ -79,15 +79,20 @@ internal class KeyboardLayouts(
     companion object {
         // During pinyin activation an old keyboard-us callback must not win the next frame.
         fun textMode(
-            sensitive: Boolean,
+            asciiOnly: Boolean,
             pendingPinyin: Boolean,
             ime: String?,
             direct: KeyboardMode?,
             phonetic: KeyboardMode?,
-        ): KeyboardMode = when {
-            sensitive -> KeyboardMode.English
-            !pendingPinyin && ime == "keyboard-us" -> direct?.takeIf { it.direct } ?: KeyboardMode.English
-            else -> phonetic?.takeIf { it.profile != null } ?: KeyboardMode.Pinyin26
+            englishEnabled: Boolean = false,
+        ): KeyboardMode {
+            // A password may need the US engine without opting into English bindings.
+            if (asciiOnly) return if (englishEnabled) KeyboardMode.English else KeyboardMode.Pinyin26
+            if (!pendingPinyin && ime == "keyboard-us") {
+                if (direct?.direct == true) return direct
+                if (englishEnabled) return KeyboardMode.English
+            }
+            return phonetic?.takeIf { it.profile != null } ?: KeyboardMode.Pinyin26
         }
     }
 }
