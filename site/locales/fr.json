@@ -13,10 +13,10 @@
   "t11": "Android 6.0 ou version ultérieure · ARM64 · seesea.ime",
   "t12": "Télécharger l’APK",
   "t13": "Si le téléchargement est lent, essayez l’un des miroirs ci-dessous. Vérifiez la somme de contrôle avant l’installation.",
-  "t14": "Nouveautés de la version 0.84 (build 1792)",
-  "t15": "En pinyin, la sélection d’un mot conserve la suite de la saisie. Les suggestions changent moins sous le doigt.",
-  "t16": "Dictez hors ligne avec SenseVoice et comparez la transcription au texte reformulé. Écoutez aussi les traductions hors ligne.",
-  "t20": "Vous utilisez la version 0.82 (1782), 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 ou 0.80 (1702, 1712, 1722) ? Ouvrez « À propos → Rechercher des mises à jour » pour installer la version 0.84 (build 1792). Si votre APK est compatible, Seesea ne télécharge que les modifications. Dans le cas contraire ou si la vérification échoue, Seesea télécharge l’APK complet. Le Wi-Fi est recommandé.",
+  "t14": "Nouveautés de la version 0.84 (build 1802)",
+  "t15": "Les touches mécaniques ont des bords biseautés sombres, des lettres blanc chaud et une course réglable.",
+  "t16": "Les touches bombées ont un relief ivoire et les touches rondes un reflet doux. L’aperçu reprend le rendu du clavier.",
+  "t20": "Vous utilisez la version 0.84 (1792), 0.82 (1782), 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 ou 0.80 (1702, 1712, 1722) ? Ouvrez « À propos → Rechercher des mises à jour » pour installer la version 0.84 (build 1802). Si votre APK est compatible, Seesea ne télécharge que les modifications. Dans le cas contraire ou si la vérification échoue, Seesea télécharge l’APK complet. Le Wi-Fi est recommandé.",
   "t21": "Vous utilisez la version 0.70 ? Téléchargez la version de transition 0.71",
   "t22": "Si vous utilisez la version stable 0.70,",
   "t23": "téléchargez la version 0.71",
@@ -78,7 +78,5 @@
   "copyFail": "Sélectionnez et copiez la somme de contrôle ci-dessus",
   "fast": "Accéléré",
   "fastAPK": "Téléchargement accéléré · 4 flux",
-  "speed": "Chaque segment est vérifié pendant le téléchargement. Si votre navigateur ne peut pas enregistrer le fichier, utilisez un lien direct ci-dessous.",
-  "t17": "La segmentation des caractères chinois manuscrits, les suggestions et la mise en page des longues traductions ont été revues.",
-  "t18": "Importez un habillage à la création du thème et personnalisez séparément quatre styles de touches. Le thème Nankanhai et son aperçu ont été renouvelés."
+  "speed": "Chaque segment est vérifié pendant le téléchargement. Si votre navigateur ne peut pas enregistrer le fichier, utilisez un lien direct ci-dessous."
 }

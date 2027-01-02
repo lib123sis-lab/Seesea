@@ -84,8 +84,11 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
     private var keySurface = android.graphics.Color.TRANSPARENT
     private val inkBindings = ArrayList<() -> Unit>(2)
 
-    protected fun android.widget.TextView.setLegend(ink: Int) {
-        setKeyLegend(ink, if (bordered || glass) keycapStyle.opacity else keycapStyle.brightness)
+    protected fun android.widget.TextView.setLegend(ink: Int, secondary: Boolean = false) {
+        val mechanical = keycapStyle.profile == KeycapProfile.MECHANICAL && ink == 0xfffbf9ee.toInt()
+        if (!secondary) paint.isFakeBoldText = mechanical && typeface?.isBold != true
+        val legend = if (secondary && mechanical) 0xffffd798.toInt() else ink
+        setKeyLegend(legend, if (bordered || glass) keycapStyle.opacity else keycapStyle.brightness)
     }
 
     protected fun bindInk(set: (Int) -> Unit, resolve: (Theme) -> Int) {
@@ -99,7 +102,11 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
                 else -> theme.keyboardColor
             }
             val clearAccent = accent && (bordered || glass) && keycapStyle.opacity == 0
-            val original = if (clearAccent) theme.keyTextColor else resolve(theme)
+            val original = when {
+                clearAccent -> theme.keyTextColor
+                !accent && styledCap && keySurface != Color.TRANSPARENT -> keycapStyle.profile.legend(resolve(theme))
+                else -> resolve(theme)
+            }
             val ink = keycapStyle.readableInk(original, keySurface, deck, accent && !clearAccent,
                 dimDeck = !glass && (keycapStyle.opacity < 100 || Color.alpha(keySurface) < 255))
             set(ink)
@@ -299,7 +306,9 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
                 Variant.Alternative -> theme.altKeyBackgroundColor
                 Variant.Accent -> theme.accentKeyBackgroundColor
             }
-            val bkgColor = keycapStyle.keyColor(baseColor, when (def.variant) {
+            val material = if (def.variant == Variant.Accent) baseColor else keycapStyle.profile.material(baseColor, functionKey)
+            val bkgColor = keycapStyle.keyColor(material, if (styledCap && def.variant != Variant.Accent)
+                keycapStyle.profile.legend(theme.keyTextColor) else when (def.variant) {
                 Variant.Accent -> theme.accentKeyTextColor
                 Variant.Alternative, Variant.AltForeground -> theme.altKeyTextColor
                 else -> theme.keyTextColor
@@ -581,7 +590,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
         maxLines = 1
         text = def.altText
         textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
-        bindInk({ setLegend(it) }) { palette ->
+        bindInk({ setLegend(it, secondary = true) }) { palette ->
             when (def.variant) {
                 Variant.Normal, Variant.AltForeground, Variant.Alternative -> palette.iceKeyboardPalette()?.secondary ?: palette.altKeyTextColor
                 Variant.Accent -> palette.accentKeyTextColor

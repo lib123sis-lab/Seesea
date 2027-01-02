@@ -114,8 +114,9 @@ internal class KeycapChoices(
             outline.setStroke(if (target.isSelected) dp(2) else 0, stroke)
             val width = dp(if (profile == KeycapProfile.ROUND && !sample.circle) 44 else 33)
             if (letter.minWidth != width) letter.minWidth = width
-            letter.background = sample.sample(ctx, key)
-            letter.setTextColor(glyph)
+            val face = if (profile == KeycapProfile.DEFAULT) key else sample.keyColor(profile.material(key), profile.legend(glyph))
+            letter.background = sample.sample(ctx, face)
+            letter.setTextColor(sample.readableInk(profile.legend(glyph), face, deck))
             letter.gravity = if (sample.cornerLegend) Gravity.TOP or Gravity.LEFT else Gravity.CENTER
             if (sample.cornerLegend) letter.setPadding(dp(7), dp(2), 0, 0)
             else letter.setPadding(0, 0, 0, if (profile == KeycapProfile.MECHANICAL) dp(4) else 0)

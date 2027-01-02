@@ -13,10 +13,10 @@
   "t11": "Android 6.0 or later · ARM64 · seesea.ime",
   "t12": "Download APK",
   "t13": "If the download is slow, try a mirror below. Verify the checksum before installing.",
-  "t14": "What’s new in 0.84 (build 1792)",
-  "t15": "Selecting a Pinyin candidate keeps the rest of your composition intact. Suggestions are less likely to shift as you tap.",
-  "t16": "Dictate offline with SenseVoice and compare the transcript with a polished version. Listen to translations offline.",
-  "t20": "To update from 0.82 (1782), 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 or 0.80 (1702, 1712, 1722), open About → Check for updates and install 0.84 (build 1792). If your APK matches a supported build, Seesea downloads only the changes. If there’s no match or verification fails, it downloads the full APK. We recommend Wi-Fi.",
+  "t14": "What’s new in 0.84 (build 1802)",
+  "t15": "Mechanical keys now have dark bevelled sides, warm white lettering and adjustable key travel.",
+  "t16": "Soft keys have a warm ivory finish and round keys catch the light. The preview matches the keyboard.",
+  "t20": "To update from 0.84 (1792), 0.82 (1782), 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 or 0.80 (1702, 1712, 1722), open About → Check for updates and install 0.84 (build 1802). If your APK matches a supported build, Seesea downloads only the changes. If there’s no match or verification fails, it downloads the full APK. We recommend Wi-Fi.",
   "t21": "Using 0.70? Get the 0.71 migration build",
   "t22": "For the 0.70 release,",
   "t23": "download 0.71",
@@ -78,7 +78,5 @@
   "copyFail": "Select and copy the checksum above",
   "fast": "Fast",
   "fastAPK": "Fast download · 4 streams",
-  "speed": "Each part is verified as it downloads. If your browser cannot save the file, use a direct link below.",
-  "t17": "Improved segmentation and suggestions for handwritten Chinese, plus better text wrapping for long translations.",
-  "t18": "Import skins when creating a theme, customize four keycap styles separately and explore the updated Nankanhai theme and preview."
+  "speed": "Each part is verified as it downloads. If your browser cannot save the file, use a direct link below."
 }

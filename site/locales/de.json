@@ -13,10 +13,10 @@
   "t11": "Ab Android 6.0 · ARM64 · seesea.ime",
   "t12": "APK herunterladen",
   "t13": "Falls der Download langsam ist, probiere einen der Spiegelserver unten aus. Prüfe vor der Installation die Prüfsumme.",
-  "t14": "Neu in 0.84 (Build 1792)",
-  "t15": "Bei der Pinyin-Auswahl bleibt die restliche Eingabe erhalten. Beim Aktualisieren der Vorschläge kommt es seltener zu Fehleingaben.",
-  "t16": "Mit SenseVoice offline diktieren und die Mitschrift mit der überarbeiteten Fassung vergleichen. Übersetzungen lassen sich offline vorlesen.",
-  "t20": "Nutzt du 0.82 (1782), 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 oder 0.80 (1702, 1712, 1722)? Öffne „Info → Nach Updates suchen“, um 0.84 (Build 1792) zu installieren. Für passende APKs lädt Seesea nur die Änderungen herunter. Gibt es kein passendes Update oder schlägt die Prüfung fehl, lädt Seesea die vollständige APK. Wir empfehlen WLAN.",
+  "t14": "Neu in 0.84 (Build 1802)",
+  "t15": "Mechanische Tasten haben dunkle abgeschrägte Seiten, warmweiße Schrift und einen einstellbaren Tastenhub.",
+  "t16": "Gewölbte Tasten erhalten ein elfenbeinfarbenes Relief, runde Tasten einen sanften Glanz. Die Vorschau entspricht der Tastatur.",
+  "t20": "Nutzt du 0.84 (1792), 0.82 (1782), 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 oder 0.80 (1702, 1712, 1722)? Öffne „Info → Nach Updates suchen“, um 0.84 (Build 1802) zu installieren. Für passende APKs lädt Seesea nur die Änderungen herunter. Gibt es kein passendes Update oder schlägt die Prüfung fehl, lädt Seesea die vollständige APK. Wir empfehlen WLAN.",
   "t21": "Noch auf 0.70? Hol dir die Übergangsversion 0.71",
   "t22": "Wenn du die stabile Version 0.70 verwendest,",
   "t23": "lade Version 0.71 herunter",
@@ -78,7 +78,5 @@
   "copyFail": "Markiere und kopiere die Prüfsumme oben",
   "fast": "Beschleunigt",
   "fastAPK": "Schnelldownload · 4 Verbindungen",
-  "speed": "Jeder Teil wird beim Herunterladen geprüft. Falls dein Browser die Datei nicht speichern kann, nutze einen der direkten Links unten.",
-  "t17": "Die Trennung handgeschriebener chinesischer Zeichen, die Vorschläge und der Umbruch langer Übersetzungen wurden verbessert.",
-  "t18": "Beim Erstellen eines Designs können Sie Skins importieren und vier Tastenstile einzeln anpassen. Das Design Nankanhai und seine Vorschau wurden überarbeitet."
+  "speed": "Jeder Teil wird beim Herunterladen geprüft. Falls dein Browser die Datei nicht speichern kann, nutze einen der direkten Links unten."
 }

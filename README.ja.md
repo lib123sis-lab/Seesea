@@ -6,7 +6,7 @@ Seesea は Fcitx5 for Android をベースにしたオープンソースキー�
 
 [公式サイト](https://lib123sis-lab.github.io/Seesea/index.ja.html) · [2 分でわかる Seesea](https://lib123sis-lab.github.io/Seesea/Seesea-overview.ja.mp4) · [開発者を支援する](https://lib123sis-lab.github.io/Seesea/support.ja.html)
 
-**[⚡ 高速ダウンロード](https://lib123sis-lab.github.io/Seesea/index.ja.html#download)　·　[最新の正式版 0.84（1792）](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.84-1792)　·　[0.70 からの移行](https://lib123sis-lab.github.io/Seesea/index.ja.html#migration)**
+**[⚡ 高速ダウンロード](https://lib123sis-lab.github.io/Seesea/index.ja.html#download)　·　[最新の正式版 0.84（1802）](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.84-1802)　·　[0.70 からの移行](https://lib123sis-lab.github.io/Seesea/index.ja.html#migration)**
 
 > 中国本土からは、まず公式サイトをお試しください。並列ダウンロード、ミラーの切り替え、分割ファイルごとの検証に対応しています。
 
@@ -14,28 +14,26 @@ Android APK 1135.86 MB（1,135,856,121 バイト） · Windows EXE 79.72 MB（79
 
 | ダウンロード元 | Android 6 以上 · ARM64 | Windows 10 / 11 · x64 |
 |---|---|---|
-| GitHub | [APK をダウンロード](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-arm64-v8a.apk) | [EXE をダウンロード](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
-| 中国本土向けミラー（第三者のプロキシ） | [APK ミラー](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-arm64-v8a.apk) | [EXE ミラー](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| GitHub | [APK をダウンロード](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1802/Seesea-0.84-arm64-v8a.apk) | [EXE をダウンロード](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| 中国本土向けミラー（第三者のプロキシ） | [APK ミラー](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1802/Seesea-0.84-arm64-v8a.apk) | [EXE ミラー](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
 | 公式サイト | [APK の並列ダウンロード](https://lib123sis-lab.github.io/Seesea/index.ja.html#download) | [EXE の並列ダウンロード](https://lib123sis-lab.github.io/Seesea/index.ja.html#windows) |
 
 Windows 連携アプリを使うと、パソコンと Android スマートフォンやタブレットの間で、ファイルやクリップボードの内容を送受信できます。両方の端末を同じネットワークに接続し、デバイス間共有を有効にします。付近のデバイスから送信先を選び、受信側で承認してください。
 
 どのダウンロード先でも同じ署名済み APK を入手できます。対応ブラウザーでは並列ダウンロード中に各部分を検証します。第三者のミラーを利用した場合は、ファイルの [SHA-256 チェックサム](https://lib123sis-lab.github.io/Seesea/SHA256SUMS.txt) を確認してください。
 
-[リリースノートとチェックサム](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.84-1792) · [組み込みガイド](docs/INTEGRATION.md) · [貢献ガイド](CONTRIBUTING.md) · [ディスカッション](https://github.com/lib123sis-lab/Seesea/discussions)
+[リリースノートとチェックサム](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.84-1802) · [組み込みガイド](docs/INTEGRATION.md) · [貢献ガイド](CONTRIBUTING.md) · [ディスカッション](https://github.com/lib123sis-lab/Seesea/discussions)
 
-## 0.84（1792）の変更点
+## 0.84（1802）の変更点
 
-- ピンインで候補を選んでも未確定の続きが残り、候補の更新時に誤って選びにくくなりました。
-- オフライン音声入力に SenseVoice を採用。文字起こしと整えた文章を比較でき、翻訳文の読み上げもオフラインで使えます。
-- 手書きの漢字の区切りと候補を調整し、長い翻訳文を読みやすくしました。
-- テーマ作成時にスキンを読み込めます。4 種類のキートップを個別に調整でき、南看海のテーマとプレビューも新しくなりました。
+- メカニカルキーは側面に傾斜をつけ、濃い色のキーに温かみのある白い文字を配置。押すと設定した深さまで沈みます。
+- 微凸キーはアイボリーの立体仕上げに、丸いキーには曲面の光沢を加えました。プレビューにも反映されます。
 
 ## インストールと更新
 
 Android 6.0 以上を搭載した ARM64 端末に対応しています。オフライン用モデルは APK に含まれています。インストール後、Android のキーボード設定で Seesea を有効にし、使用するキーボードに指定してください。
 
-0.82（1782）、0.81（1742、1752、1762、1772）、0.72、0.74、0.76、0.78、0.80（1702、1712、1722）からは「Seesea について → アップデートを確認」で 0.84（ビルド 1792）に更新できます。インストール済みの APK が対応ビルドと一致すれば差分のみを、一致しない場合や検証に失敗した場合は APK 全体をダウンロードします。Wi-Fi の利用をおすすめします。
+0.84 (1792), 0.82（1782）、0.81（1742、1752、1762、1772）、0.72、0.74、0.76、0.78、0.80（1702、1712、1722）からは「Seesea について → アップデートを確認」で 0.84（ビルド 1802）に更新できます。インストール済みの APK が対応ビルドと一致すれば差分のみを、一致しない場合や検証に失敗した場合は APK 全体をダウンロードします。Wi-Fi の利用をおすすめします。
 
 **0.70 正式版から移行する場合**　現在のパッケージ名は `seesea.ime` です。データの復元を確認するまで、旧アプリを残しておいてください。
 
@@ -58,7 +56,7 @@ Android 6.0 以上を搭載した ARM64 端末に対応しています。オフ�
 
 ## ソースコードの入手
 
-0.84（1792）のリリースには、[閲覧用のコード](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-code.zip)と、モデルや辞書を含む [ソースコード一式](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-source.zip) があります。最新のサンプルと開発参加者向けの資料は main ブランチをご覧ください。
+0.84（1802）のリリースには、[閲覧用のコード](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1802/Seesea-0.84-code.zip)と、モデルや辞書を含む [ソースコード一式](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1802/Seesea-0.84-source.zip) があります。最新のサンプルと開発参加者向けの資料は main ブランチをご覧ください。
 
 入力候補のサンプルを実行するには、JDK 17 と Git LFS を用意してください。
 
@@ -71,7 +69,7 @@ chmod +x gradlew
 ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample
 ```
 
-大容量ファイルが Git LFS ポインターのままの場合は、[0.84 のソーススナップショット](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-source.zip) をダウンロードしてください。直接展開するか、プロジェクトのルートで `python tools/release/restore_snapshot_assets.py Seesea-0.84-source.zip` を実行します。
+大容量ファイルが Git LFS ポインターのままの場合は、[0.84 のソーススナップショット](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1802/Seesea-0.84-source.zip) をダウンロードしてください。直接展開するか、プロジェクトのルートで `python tools/release/restore_snapshot_assets.py Seesea-0.84-source.zip` を実行します。
 
 Android プロジェクトでは SDK 35、Build Tools 35.0.1、Python 3.11 以上を使用します。Windows では `./gradlew` を `.\gradlew.bat` に置き換えてください。PowerShell 7.2 以上では `pwsh -File tools/release/build-local.ps1` でもビルドできます。このスクリプトは Gradle のビルドキャッシュに書き込まず、ビルド成功後に結果を検証して重複するリソースを削除します。中間ファイルを残すには `-KeepCopies` を指定してください。
 

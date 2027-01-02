@@ -229,7 +229,7 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
     }
 
     fun readableInk(ink: Int, key: Int, deck: Int, accent: Boolean = false, dimDeck: Boolean = false): Int {
-        if ((!dimDeck || brightness == 100) && tone == 0 && (!accent || (primaryColor == null && opacity == 100))) return ink
+        if (profile == KeycapProfile.DEFAULT && (!dimDeck || brightness == 100) && tone == 0 && (!accent || (primaryColor == null && opacity == 100))) return ink
         val background = visibleSurface(key, deck, dimDeck)
         if (ColorUtils.calculateContrast(ink, background) >= 4.5) return ink
         return if (ColorUtils.calculateLuminance(background) > .179)
