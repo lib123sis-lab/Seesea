@@ -1,5 +1,6 @@
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.pinyin.SyllableCharIndex
 import java.io.File
 import org.fcitx.fcitx5.android.data.lm.WordBigram
 import org.junit.Assert.*

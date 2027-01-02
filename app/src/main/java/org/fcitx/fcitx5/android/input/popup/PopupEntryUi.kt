@@ -10,7 +10,6 @@ import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import org.fcitx.fcitx5.android.ui.main.settings.theme.ThemeContrast
 import android.view.ViewOutlineProvider
-import android.widget.TextView
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import splitties.dimensions.dp

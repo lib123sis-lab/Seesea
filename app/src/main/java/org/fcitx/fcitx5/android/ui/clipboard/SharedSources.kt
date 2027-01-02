@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.ui.clipboard
 
 import android.content.Context
 import android.content.Intent
+import androidx.core.text.HtmlCompat
 import org.fcitx.fcitx5.android.R
 import android.provider.OpenableColumns
 import org.fcitx.fcitx5.android.data.localsend.LocalSendOutbox
@@ -39,7 +40,7 @@ internal object SharedSources {
                 } else {
                     item.text?.let { addText(it) }
                     item.htmlText?.let { html ->
-                        if (item.text == null) addText(android.text.Html.fromHtml(html, 0))
+                        if (item.text == null) addText(HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_LEGACY))
                     }
                 }
             }

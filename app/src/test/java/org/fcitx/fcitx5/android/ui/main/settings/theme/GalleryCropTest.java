@@ -7,7 +7,7 @@ import org.junit.Test;
 
 public class GalleryCropTest {
     @Test public void coversBothAxesAfterResize() {
-        for (String name : new String[]{"Everest", "Qiantang", "Putuo", "Academy", "Guilin", "Erhai", "Hangzhou", "Seine", "Thames", "Hutiaoxia", "Jinhua", "Haizi", "Hesse", "Paris"}) {
+        for (String name : new String[]{"Everest", "Putuo", "Academy", "Hangzhou", "Seine", "Thames", "Hesse", "Berlin"}) {
             for (int w : new int[]{88, 144, 320, 1024}) {
                 for (int h : new int[]{80, 144, 240, 480}) {
                     GalleryCrop c = GalleryCrop.forPhoto(name, 960, 720, w, h);
@@ -26,12 +26,10 @@ public class GalleryCropTest {
         }
     }
 
-    @Test public void shallowDeckRetainsWaterBelowTheSunAndInTheGorge() {
+    @Test public void shallowDeckRetainsWaterBelowTheSun() {
         for (int h : new int[]{160, 240, 360, 480}) {
             GalleryCrop sunset = GalleryCrop.forPhoto("Putuo", 1440, 1080, 1440, h);
             assertTrue(sunset.top + 1080 * .63f * sunset.scale <= 2 * h / 3f + .01f);
-            GalleryCrop gorge = GalleryCrop.forPhoto("Hutiaoxia", 1440, 810, 1440, h);
-            assertTrue(gorge.top + 810 * .82f * gorge.scale <= 2 * h / 3f + .01f);
         }
         GalleryCrop portrait = GalleryCrop.forPhoto("Putuo", 1440, 1080, 1080, 900);
         assertEquals(0f, portrait.top, .01f);

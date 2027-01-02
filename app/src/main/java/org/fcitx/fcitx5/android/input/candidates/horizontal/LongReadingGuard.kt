@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
-import java.lang.ref.WeakReference
+import org.fcitx.fcitx5.android.utils.EditorIdentity
 
 /** Reusing the spelling alone is unsafe after cursor moves and editor changes. */
 internal class DecodeTicket(
     private val code: String,
     private val lexicon: Int,
-    private val session: Long,
-    private val edit: Long,
+    session: Long,
+    edit: Long,
     connection: Any?
 ) {
-    private val editor = WeakReference(connection)
-    fun matches(other: DecodeTicket): Boolean {
-        val current = editor.get() ?: return false
-        return current === other.editor.get() && session == other.session && edit == other.edit &&
-            code == other.code && lexicon == other.lexicon
-    }
+    private val owner = EditorIdentity(session, edit, connection)
+    fun matches(other: DecodeTicket) =
+        code == other.code && lexicon == other.lexicon && owner.matches(other.owner)
+
+    fun current(session: Long, edit: Long, connection: Any?) = owner.matches(session, edit, connection)
 }
 
 /** Compare only long readings that agree up to the final syllable. Never fabricate a selection. */

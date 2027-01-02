@@ -48,7 +48,7 @@ class HyPromptTest {
         for (bad in listOf("", " ", "a".repeat(HyPrompt.LIMIT + 1))) {
             assertTrue(runCatching { HyPrompt.build(0, 1, bad, emptyList()) }.isFailure)
         }
-        assertTrue(runCatching { HyPrompt.build(38, 38, "a", emptyList()) }.isFailure)
+        assertTrue(runCatching { HyPrompt.build(HyPrompt.languages.size, HyPrompt.languages.size, "a", emptyList()) }.isFailure)
     }
     @Test fun rejectSwappedAmountsAlteredLinksAndLostNegations() {
         for ((original, proposal) in listOf(

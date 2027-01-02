@@ -33,7 +33,6 @@ import org.fcitx.fcitx5.android.data.theme.PenguinTheme
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeFilesManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
-import org.fcitx.fcitx5.android.data.theme.hasGradient
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.ui.common.withLoadingDialog
 import org.fcitx.fcitx5.android.ui.main.settings.GlassDynamicListFragment
@@ -188,28 +187,22 @@ class ThemeListFragment : GlassDynamicListFragment() {
                 if (uri == null) return@registerForActivityResult
                 val ctx = requireContext()
                 val cr = ctx.contentResolver
-                lifecycleScope.withLoadingDialog(ctx) {
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        val name = cr.queryFileName(uri) ?: return@withContext
-                        val ext = name.substringAfterLast('.')
-                        if (ext != "zip") {
-                            ctx.importErrorDialog(R.string.exception_theme_filename, ext)
-                            return@withContext
+                viewLifecycleOwner.lifecycleScope.withLoadingDialog(ctx) {
+                    val report = try {
+                        withContext(Dispatchers.IO) {
+                            val name = runCatching { cr.queryFileName(uri) }.getOrNull()
+                            val stream = cr.openInputStream(uri) ?: throw java.io.FileNotFoundException(name)
+                            ThemeFilesManager.importWithReport(stream, name.orEmpty()).getOrThrow()
                         }
-                        try {
-                            val inputStream = cr.openInputStream(uri)!!
-                            val (_, _, migrated) = ThemeFilesManager.importTheme(inputStream).getOrThrow()
-                            ThemeManager.refreshThemes()
-                            withContext(Dispatchers.Main) {
-                                updateSelectedThemes()
-                                if (migrated) {
-                                    ctx.toast(R.string.theme_migrated)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            ctx.importErrorDialog(e)
-                        }
-                    }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ctx.importErrorDialog(e)
+                        null
+                    } ?: return@withLoadingDialog
+                    ctx.toast(report, android.widget.Toast.LENGTH_LONG)
+                    ThemeManager.refreshThemes()
+                    updateSelectedThemes()
                 }
             }
         exportLauncher =
@@ -276,7 +269,6 @@ class ThemeListFragment : GlassDynamicListFragment() {
         val all = ThemeManager.getAllThemes()
         val custom = all.filterIsInstance<Theme.Custom>().distinctBy { it.name }
         val monet = all.filterIsInstance<Theme.Monet>().sortedBy { if (it.isDark) 1 else 0 }
-        val gradients = ThemeManager.GradientThemes
         val scenery = ThemeManager.SceneryThemes
         val landmarks = ThemeManager.LandmarkThemes
         val universe = ThemeManager.UniverseThemes
@@ -294,8 +286,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
         )
         val presets = all
             .filterIsInstance<Theme.Builtin>()
-            // gradient presets have their own two groups below, never the "presets" group
-            .filter { it.name !in characterNames && it !in gradients && it !in scenery && it !in landmarks && it !in universe }
+            .filter { it.name !in characterNames && it !in scenery && it !in landmarks && it !in universe }
             .sortedWith(
                 compareBy(
                     { presetOrder.indexOf(it.name).let { index -> if (index < 0) presetOrder.size else index } },
@@ -344,12 +335,6 @@ class ThemeListFragment : GlassDynamicListFragment() {
                     cards(ThemeManager.SolarThemes)
                     header(R.string.theme_group_zodiac)
                     cards(ThemeManager.ZodiacThemes)
-                }
-                GallerySection.Gradient -> {
-                    header(R.string.theme_gallery_light)
-                    cards(gradients.filterNot { it.isDark })
-                    header(R.string.theme_gallery_dark)
-                    cards(gradients.filter { it.isDark })
                 }
                 null -> Unit
             }
@@ -407,17 +392,26 @@ class ThemeListFragment : GlassDynamicListFragment() {
         updateSelectedThemes()
     }
 
+    private fun importThemeFile() = importLauncher.launch("*/*")
+
     private fun addTheme() {
         val ctx = requireContext()
         val actions = arrayOf(
             getString(if (android.os.Build.VERSION.SDK_INT >= 28) R.string.theme_media_new else R.string.photo_new),
-            getString(R.string.import_from_file),
-            getString(R.string.duplicate_builtin_theme)
+            getString(R.string.theme_gallery_import),
+            getString(R.string.duplicate_builtin_theme),
+            getString(R.string.theme_import_help)
         )
         ctx.showSettingsActions(getString(R.string.new_theme), actions.toList()) { i ->
             when (i) {
                 0 -> imageLauncher.launch(null)
-                1 -> importLauncher.launch("application/zip")
+                1 -> importThemeFile()
+                3 -> materialDialogBuilder(ctx)
+                    .setTitle(R.string.theme_import_help)
+                    .setMessage(R.string.theme_import_formats)
+                    .setPositiveButton(R.string.theme_gallery_import) { _, _ -> importThemeFile() }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
                 2 -> {
                     val view = ResponsiveThemeListView(ctx).apply {
                         // force the dialog's custom panel to grow
@@ -429,11 +423,10 @@ class ThemeListFragment : GlassDynamicListFragment() {
                         .setView(view)
                         .create()
                     // A duplicated theme becomes a solid Theme.Custom and would lose the
-                    // background (gradient or photo), so keep those built-ins out of this picker.
+                    // photo background, so keep those built-ins out of this picker.
                     view.adapter = object :
                         SimpleThemeListAdapter<Theme.Builtin>(
                             ThemeManager.BuiltinThemes.filter {
-                                it !in ThemeManager.GradientThemes &&
                                     it !in ThemeManager.SceneryThemes &&
                                     it !in ThemeManager.LandmarkThemes &&
                                     it !in ThemeManager.UniverseThemes
@@ -486,7 +479,6 @@ class ThemeListFragment : GlassDynamicListFragment() {
      * out returns null and [imageLauncher]'s handler saves nothing, so cancel never writes a theme.
      */
     private fun customizeTheme(theme: Theme) {
-        val ctx = requireContext()
         val copy = when (theme) {
             is Theme.Builtin -> theme.deriveCustomNoBackground(UUID.randomUUID().toString())
             is Theme.Monet -> theme.toCustom()
@@ -501,18 +493,7 @@ class ThemeListFragment : GlassDynamicListFragment() {
                 return
             }
         }
-        if (!theme.hasGradient) {
-            imageLauncher.launch(copy)
-            return
-        }
-        // Gradients are rendered by the builtin theme; a Theme.Custom stores
-        // colors only, so say that out loud instead of silently dropping the artwork.
-        materialDialogBuilder(ctx)
-            .setTitle(R.string.theme_customize)
-            .setMessage(R.string.theme_customize_backdrop_warning)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ -> imageLauncher.launch(copy) }
-            .show()
+        imageLauncher.launch(copy)
     }
 
     override fun onDestroyView() {

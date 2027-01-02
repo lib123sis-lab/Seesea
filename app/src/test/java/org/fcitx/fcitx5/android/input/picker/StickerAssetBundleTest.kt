@@ -1,5 +1,6 @@
 package org.fcitx.fcitx5.android.input.picker
 
+import org.fcitx.fcitx5.android.data.picker.PickerData
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File

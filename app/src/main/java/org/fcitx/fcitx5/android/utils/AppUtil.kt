@@ -33,9 +33,6 @@ object AppUtil {
     fun launchMainToKeyboard(context: Context) =
         launchMainToDest(context, SettingsRoute.KeyboardOptions)
 
-    fun launchMainToInputMethodList(context: Context) =
-        launchMainToDest(context, SettingsRoute.InputMethodList)
-
     fun launchMainToClipboardSync(context: Context) =
         launchMainToDest(context, SettingsRoute.ClipboardSync)
 

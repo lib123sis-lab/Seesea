@@ -12,26 +12,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
-import org.fcitx.fcitx5.android.core.KeyState
 import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.data.macro.KeyMacroStore
-import org.fcitx.fcitx5.android.data.macro.KeyMacros
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
-import org.fcitx.fcitx5.android.utils.ErrorBudget
 import org.fcitx.fcitx5.android.utils.StaleEditGuard
 import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.data.keycustom.KeyCommands
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateComponent
+import org.fcitx.fcitx5.android.input.candidates.horizontal.PinyinSpace
 import org.fcitx.fcitx5.android.input.dependency.context
 import org.fcitx.fcitx5.android.input.dependency.fcitx
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
-import org.fcitx.fcitx5.android.input.dialog.AddMoreInputMethodsPrompt
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Reset
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Selection
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener.BackspaceSwipeState.Stopped
@@ -63,7 +59,6 @@ import org.mechdancer.dependency.UniqueComponent
 import org.mechdancer.dependency.manager.ManagedHandler
 import org.mechdancer.dependency.manager.managedHandler
 import org.mechdancer.dependency.manager.must
-import timber.log.Timber
 
 class CommonKeyActionListener :
     UniqueComponent<CommonKeyActionListener>(), Dependent, ManagedHandler by managedHandler() {
@@ -207,7 +202,7 @@ class CommonKeyActionListener :
     }
 
     internal fun dispatchBinding(binding: org.fcitx.fcitx5.android.data.keycustom.KeyBinding): Boolean {
-        val action = org.fcitx.fcitx5.android.data.keycustom.KeyBindings.action(binding)
+        val action = org.fcitx.fcitx5.android.input.keycustom.KeyBindings.action(binding)
         if (action != null) listener.onKeyAction(action, KeyActionListener.Source.Keyboard)
         return action != null || binding is org.fcitx.fcitx5.android.data.keycustom.KeyBinding.Off
     }
@@ -241,9 +236,10 @@ class CommonKeyActionListener :
                     backspaceSwipeState == Stopped
             )
             // Inspect the visible full-reading ticket before a space clears the spelling preview.
-            if (action is SymAction && action.sym.sym == FcitxKeyMapping.FcitxKey_space &&
-                modes.currentMode == InputModeController.Mode.PINYIN && horizontalCandidate.selectPendingWord(beforeDispatch))
-                return@KeyActionListener
+            val pinyinSpace = if (action is SymAction && action.sym.sym == FcitxKeyMapping.FcitxKey_space &&
+                modes.currentMode == InputModeController.Mode.PINYIN)
+                horizontalCandidate.handlePinyinSpace(beforeDispatch) else PinyinSpace.STRIP
+            if (pinyinSpace == PinyinSpace.PENDING_WORD) return@KeyActionListener
             val erasedUnsent = action === backspaceTap && source == KeyActionListener.Source.Keyboard &&
                 modes.currentMode == InputModeController.Mode.PINYIN && service.eraseUnsentLetter()
             // A stationary release is bookkeeping. Clearing here seeds every following
@@ -252,7 +248,8 @@ class CommonKeyActionListener :
                 action is KeyAction.LayoutSwitchAction || action is MoveSelectionAction) {
                 horizontalCandidate.onTypingKey((action as? FcitxKeyAction)?.act,
                     backspace = action is SymAction && action.sym.sym == FcitxKeyMapping.FcitxKey_BackSpace &&
-                        action.states == KeyStates.Virtual && modes.currentMode == InputModeController.Mode.PINYIN)
+                        action.states == KeyStates.Virtual && modes.currentMode == InputModeController.Mode.PINYIN,
+                    erasedUnsent = erasedUnsent)
             }
             if (service.currentInputConnection != null &&
                 (action is FcitxKeyAction || action is SymAction || action is CommitAction)) {
@@ -280,7 +277,9 @@ class CommonKeyActionListener :
                     if (erasedUnsent) return@KeyActionListener
                     val owner = service.inputSessionId
                     val connection = service.currentInputConnection
-                    val spacePressed = action.sym.sym == FcitxKeyMapping.FcitxKey_space
+                    // A stale strip must not pick a prefix chip, reuse its native
+                    // index or turn the incoming pinyin into a literal Latin commit.
+                    val spacePressed = action.sym.sym == FcitxKeyMapping.FcitxKey_space && pinyinSpace != PinyinSpace.ENGINE
                     // #34: the candidate strip has no separate highlight state yet (the
                     // candidate-bar work owns it), so the visually first chip is treated as the
                     // highlighted candidate. Keyboard-local chips render first and must be

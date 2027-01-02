@@ -36,26 +36,7 @@ internal object AutoExportDownloads {
     }
 
     fun write(context: Context, source: File, publishedUri: (android.net.Uri) -> Unit = {}): Boolean {
-        if (Build.VERSION.SDK_INT < 29) {
-            val folder = legacy()
-            check(folder.isDirectory || folder.mkdirs())
-            val staged = File.createTempFile(".seesea-", ".tmp", folder)
-            try {
-                source.copyTo(staged, overwrite = true)
-                val file = File(folder, BackupSlot.FILE_NAME)
-                check(!file.exists() && staged.renameTo(file))
-                android.media.MediaScannerConnection.scanFile(context, arrayOf(file.path), null, null)
-                try {
-                    publishedUri(android.net.Uri.fromFile(file))
-                } catch (e: Exception) {
-                    file.delete()
-                    throw e
-                }
-                return true
-            } finally {
-                staged.delete()
-            }
-        }
+        if (Build.VERSION.SDK_INT < 29) return writeLegacy(context, source, publishedUri)
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaColumns.DISPLAY_NAME, BackupSlot.FILE_NAME)
@@ -76,6 +57,27 @@ internal object AutoExportDownloads {
             return published
         } finally {
             if (!published) runCatching { check(resolver.delete(uri, null, null) == 1) }
+        }
+    }
+
+    private fun writeLegacy(context: Context, source: File, publishedUri: (android.net.Uri) -> Unit): Boolean {
+        val folder = legacy()
+        check(folder.isDirectory || folder.mkdirs())
+        val staged = File.createTempFile(".seesea-", ".tmp", folder)
+        try {
+            source.copyTo(staged, overwrite = true)
+            val file = File(folder, BackupSlot.FILE_NAME)
+            check(!file.exists() && staged.renameTo(file))
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(file.path), null, null)
+            try {
+                publishedUri(android.net.Uri.fromFile(file))
+            } catch (e: Exception) {
+                file.delete()
+                throw e
+            }
+            return true
+        } finally {
+            staged.delete()
         }
     }
 

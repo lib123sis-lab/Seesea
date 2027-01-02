@@ -76,7 +76,6 @@
     <string name="i18n_input_inkpad_desc">Handwriting area; recognizes when you pause</string>
     <string name="i18n_input_voice_mic_granted">Microphone allowed. Return to the input view and tap the microphone in the keyboard to start.</string>
     <string name="i18n_input_voice_mic_denied">Microphone not allowed. Enable it in system app permissions and try again.</string>
-    <string name="i18n_input_clip_send_code">Send verification code now</string>
     <string name="i18n_input_clip_image_unavailable">Image unavailable</string>
     <string name="i18n_input_clip_image_pinned_desc">Pinned image; tap to paste, long-press for more actions</string>
     <string name="i18n_input_clip_image_desc">Image; tap to paste, long-press for more actions</string>
@@ -97,8 +96,4 @@
     <string name="i18n_input_emoji_recommend_title">Emoji suggestions</string>
     <string name="i18n_input_hw_x_desc">Undo last stroke, long press to clear</string>
 
-    <string name="sticker_saved_both">Image declined. Saved to the system clipboard and Seesea.</string>
-    <string name="sticker_saved_history">Image declined. Saved to Seesea only.</string>
-    <string name="sticker_saved_system">Image declined. Copied to the system clipboard only.</string>
-    <string name="sticker_copy_failed">Image declined. Could not copy the sticker.</string>
 </resources>

@@ -1,6 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="theme_gradient_motion">流光动效</string>
     <string name="theme_character_name">南看海</string>
     <string name="theme_character_interaction">南看海，点按或双击互动</string>
+    <string name="cap_profile">键帽</string>
+    <string name="cap_profile_default">默认</string>
+    <string name="cap_profile_mechanical">机械</string>
+    <string name="cap_profile_soft">微凸</string>
+    <string name="cap_profile_round">圆润</string>
+    <string name="cap_travel">键程</string>
+    <string name="cap_long">长键程</string>
+    <string name="cap_short">短键程</string>
+    <string name="cap_legend">刻字</string>
+    <string name="cap_top_left">左上</string>
+    <string name="cap_center">居中</string>
+    <string name="cap_rise">凸起</string>
+    <string name="cap_low">低</string>
+    <string name="cap_high">高</string>
+    <string name="cap_light">光源</string>
+    <string name="cap_top_right">右上</string>
+    <string name="cap_shape">轮廓</string>
+    <string name="cap_circle">正圆</string>
+    <string name="cap_pill">胶囊</string>
+    <string name="cap_rebound">回弹</string>
+    <string name="cap_bounce">弹跳</string>
+    <string name="cap_gentle">轻柔</string>
+    <string name="nan_ice_bay">冰湾</string>
+    <string name="nan_polar_night">极夜</string>
 </resources>

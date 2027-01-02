@@ -2,7 +2,7 @@
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 /** Panel and native list events can arrive in either order, many times per frame.
- * Keep only the last contact spelling. Word queries read the latest engine total. */
+ * Keep only the last panel spelling. Word queries read the latest engine total. */
 internal class StripQueryFrame {
     private var dirty = false
     private var superseded = false
@@ -15,10 +15,10 @@ internal class StripQueryFrame {
         dirty = true
         return true
     }
-    private var contacts: String? = null
+    private var panelCode: String? = null
 
     fun panel(raw: String) {
-        contacts = raw
+        panelCode = raw
         dirty = true
     }
 
@@ -26,13 +26,13 @@ internal class StripQueryFrame {
 
     fun reset() {
         superseded = false
-        contacts = null
+        panelCode = null
         dirty = false
     }
 
     fun flush(code: String, names: (String) -> Unit, words: (String) -> Unit) {
         if (!dirty) return
-        val latest = contacts
+        val latest = panelCode
         reset()
         if (latest != null) names(latest)
         words(code)

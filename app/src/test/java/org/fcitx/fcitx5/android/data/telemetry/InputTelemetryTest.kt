@@ -125,12 +125,12 @@ class InputTelemetryTest {
         val telemetry = telemetry(batchSize = 100)
         repeat(3) { telemetry.record(event(layer = TelemetryLayer.LEARNED)) }
         repeat(5) { telemetry.record(event(layer = TelemetryLayer.ENGINE)) }
-        telemetry.record(event(layer = TelemetryLayer.CONTACT))
+        telemetry.record(event(layer = TelemetryLayer.CLIPBOARD))
 
         val byLayer = telemetry.summary().byLayer
         assertEquals(5, byLayer[TelemetryLayer.ENGINE])
         assertEquals(3, byLayer[TelemetryLayer.LEARNED])
-        assertEquals(1, byLayer[TelemetryLayer.CONTACT])
+        assertEquals(1, byLayer[TelemetryLayer.CLIPBOARD])
         assertEquals(TelemetryLayer.ENGINE, byLayer.keys.first())
     }
 
@@ -284,7 +284,7 @@ class InputTelemetryTest {
                 "timestamp\tpreedit_length",
                 "not-a-timestamp\t4\t6\t0\tENGINE\t2\t0",
                 "1700000000000\t4\t6\t0\tNOT_A_LAYER\t2\t0",
-                "1700000000000\t4\t6\t-1\tCONTACT\t2\t1",
+                "1700000000000\t4\t6\t-1\tCLIPBOARD\t2\t1",
             )
         )
         val telemetry = telemetry(store)

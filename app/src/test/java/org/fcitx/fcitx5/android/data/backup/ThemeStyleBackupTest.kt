@@ -15,7 +15,8 @@ import org.junit.Test
 class ThemeStyleBackupTest {
     private val settings = mapOf(
         "glass:Moon" to 0, "glass:Saturn" to 1, "opacity:Moon" to 0, "opacity:Saturn" to 3,
-        "primaryColorIndex:Moon" to 0,
+        "capOptions:Moon" to 1, "capOptions:Saturn" to 63,
+        "profile:Moon" to 1, "profile:Saturn" to 3, "primaryColorIndex:Moon" to 0,
         "tintColor0:Moon" to -1, "tintShade0:Moon" to 0, "tintRich0:Moon" to 0,
         "tintColor1:Moon" to -16777216, "tintShade1:Moon" to -100, "tintRich1:Moon" to 100,
     )
@@ -72,20 +73,18 @@ class ThemeStyleBackupTest {
         assertEquals(current, PortableAppearance.decode(Json.encodeToString(old).encodeToByteArray(), emptySet()))
     }
 
-    @Test fun gradientsAreIndependentAndOldBackupsNeedNoMotionKey() {
-        val styles = settings + mapOf("gradientMotion:SaffronLight" to 0, "gradientMotion:SaffronDark" to 1)
+    @Test fun discardRetiredMotionWhileKeepingOtherSettings() {
+        val styles = settings + mapOf("gradientMotion:SaffronLight" to 0, "gradientMotion:SaffronDark" to 1,
+            "brightness:LagoonLight" to 50, "waterMotion:Sanxia" to 1, "opacity:Pantheon" to 39)
         val current = state.copy(styles = styles)
-        assertEquals(styles, PortableAppearance.exportStyles(styles))
-        assertEquals(current, PortableAppearance.decode(Json.encodeToString(current).encodeToByteArray(), emptySet()))
-        assertEquals(state, PortableAppearance.decode(Json.encodeToString(state).encodeToByteArray(), emptySet()))
-        for (invalid in listOf("gradientMotion:Moon" to 0, "gradientMotion:RoseDark" to 2)) {
-            assertThrows(IllegalArgumentException::class.java) { state.copy(styles = settings + invalid).checked() }
-        }
+        assertEquals(settings, PortableAppearance.exportStyles(styles))
+        assertEquals(state, PortableAppearance.decode(Json.encodeToString(current).encodeToByteArray(), emptySet()))
     }
 
     @Test fun invalidAndIncompletePalettesAreRejectedOnImport() {
         for (entry in listOf("glass:Moon" to 2, "glassBlur:Saturn" to 101, "tintColor0:Moon" to 0,
-            "primaryColorIndex:Moon" to -1, "primaryColorIndex:Moon" to 4,
+            "capOptions:Moon" to 0, "capOptions:Saturn" to 64,
+            "profile:Moon" to 4, "profile:Saturn" to -1, "primaryColorIndex:Moon" to -1, "primaryColorIndex:Moon" to 4,
             "primaryColorIndex:Moon" to 2, "primaryColorIndex:Saturn" to 0,
             "tintColor0:Moon" to -16777217, "tintShade1:Moon" to -101, "tintRich1:Moon" to 101,
             "tintColor4:Moon" to -1, "tintShade0:Saturn" to 0)) {

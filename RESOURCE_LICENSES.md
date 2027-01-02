@@ -1,3 +1,8 @@
+## 离线翻译朗读与语音整理
+
+- 朗读使用 OpenMOSS 团队的 MOSS-TTS-Nano-100M、REALBITS 转换的 INT8 ONNX 权重及官方音频解码器。分词表及四组预设发音参考随包分发。[版本、来源与 Apache 2.0 许可](app/src/main/assets/licenses/MOSS.txt)及[随包文件校验清单](app/src/main/assets/tts/moss/sha256.txt)。
+- 语音整理中的口语流畅性分类器使用 CS2W 的训练划分。衍生权重按 CC BY-SA 4.0 提供，原数据不随包分发。[作者、来源与许可](app/src/main/assets/licenses/CS2W.txt)。
+
 ## 按键音色
 
 - 系统键音由 Android 提供。阿德利企鹅使用 Stella Zhang 的录音 [XC1091471](https://xeno-canto.org/1091471)，取自 [BirdSound 的转码版本](https://birdsound.org/species/pygoscelis-adeliae.html)。用于按键反馈的 200 毫秒片段经剪辑、滤波、淡入淡出和电平调整，采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。
@@ -143,5 +148,5 @@ SLX1、readings.tsv 和内部 SQLite 主库均为已有资料的派生格式。�
 
 ## Seesea 0.76 离线语音与翻译
 
-- 语音识别使用 [Qwen3-ASR-0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) 的 INT8 模型，Apache-2.0。模型来源、归档摘要与 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 运行库声明见 [语音资源说明](app/src/main/assets/voice/NOTICE.txt)。语音活动检测使用 [Silero VAD](app/src/main/assets/licenses/MIT-silero-vad.txt)，MIT。
+- 语音识别使用 FunAudioLLM / FunASR（Alibaba Group）的 [SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall) INT8 模型，适用 [FunASR Model License v1.1 和 SenseVoiceSmall 说明](app/src/main/assets/voice/SenseVoiceSmall-LICENSE.md)。模型来源、转换版本与 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 运行库声明见 [语音资源说明](app/src/main/assets/voice/NOTICE.txt)。语音活动检测使用 [Silero VAD](app/src/main/assets/licenses/MIT-silero-vad.txt)，MIT。
 - [腾讯 Hy-MT2-1.8B](app/src/main/assets/translation/Hy-MT2-LICENSE.txt) 使用 Apache-2.0，Seesea 的量化修改见 [说明](app/src/main/assets/translation/SEESEA-NOTICE.txt)。

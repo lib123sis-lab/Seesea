@@ -3,11 +3,10 @@
 <resources>
     <string name="i18n_license_title">Open source licenses</string>
     <string name="i18n_license_about_title">Models, data and media</string>
-    <string name="i18n_license_qwen_asr_title">Qwen3-ASR-0.6B</string>
-    <string name="i18n_license_qwen_asr_summary">Apache-2.0 · Bundled offline speech recognition model</string>
-    <string name="i18n_license_qwen_asr_note">INT8 model from Qwen, running locally with sherpa-onnx.</string>
+    <string name="i18n_license_sensevoice_asr_title">SenseVoiceSmall</string>
+    <string name="i18n_license_sensevoice_asr_summary">FunASR Model License v1.1 · Bundled offline speech recognition model</string>
+    <string name="i18n_license_sensevoice_asr_note">SenseVoiceSmall by FunAudioLLM / FunASR, Alibaba Group. Local INT8 speech recognition with sherpa-onnx.</string>
     <string name="i18n_license_silero_title">Silero VAD</string>
-    <string name="key_sound_license" translatable="false">MIT · CC BY-SA 4.0</string>
     <string name="i18n_license_silero_summary">MIT · Voice activity detection</string>
     <string name="i18n_license_silero_note">Detects speech boundaries locally.</string>
     <string name="i18n_license_hy_mt_title">Hy-MT2-1.8B</string>
@@ -15,7 +14,7 @@
     <string name="i18n_license_hy_mt_note">Tencent model with shared token embeddings requantized by Seesea from Q6_K to Q4_K.</string>
     <string name="i18n_license_sherpa_title">sherpa-onnx 2.0.4</string>
     <string name="i18n_license_sherpa_summary">Apache-2.0 · Speech recognition runtime</string>
-    <string name="i18n_license_sherpa_note">Runs Qwen3-ASR-0.6B on this device.</string>
+    <string name="i18n_license_sherpa_note">Runs SenseVoiceSmall on this device.</string>
     <string name="i18n_license_paddle_title">PaddleOCR PP-OCRv5 mobile det / rec</string>
     <string name="i18n_license_paddle_summary">Apache-2.0 · Text detection for photos and text recognition for photos and handwriting</string>
     <string name="i18n_license_paddle_note">Source: https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx (revision ed152b8b495f84de93cda5709d768548a9127622).\nhttps://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx (e6f4fa85f00e168c862bc462aebca69eef9b3d3d)</string>
@@ -48,9 +47,6 @@
     <string name="i18n_license_rime_note">The input lexicon merges the base and ext tables from iDvel/rime-ice; word frequencies are calibrated with jieba (MIT). The corresponding source is available at the URL above; the GPL-3.0 text follows.</string>
 
 
-    <string name="i18n_license_dictation_title">Qwen3-0.6B Dictation Polish</string>
-    <string name="i18n_license_dictation_summary">Offline dictation editing</string>
-    <string name="i18n_license_dictation_note">liangyue36 · v8b, calibrated Q4_K_M</string>
     <string name="i18n_license_youmo_title">youmo-ime</string>
     <string name="i18n_license_youmo_summary">Handwriting ensemble</string>
     <string name="i18n_license_youmo_note">Sraw · Image and stroke models, 2026-12-14</string>
@@ -59,4 +55,13 @@
     <string name="i18n_license_inkplanes_note">Skeleton thinning</string>
     <string name="i18n_license_wiki_title">Wikimedia Pinyin dictionaries</string>
     <string name="i18n_license_wiki_summary">CC BY-SA 4.0 · Chinese Wikipedia, Wikisource and Wiktionary</string>
+    <string name="i18n_license_cs2w_title">CS2W · Speech editing</string>
+    <string name="i18n_license_cs2w_summary">Guo et al. · CC BY-SA 4.0</string>
+    <string name="i18n_license_cs2w_note">Seesea trained a local model on the training split to recognize pauses and repeated phrases.</string>
+    <string name="i18n_license_moss_title">MOSS-TTS-Nano-100M</string>
+    <string name="i18n_license_moss_summary">Offline translation readout in 20 languages</string>
+    <string name="i18n_license_moss_note">Includes the INT8 speech model, tokenizer, audio decoder and selected built-in voice prompts. Device speech is used as a fallback.</string>
+    <string name="i18n_license_rare_title">Plangothic · LXGW WenKai</string>
+    <string name="i18n_license_rare_summary">Handwriting shape descriptors · SIL OFL 1.1</string>
+    <string name="i18n_license_rare_note">Regional features derived from Plangothic and LXGW WenKai help distinguish similar characters.</string>
 </resources>

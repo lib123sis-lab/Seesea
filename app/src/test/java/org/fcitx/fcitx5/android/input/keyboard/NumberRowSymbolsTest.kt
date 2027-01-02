@@ -4,7 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.keyboard
 
-import org.fcitx.fcitx5.android.input.picker.PickerData
+import org.fcitx.fcitx5.android.data.picker.PickerData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

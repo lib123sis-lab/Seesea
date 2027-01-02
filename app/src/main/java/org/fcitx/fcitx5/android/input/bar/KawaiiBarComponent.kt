@@ -4,11 +4,11 @@
  */
 package org.fcitx.fcitx5.android.input.bar
 
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import org.fcitx.fcitx5.android.data.theme.*
 import android.os.Build
 import android.view.Gravity
@@ -17,20 +17,11 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.widget.FrameLayout
-import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.CapabilityFlag
 import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.core.FcitxEvent.CandidateListEvent
-import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
-import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -57,7 +48,6 @@ import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateC
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.clipboard.ClipboardWindow
 import org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow
-import org.fcitx.fcitx5.android.input.inline.InlineSuggestionPolicy
 import org.fcitx.fcitx5.android.input.dependency.UniqueViewComponent
 import org.fcitx.fcitx5.android.input.dependency.context
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
@@ -105,9 +95,7 @@ class KawaiiBarComponent internal constructor(
     private val barPreedit: PreeditUi by lazy {
         PreeditUi(context, theme, setupTextView = {
             horizontalPadding = dp(2)
-            // §13-B：与候选同高但略小（候选 20sp）。
             textSize = 17f
-            // §13-B：与 26 键拼音提示对齐——次要文字色 + 下划线，不做浅底卡片。
             setTextColor(theme.barInk)
             paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
         }).apply {
@@ -117,118 +105,19 @@ class KawaiiBarComponent internal constructor(
         }
     }
 
-
     private val prefs = AppPrefs.getInstance()
 
-    private val clipboardSuggestion = prefs.clipboard.clipboardSuggestion
-    private val clipboardItemTimeout = prefs.clipboard.clipboardItemTimeout
     private val expandedCandidateStyle by prefs.keyboard.expandedCandidateStyle
     private val toolbarNumRowOnPassword by prefs.keyboard.toolbarNumRowOnPassword
 
-    private var clipboardTimeoutJob: Job? = null
-    private val clipboardRevision = java.util.concurrent.atomic.AtomicLong()
-    private data class ClipboardOffer(
-        val entry: ClipboardEntry,
-        val session: Long,
-        val revision: Long,
-        val connection: android.view.inputmethod.InputConnection,
-        val expiresAt: Long? = null,
-    )
-    private var clipboardOffer: ClipboardOffer? = null
-
-    private fun activeClipboardOffer(): ClipboardOffer? {
-        val offer = clipboardOffer ?: return null
-        return offer.takeIf {
-            ClipboardSuggestionGate.accepts(
-                it.session, service.inputSessionId, it.revision, clipboardRevision.get(),
-                it.expiresAt, android.os.SystemClock.elapsedRealtime(),
-                clipboardSuggestion.getValue() && prefs.clipboard.clipboardListening.getValue(),
-                it.connection === service.currentInputConnection, isPasswordInput,
-            )
-        }
+    private val clipboard: BarClipboardSuggestions by lazy {
+        BarClipboardSuggestions(context, service, { idleUi }, { isPasswordInput }, ::evalIdleUiState)
     }
 
-    private fun clearClipboardSuggestion() {
-        clipboardTimeoutJob?.cancel()
-        clipboardTimeoutJob = null
-        clipboardOffer = null
-        isClipboardFresh = false
-        idleUi.clipboardUi.clearSuggestion()
-        evalIdleUiState()
-    }
-
-    private var isClipboardFresh: Boolean = false
     private var isInlineSuggestionPresent: Boolean = false
     private var isCapabilityFlagsPassword: Boolean = false
     private var isPasswordInput: Boolean = false
     private var isKeyboardLayoutNumber: Boolean = false
-
-    @Keep
-    private val onClipboardUpdateListener =
-        ClipboardManager.OnClipboardUpdateListener { entry ->
-            val revision = clipboardRevision.incrementAndGet()
-            val session = service.inputSessionId
-            service.lifecycleScope.launch {
-                if (revision != clipboardRevision.get() || session != service.inputSessionId) return@launch
-                val connection = service.currentInputConnection
-                if (!prefs.clipboard.clipboardListening.getValue() || !clipboardSuggestion.getValue() || connection == null ||
-                    !InlineSuggestionPolicy.shouldOffer(entry.text, true, isPasswordInput) ||
-                    !ClipboardSuggestionGate.matchesField(service.currentInputEditorInfo?.inputType ?: 0,
-                        entry.text, org.fcitx.fcitx5.android.data.clipboard.sync.VerificationCode
-                            .extractForLocalFill(entry.text) != null)) {
-                    clearClipboardSuggestion()
-                    return@launch
-                }
-                clipboardOffer = ClipboardOffer(entry, session, revision, connection)
-                idleUi.clipboardUi.showSuggestion(entry.text)
-                isClipboardFresh = true
-                launchClipboardTimeoutJob()
-                evalIdleUiState()
-            }
-        }
-
-    @Keep
-    private val onClipboardSuggestionUpdateListener =
-        ManagedPreference.OnChangeListener<Boolean> { _, it ->
-            if (!it) {
-                clipboardRevision.incrementAndGet()
-                clearClipboardSuggestion()
-            }
-        }
-
-    @Keep
-    private val onClipboardTimeoutUpdateListener =
-        ManagedPreference.OnChangeListener<Int> { _, _ ->
-            when (idleUi.currentState) {
-                IdleUi.State.Clipboard -> {
-                    // renew timeout when clipboard suggestion is present
-                    launchClipboardTimeoutJob()
-                }
-                else -> {}
-            }
-        }
-
-    private fun launchClipboardTimeoutJob(startAt: Long = android.os.SystemClock.elapsedRealtime()) {
-        clipboardTimeoutJob?.cancel()
-        clipboardTimeoutJob = null
-        val offer = clipboardOffer ?: return
-        val timeout = ClipboardSuggestionGate.remainingMs(
-            clipboardItemTimeout.getValue(), offer.entry.sensitive ||
-                org.fcitx.fcitx5.android.data.clipboard.sync.VerificationCode.extractForLocalFill(offer.entry.text) != null,
-            offer.entry.timestamp, System.currentTimeMillis()
-        )
-        val expiresAt = startAt + timeout
-        clipboardOffer = offer.copy(expiresAt = expiresAt)
-        val remaining = expiresAt - android.os.SystemClock.elapsedRealtime()
-        if (remaining <= 0L) {
-            clearClipboardSuggestion()
-            return
-        }
-        clipboardTimeoutJob = service.lifecycleScope.launch {
-            delay(remaining)
-            clearClipboardSuggestion()
-        }
-    }
 
     private var emojiExpiry: Runnable? = null
 
@@ -259,7 +148,7 @@ class KawaiiBarComponent internal constructor(
         val eligible = EmojiIdlePolicy.show(
             offer != null, preeditEmptyState.isEmpty && barStateMachine.currentState != KawaiiBarStateMachine.State.Title &&
                 service.isInputViewShown && idleUi.root.isAttachedToWindow,
-            false, false, isClipboardFresh, isInlineSuggestionPresent,
+            false, false, clipboard.fresh, isInlineSuggestionPresent,
             isPasswordInput, service.isEnglishKeyboardActive())
         if (eligible && offer != null && remaining != null) {
             val glyph = org.fcitx.fcitx5.android.input.popup.EmojiModifier.getPreferredTone(offer.emoji)
@@ -284,10 +173,10 @@ class KawaiiBarComponent internal constructor(
             EmojiIdlePolicy.show(true, preeditEmptyState.isEmpty &&
                 barStateMachine.currentState != KawaiiBarStateMachine.State.Title && service.isInputViewShown &&
                 idleUi.root.isAttachedToWindow, false, false,
-                isClipboardFresh, isInlineSuggestionPresent, isPasswordInput, service.isEnglishKeyboardActive())
+                clipboard.fresh, isInlineSuggestionPresent, isPasswordInput, service.isEnglishKeyboardActive())
         val newState = when {
             keepEmoji -> IdleUi.State.Emoji
-            isClipboardFresh -> IdleUi.State.Clipboard
+            clipboard.fresh -> IdleUi.State.Clipboard
             isInlineSuggestionPresent -> IdleUi.State.InlineSuggestion
             isCapabilityFlagsPassword && !isKeyboardLayoutNumber -> IdleUi.State.NumberRow
             isPasswordInput -> IdleUi.State.Empty
@@ -383,10 +272,9 @@ class KawaiiBarComponent internal constructor(
                     refreshLayoutLabel(modes.currentChineseLayout())
                 }
                 linkButton.setOnClickListener {
-                    org.fcitx.fcitx5.android.utils.AppUtil.launchMainToClipboardSync(context)
+                    AppUtil.launchMainToClipboardSync(context)
                 }
                 translationButton.setOnClickListener { service.toggleTranslation() }
-                inkModeButton.setOnClickListener { modes.toggleHandwritingSurface() }
                 calculatorButton.setOnClickListener { modes.calculator() }
                 nightButton.setOnClickListener { runLiftTool(ToolbarLayout.NIGHT_ID) }
                 imeSettingsButton.setOnClickListener { runLiftTool(ToolbarLayout.IME_SETTINGS_ID) }
@@ -398,7 +286,7 @@ class KawaiiBarComponent internal constructor(
                     "clipboard" to clipboardButton, "calculator" to calculatorButton, "voice" to voiceButton,
                     ToolbarLayout.NIGHT_ID to nightButton, ToolbarLayout.IME_SETTINGS_ID to imeSettingsButton,
                     ToolbarLayout.COMPACT_ID to compactButton,
-                    "link" to linkButton, "ink-mode" to inkModeButton
+                    "link" to linkButton
                 )) {
                     button.setOnLongClickListener { commonKeyActionListener.holdButton(id) }
                     controls.bind(button, KeyRef("bar", "t-$id"))
@@ -412,38 +300,7 @@ class KawaiiBarComponent internal constructor(
                     }
                 })
             }
-            clipboardUi.fillCodeButton.setOnClickListener {
-                // Revalidate the current offer and derive the code again at the moment of the tap.
-                val code = activeClipboardOffer()?.entry?.text?.let {
-                    org.fcitx.fcitx5.android.data.clipboard.sync.VerificationCode.extractForLocalFill(it)
-                }
-                if (code != null) service.commitText(code)
-                clearClipboardSuggestion()
-            }
-            clipboardUi.sendCodeButton.setOnClickListener {
-                val text = activeClipboardOffer()?.entry?.text
-                if (text.isNullOrBlank() || !org.fcitx.fcitx5.android.ui.clipboard.ClipboardShareActivity.open(
-                        context, android.content.ClipData.newPlainText("Seesea", text)
-                    )
-                ) {
-                    android.widget.Toast.makeText(context, R.string.i18n_m2_bar_send_failed, android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
-            clipboardUi.bindSuggestionActions(
-                onClick = {
-                    activeClipboardOffer()?.let { service.commitText(it.entry.text) }
-                    clearClipboardSuggestion()
-                },
-                onLongClick = {
-                    activeClipboardOffer()?.entry?.let {
-                        // Starting the edit activity from an IME window can fail if the target
-                        // activity is missing or the process is being torn down; never crash
-                        // the keyboard because of it.
-                        runCatching { AppUtil.launchClipboardEdit(context, it.id, true) }
-                            .onFailure { error -> timber.log.Timber.w(error, "Clipboard edit activity could not be started") }
-                    }
-                },
-            )
+            clipboard.bind(clipboardUi)
         }
     }
 
@@ -453,7 +310,6 @@ class KawaiiBarComponent internal constructor(
             val tools = CandidateToolRow(
                 this, { translating }, controls,
                 layoutName = { idleUi.buttonsUi.layoutButton.text.toString() },
-                inkSelected = { idleUi.buttonsUi.inkModeButton.isSelected },
                 activate = { id, gesture ->
                     when (gesture) {
                         KeyGesture.TAP -> if (id == "penguin") runCustomCharacter() else runLiftTool(id)
@@ -536,7 +392,6 @@ class KawaiiBarComponent internal constructor(
         }
     }
 
-    // set expand candidate button to create expand candidate
     private fun setExpandButtonToAttach() {
         candidateUi.expandButton.setOnClickListener {
             Timber.d("candidates expand open")
@@ -558,7 +413,6 @@ class KawaiiBarComponent internal constructor(
         candidateUi.expandButton.contentDescription = context.getString(R.string.expand_candidates_list)
     }
 
-    // set expand candidate button to close expand candidate
     private fun setExpandButtonToDetach() {
         candidateUi.expandButton.setOnClickListener {
             Timber.d("candidates expand close")
@@ -615,36 +469,9 @@ class KawaiiBarComponent internal constructor(
         barAnimator.displayedChild = index
     }
 
-    private val backgroundImage by lazy { CandidateBarBackgroundView(context, clippedByParent = true) }
-    val glassSurface by lazy { View(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO } }
-    private val contrastLayer by lazy {
-        View(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-    }
-    private var backgroundRevision: String? = null
-    private var backgroundLoad: Job? = null
-    private var customBackgroundPresent = false
-    private var systemBlurPresent = false
-    private fun updateGlassAlpha(palette: Theme = theme) {
-        val unified = ThemeManager.glassActive
-        // Let the continuous keyboard backdrop paint the entire strip in glass mode.
-        // Keep the user's independent background for switching back to flat mode.
-        val layerVisibility = if (unified) View.GONE else View.VISIBLE
-        backgroundImage.visibility = layerVisibility
-        glassSurface.visibility = layerVisibility
-        contrastLayer.visibility = layerVisibility
-        if (unified) return
-        val alpha = if (systemBlurPresent) .55f else if (customBackgroundPresent) .7f else 1f
-        glassSurface.alpha = alpha
-        contrastLayer.setBackgroundColor(palette.barWash(alpha))
-    }
-    private val systemBackdrop: BackdropController? by lazy {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            SystemCandidateBlurController(service, view.parent as? View ?: view) { active ->
-                systemBlurPresent = active
-                updateGlassAlpha()
-            }
-        else null
-    }
+    private val backdrop: BarBackdrop by lazy { BarBackdrop(context, service, theme) { view } }
+    val glassSurface get() = backdrop.glassSurface
+    private val systemBackdrop get() = backdrop.systemBackdrop
     fun stopSystemBackdrop() { systemBackdrop?.stop() }
 
     private val barAnimator by lazy {
@@ -672,14 +499,14 @@ class KawaiiBarComponent internal constructor(
     internal fun setTranslating(active: Boolean) {
         if (active == translating) return
         translating = active
-        updateGlassAlpha()
+        backdrop.updateGlassAlpha()
         hideCandidateToolbar()
         idleUi.buttonsUi.translating = active
         applyVoiceInputButton()
         val params = barAnimator.layoutParams as FrameLayout.LayoutParams
         params.marginStart = if (active && !ThemeManager.glassActive) context.dp(LANGUAGE_WIDTH) else 0
         params.marginEnd = if (active && !ThemeManager.glassActive) context.dp(8) else 0
-        params.height = if (active) context.dp(HEIGHT) else android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        params.height = if (active) context.dp(HEIGHT) else ViewGroup.LayoutParams.MATCH_PARENT
         params.gravity = if (active) android.view.Gravity.BOTTOM else android.view.Gravity.NO_GRAVITY
         barAnimator.layoutParams = params
     }
@@ -693,9 +520,9 @@ class KawaiiBarComponent internal constructor(
         val visible = slot.visibility == android.view.View.VISIBLE
         return "visible=$visible size=${candidateUi.expandSlotLayout()}"
     }
-    private var candidateViewParent: android.view.ViewGroup? = null
+    private var candidateViewParent: ViewGroup? = null
     private var candidateViewIndex = -1
-    private var candidateViewParams: android.view.ViewGroup.LayoutParams? = null
+    private var candidateViewParams: ViewGroup.LayoutParams? = null
 
     /**
      * Hands the live candidate list to another window (the voice panel). The bar keeps the slot and
@@ -705,7 +532,7 @@ class KawaiiBarComponent internal constructor(
         hideCandidateToolbar()
         borrowedCandidateView?.let { return it }
         val view = horizontalCandidate.view
-        val parent = view.parent as? android.view.ViewGroup ?: return null
+        val parent = view.parent as? ViewGroup ?: return null
         candidateViewParent = parent
         candidateViewIndex = parent.indexOfChild(view)
         candidateViewParams = view.layoutParams
@@ -716,7 +543,7 @@ class KawaiiBarComponent internal constructor(
 
     internal fun releaseCandidateView() {
         val view = borrowedCandidateView ?: return
-        (view.parent as? android.view.ViewGroup)?.removeView(view)
+        (view.parent as? ViewGroup)?.removeView(view)
         val parent = candidateViewParent
         val params = candidateViewParams
         if (parent != null && params != null) {
@@ -750,12 +577,8 @@ class KawaiiBarComponent internal constructor(
                 if (isAttachedToWindow) { systemBackdrop?.refresh() }
             }
         }.apply {
-            add(backgroundImage, lParams(matchParent, matchParent))
-            add(glassSurface, lParams(matchParent, matchParent))
-            add(contrastLayer, lParams(matchParent, matchParent))
-            theme.bind(contrastLayer) { _, palette -> updateGlassAlpha(palette) }
+            backdrop.install(this)
             add(barAnimator, lParams(matchParent, matchParent))
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> systemBackdrop?.refresh() }
         }
     }
 
@@ -767,46 +590,17 @@ class KawaiiBarComponent internal constructor(
         modes.voice()
     }
 
-    private fun refreshCustomBackground() {
-        val revision = CandidateBarBackgroundStore.revision(context)
-        backgroundImage.refreshBlur()
-        if (backgroundRevision == revision) return
-        backgroundRevision = revision
-        backgroundLoad?.cancel()
-        backgroundLoad = service.lifecycleScope.launch {
-            val image = withContext(Dispatchers.IO) { CandidateBarBackgroundStore.read(context) }
-            if (CandidateBarBackgroundStore.revision(context) != revision) return@launch
-            backgroundImage.setImageBitmap(image)
-            customBackgroundPresent = image != null
-            updateGlassAlpha()
-            backgroundImage.refreshBlur()
-        }
-    }
-
     override fun onScopeSetupFinished(scope: DynamicScope) {
         preeditComponent.bindMirror(barPreedit) {
             onCompositionEdited()
         }
-        ClipboardManager.lastEntry?.let {
-            if (ClipboardSuggestionGate.remainingMs(clipboardItemTimeout.getValue(),
-                    it.sensitive, it.timestamp, System.currentTimeMillis()) > 0L) {
-                onClipboardUpdateListener.onUpdate(it)
-            }
-        }
-        ClipboardManager.addOnUpdateListener(onClipboardUpdateListener)
-        clipboardSuggestion.registerOnChangeListener(onClipboardSuggestionUpdateListener)
-        prefs.clipboard.clipboardListening.registerOnChangeListener(onClipboardSuggestionUpdateListener)
-        clipboardItemTimeout.registerOnChangeListener(onClipboardTimeoutUpdateListener)
+        clipboard.register()
         prefs.keyboard.showVoiceInputButton.registerOnChangeListener(voiceInputButtonListener)
     }
 
     override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
         cancelEmojiExpiry()
-        // A new session must not inherit a running dictation from the previous field: stop the
-        // recorder and give the bar page back.
-        updateGlassAlpha()
-        if (!ThemeManager.glassActive) refreshCustomBackground()
-        systemBackdrop?.start()
+        backdrop.startInput()
         hideCandidateToolbar()
         controls.clear()
         barStateMachine.setBooleanState(PreeditEmpty, true)
@@ -816,8 +610,7 @@ class KawaiiBarComponent internal constructor(
         isPasswordInput = capFlags.has(CapabilityFlag.Password) ||
             org.fcitx.fcitx5.android.input.handwriting.HandwritingWindow.isPassword(info)
         // Every editor session invalidates previously displayed or queued clipboard content.
-        clipboardRevision.incrementAndGet()
-        clearClipboardSuggestion()
+        clipboard.invalidate()
         clearInlineSuggestions()
         // 「隐藏工具栏-显示语音输入按钮」: the navigation key becomes the voice input key when the
         // preference is on, so the toolbar can stay hidden and dictation is still one tap away.
@@ -953,7 +746,7 @@ class KawaiiBarComponent internal constructor(
     internal fun runLiftTool(id: String) {
         val buttons = idleUi.buttonsUi
         when (id) {
-            "penguin" -> org.fcitx.fcitx5.android.utils.AppUtil.launchMainToThemeList(context)
+            "penguin" -> AppUtil.launchMainToThemeList(context)
             "layout" -> buttons.layoutButton.performClick()
             "translation" -> buttons.translationButton.performClick()
             "clipboard" -> buttons.clipboardButton.performClick()
@@ -961,7 +754,7 @@ class KawaiiBarComponent internal constructor(
             "link" -> buttons.linkButton.performClick()
             "voice" -> buttons.voiceButton.performClick()
             "more" -> buttons.moreButton.performClick()
-            "ink-mode" -> buttons.inkModeButton.performClick()
+            "ink-mode" -> buttons.layoutButton.performClick()
             ToolbarLayout.NIGHT_ID -> {
                 ToolbarActions.toggleAppearance()
                 // Following the system can keep the same palette while changing the mode.

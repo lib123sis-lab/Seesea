@@ -1,10 +1,28 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.pinyin.SyllableCharIndex
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SingleSyllableRankOnceTest {
+    @Test fun trimOrModelChangeDuringRankingCannotRepopulateTheOldOrder() {
+        for (prefix in listOf(false, true)) {
+            val index = SyllableCharIndex(mapOf("ji" to listOf("记", "几")))
+            fun read(weight: (String) -> Float) = if (prefix) index.prefixChars("j", 1, weight)
+                else index.chars("ji", 1, weight)
+            val old = read { word ->
+                if (word == "记") {
+                    index.clearCache()
+                    assertEquals(listOf("几"), read { if (it == "几") 2f else 1f })
+                }
+                0f
+            }
+            assertEquals(listOf("记"), old)
+            assertEquals(listOf("几"), read { error("new order should still be cached") })
+        }
+    }
+
     @Test fun bundledInitialsAndExactRowsHaveTheSameWinnersAsFullStableSorting() {
         val table = java.io.File("src/main/assets/pinyin/syllable-chars.tsv")
             .useLines { SyllableCharIndex.parseTable(it) }

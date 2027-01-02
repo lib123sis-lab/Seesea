@@ -40,7 +40,6 @@ internal object ThemeAppearance {
                 candidateCommentColor = secondary,
                 dividerColor = (ink and 0xffffff) or 0x30000000,
                 popupTextColor = ink,
-                gradientColors = source.gradientColors?.map(::surface)
             )
             is Theme.Custom -> source.copy(
                 backgroundColor = surface(source.backgroundColor),

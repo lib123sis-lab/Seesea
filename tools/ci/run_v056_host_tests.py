@@ -49,7 +49,7 @@ files=[
  TESTS/'lexicon/DownloadedDictionaryStoreTest.java',
  TESTS/'translation/packs/DictionaryDownloadTest.java',
  SRC/'input/toolbar/ToolbarPresentation.java',
- SRC/'input/toolbar/ToolbarLayout.java',
+ SRC/'data/keyboard/ToolbarLayout.java',
  SRC/'data/theme/GlassPolicy.java',
  SRC/'data/theme/NightModePolicy.java',
  TESTS/'theme/NightModePolicyTest.java',

@@ -7,8 +7,8 @@ import timber.log.Timber
 /**
  * Pinyin annotations for handwritten candidates.
  *
- * The table is generated once from the shipped fcitx5 pinyin helper table (tone numbers) and the
- * speech pronunciation map, then stored as a plain asset, so lookups never touch the pinyin
+ * The table uses pinyin-data and the bundled helper tables (see handwriting/SOURCES.txt).
+ * It is stored as a plain asset, so lookups never touch the pinyin
  * engine, the clipboard or the network.
  *
  * The asset holds exactly one reading per character. Polyphones therefore carry a small curated
@@ -19,6 +19,13 @@ internal object HandwritingPinyin {
     private const val ASSET = "handwriting/pinyin.tsv"
 
     private val table: Map<Char, String> by lazy { load() }
+
+    // Keep extended readings out of the Char-keyed spelling and voice lexicons.
+    private val extended: Map<Int, String> by lazy {
+        runCatching { appContext.assets.open(ASSET).bufferedReader().useLines(::parseExtended) }
+            .onFailure { Timber.w(it, "extended handwriting pinyin unavailable") }
+            .getOrDefault(emptyMap())
+    }
 
     /** Immutable character→reading table, used by the spelling suggester as a compact lexicon. */
     internal fun readingMap(): Map<Char, String> = table
@@ -73,37 +80,56 @@ internal object HandwritingPinyin {
     fun readingsOf(ch: Char): List<String> = polysemy[ch] ?: listOfNotNull(table[ch])
 
     /** Primary readings for [text] joined with spaces, or null when any character lacks one. */
-    fun of(text: String): String? = of(text, table)
+    fun of(text: String): String? = annotate(text, table, supplementary = { extended[it] })
 
-    internal fun of(text: String, readings: Map<Char, String>): String? {
-        if (text.isEmpty()) return null
-        val parts = ArrayList<String>(text.length)
-        for (ch in text) {
-            val reading = readings[ch] ?: return null
-            parts += reading
-        }
-        return parts.joinToString(" ")
-    }
+    internal fun of(text: String, readings: Map<Char, String>): String? = annotate(text, readings)
 
     /**
      * Candidate annotation with polyphone alternatives, e.g. `行走` → `xíng/háng zǒu`.
      * Null when any character has no reading at all, so the strip never shows half a reading.
      */
-    fun annotate(text: String): String? = annotate(text, table, polysemy)
+    fun annotate(text: String): String? = annotate(text, table, polysemy) { extended[it] }
 
     internal fun annotate(
         text: String,
         readings: Map<Char, String>,
         alternatives: Map<Char, List<String>> = emptyMap(),
+        supplementary: (Int) -> String? = { null },
     ): String? {
         if (text.isEmpty()) return null
         val parts = ArrayList<String>(text.length)
-        for (ch in text) {
-            val all = alternatives[ch]?.takeIf { it.isNotEmpty() } ?: listOfNotNull(readings[ch])
-            if (all.isEmpty()) return null
-            parts += all.joinToString("/")
+        var at = 0
+        while (at < text.length) {
+            val cp = text.codePointAt(at)
+            val reading = if (cp > 0xffff) supplementary(cp) else {
+                // Canonical equivalents are for reading lookup only. Never normalize output.
+                val ch = if (cp in 0xf900..0xfaff) {
+                    java.text.Normalizer.normalize(cp.toChar().toString(), java.text.Normalizer.Form.NFC)
+                        .singleOrNull() ?: cp.toChar()
+                } else cp.toChar()
+                alternatives[ch]?.takeIf { it.isNotEmpty() }?.joinToString("/") ?: readings[ch]
+            }
+            parts += reading ?: return null
+            at += Character.charCount(cp)
+            if (at < text.length) {
+                val selector = text.codePointAt(at)
+                if (selector in 0xfe00..0xfe0f || selector in 0xe0100..0xe01ef)
+                    at += Character.charCount(selector)
+            }
         }
         return parts.joinToString(" ")
+    }
+
+    internal fun parseExtended(lines: Sequence<String>): Map<Int, String> {
+        val result = HashMap<Int, String>()
+        val shared = HashMap<String, String>()
+        for (line in lines) {
+            if (line.length < 4 || line[2] != '\t' || !Character.isSurrogatePair(line[0], line[1])) continue
+            val reading = line.substring(3)
+            if (reading.isBlank() || '\t' in reading) continue
+            result[line.codePointAt(0)] = shared.getOrPut(reading) { reading }
+        }
+        return result
     }
 
     /** Parses `char<TAB>reading` lines; malformed or duplicated entries are ignored. */

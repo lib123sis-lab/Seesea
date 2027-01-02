@@ -3,9 +3,9 @@
 <resources>
     <string name="i18n_license_title">開放原始碼授權</string>
     <string name="i18n_license_about_title">模型、資料與素材</string>
-    <string name="i18n_license_qwen_asr_title">Qwen3-ASR-0.6B</string>
-    <string name="i18n_license_qwen_asr_summary">Apache-2.0 · 內建離線語音辨識模型</string>
-    <string name="i18n_license_qwen_asr_note">千問團隊發布的語音辨識模型，使用 INT8 量化版本，由 sherpa-onnx 在本機執行。</string>
+    <string name="i18n_license_sensevoice_asr_title">SenseVoiceSmall</string>
+    <string name="i18n_license_sensevoice_asr_summary">FunASR Model License v1.1 · 內建離線語音辨識模型</string>
+    <string name="i18n_license_sensevoice_asr_note">SenseVoiceSmall by FunAudioLLM / FunASR, Alibaba Group. 由 sherpa-onnx 在本機執行 INT8 量化模型。</string>
     <string name="i18n_license_silero_title">Silero VAD</string>
     <string name="i18n_license_silero_summary">MIT · 語音活動偵測</string>
     <string name="i18n_license_silero_note">在本機判斷說話的起止位置。</string>
@@ -14,7 +14,7 @@
     <string name="i18n_license_hy_mt_note">騰訊發布的翻譯模型，Seesea 將共享詞嵌入從 Q6_K 重新量化為 Q4_K。</string>
     <string name="i18n_license_sherpa_title">sherpa-onnx 2.0.4</string>
     <string name="i18n_license_sherpa_summary">Apache-2.0 · 語音辨識執行庫</string>
-    <string name="i18n_license_sherpa_note">負責在本機執行 Qwen3-ASR-0.6B 語音辨識模型。</string>
+    <string name="i18n_license_sherpa_note">負責在本機執行 SenseVoiceSmall 語音辨識模型。</string>
     <string name="i18n_license_paddle_title">PaddleOCR PP-OCRv5 mobile det / rec</string>
     <string name="i18n_license_paddle_summary">Apache-2.0 · 相片文字偵測、相片及手寫文字辨識</string>
     <string name="i18n_license_paddle_note">來源：https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx（修訂 ed152b8b495f84de93cda5709d768548a9127622）。\nhttps://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx (e6f4fa85f00e168c862bc462aebca69eef9b3d3d)</string>
@@ -47,9 +47,6 @@
     <string name="i18n_license_rime_note">輸入詞庫由 iDvel/rime-ice 的 base 與 ext 詞表合併，詞頻校準使用 jieba（MIT）。對應原始碼可從上文網址取得，GPL-3.0 全文如下。</string>
 
 
-    <string name="i18n_license_dictation_title">Qwen3-0.6B Dictation Polish</string>
-    <string name="i18n_license_dictation_summary">離線語音整理</string>
-    <string name="i18n_license_dictation_note">liangyue36 · v8b，校準量化為 Q4_K_M</string>
     <string name="i18n_license_youmo_title">youmo-ime</string>
     <string name="i18n_license_youmo_summary">手寫聯合辨識</string>
     <string name="i18n_license_youmo_note">Sraw · 字形與筆跡雙模型，2026-12-14</string>
@@ -58,4 +55,13 @@
     <string name="i18n_license_inkplanes_note">筆跡細化</string>
     <string name="i18n_license_wiki_title">維基拼音詞庫</string>
     <string name="i18n_license_wiki_summary">CC BY-SA 4.0 · 中文維基百科、維基文庫和維基詞典</string>
+    <string name="i18n_license_cs2w_title">CS2W · 語音整理</string>
+    <string name="i18n_license_cs2w_summary">Guo et al. · CC BY-SA 4.0</string>
+    <string name="i18n_license_cs2w_note">Seesea 使用訓練集訓練了辨識口語停頓及重複片段的本機模型。</string>
+    <string name="i18n_license_moss_title">MOSS-TTS-Nano-100M</string>
+    <string name="i18n_license_moss_summary">20 種語言的離線翻譯朗讀</string>
+    <string name="i18n_license_moss_note">內建 INT8 語音合成模型、斷詞器、音訊解碼器及部分預設音色。模型無法使用時改用裝置朗讀。</string>
+    <string name="i18n_license_rare_title">遍黑體 · 霞鶩文楷</string>
+    <string name="i18n_license_rare_summary">手寫字形特徵 · SIL OFL 1.1</string>
+    <string name="i18n_license_rare_note">從遍黑體和霞鶩文楷擷取分區字形特徵，用於區分形近字。</string>
 </resources>

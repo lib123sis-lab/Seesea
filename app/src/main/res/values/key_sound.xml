@@ -11,4 +11,5 @@
     <string name="tone_drum">Low drum</string>
     <string name="tone_drop">Droplet</string>
     <string name="tone_beads">Twin beads</string>
+    <string name="key_sound_license" translatable="false">MIT · CC BY-SA 4.0</string>
 </resources>

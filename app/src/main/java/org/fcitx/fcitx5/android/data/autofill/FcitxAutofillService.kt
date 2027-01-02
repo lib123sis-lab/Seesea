@@ -19,7 +19,9 @@ import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.data.contacts.ContactsSuggestion
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
 import java.util.concurrent.Executors
 
 /**
@@ -59,7 +61,7 @@ class FcitxAutofillService : AutofillService() {
         }
         // 2) 没有通讯录权限：静默放弃，绝不在 Autofill 流程里申请权限。
         val appContext = applicationContext
-        if (!ContactsSuggestion.hasPermission(appContext)) {
+        if (appContext.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             callback.onSuccess(null)
             return
         }
@@ -74,6 +76,30 @@ class FcitxAutofillService : AutofillService() {
         }
     }
 
+    // Called only for an OS fill request, off the IME thread. No name, index or cross-request cache.
+    private fun readValues(context: android.content.Context): Pair<List<String>, List<String>> {
+        val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
+        val email = ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE
+        val phones = linkedSetOf<String>()
+        val emails = linkedSetOf<String>()
+        val mime = ContactsContract.Data.MIMETYPE
+        context.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(mime, ContactsContract.Data.DATA1),
+            "$mime IN (?, ?)", arrayOf(phone, email), null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val value = cursor.getString(1)?.trim().orEmpty()
+                if (value.isEmpty()) continue
+                when (cursor.getString(0)) {
+                    phone -> phones.add(value)
+                    email -> emails.add(value)
+                }
+            }
+        }
+        return phones.toList() to emails.toList()
+    }
+
     private fun respond(
         appContext: android.content.Context,
         fields: List<Pair<AutofillId, AutofillPolicy.FieldSignal>>,
@@ -81,7 +107,7 @@ class FcitxAutofillService : AutofillService() {
         callback: FillCallback,
     ) {
         try {
-            val (phones, emails) = ContactsSuggestion.getInstance(appContext).autofillValues()
+            val (phones, emails) = readValues(appContext)
             val offers = AutofillPolicy.offers(
                 targets = targets,
                 phones = phones,

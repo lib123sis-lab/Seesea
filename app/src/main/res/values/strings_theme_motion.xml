@@ -1,6 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="theme_gradient_motion">Flowing light</string>
     <string name="theme_character_name">Nan Kanhai</string>
     <string name="theme_character_interaction">Nan Kanhai, tap or double-tap to interact</string>
+    <string name="cap_profile">Keycaps</string>
+    <string name="cap_profile_default">Default</string>
+    <string name="cap_profile_mechanical">Mech</string>
+    <string name="cap_profile_soft">Soft</string>
+    <string name="cap_profile_round">Round</string>
+    <string name="cap_travel">Travel</string>
+    <string name="cap_long">Long</string>
+    <string name="cap_short">Short</string>
+    <string name="cap_legend">Legend</string>
+    <string name="cap_top_left">Top left</string>
+    <string name="cap_center">Center</string>
+    <string name="cap_rise">Height</string>
+    <string name="cap_low">Low</string>
+    <string name="cap_high">High</string>
+    <string name="cap_light">Light</string>
+    <string name="cap_top_right">Top right</string>
+    <string name="cap_shape">Shape</string>
+    <string name="cap_circle">Circle</string>
+    <string name="cap_pill">Pill</string>
+    <string name="cap_rebound">Rebound</string>
+    <string name="cap_bounce">Bouncy</string>
+    <string name="cap_gentle">Gentle</string>
+    <string name="nan_ice_bay">Ice Bay</string>
+    <string name="nan_polar_night">Polar Night</string>
 </resources>

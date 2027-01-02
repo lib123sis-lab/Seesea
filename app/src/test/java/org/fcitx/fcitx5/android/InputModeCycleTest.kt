@@ -48,13 +48,16 @@ class InputModeCycleTest {
         assertTrue(store.requiresNewKeys("entries"))
         assertTrue(store.requiresNewKeys(null))
         val layouts = bindings.chinese
-        assertEquals(7, layouts.distinct().size)
+        assertEquals(9, layouts.distinct().size)
+        val globe = listOf("pinyin_26", "english")
+        assertFalse("ink-keys" in org.fcitx.fcitx5.android.data.keyboard.KeyboardMode.entries.map { it.id })
         for (first in layouts) for (second in layouts - first) {
             val pair = bindings.pair("$first,$second")
             assertEquals(first, bindings.next(pair, second))
             assertEquals(second, bindings.next(pair, first))
             assertEquals(first, bindings.next(pair, "english"))
-            assertEquals(second, InputModeCycle.shortNext(first, pair))
+            assertEquals(if (first == "pinyin_26") "english" else "pinyin_26",
+                InputModeCycle.shortNext(first, globe))
         }
     }
 

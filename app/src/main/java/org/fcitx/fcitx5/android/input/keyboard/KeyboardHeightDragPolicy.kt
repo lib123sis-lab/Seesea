@@ -6,6 +6,7 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import android.content.SharedPreferences
 import kotlin.math.roundToInt
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
 
 /**
  * G26: the user can drag the top edge of the keyboard to change the keys height.
@@ -43,13 +44,13 @@ object KeyboardHeightDragPolicy {
         (stripHeightPx(glass, touchHeightPx) - touchHeightPx) / 2
 
     /** Shortest keyboard: 60% of the computed height. */
-    const val MIN_RATIO = 0.6f
+    const val MIN_RATIO = TypingPreferences.MIN_DRAG_RATIO
 
     /** Tallest keyboard: 130% of the computed height. */
-    const val MAX_RATIO = 1.3f
+    const val MAX_RATIO = TypingPreferences.MAX_DRAG_RATIO
 
     /** Multiplier used when the user never dragged the handle. */
-    const val DEFAULT_RATIO = 1.0f
+    const val DEFAULT_RATIO = TypingPreferences.DEFAULT_DRAG_RATIO
 
     /**
      * Minimum spacing between two live height updates. One update per frame at 120 Hz; slower
@@ -145,9 +146,6 @@ interface KeyboardHeightDragStore {
 
 /** Read and write side of [KeyboardHeightDragPolicy] over a [KeyboardHeightDragStore]. */
 object KeyboardHeightDragPreferences {
-    /** Preference name of the drag multiplier, next to the height tier in the input-tools file. */
-    const val KEY = "keyboardHeightDragRatio"
-
     /** Saved multiplier, or [KeyboardHeightDragPolicy.DEFAULT_RATIO] when absent or corrupt. */
     fun load(store: KeyboardHeightDragStore): Float =
         KeyboardHeightDragPolicy.sanitize(store.read() ?: KeyboardHeightDragPolicy.DEFAULT_RATIO)
@@ -171,11 +169,11 @@ object KeyboardHeightDragPreferences {
     fun prefsStore(preferences: SharedPreferences): KeyboardHeightDragStore =
         object : KeyboardHeightDragStore {
             override fun read(): Float? = runCatching {
-                preferences.getFloat(KEY, KeyboardHeightDragPolicy.DEFAULT_RATIO)
+                preferences.getFloat(TypingPreferences.HEIGHT_DRAG_RATIO, KeyboardHeightDragPolicy.DEFAULT_RATIO)
             }.getOrNull()
 
             override fun write(ratio: Float) {
-                preferences.edit().putFloat(KEY, ratio).apply()
+                preferences.edit().putFloat(TypingPreferences.HEIGHT_DRAG_RATIO, ratio).apply()
             }
         }
 }

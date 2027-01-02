@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.pinyin.PinyinDigits
 import org.fcitx.fcitx5.android.core.DebugBus
 import org.fcitx.fcitx5.android.input.ninekey.NineKeyReadingShape
 
@@ -116,17 +117,6 @@ internal object NineKeyCandidateRules {
      */
     const val MAX_SENTENCE_PROBES = 48
 
-    private fun digitOf(c: Char): Char? = when (c) {
-        in 'a'..'c' -> '2'
-        in 'd'..'f' -> '3'
-        in 'g'..'i' -> '4'
-        in 'j'..'l' -> '5'
-        in 'm'..'o' -> '6'
-        in 'p'..'s' -> '7'
-        in 't'..'v' -> '8'
-        in 'w'..'z' -> '9'
-        else -> null
-    }
 
     /**
      * T9 digits of the latin letters of [text]. Digits the user already typed are kept as-is:
@@ -134,17 +124,7 @@ internal object NineKeyCandidateRules {
      * digits would turn a valid run into an empty query. Anything else (spaces, punctuation) is
      * skipped.
      */
-    fun encodeDigits(text: String): String = buildString {
-        for (raw in text) {
-            val c = raw.lowercaseChar()
-            if (c in '2'..'9') {
-                append(c)
-                continue
-            }
-            val digit = digitOf(c) ?: continue
-            append(digit)
-        }
-    }
+    fun encodeDigits(text: String): String = PinyinDigits.encodeDigits(text)
 
     /**
      * Append a nine-key digit, or return [buffer] unchanged when the key is not a digit or the

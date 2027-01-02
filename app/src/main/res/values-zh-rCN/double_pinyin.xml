@@ -2,5 +2,4 @@
     <string name="sp_xiaohe">拼音（小鹤双拼）</string>
     <string name="sp_ziranma">拼音（自然码双拼）</string>
     <string name="sp_ms">拼音（微软双拼）</string>
-    <string name="sp_summary">双拼 · 两键输入一个音节</string>
 </resources>

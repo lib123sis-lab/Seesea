@@ -56,7 +56,7 @@ internal object VoiceRulePunctuator {
         val tail = outside.substring(outside.indexOfLast { it in "。！？!?；;\n" } + 1).trim()
         if (tail.endsWith("吗") || tail.endsWith("呢")) return true
         if (tail.startsWith("请问") || tail.startsWith("能否")) return true
-        if (indirect.containsMatchIn(tail)) return false
+        if (indirect.containsMatchIn(tail) || VoiceFlowPunctuation.reportedQuestion(tail)) return false
         if (tail.endsWith("没有") && (tail == "没有" || tail.endsWith("都没有") ||
                 tail.endsWith("也没有") || tail.endsWith("并没有") || tail.endsWith("还没有"))) return false
         if (tail.startsWith("什么都") || tail.startsWith("谁都") || tail.startsWith("怎么也")) return false
@@ -72,7 +72,9 @@ internal object VoiceRulePunctuator {
                 VoiceDirectQuestion.punctuate(value)?.let { return it }
             if ("怎么" in value) VoiceFeeQuestion.punctuate(value)?.let { return it }
             if ("第一" in value) value = DictationSpans.punctuateList(value)
+            val unmarked = '，' !in value
             value = VoiceClausePunctuation.insert(value)
+            if (unmarked) value = VoiceFlowPunctuation.insert(value)
             if ("原话" !in value) value = insertDiscourseCommas(value)
         }
         if (value.isEmpty()) return ""
@@ -155,7 +157,10 @@ internal object VoiceRulePunctuator {
                 i++
                 continue
             }
-            if (!(marker == "所以" && out[i - 1] == '之') && shouldComma(out, i, marker.length)) {
+            // “需要另外准备” uses 另外 as an adverb, not a new clause.
+            val joined = (marker == "所以" && out[i - 1] == '之') ||
+                (marker == "另外" && out[i - 1] in "要需用得能可请再")
+            if (!joined && shouldComma(out, i, marker.length)) {
                 out.insert(i, '，')
                 i += marker.length + 1
             } else {
@@ -179,6 +184,88 @@ internal object VoiceRulePunctuator {
             i--
         }
         return count >= 4
+    }
+}
+
+/** Additional high-confidence boundaries in unpunctuated Mandarin. Never rewrite the lexical spans. */
+private object VoiceFlowPunctuation {
+    // A short name by itself is weak evidence. Require direct address, an attribution,
+    // or two subjects with the same predicate. Exclude common time and discourse words.
+    private const val surname = "[赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜谢邹喻柏水窦章云苏潘葛范彭郎鲁韦昌马苗凤花方俞任袁柳唐罗薛雷贺倪汤殷毕安常乐傅齐康伍余顾孟黄萧尹姚邵汪毛戴宋庞熊纪舒屈项董梁杜阮蓝闵席季贾江郭林钟徐邱高夏蔡田胡程丁邓曾谭刘肖兰于叶段卢麦欧陆樊石鲍龚乔穆郝赖盛易白龙廖史邢洪温文侯黎简关万崔武]"
+    private const val name = "(?:[小老]$surname|$surname(?:老师|医生|经理|师傅|同学|主任|先生|女士)|" +
+        "(?!周[一二三四五六日天末]|方便|方向|安排|安静|尤其|许多|曾经|高兴|文件|文章|方式|简单|简直|谢谢|项目|金额)$surname[一-鿿])"
+    private const val subject = "(?:$name|[我你他她]们?|您|大家|老师|同事|医生)"
+    private val report = Regex("^$subject(?:刚才|之前|还|曾经)?(?:追问|问过|问)(?:了)?[我他她你您]们?[^，,。！？!?]{2,48}$")
+    fun reportedQuestion(text: String) = '问' in text && report.matches(text)
+    private val vocative = Regex(
+        "^$name(?=(?:[你您]们?(?:到|去|在|有|能|想|要|还|会|准备|已经)|[A-Z]{2,8})[一-鿿A-Za-z0-9]{1,32}[吗呢]$" +
+            "|(?:请[把将帮给在先勿]|别忘了|不要忘记|麻烦你)[一-鿿A-Za-z0-9]{2})"
+    )
+    private val invitation = Regex("(?:去|到|来|参加)[一-鿿]{2,16}(?=[你您]们?(?:有空|方便|能来|有时间|要来)吗$)")
+    private val nextQuestion = Regex("吗(?=[一-鿿A-Za-z0-9]{2,32}[吗呢]$)")
+    private val attribution = Regex("^([一-鿿A-Za-z0-9]{3,36}吗)($subject(?:问道|问|追问|反问))$")
+    private val pause = Regex("([了啦]) {2,}(?=[一-鿿]{1,10}呢$)")
+    private val parallel = Regex("^($subject(负责|处理|准备|安排|管理|跟进)[一-鿿A-Za-z0-9]{2,18}?)(?=$subject\\2[一-鿿A-Za-z0-9]{2,18}$)")
+    private val steps = Regex("^(?:[我你他她]们?|咱们|大家|请)?先([去到用做把看拿读写查])[一-鿿A-Za-z0-9]{2,24}?(?=再\\1[一-鿿A-Za-z0-9]{2})")
+    private val finalStep = Regex("再[一-鿿A-Za-z0-9]{3,24}?(?=最后(?:回|去|到|用|把|再|做|检查|确认|提交|保存))")
+    // Restrict perfective 过 to verbs: “过了今天还要…” is a time expression.
+    private val complete = Regex(
+        "(?:(?:看|听|读|查|问|确认|检查|核对|讨论|联系|沟通)过了|(?:做|读|看|听|查|核对|准备|处理|检查|安排)[完好]了|结束了)" +
+            "(?=[一-鿿]{2,10}?(?:还得|还需要|还要|尚未|仍需)|[我你他她]们(?:会|准备|打算|要))"
+    )
+    private val topic = Regex("^(?:关于|至于|针对)[一-鿿A-Za-z0-9]{3,32}?(?=[我你他她]们?(?:已经|刚刚?|准备|打算|建议|想要))")
+    private val nextTopic = Regex("[一-鿿](?=还有(?:一?件事|一?个问题|一点)要(?:说明|提醒|注意|补充|确认|强调))")
+    private val instruction = Regex(
+        "(?:^|[，。])(?:就|请|大家|你们)?先(?:去|到|在|用|把|完成|处理)[一-鿿]{2,16}?" +
+            "(?=(?:不用|不要|不必|别再)(?:在|去|到|把|做|等|重复|担心|重新)[一-鿿]{2})"
+    )
+    private val handoff = Regex("(?:过去|过来|回来)了?(?=[一-鿿]{2,5}[那这]边(?:只|会|负责|需要))")
+    private val elapsed = Regex(
+        "(了[一-鿿]{2,8}?)((?:[一二三四五六七八九十两几]{1,3}|[0-9]{1,3})(?:天|分钟|小时|周|个月|年)(?:之|以)?后)" +
+            "(?=$subject[一-鿿]{1,6}了[一-鿿]{1,12}$)"
+    )
+    // Split only between successive numbered items with explicit measurements.
+    private const val measured = "(?:重|长|宽|高|单价为|价格为|售价为|需要)[0-9]{1,6}(?:[.][0-9]{1,6})?(?:公斤|千克|克|斤|米|厘米|元|小时|分钟)"
+    private val numberedMeasures = Regex("第[一二三四五六七八九](件|箱|个|台|段|组)$measured(?=第[二三四五六七八九十]\\1$measured)")
+    private val measurement = Regex("[0-9](?:千克|公斤|克|吨|米|公里|厘米|斤|升|件|元|箱|台)(?=(?:单价|总价|价格|运费|重量|长度|金额|数量|费用)(?:是|为|约)[0-9])")
+    private val remainder = Regex("[0-9](?=(?:其他|其余|剩下的)[一-鿿]{0,6}(?:不变|保持|照旧|不动|不改|另计))")
+
+    fun insert(text: String): String {
+        if (text.length !in 5..256 || text.any { it in "。；：、！？,;:!?\n" } || "原话" in text) return text
+        var value = text
+        if (text.length >= 24) {
+            value = topic.replaceFirst(value, "$0，")
+            if ("还有" in text) value = nextTopic.replace(value, "$0。")
+            if ('边' in text) value = handoff.replace(value, "$0，")
+        }
+        if ('先' in text && ('不' in text || '别' in text)) value = instruction.replace(value, "$0，")
+        if ('吗' in value) {
+            if (text.endsWith('问') || text.endsWith("问道")) {
+                attribution.matchEntire(text)?.destructured?.let { (question, speaker) ->
+                    return "“$question？”$speaker"
+                }
+            }
+            if (text.endsWith('吗') || text.endsWith('呢')) {
+                value = nextQuestion.replace(value, "吗？")
+                value = invitation.replace(value, "$0，")
+            }
+        }
+        if ("  " in text) value = pause.replace(value, "$1。")
+        if ('先' in text && '再' in text && steps.containsMatchIn(value)) {
+            value = steps.replaceFirst(value, "$0，")
+            if ("最后" in text) value = finalStep.replaceFirst(value, "$0，")
+        }
+        if ('了' in text) {
+            if ('后' in text) value = elapsed.replace(value, "$1。$2，")
+            value = complete.replace(value, "$0。")
+        }
+        if (text.any { it in '0'..'9' }) {
+            if ('第' in value) value = numberedMeasures.replace(value, "$0，")
+            value = measurement.replace(value, "$0，")
+            value = remainder.replace(value, "$0，")
+        }
+        value = parallel.replaceFirst(value, "$0，")
+        return vocative.replaceFirst(value, "$0，")
     }
 }
 

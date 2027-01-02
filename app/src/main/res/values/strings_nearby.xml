@@ -1,7 +1,7 @@
 <resources>
     <string name="nearby_refresh">Refresh</string>
     <string name="nearby_choose">Choose a recipient</string>
-    <string name="nearby_hint">Open Nearby devices on the same network. Allow notifications to receive requests after leaving this page.</string>
+    <string name="nearby_hint">Same network required. Enable notifications for background requests.</string>
     <string name="nearby_unavailable">Waiting for a connection. Retrying automatically.</string>
     <string name="nearby_visible">%1$s · Visible nearby</string>
     <string name="nearby_empty">No nearby devices</string>

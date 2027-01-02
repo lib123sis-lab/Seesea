@@ -4,17 +4,13 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.app.NotificationCompat
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -167,7 +163,7 @@ class PinyinDictionaryFragment : GlassDynamicListFragment(), OnItemChangedListen
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        createNotificationChannel()
+        createDictionaryChannel(CHANNEL_ID, R.string.pinyin_dict)
         if (!::launcher.isInitialized) registerLauncher()
         if (!itemListenerRegistered) {
             ui.addOnItemChangedListener(this)
@@ -190,17 +186,6 @@ class PinyinDictionaryFragment : GlassDynamicListFragment(), OnItemChangedListen
         }
         args.uri?.let { importFromUri(Uri.parse(it)) }
         super.onViewCreated(view, savedInstanceState)
-    }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getText(R.string.pinyin_dict),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply { description = CHANNEL_ID }
-            requireContext().notificationManager.createNotificationChannel(channel)
-        }
     }
 
     private fun registerLauncher() {
@@ -227,14 +212,7 @@ class PinyinDictionaryFragment : GlassDynamicListFragment(), OnItemChangedListen
                 ctx.importErrorDialog(R.string.dict_already_exists)
                 return@launch
             }
-            NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_baseline_library_books_24)
-                .setContentTitle(getString(R.string.pinyin_dict))
-                .setContentText("${getString(R.string.importing)} $entryName")
-                .setOngoing(true)
-                .setProgress(100, 0, true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .build().let { nm.notify(id, it) }
+            nm.notify(id, dictionaryProgress(ctx, CHANNEL_ID, R.string.pinyin_dict, entryName))
             try {
                 val inputStream = cr.openInputStream(uri)!!
                 if (isArchive) {
@@ -291,14 +269,7 @@ class PinyinDictionaryFragment : GlassDynamicListFragment(), OnItemChangedListen
         lifecycleScope.launch(NonCancellable + Dispatchers.IO) {
             if (busy.compareAndSet(false, true)) {
                 val id = RELOAD_ID++
-                NotificationCompat.Builder(requireContext(), CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_baseline_library_books_24)
-                    .setContentTitle(getString(R.string.pinyin_dict))
-                    .setContentText(getString(R.string.reloading))
-                    .setOngoing(true)
-                    .setProgress(100, 0, true)
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .build().let { nm.notify(id, it) }
+                nm.notify(id, dictionaryProgress(requireContext(), CHANNEL_ID, R.string.pinyin_dict))
                 viewModel.fcitx.runOnReady {
                     reloadPinyinDict()
                 }

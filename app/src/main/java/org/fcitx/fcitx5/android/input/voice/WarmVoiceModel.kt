@@ -24,6 +24,19 @@ internal object WarmVoiceModel {
         return idle.claim()
     }
 
+    // The native recognizer captures the language in its constructor. A prewarm can
+    // race a switch, so validate the actual model under preparationLock on the IO thread.
+    fun claim(language: String): Pair<Long, Cached?> {
+        lastLanguage = language
+        val (id, cached) = claim()
+        if (cached != null && cached.model.config.modelConfig.senseVoice.language !=
+            VoiceLanguagePolicy.recognitionHint(language)) {
+            cached.model.release()
+            return id to null
+        }
+        return id to cached
+    }
+
     // Only a natural expiry after repeated use arms one speculative reload. Entering
     // translation, handwriting, power saving or a memory trim disarms it immediately.
     fun anticipated(): Boolean = anticipateUntil > android.os.SystemClock.elapsedRealtime() &&
@@ -31,7 +44,10 @@ internal object WarmVoiceModel {
 
     // Called only for an explicit voice request, before the panel is inflated. A slow
     // worker must never steal a recognizer after the live recorder has claimed it.
-    fun beginRequest(context: android.content.Context) {
+    @Volatile private var lastLanguage = VoiceLanguagePolicy.CHINESE
+
+    fun beginRequest(context: android.content.Context, language: String) {
+        lastLanguage = language
         val app = context.applicationContext
         val kind = ModelResidency.Kind.VOICE
         ModelResidency.enter(kind, ::trim)
@@ -41,7 +57,7 @@ internal object WarmVoiceModel {
                 if (!ModelResidency.allows(kind) || idle.epochIfEmpty() != epoch ||
                     retention(app, remember = false) == 0L) return@synchronized
                 val model = runCatching {
-                    SherpaVoiceModels.createRecognizer(app, SherpaVoiceModels.BILINGUAL)
+                    SherpaVoiceModels.createRecognizer(app, language)
                 }.getOrNull() ?: return@synchronized
                 val prepared = Cached(model, VoiceStartupTiming.Source.PREWARMED)
                 if (!ModelResidency.allows(kind) || !idle.offer(epoch, prepared)) {
@@ -61,7 +77,7 @@ internal object WarmVoiceModel {
             if (retention(context, remember = false) < 120_000L) return
             val (id, existing) = idle.claim()
             val prepared = existing ?: runCatching {
-                Cached(SherpaVoiceModels.createRecognizer(context, SherpaVoiceModels.BILINGUAL),
+                Cached(SherpaVoiceModels.createRecognizer(context, lastLanguage),
                     VoiceStartupTiming.Source.PREWARMED)
             }.getOrNull() ?: return
             if (!ModelResidency.allows(ModelResidency.Kind.VOICE) || !idle.offer(id, prepared)) {

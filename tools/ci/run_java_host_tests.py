@@ -6,10 +6,10 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[2]
 SRC=ROOT/'app/src/main/java/org/fcitx/fcitx5/android'
-SOURCES=[p for p in (SRC/'input/handwriting/offline').glob('*.java') if p.name not in {'NeuralModel.java', 'HandwrittenModel.java', 'InkConsensus.java'}]
+SOURCES=[p for p in (SRC/'input/handwriting/offline').glob('*.java') if p.name not in {'NeuralModel.java', 'HandwrittenModel.java', 'InkConsensus.java', 'InkRasterizer.java'}]
 SOURCES+=list((SRC/'input/calculator').glob('*.java'))
 SOURCES+=[SRC/'data/lexicon/LexiconMigrationPlan.java',SRC/'input/keyboard/SlideHoldGate.java',SRC/'input/keyboard/KeyboardHitTest.java',SRC/'input/adaptive/KeyboardViewportSizing.java',SRC/'data/backup/BackupRestoreJournal.java',SRC/'data/backup/BackupRestoreRecoveryPolicy.java',SRC/'data/backup/BackupRestoreIntegrityScanner.java',SRC/'data/backup/BackupRestoreSnapshotCapture.java',SRC/'data/backup/BackupRestoreRollback.java',SRC/'data/backup/BackupRestoreApply.java',SRC/'data/backup/NativeRestorePause.java',SRC/'data/backup/BackupRestoreStartupGate.java',SRC/'data/backup/BackupRestoreStartupRecovery.java',SRC/'data/theme/PenguinPolicy.java']
-SOURCES+=[SRC/'input/toolbar/ToolbarLayout.java',SRC/'input/toolbar/ToolbarPresentation.java',
+SOURCES+=[SRC/'data/keyboard/ToolbarLayout.java',SRC/'input/toolbar/ToolbarPresentation.java',
           SRC/'input/bar/ComposingCandidatePolicy.java']
 TESTS=list((ROOT/'tests/calculator').glob('*Test.java'))+list((ROOT/'tests/handwriting').glob('*Test.java'))
 TESTS+=[ROOT/'tests/backup/BackupHostLinks.java',ROOT/'tools/lexicon/tests/LexiconMigrationTest.java',ROOT/'tests/gesture/SlideHoldGateTest.java',ROOT/'tests/keyboard/KeyboardHitTestTest.java',ROOT/'tests/keyboard/KeyboardViewportSizingTest.java',ROOT/'tests/backup/BackupRestoreJournalTest.java',ROOT/'tests/backup/BackupRestoreRecoveryPolicyTest.java',ROOT/'tests/backup/BackupRestoreIntegrityScannerTest.java',ROOT/'tests/backup/BackupRestoreSnapshotCaptureTest.java',ROOT/'tests/backup/BackupRestoreRollbackTest.java',ROOT/'tests/backup/BackupRestoreApplyTest.java',ROOT/'tests/backup/NativeRestorePauseTest.java',ROOT/'tests/backup/BackupRestoreStartupGateTest.java',ROOT/'tests/backup/BackupRestoreStartupRecoveryTest.java',ROOT/'tests/theme/PenguinPolicyTest.java']

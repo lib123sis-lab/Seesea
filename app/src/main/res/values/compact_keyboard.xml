@@ -9,11 +9,8 @@
     <string name="compact_center">Center</string>
     <string name="compact_right">Right</string>
     <string name="compact_position">One-hand position</string>
-    <string name="compact_apps_hint">Choose games and apps</string>
     <string name="compact_apps_selected">%1$d apps configured</string>
     <string name="compact_auto_window">Float in small windows</string>
-    <string name="compact_window_hint">Applies when no app rule overrides it</string>
     <string name="compact_lock_size">Lock floating size</string>
-    <string name="compact_size_hint">Keep the same size across apps. Drag to move.</string>
     <item name="button_space_right" type="id" />
 </resources>

@@ -18,8 +18,6 @@
     <string name="hy_close">關閉翻譯</string>
     <string name="hy_choose">請先選詞</string>
     <string name="hy_detect">自動辨識</string>
-    <string name="hy_languages">藥丸中的語言</string>
-    <string name="hy_few">請至少保留兩種語言</string>
     <string name="hy_input">原文語言</string>
     <string name="hy_target">譯為</string>
     <string name="hy_style">翻譯風格</string>

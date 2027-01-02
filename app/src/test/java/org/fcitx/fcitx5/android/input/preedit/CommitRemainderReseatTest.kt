@@ -253,4 +253,9 @@ class CommitRemainderReseatTest {
         assertEquals("haoni", CommitRemainderPlanner.appendedPanelSpelling("hao", spelling, 2))
         assertEquals(null, CommitRemainderPlanner.appendedPanelSpelling("hai", spelling, 2))
     }
+    @Test fun segmentationIsBoundedOnLongAmbiguousInput() {
+        assertEquals(null, CommitRemainderPlanner.syllablesOf("an".repeat(2048) + "p"))
+        assertEquals(List(2048) { "an" }, CommitRemainderPlanner.syllablesOf("an".repeat(2048)))
+        assertEquals(listOf("xian", "an"), CommitRemainderPlanner.syllablesOf("xianan"))
+    }
 }

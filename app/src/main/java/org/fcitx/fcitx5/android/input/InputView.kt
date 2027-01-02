@@ -5,41 +5,30 @@
 
 package org.fcitx.fcitx5.android.input
 
-
 import android.annotation.SuppressLint
-import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Build
-import android.view.View
-import android.view.ViewGroup
-import android.view.View.OnClickListener
-import android.view.WindowInsets
 import android.view.MotionEvent
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard
-import org.fcitx.fcitx5.android.input.adaptive.FloatingKeyboardPlacement
-import org.fcitx.fcitx5.android.input.adaptive.OneHandLayout
+import android.view.View
+import android.view.View.GONE
+import android.view.View.OnClickListener
+import android.view.View.VISIBLE
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsResponse
-import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
-import androidx.core.view.updateLayoutParams
-import androidx.core.view.doOnPreDraw
-import kotlin.math.roundToInt
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.core.FormattedText
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.launchOnReady
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
-import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
-import org.fcitx.fcitx5.android.data.theme.Theme
-import org.fcitx.fcitx5.android.data.theme.bind
-import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.KeyboardBackdropView
-import org.fcitx.fcitx5.android.input.adaptive.KeyboardViewportSizing
-import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutPreferences
-import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutProfiles
+import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.bind
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcaster
 import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
@@ -48,20 +37,11 @@ import org.fcitx.fcitx5.android.input.broadcast.ReturnKeyDrawableComponent
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateComponent
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.CursorTouchpad
-import org.fcitx.fcitx5.android.input.keyboard.CandidateBarPlacement
-import org.fcitx.fcitx5.android.input.keyboard.KeyGesturePolicy
-import org.fcitx.fcitx5.android.data.keycustom.HandleMode
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
-import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragHandle
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragPolicy
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragPolicy.EdgeIntent
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardSizing
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.keyboard.NineKeySentenceKeyboard
-import org.fcitx.fcitx5.android.input.keyboard.StripPlacementResult
-import org.fcitx.fcitx5.android.input.keyboard.StripPreeditLayout
-import org.fcitx.fcitx5.android.input.keyboard.StripPreeditText
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.input.modes.InputModeController
 import org.fcitx.fcitx5.android.input.picker.emojiPicker
 import org.fcitx.fcitx5.android.input.picker.emoticonPicker
@@ -69,19 +49,15 @@ import org.fcitx.fcitx5.android.input.picker.symbolPicker
 import org.fcitx.fcitx5.android.input.popup.PopupComponent
 import org.fcitx.fcitx5.android.input.preedit.PreeditComponent
 import org.fcitx.fcitx5.android.input.preedit.PreeditLifecycle
-import org.fcitx.fcitx5.android.input.voice.VoiceWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
-import org.fcitx.fcitx5.android.utils.unset
 import org.fcitx.fcitx5.android.utils.withAppLocale
 import org.mechdancer.dependency.DynamicScope
 import org.mechdancer.dependency.manager.wrapToUniqueComponent
 import org.mechdancer.dependency.plusAssign
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.above
-import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.bottomOfParent
 import splitties.views.dsl.constraintlayout.centerHorizontally
-import timber.log.Timber
 import splitties.views.dsl.constraintlayout.centerVertically
 import splitties.views.dsl.constraintlayout.lParams
 import splitties.views.dsl.constraintlayout.startOfParent
@@ -90,6 +66,7 @@ import splitties.views.dsl.core.add
 import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.withTheme
 import splitties.views.dsl.core.wrapContent
+import timber.log.Timber
 
 /** REL-3 resync reads one bounded candidate window; the engine total is reported separately. */
 private const val PANEL_RESYNC_CANDIDATES = 24
@@ -104,23 +81,13 @@ class InputView(
     private val keyBorder by ThemeManager.prefs.keyBorder
 
     private val startupMonitor = StartupFrameMonitor(this) { service.inputSessionId }
-    private val startupFrameProbe get() = startupMonitor.startupFrameProbe
+    internal val startupFrameProbe get() = startupMonitor.startupFrameProbe
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         ink.attach(::refreshHeightHandle)
         startupFrameProbe?.let { if (it.attachMs < 0) it.attachMs = android.os.SystemClock.elapsedRealtime() - it.startMs }
     }
-
-    // A docked tablet IME wraps its content. Its measured height includes the
-    // current preedit and must never become the next pass's available height.
-    // The framework can measure twice, passing the first result as AT_MOST
-    // on the second pass. Use configuration bounds for both passes.
-    private val sizingHeight: Int
-        get() = KeyboardViewportSizing.viewportHeightPx(
-            layoutParams?.height == ViewGroup.LayoutParams.WRAP_CONTENT && !tabletSmallKeyboard,
-            height, dp(resources.configuration.screenHeightDp), resources.displayMetrics.heightPixels
-        )
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val probe = startupFrameProbe
@@ -153,11 +120,11 @@ class InputView(
 
     private val placeholderOnClickListener = OnClickListener { }
 
-    private val popup = PopupComponent()
+    internal val popup = PopupComponent()
     private val commonKeyActionListener = CommonKeyActionListener()
-    private val controlGestures = org.fcitx.fcitx5.android.input.bar.ControlGestures(
+    internal val controlGestures = org.fcitx.fcitx5.android.input.bar.ControlGestures(
         service, popup, commonKeyActionListener::dispatchBinding, ::flushKeyboardTaps)
-    private val bottomPaddingSpace = org.fcitx.fcitx5.android.input.toolbar.LiftBar(
+    internal val bottomPaddingSpace = org.fcitx.fcitx5.android.input.toolbar.LiftBar(
         service, theme, ::updateKeyboardSize, ::runLiftTool, controlGestures
     ).apply {
         id = View.generateViewId()
@@ -171,21 +138,21 @@ class InputView(
     // method service, so every component gets its strings from this themed context: override the
     // app locale here so key hints, candidate bar and voice/translation windows match the app
     // language instead of the system one.
-    private val themedContext = context.withAppLocale().withTheme(R.style.Theme_InputViewTheme)
+    internal val themedContext = context.withAppLocale().withTheme(R.style.Theme_InputViewTheme)
     private val broadcaster = InputBroadcaster()
     private val punctuation = PunctuationComponent()
     private val returnKeyDrawable = ReturnKeyDrawableComponent()
     private val preeditEmptyState = PreeditEmptyStateComponent()
-    private val preedit = PreeditComponent()
+    internal val preedit = PreeditComponent()
     // Visibility callbacks can run synchronously during view construction.
-    private val stripOverlay = org.fcitx.fcitx5.android.input.preedit.StripTapPopup(this) { x, y ->
+    internal val stripOverlay = org.fcitx.fcitx5.android.input.preedit.StripTapPopup(this) { x, y ->
         beforeExternalKey()
         preedit.ui.handleTap(x, y)
     }
 
     private val modes = InputModeController()
-    private val windowManager = InputWindowManager()
-    private val kawaiiBar = KawaiiBarComponent(controlGestures)
+    internal val windowManager = InputWindowManager()
+    internal val kawaiiBar = KawaiiBarComponent(controlGestures)
     internal fun dismissCandidateTools(): Boolean = kawaiiBar.hideCandidateToolbar()
     internal fun beforeExternalKey() {
         controlGestures.beforeExternalKey()
@@ -194,7 +161,7 @@ class InputView(
     private fun runLiftTool(id: String) = kawaiiBar.runLiftTool(id)
     private fun flushKeyboardTaps() { keyboardWindow.activeKeyboard?.flushPendingTaps() }
     private val horizontalCandidate = HorizontalCandidateComponent()
-    private val keyboardWindow = KeyboardWindow()
+    internal val keyboardWindow = KeyboardWindow()
     private var boundKeys = KeyBindings.load(context)
 
     internal fun refreshLetterBindings(): Boolean {
@@ -237,7 +204,7 @@ class InputView(
                     if (!isAttachedToWindow || !handleEvents || session != service.inputSessionId ||
                         connection !== service.currentInputConnection || revision != nativePresentationRevision
                     ) return@applySnapshot
-                    val visible = stripPanel(panel)
+                    val visible = strip.stripPanel(panel)
                     // Recover both halves of the same snapshot after a missed event.
                     preeditEmptyState.updatePreeditEmptyState(
                         client.takeUnless { PreeditLifecycle.refusesPreedit(it.toString()) } ?: FormattedText.Empty,
@@ -270,240 +237,20 @@ class InputView(
         broadcaster.onScopeSetupFinished(scope)
     }
 
-    private val keyboardPrefs = AppPrefs.getInstance().keyboard
+    internal val keyboardPrefs = AppPrefs.getInstance().keyboard
 
     private val focusChangeResetKeyboard by keyboardPrefs.focusChangeResetKeyboard
 
-    // The height tier lives in the input-tools prefs file so the settings screen can write it
-    // without adding a keyboard preference row that would also show up in keyboard backups.
-    private val keyboardHeightScalePrefs = InputToolPreferences.preferences(service)
+    internal val strip: KeyboardStrip = KeyboardStrip(this)
+    internal val viewport: KeyboardViewport = KeyboardViewport(this)
+    private val keyboardHeightDragHandle get() = viewport.keyboardHeightDragHandle
+    private fun refreshHeightHandle() = viewport.refreshHeightHandle()
+    private fun updateKeyboardSize() = viewport.updateKeyboardSize()
 
-    @Keep
-    private val onKeyboardHeightScaleChangeListener =
-        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == InputToolPreferences.KEYBOARD_HEIGHT_SCALE) updateKeyboardSize()
-        }
-
-    // G26: multiplier of the drag in progress, or null when the saved value applies. Holding it in
-    // memory is what turns a drag into a single disk write on release instead of one per frame.
-    private var liveHeightDragRatio: Float? = null
-
-    // Keys height the multiplier scales, captured by the last size pass. It never includes the
-    // multiplier itself, so a gesture scales the configuration and not its own previous result.
-    private var lastAdaptiveKeysHeightPx = 0
-
-    // G26: a separate band below the candidate bar, so it cannot intercept candidate taps.
-    private val heightHandleKey = KeyRef("bar", "heightHandle")
-    private val keyboardHeightDragHandle = KeyboardHeightDragHandle(
-        themedContext,
-        colorProvider = { theme.candidateTextColor },
-        baselineHeightPx = { lastAdaptiveKeysHeightPx },
-        currentRatio = { liveHeightDragRatio ?: InputToolPreferences.keyboardHeightDragRatio(service) },
-        onRatioChanged = { ratio -> onKeyboardHeightDrag(ratio) },
-        onRatioCommitted = { ratio -> onKeyboardHeightDragFinished(ratio) },
-        onRatioCancelled = { onKeyboardHeightDragCancelled() }
-    ).apply {
-        id = View.generateViewId()
-        controlGestures.bindHandle(this, heightHandleKey, dp(KeyboardHeightDragHandle.DEADZONE_DP))
-    }
-
-    private fun refreshHeightHandle() {
-        // Keep the strip's constraints and height in hidden and disabled modes.
-        keyboardHeightDragHandle.showPill =
-            controlGestures.refreshHandle(keyboardHeightDragHandle, heightHandleKey) == HandleMode.ENABLED
-    }
-
-    private val keyboardSizePrefs = with(keyboardPrefs) {
-        listOf(keyboardHeightPercent, keyboardHeightPercentLandscape, keyboardSidePadding,
-            keyboardSidePaddingLandscape, keyboardBottomPadding, keyboardBottomPaddingLandscape)
-    }
-
-    private val deckSizing = KeyboardDeckSizing { dp(it) }
-
-    private fun resolveKeyboardSize(targetWidth: Int): KeyboardViewportSizing.Size {
-        val available = if (targetWidth > 0) targetWidth else width.takeIf { it > 0 } ?: keyboardView.width
-        val result = KeyboardSizing.resolve(service, available, sizingHeight, tabletSmallKeyboard, liveHeightDragRatio)
-        lastAdaptiveKeysHeightPx = result.baselinePx
-        return result.size
-    }
-
-    /** G26: live height while the strip is dragged. The handle throttles these to one per frame. */
-    private fun onKeyboardHeightDrag(ratio: Float) {
-        liveHeightDragRatio = ratio
-        updateKeyboardSize()
-    }
-
-    /** G26: one write per gesture; the next size pass reads the value that was just stored. */
-    private fun onKeyboardHeightDragFinished(ratio: Float) {
-        InputToolPreferences.setKeyboardHeightDragRatio(service, ratio)
-        // §13 M-39：松手即写回 prefs（下次 inflate 由 InputToolPreferences.keyboardHeightDragRatio 读回）。
-        liveHeightDragRatio = null
-        // Unconditional: a very short drag can end before its first throttled live update, and
-        // this pass is what applies the stored height in that case.
-        updateKeyboardSize()
-        timber.log.Timber.d(
-            "height handle writeback h=%d ratio=%.2f",
-            keyboardWindow.activeKeyboard?.height ?: 0, ratio
-        )
-    }
-
-    /** Cancel a gesture without changing the persisted height. */
-    private fun onKeyboardHeightDragCancelled() {
-        liveHeightDragRatio = null
-        updateKeyboardSize()
-    }
-    private var keyboardMode = service.compactKeyboardMode()
-    private var handSide = CompactKeyboard.side()
-    private val tabletSmallKeyboard get() = keyboardMode == CompactKeyboard.Mode.FLOATING
-    private val oneHand get() = keyboardMode == CompactKeyboard.Mode.ONE_HAND
-
-    internal fun applyKeyboardMode(mode: CompactKeyboard.Mode, side: CompactKeyboard.Side): Boolean {
-        if (keyboardMode == mode && (!oneHand || handSide == side)) return false
-        val wasFloating = tabletSmallKeyboard
-        cancelFloatingGesture()
-        floatingDragHandle.isPressed = false
-        pendingResizeOrigin = null
-        stripOverlay.dismiss()
-        popup.dismissAll()
-        loupe.dismiss()
-        keyboardMode = mode
-        handSide = side
-        updateKeyboardSize()
-        updateStripPlacement()
-        // Changing hands only moves the surface; request an insets pass for its new touch area.
-        requestLayout()
-        return wasFloating != tabletSmallKeyboard
-    }
-
-    private var observedKeyboardWidth = -1
-
-    private val floatingPrefs = service.getSharedPreferences(FloatingLayoutProfiles.PREFS, android.content.Context.MODE_PRIVATE)
-    private val floatingProfiles = FloatingLayoutPreferences(floatingPrefs)
-    private fun floatingScope(configuration: Configuration) = FloatingLayoutProfiles.Scope(
-        FloatingLayoutProfiles.Mode.FLOATING,
-        when (configuration.orientation) {
-            Configuration.ORIENTATION_PORTRAIT -> FloatingLayoutProfiles.Orientation.PORTRAIT
-            Configuration.ORIENTATION_LANDSCAPE -> FloatingLayoutProfiles.Orientation.LANDSCAPE
-            else -> FloatingLayoutProfiles.Orientation.UNDEFINED
-        }
-    )
-    private var profileScope = floatingScope(resources.configuration)
-    private val handPrefix get() = FloatingLayoutProfiles.handPrefix(profileScope.orientation)
-    private fun readHandLayout() = OneHandLayout.of(
-        floatingPrefs.getFloat(handPrefix + "width", OneHandLayout.DEFAULT),
-        floatingPrefs.getFloat(handPrefix + "height", OneHandLayout.DEFAULT)
-    )
-    private var handLayout = readHandLayout()
-    private fun fittedHandLayout() = handLayout.fit(width, dp(280))
-    private val initialProfile = floatingProfiles.load(profileScope)
-    private var floatingPosition = FloatingKeyboardPlacement.Position(initialProfile.x, initialProfile.y)
-    private var floatingWidthDp = initialProfile.widthDp
-    private var floatingKeysHeightDp = initialProfile.keysHeightDp
-    private var sizeLocked = CompactKeyboard.sizeLocked()
-    private var awaitingLockedSize = false
-
-    internal fun applyFloatingSizeLock(locked: Boolean) {
-        if (sizeLocked == locked) return
-        sizeLocked = locked
-        if (!locked || !tabletSmallKeyboard) return
-        if (resizing) {
-            cancelFloatingGesture()
-            updateKeyboardSize()
-        }
-        resize = null
-        rememberLockedSize()
-    }
-
-    private fun rememberLockedSize() {
-        if (!sizeLocked || !tabletSmallKeyboard || awaitingLockedSize ||
-            (floatingWidthDp > 0 && floatingKeysHeightDp > 0)) return
-        awaitingLockedSize = true
-        doOnPreDraw {
-            awaitingLockedSize = false
-            if (!sizeLocked || !tabletSmallKeyboard || !isShown || !windowManager.isMainKeyboard ||
-                isDisposed || hostEditorInfo == null) return@doOnPreDraw
-            val density = resources.displayMetrics.density
-            val keys = windowManager.view.height - windowManager.additionalHeightPx
-            val saved = floatingSnapshot()
-            val measured = FloatingLayoutProfiles.lockMeasuredSize(saved,
-                (keyboardView.width / density).roundToInt(), (keys / density).roundToInt())
-            if (saved == measured) return@doOnPreDraw
-            floatingWidthDp = measured.widthDp
-            floatingKeysHeightDp = measured.keysHeightDp
-            saveFloatingProfile()
-        }
-    }
-    private fun floatingSnapshot() = FloatingLayoutProfiles.Snapshot(
-        floatingPosition.x, floatingPosition.y, floatingWidthDp, floatingKeysHeightDp)
-
-    private fun saveFloatingProfile() = floatingProfiles.save(profileScope, floatingSnapshot())
-
-    private fun loadFloatingProfile(scope: FloatingLayoutProfiles.Scope) {
-        profileScope = scope
-        restoreFloatingProfile(floatingProfiles.load(scope))
-    }
-
-    private fun restoreFloatingProfile(profile: FloatingLayoutProfiles.Snapshot) {
-        floatingPosition = FloatingKeyboardPlacement.Position(profile.x, profile.y)
-        floatingWidthDp = profile.widthDp
-        floatingKeysHeightDp = profile.keysHeightDp
-    }
-
-    private var pendingResizeOrigin: FloatingKeyboardPlacement.Point? = null
-    private fun floatingWidthPx(): Int {
-        val metrics = resources.displayMetrics
-        // The IME viewport can be narrower than the physical display in split
-        // screen; a saved width must remain within the current input surface.
-        val viewportWidth = width.takeIf { it > 0 } ?: metrics.widthPixels
-        return if (floatingWidthDp > 0) (floatingWidthDp * metrics.density).toInt()
-            .coerceIn(FloatingLayoutProfiles.minimumWidthPx(viewportWidth) { dp(it) }, viewportWidth)
-        else KeyboardViewportSizing.compactWidthPx(viewportWidth, metrics.density)
-    }
-
-    private var resize: KeyboardResize? = null
-    private val resizing get() = resize?.active == true
-    private var preeditTapArmed = false
-    private var twoFingerDownAt = 0L
-    private var twoFingerStartX = 0f
-    private var twoFingerStartY = 0f
-    private var twoFingerTap = false
-    private fun detectResize(event: MotionEvent) {
-        resize = null
-        if (!oneHand && (!tabletSmallKeyboard || sizeLocked)) return
-        val x = event.x - keyboardView.x
-        val y = event.y - keyboardView.y
-        val w = (keyboardView.width * keyboardView.scaleX).roundToInt()
-        val h = (keyboardView.height * keyboardView.scaleY).roundToInt()
-        if (w <= 0 || h <= 0) return
-        // A docked board has no floating rail. Keep the center lift grip free.
-        val rect = if (oneHand) {
-            val rail = h - minOf(dp(16), h / 8)
-            FloatingKeyboardPlacement.Rect(w * .3f, rail.toFloat(), w * .7f, h.toFloat())
-        } else floatingDragHandle.let { handle ->
-            FloatingKeyboardPlacement.Rect(handle.x, handle.y, handle.x + handle.width, handle.y + handle.height)
-        }
-        val edges = FloatingKeyboardPlacement.resizeEdges(
-            x, y, w, h, rect, if (oneHand) dp(6) else dp(9), if (oneHand) dp(12) else dp(28)
-        )
-        if (edges == 0) return
-        resize = if (oneHand) {
-            KeyboardResize.OneHand(edges, event.rawX, event.rawY, fittedHandLayout(), keyboardView.height)
-        } else {
-            val bounds = FloatingKeyboardPlacement.Rect(keyboardView.x, keyboardView.y,
-                keyboardView.x + keyboardView.width, keyboardView.y + keyboardView.height)
-            KeyboardResize.Floating(edges, event.rawX, event.rawY, floatingSnapshot(), bounds)
-        }
-    }
-
-    private fun beginResize(event: MotionEvent): Boolean {
-        val gesture = resize ?: return false
-        if (event.actionMasked != MotionEvent.ACTION_MOVE ||
-            !gesture.begin(event.rawX, event.rawY, event.pointerCount, touchSlopPx)) return false
-        parent?.requestDisallowInterceptTouchEvent(true)
-        return true
-    }
-
-    private val touchSlopPx = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    internal fun applyKeyboardMode(mode: CompactKeyboard.Mode, side: CompactKeyboard.Side) =
+        viewport.applyKeyboardMode(mode, side)
+    internal fun applyFloatingSizeLock(locked: Boolean) = viewport.applyFloatingSizeLock(locked)
+    internal val touchSlopPx = android.view.ViewConfiguration.get(context).scaledTouchSlop
 
     private val ink = KeyboardInkController(
         this, keyboardWindow, windowManager, preeditEmptyState, kawaiiBar, popup,
@@ -512,73 +259,28 @@ class InputView(
 
     private var consumedToolPress = false
 
-    private var heightEdge = EdgeIntent.PASS
-    private var heightEdgeX = 0f
-    private var heightEdgeY = 0f
-
-    private fun cancelHeightEdge() {
-        val active = heightEdge == EdgeIntent.RESIZE
-        heightEdge = EdgeIntent.PASS
-        if (active) {
-            parent?.requestDisallowInterceptTouchEvent(false)
-            keyboardHeightDragHandle.cancelDrag()
-        }
+    private fun hitHeightEdge(event: MotionEvent): Boolean {
+        if (!keyboardViewReady || viewport.oneHand || viewport.tabletSmallKeyboard || !windowManager.isMainKeyboard ||
+            ink.isOpen || event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
+        ) return false
+        val bar = kawaiiBar.view
+        // A translation pill above the candidate row owns its entire surface.
+        val offset = if (bar.visibility == VISIBLE)
+            (bar.height - dp(KawaiiBarComponent.HEIGHT)).coerceAtLeast(0) else 0
+        val y = event.y - keyboardView.y - offset
+        val guard = dp(KeyboardHeightDragHandle.EDGE_GUARD_DP)
+        if (y < 0f || y >= dp(KeyboardHeightDragPolicy.TOUCH_HEIGHT_DP) ||
+            event.x < guard || event.x >= width - guard) return false
+        return true
     }
 
-    // Toolbar controls can disallow parent interception on DOWN. Observe their stream
-    // here and cancel the child only after a clear vertical drag wins.
-    private fun dispatchHeightEdge(event: MotionEvent): Boolean {
-        val action = event.actionMasked
-        if (action == MotionEvent.ACTION_DOWN) {
-            cancelHeightEdge()
-            if (!keyboardViewReady || oneHand || tabletSmallKeyboard || !windowManager.isMainKeyboard ||
-                ink.isOpen || event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
-            ) return false
-            val bar = kawaiiBar.view
-            // A translation pill above the candidate row owns its entire surface.
-            val offset = if (bar.visibility == VISIBLE)
-                (bar.height - dp(KawaiiBarComponent.HEIGHT)).coerceAtLeast(0) else 0
-            val y = event.y - keyboardView.y - offset
-            val guard = dp(KeyboardHeightDragHandle.EDGE_GUARD_DP)
-            if (y < 0f || y >= dp(KeyboardHeightDragPolicy.TOUCH_HEIGHT_DP) ||
-                event.x < guard || event.x >= width - guard) return false
-            heightEdge = EdgeIntent.WAIT
-            heightEdgeX = event.rawX
-            heightEdgeY = event.rawY
-            return false
-        }
-        if (heightEdge == EdgeIntent.PASS) return false
-        if (action == MotionEvent.ACTION_CANCEL || event.pointerCount != 1 || !windowManager.isMainKeyboard) {
-            val active = heightEdge == EdgeIntent.RESIZE
-            cancelHeightEdge()
-            return active
-        }
-        if (heightEdge == EdgeIntent.WAIT) {
-            if (action != MotionEvent.ACTION_MOVE) {
-                heightEdge = EdgeIntent.PASS
-                return false
-            }
-            val dy = event.rawY - heightEdgeY
-            heightEdge = KeyboardHeightDragPolicy.edgeIntent(event.rawX - heightEdgeX, dy, touchSlopPx,
-                event.eventTime - event.downTime, KeyGesturePolicy.LONG_PRESS_MS)
-            if (heightEdge != EdgeIntent.RESIZE) return false
-            val cancel = MotionEvent.obtain(event)
-            cancel.action = MotionEvent.ACTION_CANCEL
-            try { super.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
-            ink.reset()
-            preeditTapArmed = false
-            popup.dismissAll()
-            parent?.requestDisallowInterceptTouchEvent(true)
-            keyboardHeightDragHandle.beginDrag(heightEdgeY + if (dy < 0f) -touchSlopPx else touchSlopPx)
-        }
-        if (action == MotionEvent.ACTION_UP) {
-            heightEdge = EdgeIntent.PASS
-            parent?.requestDisallowInterceptTouchEvent(false)
-            keyboardHeightDragHandle.dragTo(event.rawY, commit = true)
-        } else if (action == MotionEvent.ACTION_MOVE) {
-            keyboardHeightDragHandle.dragTo(event.rawY)
-        }
-        return true
+    internal val heightGesture = HeightEdgeGesture(
+        this, keyboardHeightDragHandle, touchSlopPx, { windowManager.isMainKeyboard }, ::hitHeightEdge
+    ) { cancel ->
+        super.dispatchTouchEvent(cancel)
+        ink.reset()
+        viewport.cancelPreeditTap()
+        popup.dismissAll()
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -588,404 +290,46 @@ class InputView(
             ink.reset()
             return true
         }
-        if (dispatchHeightEdge(event)) return true
-        // An edge key can disallow interception on DOWN. Only reclaim a real resize
-        // drag, then let ViewGroup cancel the key. Middle-grip drags and taps stay intact.
-        val pending = resize as? KeyboardResize.Floating
-        if (pending != null && !pending.active) {
-            if (event.pointerCount > 1) resize = null
-            else if (event.actionMasked == MotionEvent.ACTION_MOVE &&
-                pending.crossesSlop(event.rawX, event.rawY, touchSlopPx)) {
-                requestDisallowInterceptTouchEvent(false)
-            }
-        }
-        ink.observe(event, resize != null || heightEdge == EdgeIntent.WAIT)
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            customBackground.noteTap()
-            ink.onDown(event)
-        }
+        if (heightGesture.dispatch(event)) return true
+        viewport.prepareDispatch(event)
+        ink.observe(event, viewport.resizePending || heightGesture.waiting)
+        val down = event.actionMasked == MotionEvent.ACTION_DOWN
+        if (down) ink.onDown(event)
         val handled = super.dispatchTouchEvent(event)
+        // A video theme may pause its player synchronously. Dispatch the key and
+        // its haptic before notifying the background of the tap.
+        if (down) customBackground.noteTap()
         // Follow only the cursor gesture accepted during dispatch, not long presses on other keys.
-        loupe.drive(event, resizing)
+        loupe.drive(event, viewport.resizing)
         // A long-press popup (grid or menu) is torn down by the key's Up/Cancel gesture. If that
         // gesture never reaches the key — a second finger, an intercepted move or a window swap —
         // the popup stays on screen after the finger is lifted. Clean it up on every final event.
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             popup.dismissAll()
         }
-        return handled || heightEdge == EdgeIntent.WAIT
+        return handled || heightGesture.waiting
     }
 
-    /**
-     * G38: show/hide/move the loupe from the raw touch stream.
-     *
-     * Dispatch observes the whole gesture; only a drag accepted by [CursorTouchpad] renders.
-     */
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
+        viewport.onInterceptTouchEvent(event) || super.onInterceptTouchEvent(event)
 
-    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            // 用户反馈 ②：preedit 行若不在 IME 触摸区（九键已移到候选条），这里兜底转发。
-            val strip = preedit.ui.root
-            preeditTapArmed = false
-            if (strip.visibility == View.VISIBLE && strip.width > 0 && strip.height > 0) {
-                val loc = IntArray(2)
-                strip.getLocationOnScreen(loc)
-                preeditTapArmed = event.rawX >= loc[0] && event.rawY >= loc[1] &&
-                    event.rawX <= loc[0] + strip.width * strip.scaleX &&
-                    event.rawY <= loc[1] + strip.height * strip.scaleY
-            }
-            detectResize(event)
-            twoFingerTap = false
-        }
-        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
-            if (!resizing) resize = null
-            if (event.pointerCount == 2) {
-                // 三.8: two-finger tap = undo. Arm it only when *both* fingers start inside the
-                // candidate bar. Fast two-thumb typing always lands on the keys, and the old
-                // "any two fingers within 350ms" rule deleted the last committed word on most
-                // quick taps (reported as "快速打字会删掉已输入的内容").
-                val bar = android.graphics.Rect()
-                val location = IntArray(2)
-                rootView.getLocationOnScreen(location)
-                val origin = IntArray(2)
-                getLocationOnScreen(origin)
-                val inBar = kawaiiBar.view.getGlobalVisibleRect(bar).also {
-                    bar.offset(location[0] - origin[0], location[1] - origin[1])
-                } &&
-                    bar.contains(event.getX(0).toInt(), event.getY(0).toInt()) &&
-                    bar.contains(event.getX(1).toInt(), event.getY(1).toInt())
-                twoFingerTap = inBar
-                twoFingerDownAt = System.currentTimeMillis()
-                twoFingerStartX = event.rawX
-                twoFingerStartY = event.rawY
-            }
-        }
-        if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && twoFingerTap) {
-            twoFingerTap = false
-            val elapsed = System.currentTimeMillis() - twoFingerDownAt
-            if (elapsed <= 300 &&
-                kotlin.math.hypot(event.rawX - twoFingerStartX, event.rawY - twoFingerStartY) <= dp(24).toFloat()
-            ) {
-                service.undoLastCommit()
-                return true
-            }
-        }
-        if (event.actionMasked == MotionEvent.ACTION_CANCEL) twoFingerTap = false
-        if (beginResize(event)) return true
-        if (!resizing && (event.actionMasked == MotionEvent.ACTION_UP ||
-                event.actionMasked == MotionEvent.ACTION_CANCEL)) resize = null
-        if (!resizing && cursorTouchpad.onIntercept(event)) return true
-        return super.onInterceptTouchEvent(event)
-    }
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        // 用户反馈 ②：preedit 行在部分布局里收不到子视图触摸，UP 时用屏幕坐标自己命中转发。
-        if (preeditTapArmed && !resizing && event.actionMasked == MotionEvent.ACTION_UP) {
-            preeditTapArmed = false
-            if (preedit.ui.handleTap(event.rawX, event.rawY)) return true
-        }
-        if (event.actionMasked == MotionEvent.ACTION_CANCEL) preeditTapArmed = false
-        val gesture = resize ?: return cursorTouchpad.onTouch(event) || super.onTouchEvent(event)
-        val action = event.actionMasked
-        val cancelled = action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN
-        if (!gesture.active && !beginResize(event)) {
-            if (cancelled || action == MotionEvent.ACTION_UP) resize = null
-            return true
-        }
-        if (cancelled) {
-            rollbackResize(gesture)
-            if (gesture is KeyboardResize.OneHand || gesture is KeyboardResize.Floating && gesture.latest != null)
-                updateKeyboardSize()
-            if (gesture is KeyboardResize.OneHand) requestLayout()
-            return true
-        }
-        when (gesture) {
-            is KeyboardResize.OneHand -> resizeOneHand(gesture, event)
-            is KeyboardResize.Floating -> resizeFloating(gesture, event)
-        }
-        return true
-    }
+    override fun onTouchEvent(event: MotionEvent): Boolean =
+        viewport.onTouchEvent(event) || super.onTouchEvent(event)
 
-    private fun resizeFloating(gesture: KeyboardResize.Floating, event: MotionEvent) {
-        if (!gesture.acceptsPosition(event.actionMasked, event.pointerCount)) return
-        val maxY = (height - liftInset).coerceAtLeast(0).toFloat()
-        val minY = visiblePreeditHeight.toFloat().coerceIn(0f, maxY)
-        val extras = (if (kawaiiBar.view.visibility == VISIBLE) kawaiiBar.view.height else 0) +
-            floatingDragHandle.height + windowManager.additionalHeightPx
-        val next = FloatingKeyboardPlacement.resize(gesture.bounds, gesture.edges,
-            gesture.dx(event.rawX), gesture.dy(event.rawY), width.toFloat(), minY, maxY,
-            FloatingLayoutProfiles.minimumWidthPx(width) { dp(it) }.toFloat(),
-            (dp(FloatingLayoutProfiles.MIN_HEIGHT_DP) + extras).toFloat())
-        if (next != gesture.latest) {
-            val density = resources.displayMetrics.density
-            floatingWidthDp = (next.width / density).roundToInt()
-            floatingKeysHeightDp = ((next.height - extras) / density).roundToInt().coerceAtLeast(1)
-            gesture.latest = next
-            pendingResizeOrigin = FloatingKeyboardPlacement.Point(next.left, next.top)
-            updateKeyboardSize()
-        }
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-            endResize()
-            val bounds = FloatingKeyboardPlacement.bounds(width, height, next.width.toInt(), next.height.toInt(),
-                visiblePreeditHeight, liftInset)
-            floatingPosition = bounds.position(next.left, next.top)
-            saveFloatingProfile()
-        }
-    }
-
-    private fun resizeOneHand(gesture: KeyboardResize.OneHand, event: MotionEvent) {
-        val action = event.actionMasked
-        if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_UP) return
-        val next = gesture.original.resize(handSide, gesture.edges, gesture.dx(event.rawX),
-            gesture.dy(event.rawY), width, gesture.height, dp(280))
-        if (next != handLayout) {
-            handLayout = next
-            updateKeyboardSize()
-            requestLayout()
-        }
-        if (action == MotionEvent.ACTION_MOVE) return
-        if (handLayout != gesture.original) floatingPrefs.edit()
-            .putFloat(handPrefix + "width", handLayout.width)
-            .putFloat(handPrefix + "height", handLayout.height).apply()
-        endResize()
-    }
-
-    private fun endResize() {
-        resize = null
-        parent?.requestDisallowInterceptTouchEvent(false)
-    }
-
-    private fun rollbackResize(gesture: KeyboardResize) {
-        when (gesture) {
-            is KeyboardResize.OneHand -> handLayout = gesture.original
-            is KeyboardResize.Floating -> restoreFloatingProfile(gesture.original)
-        }
-        pendingResizeOrigin = null
-        endResize()
-    }
-
-    private val drag = FloatingDragHandle(
-        service, { keyboardView }, { tabletSmallKeyboard }, { floatingPosition }, ::floatingBounds,
-        { floatingPosition = it; placeFloatingKeyboard() }, ::saveFloatingProfile,
-    )
-    private val floatingDragActive get() = drag.active
-    /** Abort an in-flight gesture before changing coordinate systems or input mode. */
-    private fun cancelFloatingGesture() {
-        cancelHeightEdge()
-        val gesture = resize
-        if (gesture?.active == true) rollbackResize(gesture) else resize = null
-        if (floatingDragActive) {
-            val time = android.os.SystemClock.uptimeMillis()
-            val cancel = MotionEvent.obtain(time, time, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
-            try { floatingDragHandle.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
-        }
-    }
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val next = floatingScope(newConfig)
-        cancelFloatingGesture()
-        pendingResizeOrigin = null
-        if (profileScope != next) {
-            loadFloatingProfile(next)
-            handLayout = readHandLayout()
-        }
-        updateKeyboardSize()
+        viewport.onConfigurationChanged(newConfig)
     }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (!keyboardViewReady || w <= 0 || h <= 0) return
-        if (oldw != w) cancelHeightEdge()
-        // A split-screen divider can move without changing the keyboard child's own size.
-        if ((tabletSmallKeyboard || oneHand) && (resizing || floatingDragActive)) cancelFloatingGesture()
-        // A width-only split-screen change can cross the compact threshold in docked mode.
-        if (w != oldw || h != oldh) updateKeyboardSize()
-    }
-    private var floatingSafeBottom = 0
-    // The vivo launcher listens to drags starting near the lower edge, including
-    // horizontal ones. Leave its gesture strip clear without changing saved lift.
-    private var searchInset = 0
-    private val liftInset get() = maxOf(floatingSafeBottom, searchInset)
-    private val visiblePreeditHeight get() = if (preedit.ui.root.visibility == VISIBLE) preedit.ui.root.height else 0
-    /** Latest [EditorInfo] of the session; drives [updateStripPlacement]. */
-    private var hostEditorInfo: EditorInfo? = null
-
-    /**
-     * Placement of the preedit / candidate strip: above the keyboard by default, inside the
-     * keyboard surface for fullscreen-extract and browser omnibox hosts (see
-     * [CandidateBarPlacement]). Kept as a field so incoming panel events can be filtered without
-     * re-querying the host on every frame.
-     */
-    private var stripPlacement: StripPlacementResult =
-        CandidateBarPlacement.resolve(CandidateBarPlacement.signalsFrom(null, fullscreenExtract = false))
-
-    /**
-     * How the local preedit row takes part in the strip (see [CandidateBarPlacement.preeditLayout]).
-     * Inside the keyboard the row is folded into the candidate bar, so it can neither add a row
-     * above the keyboard nor slide past the bar onto the toolbar.
-     */
-    private var stripPreeditLayout: StripPreeditLayout =
-        CandidateBarPlacement.preeditLayout(CandidateBarPlacement.signalsFrom(null, false), 0)
-
-    /** Base alpha of the preedit row, captured before it is hidden for composing hosts. */
-    private var preeditBaseAlpha = -1f
-
-    /** Downward offset of the preedit row; one band height puts it inside the candidate bar. */
-    private fun stripInsideOffsetY(): Float = stripPreeditLayout.preeditOffsetY.toFloat()
-
-    /**
-     * Apply [stripPreeditLayout] to the preedit row. The row is capped to the strip band and hidden
-     * (zero height + zero alpha) while the host paints the composing string itself: touching
-     * `visibility` here would only fight `PreeditComponent`, which owns it.
-     */
-    internal fun refreshStripPreedit() = applyStripPreeditLayout()
-
-    /**
-     * 用户反馈（r18）：九键本地音节串回到候选条上方的独立条带，与 26 键同一套布局；
-     * 之前「九键 → 折叠条带」的分支撤销（条带触摸由 [stripTouchableRegion] 扩区解决）。
-     */
-    private fun applyStripPreeditLayout() {
-        // Attaching T9 can synchronously clear preedit during construction.
-        // Replay once the host exists.
-        if (!keyboardViewReady) return
-        val root = preedit.ui.root
-        preedit.ui.applyNineKeyStripStyle(keyboardWindow.activeKeyboard is NineKeySentenceKeyboard)
-        val inTranslation = translationSlot.visibility == View.VISIBLE
-        if (inTranslation) {
-            service.showTranslationPreedit(if (root.visibility == View.VISIBLE) preedit.ui.translationPreedit else "")
-        }
-        val drawLocal = !inTranslation && stripPreeditLayout.drawLocalPreedit
-        if (preeditBaseAlpha < 0f) preeditBaseAlpha = root.alpha.takeIf { it > 0f } ?: 1f
-        root.alpha = if (drawLocal) preeditBaseAlpha else 0f
-        val rowHeight = when {
-            !drawLocal -> 0
-            stripPreeditLayout.maxPreeditHeight > 0 -> stripPreeditLayout.maxPreeditHeight
-            else -> ViewGroup.LayoutParams.WRAP_CONTENT
-        }
-        // Avoid requestLayout loops: the layout listener also calls back in here.
-        val lp = root.layoutParams
-        if (lp != null && lp.height != rowHeight) {
-            lp.height = rowHeight
-            root.layoutParams = lp
-        }
-        placeFloatingKeyboard()
-        syncStripTapPopup()
+        viewport.onSizeChanged(w, h, oldw, oldh)
     }
 
-    /**
-     * Re-resolve [stripPlacement] and the preedit row layout for the current host. Called on every
-     * `startInput` and whenever window insets are (re)applied, so a rotation or a window resize
-     * cannot leave a stale placement behind.
-     */
-    private fun updateStripPlacement() {
-        val signals = CandidateBarPlacement.signalsFrom(
-            hostEditorInfo,
-            // Fcitx5 currently never enters the extract/fullscreen UI, but the host signal is
-            // still consulted so the decision stays correct if that ever changes.
-            fullscreenExtract = runCatching { service.onEvaluateFullscreenMode() }.getOrDefault(false),
-        )
-        val next = CandidateBarPlacement.resolve(signals)
-        // No candidate bar means no band to fold the preedit row into.
-        val stripBand = if (windowManager.hideOrdinaryBar) 0 else dp(KawaiiBarComponent.HEIGHT)
-        val nextPreedit = CandidateBarPlacement.preeditLayout(signals, stripBand, floating = tabletSmallKeyboard)
-        val moved = next != stripPlacement
-        stripPlacement = next
-        // An inside-keyboard strip is drawn over the keyboard surface, so it must be on top of it;
-        // the popup layer is brought back afterwards to keep key popups above everything.
-        if (moved && next.insideKeyboard) {
-            preedit.ui.root.bringToFront()
-            popup.root.bringToFront()
-        }
-        if (nextPreedit != stripPreeditLayout) {
-            stripPreeditLayout = nextPreedit
-            applyStripPreeditLayout()
-        } else if (moved) {
-            placeFloatingKeyboard()
-        }
-        Timber.d(
-            "strip-place pkg=%s type=0x%x noExtract=%b fullscreen=%b inside=%b drawLocal=%b band=%d cap=%d offY=%d",
-            hostEditorInfo?.packageName, hostEditorInfo?.inputType ?: 0,
-            signals.noExtractUi, signals.fullscreenExtract, next.insideKeyboard,
-            nextPreedit.drawLocalPreedit, nextPreedit.stripHeight,
-            nextPreedit.maxPreeditHeight, nextPreedit.preeditOffsetY
-        )
-    }
-
-    /**
-     * Strip away auxiliary text (already committed characters) when the host cannot give us a
-     * trustworthy cursor rectangle: only the remaining composing string may be painted, otherwise
-     * the strip repeats the `候选shu chu` residue on top of the host input box.
-     */
-    private fun stripPanel(data: FcitxEvent.InputPanelEvent.Data): FcitxEvent.InputPanelEvent.Data {
-        if (StripPreeditText.showsAuxiliaryText(stripPlacement.hostCursorRectTrusted)) return data
-        if (data.auxUp.isEmpty()) return data
-        return data.copy(auxUp = FormattedText.Empty)
-    }
-    private fun floatingBounds() = org.fcitx.fcitx5.android.input.adaptive.FloatingKeyboardPlacement.bounds(
-        width,height,keyboardView.width,keyboardView.height,
-        if(preedit.ui.root.visibility==VISIBLE) preedit.ui.root.height else 0,liftInset)
-    private fun placeFloatingKeyboard() {
-        if (!keyboardViewReady) return
-        val strip = preedit.ui.root
-        val scale = if (oneHand) fittedHandLayout().height else 1f
-        if (keyboardView.scaleX != scale || strip.scaleX != scale) {
-            keyboardView.pivotX = 0f
-            keyboardView.pivotY = 0f
-            strip.pivotX = 0f
-            strip.pivotY = 0f
-            keyboardView.scaleX = scale
-            keyboardView.scaleY = scale
-            strip.scaleX = scale
-            strip.scaleY = scale
-        }
-        if (oneHand) {
-            val left = handLayout.left(width, keyboardView.width * scale, handSide)
-            val top = keyboardView.bottom - keyboardView.height * scale
-            keyboardView.translationX = left - keyboardView.left
-            keyboardView.translationY = top - keyboardView.top
-            strip.translationX = left - strip.left
-            strip.translationY = top - strip.top + (stripInsideOffsetY() - strip.height) * scale
-            return
-        }
-        if (!tabletSmallKeyboard) {
-            keyboardView.translationX = 0f
-            keyboardView.translationY = 0f
-            preedit.ui.root.translationX = 0f
-            // Inside-keyboard mode pushes the strip down so it ends up at the keyboard top edge
-            // instead of hanging above it (and outside the region reported to the host).
-            preedit.ui.root.translationY=stripInsideOffsetY()
-            return
-        }
-        if(width<=0 || height<=0 || keyboardView.width<=0 || keyboardView.height<=0) return
-        val bounds = floatingBounds()
-        pendingResizeOrigin?.let { floatingPosition = bounds.position(it.x, it.y) }
-        if (!keyboardView.isLayoutRequested) pendingResizeOrigin = null
-        val point=bounds.point(floatingPosition)
-        keyboardView.translationX=point.x-keyboardView.left
-        keyboardView.translationY=point.y-keyboardView.top
-        preedit.ui.root.translationX=keyboardView.translationX
-        preedit.ui.root.translationY=keyboardView.translationY+stripInsideOffsetY()
-    }
-    /**
-     * 用户反馈（r18）：九键音节条带位于键盘上方，默认 IME 窗口的触摸区从键盘顶开始，
-     * 条带内的 DOWN 进不来。把条带矩形并入键盘矩形，交给 onComputeInsets 作为可触摸区域。
-     */
-    internal fun stripTouchableRegion(): android.graphics.Region? {
-        if (oneHand) return floatingTouchableRegion()
-        if (tabletSmallKeyboard || keyboardWindow.activeKeyboard !is NineKeySentenceKeyboard) return null
-        return KeyboardRegions.strip(preedit.ui.root, keyboardView)
-    }
-
-    internal fun floatingTouchableRegion() = KeyboardRegions.floating(keyboardView, preedit.ui.root)
-
-    private val floatingDragHandle by lazy { drag.create(context, theme) }
-
-    @Keep
-    private val onKeyboardSizeChangeListener = ManagedPreferenceProvider.OnChangeListener { key ->
-        if (keyboardSizePrefs.any { it.key == key }) {
-            updateKeyboardSize()
-        }
-    }
-
-    private val deck = KeyboardDeck(
+    internal fun refreshStripPreedit() = strip.applyStripPreeditLayout()
+    internal fun stripTouchableRegion() = strip.stripTouchableRegion()
+    internal fun floatingTouchableRegion() = strip.floatingTouchableRegion()
+    internal val deck = KeyboardDeck(
         this, themedContext, customBackground, kawaiiBar, windowManager, preedit,
         keyboardHeightDragHandle, bottomPaddingSpace, startupMonitor
     )
@@ -1001,7 +345,7 @@ class InputView(
         translationRail.visibility = if (active) View.VISIBLE else View.GONE
         kawaiiBar.setTranslating(active)
         if (keyboardViewReady) {
-            applyStripPreeditLayout()
+            strip.applyStripPreeditLayout()
             updateKeyboardSize()
         }
     }
@@ -1014,9 +358,10 @@ class InputView(
     val keyboardView: View
 
     /** False until [keyboardView] is assigned in init; early strip layout must not touch it. */
-    private var keyboardViewReady = false
+    internal var keyboardViewReady = false
+        private set
 
-    private val cursorTouchpad by lazy {
+    internal val cursorTouchpad by lazy {
         CursorTouchpad(
             keyboardView, service, dp(12).toFloat(),
             kawaiiBar.view.height + dp(2).toFloat(),
@@ -1026,7 +371,7 @@ class InputView(
         )
     }
 
-    private val loupe = CursorLoupe(this, preedit, { cursorTouchpad }, dp(120), dp(12).toFloat())
+    internal val loupe = CursorLoupe(this, preedit, { cursorTouchpad }, dp(120), dp(12).toFloat())
     private val cursorMagnifier get() = loupe.view
     private val magnifierDiameterPx get() = loupe.diameter
 
@@ -1080,36 +425,24 @@ class InputView(
             } else view.applyGlassOverlay(palette)
         }
 
-        keyboardView = deck.create(floatingDragHandle)
+        keyboardView = deck.create(viewport.floatingDragHandle)
         keyboardViewReady = true
-        applyStripPreeditLayout()
+        strip.applyStripPreeditLayout()
 
         windowManager.onAdditionalHeightChanged = { updateKeyboardSize() }
         preedit.onPreviewVisibilityChanged = { kawaiiBar.onLiftContentChanged?.invoke() }
         kawaiiBar.onLiftContentChanged = {
             if (bottomPaddingSpace.shortcutsVisible &&
-                (kawaiiBar.view.visibility == GONE) != hideTopBar()) updateKeyboardSize()
+                (kawaiiBar.view.visibility == GONE) != viewport.hideTopBar()) updateKeyboardSize()
         }
-        // A floating IME can resize while retaining the same service and theme.
-        // Recompute only on actual width changes to avoid a layout feedback loop.
-        keyboardView.addOnLayoutChangeListener { _, left, top, right, bottom, _, oldTop, _, oldBottom ->
-            val measuredWidth = right - left
-            // 切换布局（26 键 ↔ 九键、中 ↔ 英）时宽度常常不变而高度会变；只比宽度会让
-            // windowManager 一直用旧的键盘高度，表现为「候选条还在、键区整片空白」。
-            val heightChanged = (bottom - top) != (oldBottom - oldTop)
-            if (measuredWidth > 0 && (measuredWidth != observedKeyboardWidth || heightChanged)) {
-                observedKeyboardWidth = measuredWidth
-                updateKeyboardSize()
-            }
-        }
-        updateKeyboardSize()
+        viewport.observeSize()
 
         add(preedit.ui.root, lParams(matchParent, wrapContent) {
             above(keyboardView)
             centerHorizontally()
         })
         preedit.ui.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            syncStripTapPopup()
+            strip.syncStripTapPopup()
         }
         add(keyboardView, lParams(matchParent, wrapContent) {
             centerHorizontally()
@@ -1137,37 +470,7 @@ class InputView(
         // Apply the optional tablet width after the actual view hierarchy exists.
         updateKeyboardSize()
 
-        // Opt-in diagnosis for the isolated G26 lane; only dimensions/visibility are logged.
-        // Enable before opening the IME with log.tag.G26Geometry=DEBUG.
-        if (android.util.Log.isLoggable("G26Geometry", android.util.Log.DEBUG)) {
-            var remaining = 8
-            keyboardView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                if (remaining > 0) {
-                    remaining--
-                    keyboardView.post {
-                        val keys = windowManager.view
-                        val child = keys.getChildAt(0)
-                        android.util.Log.i("G26Geometry", "root=${width}x${height} keyboard=${keyboardView.width}x${keyboardView.height}" +
-                            " bar=${kawaiiBar.view.width}x${kawaiiBar.view.height}" +
-                            " handle=${keyboardHeightDragHandle.width}x${keyboardHeightDragHandle.height}" +
-                            " keys=${keys.width}x${keys.height} keysVisibility=${keys.visibility} keysShown=${keys.isShown}" +
-                            " childCount=${keys.childCount} child=${child?.width}x${child?.height} childVisibility=${child?.visibility}" +
-                            " base=$lastAdaptiveKeysHeightPx ratio=${liveHeightDragRatio ?: InputToolPreferences.keyboardHeightDragRatio(service)}")
-                    }
-                }
-            }
-        }
-        keyboardPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
-        org.fcitx.fcitx5.android.input.candidates.CandidatePinyin.prepare()
-        keyboardHeightScalePrefs.registerOnSharedPreferenceChangeListener(
-            onKeyboardHeightScaleChangeListener
-        )
-        addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> placeFloatingKeyboard() }
-        keyboardView.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> placeFloatingKeyboard() }
-        preedit.ui.root.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (tabletSmallKeyboard && bottom - top != oldBottom - oldTop) updateKeyboardSize()
-            else placeFloatingKeyboard()
-        }
+        viewport.observePlacement()
     }
 
     override fun applyTheme(palette: Theme) {
@@ -1180,87 +483,8 @@ class InputView(
         }
     }
 
-    private fun hideTopBar() = windowManager.hideOrdinaryBar ||
-        (!tabletSmallKeyboard && bottomPaddingSpace.shortcutsVisible && !preedit.awaitingTypedKeys &&
-            kawaiiBar.collapseForLift(windowManager.isMainKeyboard))
-
-    private fun updateKeyboardSize() {
-        val glass = ThemeManager.glassActive
-        // Dictation embeds real keys. Keep their bottom edge and shortcuts aligned with
-        // the main keyboard. Voice over handwriting still belongs to the board.
-        val active = windowManager.currentInputWindow
-        val dockedVoice = !tabletSmallKeyboard && active is VoiceWindow
-        val fillLift = !tabletSmallKeyboard && !windowManager.isMainKeyboard && !dockedVoice
-        bottomPaddingSpace.visibility = if (fillLift || tabletSmallKeyboard) View.GONE else View.VISIBLE
-        // Voice hides the bar without discarding its translation draft. A hidden pill must
-        // not reserve space above the shared background while the microphone is active.
-        val hideTop = hideTopBar()
-        val panel = translationSlot.takeIf { !hideTop && it.visibility == View.VISIBLE }?.getChildAt(0)
-        val barHeight = deck.layoutSurfaces(glass, tabletSmallKeyboard, panel)
-        val metrics = resources.displayMetrics
-        val targetWidth = when {
-            tabletSmallKeyboard -> floatingWidthPx()
-            oneHand -> fittedHandLayout().layoutWidth(width.takeIf { it > 0 } ?: metrics.widthPixels)
-            else -> ViewGroup.LayoutParams.MATCH_PARENT
-        }
-        val keyboardParams = deck.layoutWidths(targetWidth, tabletSmallKeyboard, panel != null && !glass, barHeight)
-        val adaptiveSize = resolveKeyboardSize(if (oneHand) width else targetWidth)
-        val stripHeight = deck.layoutStrip(glass, tabletSmallKeyboard, hideTop)
-        val bands = KeyboardDeckSizing.Bands(
-            sizingHeight, liftInset, barHeight, stripHeight, windowManager.additionalHeightPx, hideTop)
-        val heights = if (tabletSmallKeyboard) {
-            deckSizing.floating(adaptiveSize, bands, visiblePreeditHeight, floatingKeysHeightDp)
-        } else {
-            val screen = resources.configuration.screenHeightDp
-            val configured = if (screen > 0) dp(screen) else metrics.heightPixels
-            deckSizing.docked(adaptiveSize, bands, configured, dp(bottomPaddingSpace.requestedDp()),
-                search = searchInset > 0, voice = dockedVoice)
-        }
-        if (floatingDragHandle.layoutParams != null && floatingDragHandle.layoutParams.height != heights.handle)
-            floatingDragHandle.updateLayoutParams<LayoutParams> { height = heights.handle }
-        val paddingHeight = heights.lift
-        if (tabletSmallKeyboard && keyboardParams != null) {
-            // Pin the floating surface height. During the initial pass it may not have params yet.
-            val surfaceHeight = heights.panel + bands.visibleToolbar + heights.handle
-            if (keyboardParams.height != surfaceHeight) {
-                keyboardParams.height = surfaceHeight
-                keyboardView.layoutParams = keyboardParams
-            }
-        }
-        val paddingBottom = if (tabletSmallKeyboard) 0 else liftInset
-        deck.layoutLift(paddingHeight, paddingBottom)
-        deck.layoutPanel(active, adaptiveSize.sidePaddingPx, glass, tabletSmallKeyboard,
-            fillLift, heights, paddingBottom, floatingSafeBottom)
-        deck.layoutPreedit(adaptiveSize.sidePaddingPx, glass, panel != null, barHeight, stripPlacement.insideKeyboard)
-        placeFloatingKeyboard()
-        rememberLockedSize()
-    }
-
-    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
-        val oldSafeBottom = floatingSafeBottom
-        floatingSafeBottom=getNavBarBottomInset(insets)
-        val paddingBottom = if (tabletSmallKeyboard) 0 else liftInset
-        val paddingParams = bottomPaddingSpace.layoutParams as LayoutParams
-        val sameBottom = paddingParams.bottomMargin == paddingBottom
-        startupFrameProbe?.let { probe ->
-            val bucket = probe.bucket()
-            probe.insetsCalls[bucket]++
-            if (sameBottom) probe.insetsSame[bucket]++
-        }
-        if (!sameBottom) {
-            paddingParams.bottomMargin = paddingBottom
-            bottomPaddingSpace.layoutParams = paddingParams
-        }
-        if (oldSafeBottom != floatingSafeBottom) {
-            cancelFloatingGesture()
-            updateKeyboardSize()
-        } else placeFloatingKeyboard()
-        // Insets can change without a new session (rotation, split screen, browser chrome
-        // moving), so the strip placement is re-resolved here as well.
-        updateStripPlacement()
-        return insets
-    }
-
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets =
+        viewport.onApplyWindowInsets(insets, getNavBarBottomInset(insets))
     /**
      * called when [InputView] is about to show, or restart
      */
@@ -1276,13 +500,9 @@ class InputView(
         characterInputOwner = org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.openInput()
         ThemeManager.inputSessionActive = true
         customBackground.sessionActive = true
-        hostEditorInfo = info
-        val safeEdge = if (service.isVivoGlobalSearch) dp(20) else 0
-        if (searchInset != safeEdge) {
-            searchInset = safeEdge
-            updateKeyboardSize()
-        }
-        updateStripPlacement()
+        strip.hostEditorInfo = info
+        viewport.updateSearchInset()
+        strip.updateStripPlacement()
         // Browser metadata and enabled keyboards can change between startInput and a view rebuild.
         service.refreshLanguagePolicy(info)
         broadcaster.onStartInput(info, capFlags)
@@ -1291,11 +511,11 @@ class InputView(
             windowManager.attachWindow(KeyboardWindow)
         }
         modes.startInput(virtualKeyboard)
-        rememberLockedSize()
+        viewport.rememberLockedSize()
     }
 
     fun finishInput() {
-        cancelFloatingGesture()
+        viewport.cancelFloatingGesture()
         ink.reset()
         startupMonitor.clear()
         ink.close()
@@ -1304,7 +524,7 @@ class InputView(
         horizontalCandidate.onEditorHidden()
         org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.close(characterInputOwner)
         characterInputOwner = 0L
-        hostEditorInfo = null
+        strip.hostEditorInfo = null
         ThemeManager.inputSessionActive = false
         customBackground.sessionActive = false
         kawaiiBar.stopSystemBackdrop()
@@ -1344,7 +564,7 @@ class InputView(
                 nativePresentationRevision++
                 // In omnibox / fullscreen-extract hosts the strip must show the remaining pinyin
                 // only: auxiliary text repeats characters the field already committed.
-                val panel = stripPanel(it.data)
+                val panel = strip.stripPanel(it.data)
                 if (!PreeditLifecycle.refusesPreedit(panel.preedit.toString()))
                     preeditEmptyState.updatePreeditEmptyState(preedit = panel.preedit)
                 ink.onEditorStateChanged()
@@ -1391,13 +611,6 @@ class InputView(
     @RequiresApi(Build.VERSION_CODES.R)
     fun handleInlineSuggestions(response: InlineSuggestionsResponse): Boolean {
         return kawaiiBar.handleInlineSuggestions(response)
-    }
-
-    private fun syncStripTapPopup() {
-        // The compact touch region already includes the strip. A separate PopupWindow
-        // would stay at its old screen coordinates while the keyboard is translated.
-        if (tabletSmallKeyboard || oneHand) stripOverlay.dismiss()
-        else stripOverlay.sync(preedit.ui.root, keyboardView, keyboardWindow.activeKeyboard is NineKeySentenceKeyboard)
     }
 
     /** 用户反馈 r19：九键本地会话不经过引擎，切到 26 键时必须手动收尾（条带/候选/浮层）。 */
@@ -1457,7 +670,7 @@ class InputView(
         if (visibility == View.VISIBLE && keyboardViewReady) {
             refreshHeightHandle()
             bottomPaddingSpace.refreshHandle()
-            rememberLockedSize()
+            viewport.rememberLockedSize()
         }
         if (visibility != View.VISIBLE) hideCandidateSurfaces("window-visibility-gone")
         // IME 窗口隐藏时浮层必须一起收起，不能留在屏幕上拦截触摸。
@@ -1472,21 +685,15 @@ class InputView(
         ink.close()
         org.fcitx.fcitx5.android.data.theme.SharedCharacterScenes.close(characterInputOwner)
         characterInputOwner = 0L
-        cancelFloatingGesture()
-        floatingDragHandle.isPressed = false
-        resize = null
+        viewport.cancelOnDetach()
         isDisposed = true
         ThemeManager.inputSessionActive = false
         customBackground.sessionActive = false
         kawaiiBar.stopSystemBackdrop()
-        keyboardPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
-        keyboardHeightScalePrefs.unregisterOnSharedPreferenceChangeListener(
-            onKeyboardHeightScaleChangeListener
-        )
+        viewport.stopObserving()
         modes.finishInput()
         // clear DynamicScope, implies that InputView should not be attached again after detached.
         scope.clear()
         super.onDetachedFromWindow()
     }
-
 }

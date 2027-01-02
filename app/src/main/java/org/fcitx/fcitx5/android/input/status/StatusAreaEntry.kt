@@ -7,7 +7,7 @@ package org.fcitx.fcitx5.android.input.status
 import androidx.annotation.DrawableRes
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.Action
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 
 sealed class StatusAreaEntry(
     val label: String,
@@ -28,12 +28,11 @@ sealed class StatusAreaEntry(
             Android.Type.Layout -> "layout"
             Android.Type.Calculator -> "calculator"
             Android.Type.Voice -> "voice"
-            Android.Type.Handwriting -> "ink-mode"
             Android.Type.DayNight -> ToolbarLayout.NIGHT_ID
             Android.Type.ImeSettings -> ToolbarLayout.IME_SETTINGS_ID
             Android.Type.CompactKeyboard -> ToolbarLayout.COMPACT_ID
         }
-        is Fcitx -> org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout.actionId(action.icon, action.name)
+        is Fcitx -> org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout.actionId(action.icon, action.name)
     }
     class Android(label: String, icon: Int, val type: Type, active: Boolean = false) :
         StatusAreaEntry(label, icon, active) {
@@ -45,7 +44,6 @@ sealed class StatusAreaEntry(
             ThemeList,
             ToolbarManager,
             Clipboard,
-            Handwriting,
             Translation,
             Layout,
             Calculator,

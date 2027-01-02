@@ -38,17 +38,8 @@
     <string name="i18n_models_backup_restart_committed">個人檔案已還原，輸入引擎尚未重新啟動，請重新開啟應用程式。</string>
     <string name="i18n_models_backup_restart_not_committed">個人檔案未還原或已回復，輸入引擎尚未重新啟動，請重新開啟應用程式。</string>
     <string name="i18n_models_backup_personal_failed">個人檔案還原未提交，原檔案已經驗證或回復；輸入引擎已恢復執行。</string>
-    <string name="i18n_models_backup_choice_title">還原使用者資料</string>
+    <string name="i18n_models_backup_choice_title">選擇還原內容</string>
     <string name="i18n_models_backup_choice_empty">此備份沒有可相容還原的個人資料。</string>
-    <string name="i18n_models_backup_choice_files">個人詞庫與學習記錄</string>
-    <string name="i18n_models_backup_choice_pins">釘住的剪貼簿文字</string>
-    <string name="i18n_models_backup_choice_images">釘住的剪貼簿圖片</string>
-    <string name="i18n_models_backup_choice_learning">本機學習糾偏記錄</string>
-    <string name="i18n_models_backup_choice_learning_records">九鍵置頂與使用記錄</string>
-    <string name="i18n_models_backup_choice_telemetry">本機輸入統計</string>
-    <string name="backup_application_settings">應用程式與服務設定</string>
-    <string name="i18n_models_backup_choice_keyboard">鍵盤與候選設定</string>
-    <string name="i18n_models_backup_choice_toolbar">工具列設定</string>
     <string name="i18n_models_misc_component_voice">語音</string>
     <string name="i18n_models_misc_component_voice_summary">設定語音輸入與自動標點</string>
 

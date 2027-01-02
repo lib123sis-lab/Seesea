@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.toolbar
 
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.content.res.ColorStateList
@@ -14,7 +16,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.input.bar.ControlGestures
 import org.fcitx.fcitx5.android.data.theme.*
@@ -44,7 +46,7 @@ internal class LiftBar(
         if (key == null || key.startsWith("lift-")) {
             refresh()
             resize()
-        } else if (key == InputToolPreferences.HANDWRITING_ON_KEYBOARD) {
+        } else if (key == TypingPreferences.HANDWRITING_ON_KEYBOARD) {
             refresh()
         }
     }
@@ -216,7 +218,7 @@ internal class LiftBar(
         if (!active) return
         val options = LiftTools.labels(context)
         val inkOn = (theme as? Theme.Runtime)?.accent != null &&
-            inputTools.getBoolean(InputToolPreferences.HANDWRITING_ON_KEYBOARD, false)
+            inputTools.getBoolean(TypingPreferences.HANDWRITING_ON_KEYBOARD, false)
         for (button in listOf(left, right)) {
             val id = LiftTools.selected(context, button === left, options.keys)
             val ref = if (button === left) leftKey else rightKey

@@ -30,7 +30,6 @@ import org.fcitx.fcitx5.android.data.perf.MemoryProfile
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.utils.AppUtil
 import org.fcitx.fcitx5.android.utils.Locales
-import org.fcitx.fcitx5.android.utils.LogTags
 import org.fcitx.fcitx5.android.utils.setupForest
 import org.fcitx.fcitx5.android.utils.userManager
 import timber.log.Timber

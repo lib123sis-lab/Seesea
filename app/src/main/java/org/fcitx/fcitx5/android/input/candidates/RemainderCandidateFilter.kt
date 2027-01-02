@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.pinyin.PinyinLetters
 import org.fcitx.fcitx5.android.input.bar.PreeditRemainder
 import org.fcitx.fcitx5.android.data.pinyin.HandwritingPinyin
 
@@ -50,17 +51,7 @@ internal object RemainderCandidateFilter {
     }
 
     /** Keeps only a–z (tones are stripped first so `nǐ bù shì` compares as `nibushi`). */
-    fun normalize(text: String): String {
-        if (text.all { it in 'a'..'z' }) return text
-        val decomposed = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
-        return buildString(decomposed.length) {
-            for (raw in decomposed) {
-                if (Character.getType(raw) == Character.NON_SPACING_MARK.toInt()) continue
-                val ch = raw.lowercaseChar()
-                if (ch in 'a'..'z') append(ch)
-            }
-        }
-    }
+    fun normalize(text: String) = PinyinLetters.normalize(text)
 
     /** Convenience: the remainder part of a mixed preedit such as `候选shuchu`. */
     fun remainderOf(preedit: String?): String =

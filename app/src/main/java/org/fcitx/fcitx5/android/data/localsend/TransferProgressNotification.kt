@@ -45,6 +45,9 @@ internal object TransferProgressNotification {
         }
         runCatching {
             val manager = NotificationManagerCompat.from(context)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) return
             if (!manager.areNotificationsEnabled()) return
             if (Build.VERSION.SDK_INT >= 26) {
                 context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(

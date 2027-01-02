@@ -2,7 +2,6 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import org.fcitx.fcitx5.android.input.candidates.NineKeyExactReading
-import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidateRules
 import org.fcitx.fcitx5.android.input.candidates.NineKeyExpandedExtras
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates

@@ -223,21 +223,26 @@ internal object CommitRemainderPlanner {
             return parts
         }
         if (!isAsciiLetters(text)) return null
-        return segment(text, 0, ArrayList())
-    }
-
-    private fun segment(text: String, index: Int, acc: MutableList<String>): List<String>? {
-        if (index == text.length) return acc.toList()
-        val max = minOf(MAX_SYLLABLE_LENGTH, text.length - index)
-        for (length in max downTo 1) {
-            val candidate = text.substring(index, index + length)
-            if (!isSyllable(candidate)) continue
-            acc.add(candidate)
-            val rest = segment(text, index + length, acc)
-            if (rest != null) return rest
-            acc.removeAt(acc.size - 1)
+        // Keep the longest viable syllable, without revisiting the same failed
+        // suffix exponentially often or growing the stack on long compositions.
+        val next = IntArray(text.length + 1)
+        next[text.length] = text.length
+        for (start in text.lastIndex downTo 0) {
+            for (end in minOf(text.length, start + MAX_SYLLABLE_LENGTH) downTo start + 1) {
+                if (next[end] != 0 && isSyllable(text.substring(start, end))) {
+                    next[start] = end
+                    break
+                }
+            }
         }
-        return null
+        if (next[0] == 0) return null
+        return buildList {
+            var i = 0
+            while (i < text.length) {
+                add(text.substring(i, next[i]))
+                i = next[i]
+            }
+        }
     }
 
     private fun isSyllable(text: String): Boolean {

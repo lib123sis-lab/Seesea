@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.keycustom
 
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyCatalog
 import org.fcitx.fcitx5.android.data.backup.AndroidBackupPreferences
 import org.fcitx.fcitx5.android.data.backup.AndroidToolbarSettingsRestore
 import org.fcitx.fcitx5.android.data.backup.BackupPreferenceRules
@@ -39,6 +41,7 @@ class HandleModeTest {
 
     @Test fun keyModesCoverAllLayoutsAndRetainDistinctSlotsAcrossBackup() {
         assertTrue(KeyCustomStore.requiresNewKeys(KeyModes.PREF))
+        assertEquals(KeyCatalog.modeKeys, BindableKeys.all)
         assertTrue(KeyCatalog.modeKeys.none { HandleMode.isHandle(it) })
         for (layout in org.fcitx.fcitx5.android.data.keyboard.KeyboardMode.compatible) {
             assertTrue(layout.id, KeyCatalog.modeKeys.any { it.layout == layout.id })

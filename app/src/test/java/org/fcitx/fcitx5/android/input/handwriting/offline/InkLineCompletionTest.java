@@ -17,6 +17,41 @@ public class InkLineCompletionTest {
     private final double[][] costs = {null, {0,.2,.5}, {0,1.1}, null, null};
     private final InkLineContext.Pool[] pools = {null, new InkLineContext.Pool(), null, null, null};
 
+    @Test public void shortReadingCanPromoteAUniqueAttestedAlternativeButNotInventOne() {
+        List<List<String>> choices = Arrays.asList(Arrays.asList("错","杭","苏"), Arrays.asList("州"));
+        double[][] scores = {{0,.2,.3}, null};
+        InkLineContext.Pool[] reserves = {null,null};
+        List<String> base = Arrays.asList("错州","苏州","杭州");
+        List<String> out = InkLineCompletion.neighbour(base, choices, scores, reserves, LINKS, "杭州"::equals);
+        assertEquals(Arrays.asList("杭州","错州","苏州"), out);
+        // Two almost equally plausible city names must not trigger an arbitrary rewrite.
+        assertSame(base, InkLineCompletion.neighbour(base, choices, scores, reserves, LINKS,
+                w -> w.equals("杭州") || w.equals("苏州")));
+        assertSame(base, InkLineCompletion.neighbour(base, choices, scores, reserves, LINKS, "湖州"::equals));
+        assertSame(base, InkLineCompletion.neighbour(base, choices, scores, reserves, (a,b) -> .001, "杭州"::equals));
+        assertSame(base, InkLineCompletion.neighbour(base, choices, scores, reserves, (a,b) -> Double.NaN, "杭州"::equals));
+        assertSame(base, InkLineCompletion.neighbour(base, choices, scores, reserves, null, "杭州"::equals));
+        assertSame(out, InkLineCompletion.neighbour(out, choices, scores, reserves, LINKS, "苏州"::equals));
+    }
+
+    @Test public void middleCorrectionNeedsBothEdgesAndProtectsSupportedChoices() {
+        List<List<String>> choices = Arrays.asList(Arrays.asList("去"), Arrays.asList("错","京"), Arrays.asList("州"));
+        double[][] scores = {null, {0,.2}, null};
+        InkLineContext.Pool pool = new InkLineContext.Pool();
+        pool.offer('杭', .7);
+        InkLineContext.Pool[] reserves = {null,pool,null};
+        List<String> base = Arrays.asList("去错州","去京州","原三","原四","原五","原六");
+        List<String> out = InkLineCompletion.neighbour(base, choices, scores, reserves, (a,b) -> 2, "杭州"::equals);
+        assertEquals("去杭州", out.remove(5));
+        assertEquals(base, out);
+        out = InkLineCompletion.neighbour(base, choices, scores, reserves, LINKS, "杭州"::equals);
+        assertEquals("去杭州", out.remove(0));
+        assertEquals(base, out);
+        assertSame(base, InkLineCompletion.neighbour(base, choices, scores, reserves,
+                (a,b) -> a.equals("去") ? 0 : LINKS.applyAsDouble(a,b), "杭州"::equals));
+        assertSame(base, InkLineCompletion.neighbour(base, choices, scores, reserves, LINKS, w -> true));
+    }
+
     @Test public void insertsUniqueSupportedPairWithoutChangingExistingOrder() {
         pools[1].offer('杭', .8);
         List<String> out = InkLineCompletion.add(lines, groups, costs, pools, LINKS, "杭州"::equals);

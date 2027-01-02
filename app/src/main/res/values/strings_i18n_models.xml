@@ -38,17 +38,8 @@
     <string name="i18n_models_backup_restart_committed">Personal files were restored, but the input engine did not restart. Reopen the app.</string>
     <string name="i18n_models_backup_restart_not_committed">Personal files were not restored or were rolled back, and the input engine did not restart. Reopen the app.</string>
     <string name="i18n_models_backup_personal_failed">The personal file restore was not committed; the original files were verified or rolled back, and the input engine is running again.</string>
-    <string name="i18n_models_backup_choice_title">Restore user data</string>
+    <string name="i18n_models_backup_choice_title">Choose what to restore</string>
     <string name="i18n_models_backup_choice_empty">This backup has no compatible personal data to restore.</string>
-    <string name="i18n_models_backup_choice_files">Personal dictionaries and learning records</string>
-    <string name="i18n_models_backup_choice_pins">Pinned clipboard text</string>
-    <string name="i18n_models_backup_choice_images">Pinned clipboard images</string>
-    <string name="i18n_models_backup_choice_learning">Local learning correction records</string>
-    <string name="i18n_models_backup_choice_learning_records">Nine-key pins and usage records</string>
-    <string name="i18n_models_backup_choice_telemetry">Local input statistics</string>
-    <string name="backup_application_settings">App and service settings</string>
-    <string name="i18n_models_backup_choice_keyboard">Keyboard and candidate settings</string>
-    <string name="i18n_models_backup_choice_toolbar">Toolbar settings</string>
     <string name="i18n_models_misc_component_voice">Voice</string>
     <string name="i18n_models_misc_component_voice_summary">Set up voice typing and automatic punctuation</string>
 

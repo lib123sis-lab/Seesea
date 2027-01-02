@@ -38,7 +38,10 @@ internal object KeyMotion {
                 spring = SpringForce(1f).setStiffness(stiffness).setDampingRatio(dampingRatio)
             }
         }
-        fun move(end: Float) = axes.forEach { it.animateToFinalPosition(end) }
+        fun move(end: Float, gentle: Boolean) = axes.forEach {
+            it.spring.setDampingRatio(if (gentle) 1f else dampingRatio)
+            it.animateToFinalPosition(end)
+        }
         fun reset() {
             axes.forEach { it.cancel() }
             view.scaleX = 1f
@@ -48,7 +51,7 @@ internal object KeyMotion {
         override fun onViewDetachedFromWindow(v: View) = reset()
     }
 
-    fun press(view: View, pressed: Boolean) {
+    fun press(view: View, pressed: Boolean, scale: Float = .94f, gentle: Boolean = false) {
         val key = org.fcitx.fcitx5.android.R.id.key_motion_state
         val old = view.getTag(key) as? Press
         if (!view.isAttachedToWindow || MotionSpec.reduceMotion(view.context)) {
@@ -59,6 +62,6 @@ internal object KeyMotion {
             view.setTag(key, it)
             view.addOnAttachStateChangeListener(it)
         }
-        motion.move(if (pressed) 0.94f else 1f)
+        motion.move(if (pressed) scale else 1f, gentle)
     }
 }

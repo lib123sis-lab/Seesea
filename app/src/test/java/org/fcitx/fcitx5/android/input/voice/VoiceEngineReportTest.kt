@@ -17,13 +17,13 @@ class VoiceEngineReportTest {
     private fun snapshot(
         jni: String = "ok",
         sherpa: String? = VoiceEngineReport.CLASSES_VERSION,
-        qwen: Boolean = true,
+        senseVoice: Boolean = true,
         qnn: Boolean = true,
     ) = VoiceEngineReport.Snapshot(
         jniResult = jni,
         sherpaVersion = sherpa,
         qnnConfigPresent = qnn,
-        qwenConfigPresent = qwen,
+        senseVoiceConfigPresent = senseVoice,
     )
 
     @Test
@@ -42,11 +42,11 @@ class VoiceEngineReportTest {
     }
 
     @Test
-    fun missingQwenConfigRejectsAnOlderClassesJar() {
-        val report = snapshot(qwen = false)
+    fun missingSenseVoiceConfigRejectsAnOlderClassesJar() {
+        val report = snapshot(senseVoice = false)
         assertFalse(report.ok)
-        assertTrue(report.reason().contains("OfflineQwen3AsrModelConfig"))
-        assertTrue(report.summary.contains("qwen=false"))
+        assertTrue(report.reason().contains("OfflineSenseVoiceModelConfig"))
+        assertTrue(report.summary.contains("senseVoice=false"))
     }
 
     @Test

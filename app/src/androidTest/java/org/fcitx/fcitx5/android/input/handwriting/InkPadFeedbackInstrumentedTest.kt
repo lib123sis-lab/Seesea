@@ -51,6 +51,36 @@ class InkPadFeedbackInstrumentedTest {
         }
     }
 
+    @Test fun keyboardInkAcknowledgesDownAndSkipsReplayedPress() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val key = android.view.View(instrumentation.targetContext)
+            var pulses = 0
+            var taps = 0
+            val pad = InkPad(instrumentation.targetContext, strokeFeedback = { pulses++ }) {}
+            pad.layout(0, 0, 300, 300)
+            pad.tapTargetAt = { _, _ -> key }
+            pad.onKeyTap = { taps++ }
+            val start = SystemClock.uptimeMillis()
+            fun send(action: Int, offset: Long, x: Float) {
+                val event = MotionEvent.obtain(start, start + offset, action, x, 55f, 0)
+                try { pad.onTouchEvent(event) } finally { event.recycle() }
+            }
+            pad.acknowledgedDown = start
+            send(MotionEvent.ACTION_DOWN, 0, 50f)
+            send(MotionEvent.ACTION_MOVE, 5, 250f)
+            send(MotionEvent.ACTION_UP, 10, 250f)
+            assertEquals(0, pulses)
+            assertEquals(0, taps)
+            send(MotionEvent.ACTION_DOWN, 20, 50f)
+            assertEquals(1, pulses)
+            assertEquals(0, taps)
+            send(MotionEvent.ACTION_UP, 30, 50f)
+            assertEquals(1, pulses)
+            assertEquals(1, taps)
+        }
+    }
+
     @Test fun feedbackRunsOncePerAcceptedStrokeNeverPerMoveOrUndo() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {

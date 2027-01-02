@@ -18,6 +18,34 @@ internal class CodeTable(stream: InputStream) {
         }
     }
 
+    // ASCII stroke codes, UTF-8 labels. Avoid allocating a row at each bisection.
+    fun exactStroke(key: String): List<String> {
+        var lo = 0
+        var hi = offsets.lastIndex
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            var pos = offsets[mid]
+            var i = 0
+            while (pos < offsets[mid + 1] && i < key.length && bytes[pos].toInt() == key[i].code) {
+                pos++
+                i++
+            }
+            if (pos >= offsets[mid + 1]) return emptyList()
+            val diff = bytes[pos].toInt() - (key.getOrNull(i) ?: '\t').code
+            if (diff == 0) return row(mid).substringAfter('\t').split('\t')
+            if (diff < 0) lo = mid + 1 else hi = mid
+        }
+        return emptyList()
+    }
+
+    companion object {
+        private var strokes = java.lang.ref.WeakReference<CodeTable>(null)
+
+        @JvmStatic @Synchronized
+        fun sharedStrokes(open: java.util.concurrent.Callable<InputStream>): CodeTable =
+            strokes.get() ?: CodeTable(open.call()).also { strokes = java.lang.ref.WeakReference(it) }
+    }
+
     private fun row(i: Int) = String(bytes, offsets[i], offsets[i+1]-offsets[i], Charsets.UTF_8)
 
     fun lookup(key: String, prefixes: Boolean = true, accept: (String) -> Boolean = { true }): List<String> {

@@ -64,9 +64,10 @@ object DictionaryPacks {
             val active = File(dir, "active")
             if (!manifest.renameTo(active)) {
                 // File.renameTo cannot replace an existing manifest on Windows JVMs.
-                check(File.separatorChar == '\\' || android.os.Build.VERSION.SDK_INT >= 26)
-                java.nio.file.Files.move(manifest.toPath(), active.toPath(),
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                if (supportsDictionaryNio()) {
+                    java.nio.file.Files.move(manifest.toPath(), active.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                } else error("词库清单写入失败，原清单已保留")
             }
             snapshot = packs
         } finally {

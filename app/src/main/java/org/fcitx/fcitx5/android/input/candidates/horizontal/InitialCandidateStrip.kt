@@ -16,6 +16,12 @@ internal object InitialCandidateStrip {
         'y' to "有一要也用又已以", 'z' to "在这怎真做再走最"
     )
 
+    // Reuse the ordinary first-letter row while the native panel is still empty.
+    // PendingWordPage has three independent selection tickets. i/u/v remain
+    // available to the engine's special input modes.
+    fun preview(letter: Char): List<String> =
+        defaults[letter]?.take(3)?.map { it.toString() }.orEmpty()
+
     /** A partial or unavailable ranking must not shrink the already visible cold-start list. */
     fun refine(current: List<String>, ranked: List<String>): List<String> {
         if (ranked.isEmpty()) return current

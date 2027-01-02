@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
-import org.fcitx.fcitx5.android.input.candidates.CandidateNormalizer
+import org.fcitx.fcitx5.android.data.pinyin.CandidateNormalizer
 
 /** Xiaohe, Ziranma and MS all use native decoding. MS also uses ';' as a final. */
 internal object DoublePinyinStrip {

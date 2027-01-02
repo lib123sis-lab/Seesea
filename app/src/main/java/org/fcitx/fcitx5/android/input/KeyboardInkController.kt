@@ -6,6 +6,7 @@
 package org.fcitx.fcitx5.android.input
 
 
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
 import android.view.MotionEvent
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
@@ -115,7 +116,7 @@ internal class KeyboardInkController(
                 keepInkMove(event)
             } else {
                 // Keep taps and long presses on the keys. Transfer a stroke to the ink pad.
-                if (origin.bindings?.reservesStroke(dx, dy) != true && openInk()) {
+                if (origin.bindings?.reservesStroke(dx, dy) != true && openInk(start.eventTime)) {
                     inkTiming.reset()
                     val cancel = MotionEvent.obtain(event)
                     cancel.action = MotionEvent.ACTION_CANCEL
@@ -135,7 +136,7 @@ internal class KeyboardInkController(
         if ((tool != MotionEvent.TOOL_TYPE_STYLUS && tool != MotionEvent.TOOL_TYPE_FINGER) ||
             host.service.languagePolicy.asciiOnly || isOpen || keyboardWindow.hasLocalInput || !windowManager.isMainKeyboard ||
             !InputToolPreferences.handwritingOnKeyboard(context) ||
-            !InputToolPreferences.enabled(context, InputToolPreferences.Tool.HANDWRITING)) return
+            !InputToolPreferences.enabled(context, TypingPreferences.Tool.HANDWRITING)) return
 
         val key = keyboardWindow.activeKeyboard ?: return
         if (key !is TextKeyboard && key !is NineKeySentenceKeyboard) return
@@ -163,7 +164,7 @@ internal class KeyboardInkController(
         }
     }
 
-    private fun openInk(): Boolean {
+    private fun openInk(acknowledgedDown: Long? = null): Boolean {
         val overlay = keyboardHandwriting ?: KeyboardHandwritingOverlay(
             host.service, keyboardWindow.handwritingOverlayHost, kawaiiBar.view, kawaiiBar::showLocalStrip, host.theme,
             { pad, x, y ->
@@ -179,6 +180,6 @@ internal class KeyboardInkController(
             { keyboardWindow.activeKeyboard?.bottomRowTop ?: 0 },
             { windowManager.isMainKeyboard }, { preeditEmptyState.isEmpty }
         ).also { keyboardHandwriting = it }
-        return overlay.open()
+        return overlay.open(acknowledgedDown)
     }
 }

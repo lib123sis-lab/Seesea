@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.keyboard
 
+import org.fcitx.fcitx5.android.data.keyboard.DirectAlphabet
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
 
 import org.fcitx.fcitx5.android.data.keycustom.KeyLayout
@@ -20,17 +21,31 @@ import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.importedLayout
 import org.fcitx.fcitx5.android.input.popup.PopupAction
 import org.fcitx.fcitx5.android.utils.localizedDisplayName
 import splitties.views.imageResource
 
 @SuppressLint("ViewConstructor")
-class TextKeyboard(
+class TextKeyboard private constructor(
     context: Context,
     theme: Theme,
-    layoutScope: KeyLayout = KeyLayout.PINYIN,
-    private val language: KeyboardMode? = null
-) : BaseKeyboard(context, theme, withNumberRow(language?.let { directRows(it) } ?: Layout), layoutScope.modeId) {
+    layoutScope: KeyLayout,
+    private val language: KeyboardMode?,
+    imported: ImportedRows?
+) : BaseKeyboard(context, theme, imported?.definitions ?: withNumberRow(language?.let { directRows(it) } ?: Layout), layoutScope.modeId) {
+
+    constructor(
+        context: Context,
+        theme: Theme,
+        layoutScope: KeyLayout = KeyLayout.PINYIN,
+        language: KeyboardMode? = null
+    ) : this(context, theme, layoutScope, language,
+        if (layoutScope == KeyLayout.PINYIN && language == null) theme.importedLayout()?.let {
+            val geometry = it.geometry(context.resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+            ImportedRows.create(geometry.rows, AppPrefs.getInstance().keyboard.showNumberRow.getValue(), geometry.bands)
+        } else null)
 
     enum class CapsState { None, Once, Lock }
 
@@ -116,6 +131,7 @@ class TextKeyboard(
     private val keepLettersUppercase by AppPrefs.getInstance().keyboard.keepLettersUppercase
 
     init {
+        imported?.position(keyRows)
         updateLangSwitchKey(showLangSwitchKey.getValue())
         showLangSwitchKey.registerOnChangeListener(showLangSwitchKeyListener)
     }
@@ -307,7 +323,7 @@ class TextKeyboard(
 
     private fun updateAlphabetKeys() {
         textKeys.forEach {
-            if (it.def !is KeyDef.Appearance.AltText) return
+            if (it.def !is KeyDef.Appearance.AltText) return@forEach
             it.mainText.text = it.def.displayText.let { str ->
                 if (str.length != 1 || !str[0].isLetter()) return@forEach
                 if (keepLettersUppercase && language != KeyboardMode.Korean) str.uppercase() else transformAlphabet(str)

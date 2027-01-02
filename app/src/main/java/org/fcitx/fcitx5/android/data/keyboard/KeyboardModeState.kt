@@ -47,7 +47,12 @@ enum class KeyboardMode(val id: String, val profile: String? = null) {
 
     companion object {
         /** 可用模式全集。双拼按需添加，不改变原有安装的默认键盘。 */
-        val compatible: List<KeyboardMode> = entries.toList()
+        val doublePinyin = listOf(Xiaohe, Ziranma, Microsoft)
+        val compatible = listOf(Pinyin26, Pinyin9) + doublePinyin + listOf(
+            Wubi, Stroke, Handwriting, English, Japanese, Korean, French, German, Russian
+        )
+        internal val previousOrder = (listOf(Pinyin26, Pinyin9) + doublePinyin +
+            listOf(Handwriting, English, Wubi, Stroke, Japanese, Korean, French, German, Russian)).map { it.id }
 
         fun of(id: String?): KeyboardMode? = id?.let { value -> entries.firstOrNull { it.id == value } }
     }
@@ -72,6 +77,31 @@ data class KeyboardModeSnapshot(
     val selected: KeyboardMode
         get() = KeyboardMode.of(selectedId)?.takeIf { it.id in enabledIds }
             ?: enabled.firstOrNull() ?: KeyboardMode.Pinyin26
+
+    /** Insert newly enabled phonetic layouts next to nine-key without resetting a dragged order. */
+    fun including(mode: KeyboardMode): List<String> {
+        if (mode.id in enabledIds) return enabledIds
+        val group = when (mode) {
+            KeyboardMode.Wubi, KeyboardMode.Stroke, KeyboardMode.Handwriting,
+            KeyboardMode.English, KeyboardMode.Japanese -> listOf(KeyboardMode.Wubi, KeyboardMode.Stroke,
+                KeyboardMode.Handwriting, KeyboardMode.English, KeyboardMode.Japanese)
+            KeyboardMode.Pinyin9, KeyboardMode.Xiaohe, KeyboardMode.Ziranma, KeyboardMode.Microsoft ->
+                listOf(KeyboardMode.Pinyin9) + KeyboardMode.doublePinyin
+            else -> return enabledIds + mode.id
+        }.map { it.id }
+        val next = enabledIds.toMutableList()
+        val after = group.drop(group.indexOf(mode.id) + 1).firstOrNull { it in next }
+        val before = group.take(group.indexOf(mode.id)).lastOrNull { it in next }
+        val anchor = when {
+            before != null -> next.indexOf(before) + 1
+            after != null -> next.indexOf(after)
+            group.first() == KeyboardMode.Pinyin9.id && KeyboardMode.Pinyin26.id in next ->
+                next.indexOf(KeyboardMode.Pinyin26.id) + 1
+            else -> next.size
+        }
+        next.add(anchor, mode.id)
+        return next
+    }
 
     /** 可「添加键盘」回来的内置模式；为空时设置页不显示添加入口。 */
     val missing: List<KeyboardMode>
@@ -248,7 +278,11 @@ class KeyboardModeStore(
         /** Preserve the saved order and append modes added by the current build. */
         internal fun normalizeOrder(stored: List<String>): List<String> {
             val ordered = compatibleIds(stored)
-            return ordered + KeyboardMode.compatible.map { it.id }.filter { it !in ordered }
+            val defaults = KeyboardMode.compatible.map { it.id }
+            // Upgrade the unmodified old catalog only. Explicit user ordering takes priority.
+            if (ordered == KeyboardMode.previousOrder ||
+                ordered == KeyboardMode.entries.take(ordered.size).map { it.id }) return defaults
+            return ordered + defaults.filter { it !in ordered }
         }
 
         internal fun normalizeEnabled(stored: List<String>, order: List<String>): List<String> {

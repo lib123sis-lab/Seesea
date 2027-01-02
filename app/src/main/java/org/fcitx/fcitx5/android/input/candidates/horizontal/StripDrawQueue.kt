@@ -6,6 +6,7 @@ internal class StripDrawQueue {
     enum class Action { KEEP, FRAME, POST, UPGRADE }
     private var pending = Action.KEEP
     val scheduled get() = pending != Action.KEEP
+    val promptPending get() = pending == Action.POST
 
     fun request(prompt: Boolean): Action {
         if (scheduled) {

@@ -12,20 +12,21 @@ import android.content.SharedPreferences
 object KeyCustomStore {
 
     private const val PREFS = "key_customizations"
-    private const val KEY_TABLE = "entries"
+    internal const val ENTRIES = "entries"
+    internal const val PROFILES = "profiles-v2"
 
     // Rebuild the touch targets as well as the visible key surfaces.
     internal fun requiresNewKeys(key: String?) =
-        key == null || key == KEY_TABLE || key == KeyModes.PREF || key in HandleMode.keys
+        key == null || key == ENTRIES || key == KeyModes.PREF || key in HandleMode.keys
 
     internal fun preferences(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(context: Context): List<KeyCustomSpec> =
-        KeyCustomSpecs.splitLegacy(KeyCustomSpecs.parseTable(preferences(context).getString(KEY_TABLE, "").orEmpty()))
+        KeyCustomSpecs.splitLegacy(KeyCustomSpecs.parseTable(preferences(context).getString(ENTRIES, "").orEmpty()))
 
     fun save(context: Context, specs: List<KeyCustomSpec>) {
         val scoped = KeyCustomSpecs.splitLegacy(specs)
         require(scoped.size <= KeyCustomSpecs.MAX_ENTRIES)
-        preferences(context).edit().putString(KEY_TABLE, KeyCustomSpecs.format(scoped)).apply()
+        preferences(context).edit().putString(ENTRIES, KeyCustomSpecs.format(scoped)).apply()
     }
 }

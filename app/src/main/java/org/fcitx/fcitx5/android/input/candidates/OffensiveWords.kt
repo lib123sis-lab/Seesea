@@ -73,7 +73,7 @@ internal object OffensiveWords {
                 in 'Ａ'..'Ｚ', in 'ａ'..'ｚ' -> (c - 0xfee0).lowercaseChar()
                 '～', '~', '…', '？', '?', '：', ':', '．', '／', '＿', '－', '—', '|', '｜',
                 '⁠', '­', '·', '•', '*', '＊', '-', '_', '/', '.', '。', '！', '!', '，', ',', '、',
-                '​', '‌', '‍', '﻿' -> null
+                '\u200B', '\u200C', '\u200D', '\uFEFF' -> null
                 else -> if (c.isWhitespace()) null else traditional.indexOf(c).let { if (it < 0) c else simplified[it] }
             }
             if (mapped != c && out == null) out = StringBuilder(word.length).append(word, 0, i)

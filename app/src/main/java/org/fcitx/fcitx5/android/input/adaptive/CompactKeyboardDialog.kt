@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.adaptive
 
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard
 import android.app.Dialog
 import android.content.Context
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard.Mode
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard.Side
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard.Mode
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard.Side
 import org.fcitx.fcitx5.android.input.dialog.KeyboardChoiceDialog
 import org.fcitx.fcitx5.android.utils.localizedResources
 

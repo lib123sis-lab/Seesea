@@ -4,6 +4,10 @@
  */
 
 package org.fcitx.fcitx5.android.input.candidates.horizontal
+
+import android.content.Context
+import splitties.dimensions.dp
+import org.fcitx.fcitx5.android.input.candidates.CandidateStripCapacity
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.candidates.EmailChipPaging
@@ -115,8 +119,31 @@ internal class StripPagingController(private val host: Host) {
     // v0.5.8：`@` 后缀行不是引擎候选，没有 offsetCandidatePage 可翻；这一行由候选条自己
     // 按可见容量切片并在本行内翻页。emailPageChips 保留完整 8 个，供展开窗与翻页共用。
     var emailPage = 0
-    var emailPageCount = 1
+        private set
+    private var emailPageCount = 1
     var emailPageChips: List<String> = emptyList()
+        private set
+
+    /** The suffix row pages locally even when the engine has no candidates. Keep
+     * the complete list for expansion, but size the visible slice against the view. */
+    fun prepareEmailPage(context: Context, chips: List<String>): Int {
+        if (chips.isEmpty()) {
+            emailPage = 0
+            emailPageCount = 1
+            emailPageChips = emptyList()
+            return 0
+        }
+        val capacity = CandidateStripCapacity.capacity(
+            host.view.width,
+            context.dp(CandidateStripCapacity.EMAIL_CHIP_WIDTH_DP),
+            chips.size,
+            context.dp(CandidateStripCapacity.TRAILING_RESERVE_DP)
+        ).coerceAtMost(MAX_EMAIL_CHIPS_PER_PAGE)
+        emailPageCount = EmailChipPaging.pageCount(chips.size, capacity)
+        emailPage = EmailChipPaging.clampPage(emailPage, emailPageCount)
+        emailPageChips = chips
+        return capacity
+    }
 
     private fun prefetchDeepWindow(event: FcitxEvent.CandidateListEvent.Data, revision: Long) {
         if (event !== deepEvent || revision != host.candidateRevision || deepActive || deepForwardEnded || deepJob?.isActive == true ||

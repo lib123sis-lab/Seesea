@@ -1,29 +1,25 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyCatalog
 import android.content.Context
 import android.graphics.drawable.BitmapDrawable
-import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.viewModels
 import androidx.preference.Preference
 import androidx.preference.PreferenceScreen
 import com.google.android.material.snackbar.Snackbar
@@ -37,7 +33,7 @@ import org.fcitx.fcitx5.android.data.theme.keyboardBackdrop
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.InputToolPreferences
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 
 /** Keep the entry where users expect it, in Keys & feedback. */
 internal class KeyCustomEditor(private val ctx: Context, private val screen: PreferenceScreen) {
@@ -46,57 +42,7 @@ internal class KeyCustomEditor(private val ctx: Context, private val screen: Pre
         it.isPersistent = false
         it.isIconSpaceReserved = false
         it.setTitle(R.string.key_custom_title)
-        it.setSummary(R.string.key_ext_gesture_hint)
         screen.addPreference(it)
-    }
-}
-
-class KeyCustomizationFragment : Fragment() {
-    private val session: KeyEditSession by viewModels()
-    private var page: KeyEditorPage? = null
-    private var refreshOnResume = false
-
-    override fun onCreateView(inflater: LayoutInflater, parent: ViewGroup?, state: Bundle?): View {
-        val editor = KeyEditorPage(requireContext(), session, viewLifecycleOwner.lifecycleScope)
-        page = editor
-        refreshOnResume = false
-        editor.refresh()
-        return editor.root
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (refreshOnResume) {
-            refreshOnResume = false
-            page?.refresh()
-        }
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        val dispatcher = requireActivity().onBackPressedDispatcher
-        dispatcher.addCallback(viewLifecycleOwner, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (page?.back() == true) return
-                isEnabled = false
-                try {
-                    dispatcher.onBackPressed()
-                } finally {
-                    isEnabled = true
-                }
-            }
-        })
-    }
-
-    override fun onPause() {
-        refreshOnResume = true
-        page?.cancelTrial()
-        super.onPause()
-    }
-
-    override fun onDestroyView() {
-        page?.dispose()
-        page = null
-        super.onDestroyView()
     }
 }
 
@@ -456,9 +402,11 @@ internal class KeyEditorPage(
 
     private fun previewPair(item: KeySlot) {
         val pair = BarBindings.pair(KeyCustomStore.preferences(ctx).getString(BarBindings.PAIR, null))
-        val target = BarBindings.next(pair, session.currentChineseLayout(enabled) ?: session.layout)
-        if (session.previewMode(item, target, enabled)) render()
-        else toast(R.string.custom_pair_disabled)
+        if (session.previewPair(item, pair)) {
+            if (session.layout !in layouts)
+                layouts = KeyCatalog.layouts(ctx, enabled + session.layout)
+            render()
+        }
     }
 
     private fun insertSample(value: String) {
@@ -595,9 +543,10 @@ internal class KeyEditorPage(
         inspector.removeAllViews()
         val visible = visibleRows.flatten().toMutableSet()
         if (session.layout != "handwriting") bar.forEach { visible.addAll(it) }
+        else visible.add(KeyRef("bar", "t-layout"))
         val info = inspector
         add(info, text(str(R.string.key_ext_gesture_hint), 13f, muted))
-        if (session.previewInkOnKeys && session.layout in BarBindings.chinese && "handwriting" in enabled)
+        if (session.previewInkOnKeys && session.layout in BarBindings.typing)
             add(info, text(str(R.string.ink_mode_keyboard), 14f, accent), 6)
         characterPose?.takeIf { ThemeManager.isCharacter() }?.let { reaction ->
             info.addView(MascotArtworkView(ctx).apply {

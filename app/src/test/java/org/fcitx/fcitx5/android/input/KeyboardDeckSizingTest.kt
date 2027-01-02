@@ -2,7 +2,7 @@
 package org.fcitx.fcitx5.android.input
 
 import org.fcitx.fcitx5.android.input.adaptive.FloatingKeyboardPlacement.Rect
-import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutProfiles.Snapshot
+import org.fcitx.fcitx5.android.data.keyboard.FloatingLayoutProfiles.Snapshot
 import org.fcitx.fcitx5.android.input.adaptive.KeyboardViewportSizing
 import org.junit.Assert.*
 import org.junit.Test

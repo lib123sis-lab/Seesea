@@ -24,6 +24,19 @@ class VerifiedInitialsCoverageTest {
         }
     }
 
+    @Test fun completeNegativePredicatesNeedAllThreeLetters() {
+        assertEquals("打不出", readings.negativeComplement("dbc"))
+        for (code in listOf("322", "db", "dba", "dbcu", "lbl", "qbq"))
+            assertNull(code, readings.negativeComplement(code))
+        assertTrue(ReadingContext.fitsComplement("打不出", "这个字dbc"))
+        assertFalse(ReadingContext.fitsComplement("打不出", "他们全都"))
+        val pair = listOf("那你", "纳尼")
+        assertEquals("纳尼", ReadingContext.orderedPair("nani", pair, "他惊呼：“", null).first())
+        assertEquals("那你", ReadingContext.orderedPair("nani", pair, "好的，", null).first())
+        assertEquals("那你", ReadingContext.orderedPair("nani", pair, "他惊呼：“", "那你").first())
+        assertEquals("那你", ReadingContext.orderedPair("nani", pair, null, null).first())
+    }
+
     private fun verify(word: String, reading: String, code: String, digits: String, leaders: List<String>) {
         assertEquals(code, reading.split('\'').joinToString("") { it.take(1) })
         assertEquals(digits, NineKeyCandidateRules.encodeDigits(code))

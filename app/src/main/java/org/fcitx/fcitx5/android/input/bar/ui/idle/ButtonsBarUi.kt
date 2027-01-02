@@ -11,7 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.TextView
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools
 import androidx.annotation.DrawableRes
@@ -22,6 +22,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.bind
+import org.fcitx.fcitx5.android.input.bar.barTools
 import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
 import org.fcitx.fcitx5.android.input.bar.ui.toolbarCharacter
 import org.fcitx.fcitx5.android.design.DesignTokens
@@ -128,22 +129,17 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
     }
 
     /** 刷新按钮显示；由 KawaiiBarComponent 在点击后与候选栏重建时调用。 */
-    internal fun refreshLayoutLabel(mode: org.fcitx.fcitx5.android.input.modes.SeeseaKeyboard) {
-        val ink = org.fcitx.fcitx5.android.input.InputToolPreferences.handwritingOnKeyboard(ctx)
-        inkModeButton.isSelected = ink
-        inkModeButton.contentDescription = ctx.getString(if (ink) R.string.ink_mode_pad else R.string.ink_mode_keyboard)
-        val label = ctx.getString(mode.labelRes)
-        layoutButton.text = ctx.chineseLayoutLabel(mode)
+    internal fun refreshLayoutLabel(mode: org.fcitx.fcitx5.android.data.keyboard.SeeseaKeyboard) {
+        val onKeys = mode != org.fcitx.fcitx5.android.data.keyboard.SeeseaKeyboard.HANDWRITING &&
+            org.fcitx.fcitx5.android.input.InputToolPreferences.handwritingOnKeyboard(ctx)
+        val label = ctx.getString(if (onKeys) R.string.ink_mode_keyboard else mode.labelRes)
+        layoutButton.text = if (onKeys) "✎" else ctx.chineseLayoutLabel(mode)
         layoutButton.textSize = when (layoutButton.text.length) {
             1 -> 22f
             2 -> 19f
             else -> 13f
         }
         layoutButton.contentDescription = ctx.getString(R.string.i18n_m2_toolbar_layout) + " · " + label
-    }
-
-    val inkModeButton = toolButton(R.drawable.ic_baseline_edit_24).apply {
-        contentDescription = ctx.getString(R.string.ink_mode_keyboard) + " / " + ctx.getString(R.string.ink_mode_pad)
     }
 
     val moreButton = toolButton(LiftTools.icon(ToolbarLayout.MORE_ID)).apply {
@@ -168,14 +164,13 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
             "translation" to translationButton, "calculator" to calculatorButton,
             ToolbarLayout.NIGHT_ID to nightButton, ToolbarLayout.IME_SETTINGS_ID to imeSettingsButton,
             ToolbarLayout.COMPACT_ID to compactButton,
-            "ink-mode" to inkModeButton, "voice" to voiceButton, "more" to moreButton)
-        val visible = ToolbarPreferences.visibleMain(ctx).toMutableList().apply {
+            "voice" to voiceButton, "more" to moreButton)
+        val visible = theme.barTools(ctx).toMutableList().apply {
             if (!ThemeManager.isCharacter(theme)) remove("penguin")
             if (translating) {
                 // The language rail already owns the character during translation.
                 remove("penguin")
                 remove("more")
-                remove("ink-mode")
                 remove("translation")
             }
         }
@@ -195,7 +190,7 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
     }
 }
 
-internal fun Context.chineseLayoutLabel(mode: org.fcitx.fcitx5.android.input.modes.SeeseaKeyboard): String = when (mode.id) {
+internal fun Context.chineseLayoutLabel(mode: org.fcitx.fcitx5.android.data.keyboard.SeeseaKeyboard): String = when (mode.id) {
     "pinyin_26" -> "26"
     "pinyin_9" -> "9"
     "sp_xiaohe" -> getString(R.string.custom_xh)

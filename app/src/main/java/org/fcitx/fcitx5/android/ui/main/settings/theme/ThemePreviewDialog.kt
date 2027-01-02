@@ -30,7 +30,6 @@ import org.fcitx.fcitx5.android.data.theme.KeycapStyle
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.CelestialBackdrop
 import org.fcitx.fcitx5.android.data.theme.SceneryPhoto
-import org.fcitx.fcitx5.android.data.theme.hasGradient
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.ui.common.settingsFill
@@ -174,7 +173,8 @@ class ThemePreviewDialog : DialogFragment() {
             minimumHeight = dp(48)
             setPaddingRelative(dp(12), 0, dp(4), 0)
             setOnClickListener {
-                styleDraft = KeycapStyle()
+                styleDraft = ThemeAdjustmentControls.defaults(baseTheme)
+                videoControls?.resetRange()
                 refreshControls?.invoke()
                 previewUi.previewKeycaps(styleDraft)
                 syncColor()
@@ -225,16 +225,13 @@ class ThemePreviewDialog : DialogFragment() {
 
         val binders = mutableListOf<() -> Unit>()
         refreshControls = { binders.forEach { it() } }
-        val gradient = baseTheme.hasGradient
         val universe = CelestialBackdrop.isUniverse(baseTheme)
-        if (gradient || universe || (SceneryPhoto.supported(baseTheme) && SceneryPhoto.hasWater(baseTheme.name))) {
+        if (universe || (SceneryPhoto.supported(baseTheme) && SceneryPhoto.hasWater(baseTheme.name))) {
             fun motionEnabled() = when {
-                gradient -> styleDraft.gradientMotion
                 universe -> styleDraft.celestialMotion
                 else -> styleDraft.waterMotion
             }
             val motionLabel = when {
-                gradient -> R.string.theme_gradient_motion
                 universe -> R.string.theme_celestial_motion
                 else -> R.string.theme_water_motion
             }
@@ -242,7 +239,6 @@ class ThemePreviewDialog : DialogFragment() {
             motion.setOnCheckedChangeListener { _, enabled ->
                 if (motionEnabled() == enabled) return@setOnCheckedChangeListener
                 styleDraft = when {
-                    gradient -> styleDraft.copy(gradientMotion = enabled)
                     universe -> styleDraft.copy(celestialMotion = enabled)
                     else -> styleDraft.copy(waterMotion = enabled)
                 }
@@ -257,6 +253,7 @@ class ThemePreviewDialog : DialogFragment() {
                 baseTheme = updated
                 previewUi.previewVideo(updated, styleDraft)
             }
+            videoControls = video
             video.sync(custom)
             controls.addView(video, -1, -2)
         }
@@ -298,12 +295,12 @@ class ThemePreviewDialog : DialogFragment() {
         paintEditor = { seed ->
             if (painted != seed) {
                 painted = seed
-                val accent = org.fcitx.fcitx5.android.ui.common.ContrastCheck.readableTint(seed, surface)
+                val accent = org.fcitx.fcitx5.android.data.theme.ContrastCheck.readableTint(seed, surface)
                 ThemeAdjustmentControls.tintControls(controls, accent, surface)
                 (header.getChildAt(1) as TextView).setTextColor(accent)
                 (apply.background as GradientDrawable).setColor(accent)
                 apply.setTextColor(ThemeContrast.readableOn(accent, onPrimary))
-                val wash = org.fcitx.fcitx5.android.ui.common.ContrastCheck.mix(surface, seed, 9)
+                val wash = org.fcitx.fcitx5.android.data.theme.ContrastCheck.mix(surface, seed, 9)
                 if (root.background is GradientDrawable) {
                     (root.background as GradientDrawable).colors = intArrayOf(wash, surface, wash)
                 } else root.setBackgroundColor(wash)
@@ -347,6 +344,7 @@ class ThemePreviewDialog : DialogFragment() {
 
 
 
+    private var videoControls: VideoRangeControls? = null
     private var refreshControls: (() -> Unit)? = null
     private val drafts = mutableMapOf<String, KeycapStyle>()
     private val appearanceListener = ThemeManager.OnThemeChangeListener {
@@ -375,6 +373,7 @@ class ThemePreviewDialog : DialogFragment() {
         ThemeManager.endColorPreview(colorOwner)
         paintEditor = null
         ThemeManager.removeOnChangedListener(appearanceListener)
+        videoControls = null
         refreshControls = null
         if (this::previewHost.isInitialized) {
             previewHost.animate().cancel()
@@ -398,7 +397,7 @@ class ThemePreviewDialog : DialogFragment() {
             val height = previewUi.intrinsicHeight
             viewLifecycleOwner.lifecycleScope.withLoadingDialog(requireContext()) {
                 try {
-                    if (android.os.Build.VERSION.SDK_INT >= 28 && background != null) {
+                    if (android.os.Build.VERSION.SDK_INT >= 28) {
                         withContext(Dispatchers.IO) {
                             ThemeVideoImporter.refreshPoster(background, width, height)
                         }

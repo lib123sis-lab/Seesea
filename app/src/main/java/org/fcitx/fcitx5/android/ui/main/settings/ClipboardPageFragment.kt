@@ -16,9 +16,7 @@ import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardRetention.HOURS_PER_DAY
-import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
-import org.fcitx.fcitx5.android.ui.common.glassDialogBuilder
 
 class ClipboardPageFragment : PaddingPreferenceFragment() {
     companion object {
@@ -29,24 +27,9 @@ class ClipboardPageFragment : PaddingPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         val ctx = requireContext()
-        val prefs = AppPrefs.getInstance().clipboard
         val screen = preferenceManager.createPreferenceScreen(ctx)
         preferenceScreen = screen
-        screen.addPreference(ResourceModelPreferences.action(ctx, getString(R.string.manual_recent),
-            getString(R.string.manual_recent_hint)).apply {
-            setOnPreferenceClickListener { showRecent(); true }
-        })
-        screen.addPreference(ResourceModelPreferences.toggle(ctx, getString(R.string.manual_suggest)).apply {
-            key = "manual_suggestion"
-            isChecked = prefs.clipboardSuggestion.getValue()
-            setOnPreferenceChangeListener { _, enabled ->
-                prefs.clipboardSuggestion.setValue(enabled as Boolean)
-                true
-            }
-        })
-        val local = ResourceModelPreferences.category(ctx, getString(R.string.manual_local_clipboard))
-        screen.addPreference(local)
-        local.addPreference(object : Preference(ctx) {
+        screen.addPreference(object : Preference(ctx) {
             init {
                 key = RETENTION_KEY
                 layoutResource = R.layout.manual_retention
@@ -102,44 +85,5 @@ class ClipboardPageFragment : PaddingPreferenceFragment() {
                 }
             }
         })
-    }
-
-    private fun showRecent(start: Int = 0) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            ClipboardManager.pruneNow()
-            val rows = ClipboardManager.recent(20)
-            if (!isResumed) return@launch
-            val builder = glassDialogBuilder(requireContext()).setTitle(R.string.manual_recent)
-                .setNegativeButton(android.R.string.cancel, null)
-            if (rows.isEmpty()) builder.setMessage(R.string.i18n_input_clip_empty)
-            else {
-                val ctx = requireContext()
-                val list = SettingsPagedList(ctx)
-                val pad = (20 * resources.displayMetrics.density).toInt()
-                val panel = android.widget.LinearLayout(ctx).apply {
-                    orientation = android.widget.LinearLayout.VERTICAL
-                    setPadding(pad, 0, pad, 0)
-                    addView(android.widget.ScrollView(ctx).apply { addView(list) },
-                        android.widget.LinearLayout.LayoutParams(-1, -2, 1f))
-                    addView(list.footer, -1, -2)
-                }
-                builder.setView(panel)
-                val dialog = builder.create()
-                list.show(rows, start, { (if (it.pinned) "★ " else "") + it.text.take(96) }) { entry, page ->
-                    dialog.dismiss()
-                    glassDialogBuilder(ctx).setMessage(entry.text.take(2048))
-                        .setNegativeButton(android.R.string.cancel) { _, _ -> showRecent(page) }
-                        .setPositiveButton(if (entry.pinned) R.string.manual_unpin else R.string.manual_pin) { _, _ ->
-                            viewLifecycleOwner.lifecycleScope.launch {
-                                if (entry.pinned) ClipboardManager.unpin(entry.id) else ClipboardManager.pin(entry.id)
-                                if (isResumed) showRecent(page)
-                            }
-                        }.show()
-                }
-                dialog.show()
-                return@launch
-            }
-            builder.show()
-        }
     }
 }

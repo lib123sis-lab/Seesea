@@ -73,4 +73,26 @@ class PendingCorrectionTest {
             assertTrue(ticket.preview)
         }
     }
+
+    @Test fun delayedResultsCannotTakeOverNewInputOrAnEditorSwitch() {
+        val gate = CandidateTouchGate()
+        val other = editor()
+        repeat(1000) { round ->
+            val code = if (round % 2 == 0) "nihao" else "jintian"
+            val ticket = request(code)
+            val owner = round.toLong()
+            gate.begin(owner, 3L, code, null, null)
+            assertTrue(gate.deferRender())
+            assertTrue(ticket.current(code, null, 4L))
+            assertFalse(ticket.current(code, code + "p", 5L))
+            assertFalse(ticket.current(code, "", 5L))
+            assertFalse(ticket.matches(request(code, owner = other)))
+            assertFalse(gate.matches(owner + 1, 3L, code, null, null))
+            assertFalse(gate.matches(owner, 4L, code, null, null))
+            assertFalse(gate.matches(owner, 3L, code + "p", null, null))
+            assertTrue(gate.matches(owner, 3L, code, null, null))
+            assertTrue(gate.end())
+            assertFalse(gate.deferRender())
+        }
+    }
 }

@@ -32,11 +32,40 @@ Trained on 2930906 isolated Han characters from 816 writers, CASIA-OLHWDB1.0/1.1
 See CASIA-NOTICE.txt for separate data terms. No raw handwriting included.
 SHA256 d4585f11322fc36034d1e884fa21277a46cca22011f87791134e91f3b30d1844
 
-ink-raster.bin, 7185 classes, 1896848 bytes.
-Trained on 2979670 isolated Han images from 816 writers, CASIA-HWDB1.0/1.1/1.2.
-SHA256 0fffa1cb6e0b8f892d3007c8d39a3f936534722e6816c563bc9a643304034760
-
-ink-pairs.bin, 15230 frequent pairs, 60928 bytes.
+ink-pairs.bin, 17743 frequent and curated pairs, 70980 bytes.
 Derived from training line labels in CASIA-OLHWDB and CASIA-HWDB 2.0/2.1/2.2.
-SHA256 8991b03c6e7c562215b40020121b0cbaba07eb18c133695eb0dbfcea1d7a3054
-See CASIA-NOTICE.txt for all three assets.
+SHA256 4d06ac36cb5393826341a3cc6d558f6cfd4449baf400719516fbff162794a160
+See CASIA-NOTICE.txt for both assets.
+
+Supplementary pinyin.tsv readings: tools/handwriting/extend_readings.py.
+pypinyin 0.56.0, https://pypi.org/project/pypinyin/0.56.0/, first listed
+reading from pypinyin/pinyin_dict.json. Existing rows unchanged.
+Wheel SHA256: 6b7d286e06e362ad8a099112e0b53ab0159fb9e6239940f50b27b2873eba24fa
+𠮷 uses the matching 吉 entry in the existing fcitx5 py_table.mb above.
+兔 uses the reading of its Unicode canonical equivalent 兔.
+
+The MIT License (MIT)
+
+Copyright (c) 2016 mozillazg, 闲耘 <hotoo.cn@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Additional offline shape features: RARE-SHAPE-SOURCES.txt and PLANGOTHIC-LICENSE-OFL.txt.
+Stroke lookup shares the existing Rime keyboards/stroke.bin table.
+ink-pairs.bin includes adjacent Han pairs from the shipped verified-vocabulary.tsv
+for names, places and literary works. See tools/handwriting/casia_pages.py.

@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
  * never the text itself, never the host package name.
  */
 enum class TelemetryLayer {
-    ENGINE, LEARNED, CONTACT, CLIPBOARD, EMOJI, OTHER,
+    ENGINE, LEARNED, CLIPBOARD, EMOJI, OTHER,
 
     /** Whole-sentence engine candidates (九键整句 / 26 键 sentence layer). */
     SENTENCE;

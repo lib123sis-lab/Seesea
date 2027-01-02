@@ -26,7 +26,7 @@ internal class SceneryPhoto(
         }
 
         fun hasWater(name: String) = when (name) {
-            "Sanxia", "Hutiaoxia", "Seine", "Thames" -> true
+            "Seine", "Thames" -> true
             else -> android.os.Build.VERSION.SDK_INT >= 28 && liveAsset(name) != null
         }
     }
@@ -59,40 +59,19 @@ internal class SceneryPhoto(
     private var delayMs = 0L
     private var last = 0L
     private var elapsed = 0L
-    private val gorge = scene == "Hutiaoxia"
     private val water = Path().apply {
         if (animate && !livePhoto) {
             val points = when {
                 // Coordinates in the normalized 1440 × 720 photo plane.
-                gorge -> intArrayOf(980,563, 1010,571, 1037,582, 1068,589, 1078,596,
-                    1075,606, 1100,617, 1113,635, 1126,647, 1100,630, 1074,616,
-                    1043,601, 1032,591, 1020,590, 1002,575)
                 scene == "Thames" -> intArrayOf(0,572, 387,572, 394,591, 811,593,
                     815,573, 849,573, 853,582, 1206,582, 1214,575, 1440,575, 1440,720, 0,720)
-                scene == "Seine" -> intArrayOf(185,553, 630,553, 963,558, 1214,557,
+                else -> intArrayOf(185,553, 630,553, 963,558, 1214,557,
                     1218,551, 1440,551, 1440,720, 678,720, 666,702, 639,703, 630,720,
                     435,720, 365,687, 339,627, 275,622, 253,607, 221,610, 203,633, 183,626)
-                // Keep the cabin, mast, mooring lines and gangway outside the current.
-                else -> intArrayOf(0,383, 1100,389, 1133,427, 942,463, 883,474,
-                    870,493, 770,512, 754,538, 944,566, 970,582, 950,614,
-                    657,545, 637,472, 618,514, 573,478, 512,478, 498,442,
-                    459,439, 438,481, 350,485, 321,511, 301,542, 252,542,
-                    246,519, 181,517, 166,496, 151,520, 112,523, 77,510, 50,535, 0,540)
             }
             moveTo(points[0].toFloat(), points[1].toFloat())
             for (i in 2 until points.size step 2) lineTo(points[i].toFloat(), points[i+1].toFloat())
             close()
-            if (scene == "Sanxia") {
-                moveTo(0f, 610f)
-                lineTo(244f, 590f)
-                lineTo(451f, 581f)
-                lineTo(517f, 637f)
-                lineTo(311f, 662f)
-                lineTo(212f, 620f)
-                lineTo(158f, 619f)
-                lineTo(0f, 664f)
-                close()
-            }
         }
     }
 

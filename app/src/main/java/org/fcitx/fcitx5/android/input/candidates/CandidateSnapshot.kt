@@ -67,7 +67,7 @@ internal fun buildSnapshotItems(
 /**
  * m02745: the dropdown must be a superset of the strip.
  *
- * The first segment is exactly the snapshot (same order, injected phrases/contacts/clipboard
+ * The first segment is exactly the snapshot (same order, injected phrases/clipboard
  * included); the engine continuation follows with already-shown texts removed; emoji chips are
  * moved behind both so every surface keeps the "emoji last" rule.
  */

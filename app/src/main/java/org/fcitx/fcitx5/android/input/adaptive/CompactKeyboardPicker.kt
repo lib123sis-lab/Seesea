@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.adaptive
 
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
@@ -15,8 +16,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard.Mode
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard.Side
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard.Mode
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard.Side
 import org.fcitx.fcitx5.android.ui.common.ImeDialogColors
 import splitties.dimensions.dp
 

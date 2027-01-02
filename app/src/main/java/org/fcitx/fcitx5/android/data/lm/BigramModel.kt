@@ -7,7 +7,6 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
-import java.nio.file.StandardOpenOption
 
 /**
  * Memory mapped Chinese bigram model trained from a Wikipedia extract against the same vocabulary
@@ -150,7 +149,8 @@ internal class BigramModel private constructor(
         }
 
         private fun mapFile(file: java.io.File): ByteBuffer =
-            FileChannel.open(file.toPath(), StandardOpenOption.READ).use { channel ->
+            FileInputStream(file).use { stream ->
+                val channel = stream.channel
                 channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size())
                     .order(ByteOrder.LITTLE_ENDIAN)
             }

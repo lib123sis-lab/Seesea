@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.handwriting
 
-import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
 import org.fcitx.fcitx5.android.input.candidates.UserShortcutIndex
 
 import android.os.Handler
@@ -43,7 +43,7 @@ internal class KeyboardHandwritingOverlay(
     private val context get() = host.context
     private val strings get() = context.localizedResources()
     private val main = Handler(Looper.getMainLooper())
-    private val tool = InputToolPreferences.Tool.HANDWRITING
+    private val tool = TypingPreferences.Tool.HANDWRITING
     private var active = false
     val isOpen get() = active
     private var inkRevision = 0L
@@ -92,7 +92,7 @@ internal class KeyboardHandwritingOverlay(
         toolEnabled = !service.languagePolicy.asciiOnly && InputToolPreferences.enabled(context, tool),
     )
 
-    fun open(): Boolean {
+    fun open(acknowledgedDown: Long? = null): Boolean {
         if (active) return true
         val current = state()
         if (!KeyboardHandwritingGate.canOpen(current)) return false
@@ -104,6 +104,7 @@ internal class KeyboardHandwritingOverlay(
         recognizer.activate()
         val newPad = InkPad(context) { onInkChanged() }
         theme.bind(newPad) { ink, palette -> ink.applyPalette(palette, sharedSurface = true) }
+        newPad.acknowledgedDown = acknowledgedDown
         newPad.clipToOutline = false
         newPad.tapTargetAt = { x, y -> tapTargetAt(newPad, x, y) }
         newPad.backspace = InkBackspace(newPad, newPad::hasInk,
@@ -256,7 +257,7 @@ internal class KeyboardHandwritingOverlay(
             } else emptyList()
             val index = if (allowPersonal) UserShortcutIndex.current else null
             val combined = KeyboardInkTiming.combine(whole, phrases) { index?.containsInkWord(it) == true }
-            val base = HandwritingFusion.supplement(combined, result.additional) { it }.take(HandwritingFusion.SCROLLABLE_LIMIT)
+            val base = combined.take(HandwritingFusion.SCROLLABLE_LIMIT)
             HandwritingFusion.withNarrowPair(base, result.narrowPair)
         }, { words ->
             if (valid()) {
@@ -277,7 +278,7 @@ internal class KeyboardHandwritingOverlay(
             val ordered = choices.order(service.inputSessionId,
                 PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), words) { it }
             val next = HandwritingFusion.keyboardUpdate(shownWords, ordered, engaged)
-                .distinctBy { NineKeyScript.output(context, it) }
+                .distinctBy { handwritingOutput(context, it) }
             var kept = 0
             while (kept < minOf(childCount, shownWords.size, next.size) && shownWords[kept] == next[kept]) kept++
             if (childCount > kept) removeViews(kept, childCount - kept)
@@ -285,20 +286,20 @@ internal class KeyboardHandwritingOverlay(
             shownWords = next
             next.drop(kept).forEach { word ->
                 addView(handwritingCandidate(context, theme).apply {
-                    text = NineKeyScript.output(context, word)
+                    text = handwritingDisplay(this, handwritingOutput(context, word))
                     contentDescription = text
                     setOnClickListener {
                         if (isCurrent(stamp)) {
                             val leader = shownWords.firstOrNull()
                             pad?.clear()
-                            service.commitText(NineKeyScript.output(context, word))
+                            service.commitText(handwritingOutput(context, word))
                             choices.selected(service.inputSessionId, service.directEditGeneration,
                                 PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), leader, word)
                             close()
                             if (PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) {
                                 previousSession = service.inputSessionId
                                 previousEdit = service.directEditGeneration
-                                previousWord = word.takeLast(1)
+                                previousWord = handwritingLastGlyph(word)
                             }
                         }
                     }
@@ -312,7 +313,7 @@ internal class KeyboardHandwritingOverlay(
         val row = candidates ?: return
         shownWords.forEachIndexed { index, word ->
             val label = row.getChildAt(index) as? android.widget.TextView ?: return@forEachIndexed
-            label.text = NineKeyScript.output(context, word)
+            label.text = handwritingDisplay(label, handwritingOutput(context, word))
             label.contentDescription = label.text
         }
     }

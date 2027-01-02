@@ -11,6 +11,23 @@ class ProvisionalQuestionTest {
         NineKeyCandidateRules.encodeDigits(reading.replace("'", "")) + "=" + word + "|" + reading
     })
 
+    @Test fun completeQuantityUsesOnlyAnUnambiguousReading() {
+        val code = "yigebuluo"
+        val reading = "yi'ge'bu'luo"
+        val table = table("一个部落" to reading)
+        val source = File("src/main/assets/lexicon/readings.tsv").useLines { SeeseaLexicon.parse(it) }
+        val readings = CommonReadings.build(source.rows.asSequence())
+        val packed = NineKeyFull.fromPacked(File("src/main/assets/lexicon/full.slx")
+            .inputStream().use { PackedReadings.read(it) }, source)
+        assertEquals("一个部落", readings.provisionalQuantity(code, packed))
+        assertNull(readings.provisionalQuantity(code.dropLast(1), packed))
+        assertNull(readings.provisionalQuantity(code, null))
+        assertNull(readings.provisionalQuantity("ygbl", table))
+        assertNull(readings.provisionalQuantity(code, table("一哥部落" to reading)))
+        val ambiguous = CommonReadings.build(sequenceOf("一个部落\t$reading", "一哥部落\t$reading"))
+        assertNull(ambiguous.provisionalQuantity(code, table))
+    }
+
     @Test fun realCityQuestionsStaySelectableAfterRepeatedMemoryPressure() {
         val source = File("src/main/assets/lexicon/readings.tsv").useLines { SeeseaLexicon.parse(it) }
         val readings = CommonReadings.build(source.rows.asSequence())

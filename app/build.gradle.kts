@@ -81,7 +81,7 @@ tasks.named("preBuild") { dependsOn(verifySeeseaLexicon, verifyBackupCoverage) }
 // models and decorative assets are read directly from APK assets on demand.
 configure<DataDescriptorPluginExtension> {
     excludes.set(listOf("lexicon/full.slx", "lexicon/readings.tsv", "lexicon/manifest.json",
-        "usr/share/fcitx5/pinyin/t9-full.txt", "handwriting", "keyboards", "voice", "theme", "translation", "ranking", "fonts",
+        "usr/share/fcitx5/pinyin/t9-full.txt", "handwriting", "keyboards", "voice", "theme", "translation", "tts", "ranking", "fonts",
         "usr/share/fcitx5/pinyin/dictionaries/modern-cn.dict",
         "usr/share/fcitx5/pinyin/dictionaries/daily-cn.dict",
         "usr/share/fcitx5/pinyin/dictionaries/personal-cn.dict",
@@ -99,7 +99,7 @@ android {
     sourceSets.getByName("main") {
         assets.srcDir(layout.buildDirectory.dir("generated/bundledVoice/assets"))
         assets.srcDir("local-support/assets")
-        // The Qwen3-ASR JNI library already includes its voice runtime.
+        // The sherpa-onnx JNI library already includes its voice runtime.
         jniLibs.srcDirs("../tools/full-voice/jniLibs")
     }
 
@@ -171,20 +171,19 @@ android {
         // 许可文本必须随包：assets/descriptor.json 会列出 licenses/ 下的每个文件，
         // DataManager.sync() 逐条复制；一旦文件被剥离而描述符仍在，启动即抛 FileNotFoundException
         // （fcitx-main 线程崩溃、输入法弹不出来）。而且 libonnxruntime*.so 始终随包，其许可本就应分发。
-        ignoreAssetsPattern = "verified-vocabulary.tsv:common-readings.tsv:daily-vocabulary.tsv:personal-vocabulary.tsv:music-vocabulary.tsv:hotwords.tsv:t9-full.txt:!.svn:!.git:!.ds_store:!*.scc:.*:CVS:thumbs.db:picasa.ini:*~:modern-cn.dict:daily-cn.dict:personal-cn.dict:v056-daily-source.txt:v056-additions-source.txt:daily-customphrase:vocabulary-v054.json:model-en.zip:model-cn.zip:model-qwen3-asr.zip:word-trigram.bin:word-trigram.meta.json:word-bigram.meta.json:angry.png:battlecat.png:calculator_8f.png:celebration.png:celebration_8f.png:confused.png:focused.png:fox.png:goodbye.png:handwriting_8f.png:idle_8f.png:penguin.png:proud.png:puzzled.png:reading_8f.png:resting.png:shy.png:smile.png:stretch.png:success.png:success_8f.png:surprised.png:thinking.png:thinking_8f.png:translation_8f.png:typing_8f.png:warning.png:welcome.png:welcome_8f.png"
+        ignoreAssetsPattern = "verified-vocabulary.tsv:common-readings.tsv:daily-vocabulary.tsv:personal-vocabulary.tsv:music-vocabulary.tsv:hotwords.tsv:t9-full.txt:!.svn:!.git:!.ds_store:!*.scc:.*:CVS:thumbs.db:picasa.ini:*~:modern-cn.dict:daily-cn.dict:personal-cn.dict:v056-daily-source.txt:v056-additions-source.txt:daily-customphrase:vocabulary-v054.json:model-en.zip:model-cn.zip:model-sensevoice.zip:word-trigram.bin:word-trigram.meta.json:word-bigram.meta.json:angry.png:battlecat.png:calculator_8f.png:celebration.png:celebration_8f.png:confused.png:focused.png:fox.png:goodbye.png:handwriting_8f.png:idle_8f.png:penguin.png:proud.png:puzzled.png:reading_8f.png:resting.png:shy.png:smile.png:stretch.png:success.png:success_8f.png:surprised.png:thinking.png:thinking_8f.png:translation_8f.png:typing_8f.png:warning.png:welcome.png:welcome_8f.png"
         // The bigram model is mmapped straight from the APK (AssetFileDescriptor), so it must be
         // stored instead of deflated.
-        // CodeTable reads keyboards/*.bin sequentially on a background
-        // thread. Let AAPT compress those six tables, keeping mapped files
-        // and handwriting model access unchanged.
+        // CodeTable and handwriting statistics use sequential InputStreams.
+        // Compress those assets losslessly. Keep mapped and native inputs stored.
         noCompress += listOf(
             "vocab.bin", "zh-bigram.bin", "word-bigram.bin", "word-trigram.bin",
-            "directional.bin", "ink-centroids.bin", "ink-pairs.bin", "ink-raster.bin", "model.ncnn.bin"
+            "model.ncnn.bin"
         )
         noCompress += "gguf"
         // Mapped directly from the APK. Avoid a 16–28 MB Java array per session.
         noCompress += listOf("rec.onnx", "pp-ocrv5-det.onnx", "char_path.ort", "char_image.ort")
-        noCompress += listOf("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx")
+        noCompress += "decoder.int8.onnx"
         // Only the ranking ONNX needs openFd. Sherpa streams deflated assets.
         noCompress += "word-lm-all-int8.onnx"
         @Suppress("UnstableApiUsage")

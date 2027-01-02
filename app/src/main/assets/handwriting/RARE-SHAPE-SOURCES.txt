@@ -1,0 +1,34 @@
+Seesea handwriting shape index (RGS1)
+
+For offline single-character shape comparisons. Each record contains a
+big-endian 32-bit scalar and 59 bytes of packed 4-bit feature values:
+81 regional ink densities and 36 unsigned edge-direction components plus
+one pad nibble. The file contains no vector outlines or individual user ink.
+The generated shape data is provided under the SIL Open Font License 1.1.
+
+Primary sources
+Plangothic Project, V2.9.5795
+Copyright (c) 2024 by Fitzgerald P. Köeingsegg. All rights reserved.
+https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project/releases/tag/V2.9.5795
+PlangothicP1-Regular.ttf SHA256 550b5d0775b15405946b18f4843df439a51e69508d7e6778d94c1f7a53dc5ad6
+PlangothicP2-Regular.ttf SHA256 681933370adfe0fc7253f77735275a82fea09fe4f8adba907bdeb46c110daf8f
+The font metadata identifies SIL OFL 1.1. See PLANGOTHIC-LICENSE-OFL.txt
+copied from the release tag's LICENSE-OFL.txt.
+https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project/blob/V2.9.5795/LICENSE-OFL.txt
+
+Fallback for missing codepoints only
+LXGW WenKai 1.315, SIL OFL 1.1
+Copyright 2021-2023 LXGW (https://github.com/lxgw/LxgwWenKai)
+Copyright 2020 The Klee Project Authors (https://github.com/fontworks-fonts/Klee)
+../fonts/LXGWWenKai-Regular.ttf SHA256 6cbc11b78b741b661930569c92d03e7926c29b66af7a10da1af355baa2acef9c
+See ../licenses/OFL-LXGW-WenKai.txt and ../fonts/SOURCES.txt.
+
+Reproduction
+python tools/handwriting/rare_shapes.py PlangothicP1-Regular.ttf PlangothicP2-Regular.ttf
+Python 3.12.14, Pillow 13.0.0, FreeType 2.14.3, NumPy 2.3.5
+The existing ../keyboards/stroke.bin selects the codepoints only.
+SHA256 fccb118b2508b6a20946d2aac5a96a0d4dd6d56c0d0847cc4612a14ad9d1247c
+Coverage: 62,657 P1, 13,507 P2 and 26,350 LXGW, including 74,930
+supplementary-plane characters in the 102,514 distinct Han labels.
+
+SHA256 b51ec8fc7263f15ad03af9e48fabcce4e62141bdc6e9ad06192cc4f24ed3be15

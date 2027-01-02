@@ -33,7 +33,7 @@ internal class StripCorrections(
     var defer: ((String) -> Boolean)? = null
 
     private fun protectedChoice(word: String, id: Int) = word in favorites ||
-        id <= PERSONAL_INDEX_BASE || id in learnedIndices || types[id] == CandidateChipType.CONTACT
+        id <= PERSONAL_INDEX_BASE || id in learnedIndices
 
     fun question(page: StripEntries, near: () -> Boolean) = with(page) {
         val known = full?.readyWordLookup() ?: return@with

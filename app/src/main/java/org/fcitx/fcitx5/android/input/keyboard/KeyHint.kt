@@ -5,7 +5,7 @@ import android.view.View
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
 import org.fcitx.fcitx5.android.data.keycustom.KeyCommands
-import org.fcitx.fcitx5.android.data.keycustom.KeyDescriptions
+import org.fcitx.fcitx5.android.input.keycustom.KeyDescriptions
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools

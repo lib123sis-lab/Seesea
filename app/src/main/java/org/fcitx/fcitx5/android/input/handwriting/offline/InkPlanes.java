@@ -70,35 +70,50 @@ final class InkPlanes {
                     if(u*u+v*v<=6.25) ink[y*N+x]=1;
                 }
         }
-        int[] remove=new int[ink.length];
+        // Thinning only removes pixels. Compact the survivors after each pass
+        // instead of visiting every background pixel on every iteration. Queue
+        // deletions separately so all masks still observe the same snapshot.
+        // A 128 x 128 index fits in a short, even at the last pixel.
+        short[] active = new short[ink.length], remove = new short[ink.length];
+        int size = 0;
+        for (int j = N + 1; j < ink.length - N - 1; j++) {
+            if (ink[j] != 0) active[size++] = (short) j;
+        }
         boolean changed;
         do {
-            changed=false;
-            for(int pass=1;pass<=2;pass++){
-                int k=0;
-                for(int j=N+1;j<ink.length-N-1;j++) if(ink[j]!=0){
+            changed = false;
+            for (int pass = 1; pass <= 2; pass++) {
+                int deleted = 0, kept = 0;
+                for (int i = 0; i < size; i++) {
+                    int j = active[i];
                     int mask=ink[j-N-1]+2*ink[j-N]+4*ink[j-N+1]+8*ink[j+1]
                         +16*ink[j+N+1]+32*ink[j+N]+64*ink[j+N-1]+128*ink[j-1];
-                    if(((LUT.charAt(mask)-'0')&pass)!=0) remove[k++]=j;
+                    if (((LUT.charAt(mask) - '0') & pass) != 0) remove[deleted++] = (short) j;
+                    else active[kept++] = (short) j;
                 }
-                changed|=k>0;
-                for(int i=0;i<k;i++) ink[remove[i]]=0;
+                size = kept;
+                changed |= deleted > 0;
+                for (int i = 0; i < deleted; i++) ink[remove[i]] = 0;
             }
-        } while(changed);
+        } while (changed);
         return ink;
     }
 
     private static final float[] G={.054488685f,.24420135f,.40261996f,.24420135f,.054488685f};
+
+    // Preserve the original order of floating-point additions in both axes.
+    private static float blur(float[] plane, int j, int step) {
+        return plane[j - 2 * step] * G[0] + plane[j - step] * G[1] + plane[j] * G[2]
+                + plane[j + step] * G[3] + plane[j + 2 * step] * G[4];
+    }
+
     float[] image() {
         byte[] ink=raster();
         float[] base=new float[N*N], tmp=new float[N*N], out=new float[9*4096];
         for(int j=N+1;j<ink.length-N-1;j++) if(ink[j]!=0)
             for(int u=-1;u<=1;u++) for(int v=-1;v<=1;v++) base[j+N*u+v]=1;
-        for(int j=2;j<base.length-2;j++) for(int k=-2;k<=2;k++) tmp[j]+=base[j+k]*G[k+2];
-        for(int j=2*N;j<base.length-2*N;j++) {
-            base[j]=0;
-            for(int k=-2;k<=2;k++) base[j]+=tmp[j+N*k]*G[k+2];
-        }
+        for (int j = 2; j < base.length - 2; j++) tmp[j] = blur(base, j, 1);
+        for (int j = 2 * N; j < base.length - 2 * N; j++) base[j] = blur(tmp, j, N);
         for(int j=N+1;j<base.length-N-1;j++) {
             int p=(j/N/2)*64+(j%N)/2;
             out[p]+=base[j];

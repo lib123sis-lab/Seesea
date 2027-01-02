@@ -75,7 +75,7 @@ internal class KeyboardBackdropView(context: Context, preview: Boolean = false) 
             invalidate()
         }
         val celestial = CelestialBackdrop.isUniverse(source)
-        image.finish = BackdropFinish.forScene(style, celestial)
+        image.finish = BackdropFinish.forScene(style, celestial, image.finish)
         val dark = palette.isDark.takeIf { glass }
         if (dark == glassDark) return
         glassDark = dark
@@ -104,7 +104,7 @@ internal class KeyboardBackdropView(context: Context, preview: Boolean = false) 
     fun noteTap() {
         video?.noteTap()
         if (image.drawable is SceneryPhoto || image.drawable is CelestialBackdrop ||
-            image.drawable is GradientBackdrop || image.drawable is PhotoDrift) {
+            image.drawable is PhotoDrift) {
             image.typingBudget.tap(android.os.SystemClock.uptimeMillis())
         }
     }
@@ -150,6 +150,7 @@ private class ThemeVideoSurface(context: Context) : FrameLayout(context), Textur
     private var lightInk = true
     private var baseW = 0
     private var baseH = 0
+    private val transform = Matrix()
     private val resume = Runnable {
         dimMode = false
         player?.let { mp ->
@@ -341,7 +342,7 @@ private class ThemeVideoSurface(context: Context) : FrameLayout(context), Textur
         baseW = w
         baseH = h
         val scale = max(width.toFloat() / w, height.toFloat() / h) * 1.055f
-        texture.setTransform(Matrix().apply {
+        texture.setTransform(transform.apply {
             setScale(w * scale / width, h * scale / height, width / 2f, height / 2f)
             postTranslate(motion.x * width, motion.y * height)
         })

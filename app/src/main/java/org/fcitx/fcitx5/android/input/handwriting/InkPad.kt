@@ -30,6 +30,8 @@ internal class InkPad(
     /** The keyboard overlay supplies only keys that may receive a stationary tap. */
     var tapTargetAt: ((Float, Float) -> View?)? = null
     var backspace: InkBackspace? = null
+    // A finger stroke transferred from a key replays its already acknowledged DOWN.
+    var acknowledgedDown: Long? = null
     var onKeyTap: ((View) -> Unit)? = null
     private var pendingKeyTap: View? = null
     private val touchSlopSquared = ViewConfiguration.get(context).scaledTouchSlop.toFloat().let { it * it }
@@ -123,7 +125,6 @@ internal class InkPad(
             val dy = y - start[1] * density
             if (dx * dx + dy * dy > touchSlopSquared) {
                 pendingKeyTap = null
-                strokeFeedback(this)
             }
         }
         val px = x.coerceIn(0f, width.toFloat()); val py = y.coerceIn(0f, height.toFloat())
@@ -197,16 +198,34 @@ internal class InkPad(
         val x = event.getX(index).coerceIn(0f, width.toFloat())
         val y = event.getY(index).coerceIn(0f, height.toFloat())
         if (event.actionMasked == MotionEvent.ACTION_DOWN && !stylus(pointerTool)) pendingKeyTap = tapTargetAt?.invoke(x, y)
+        // Deliver pad strokes directly where supported. Android may otherwise
+        // resample MOVE coordinates to the display frame before batching them.
+        // Leave normal key presses and the keyboard overlay's handoff alone.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && tapTargetAt == null && isAttachedToWindow) {
+            requestUnbufferedDispatch(event)
+        }
+        if (acknowledgedDown != event.eventTime) strokeFeedback(pendingKeyTap ?: this)
+        acknowledgedDown = null
         path = Path().apply { moveTo(x, y); lineTo(x + .1f, y) }
         points = mutableListOf(floatArrayOf(x / density, y / density))
         times = mutableListOf(event.eventTime); changed()
-        // One shared, preference-aware feedback per accepted stroke, never per sampled point.
-        if (pendingKeyTap == null) strokeFeedback(this)
     }
     private fun appendEvent(event: MotionEvent, index: Int) {
         for (h in 0 until event.historySize) addPoint(event.getHistoricalX(index, h), event.getHistoricalY(index, h), event.getHistoricalEventTime(h))
         addPoint(event.getX(index), event.getY(index), event.eventTime)
     }
+    // Another pointer may land or lift between MOVE events. Its notification
+    // also carries the active pen position, sometimes the only sample at a turn.
+    private fun appendActive(event: MotionEvent) {
+        if (pointer < 0 || points == null) return
+        val index = event.findPointerIndex(pointer)
+        if (index < 0) return
+        if (isPalm(event, index)) {
+            cancelStroke()
+            changed()
+        } else appendEvent(event, index)
+    }
+
     private fun isPalm(event: MotionEvent, index: Int): Boolean =
         event.getToolType(index) == MotionEvent.TOOL_TYPE_FINGER &&
             InkGeometryState.palm(event.getTouchMajor(index), event.getTouchMinor(index), density)
@@ -236,9 +255,11 @@ internal class InkPad(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         backspace?.let { key ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                if (tapTargetAt?.invoke(event.x, event.y)?.id == R.id.button_backspace) {
+                val target = tapTargetAt?.invoke(event.x, event.y)
+                if (target != null && target.id == R.id.button_backspace) {
                     // With no ink, let the keyboard below own the entire native gesture.
                     if (!hasInk()) return false
+                    strokeFeedback(target)
                     return key.touch(event)
                 }
             } else if (key.tracking) return key.touch(event)
@@ -257,19 +278,12 @@ internal class InkPad(
                 else if (pendingKeyTap != null) {
                     cancelStroke()
                     changed()
-                }
+                } else appendActive(event)
             }
-            MotionEvent.ACTION_MOVE -> {
-                val i = event.findPointerIndex(pointer)
-                if (i >= 0 && points != null) {
-                    if (isPalm(event, i)) {
-                        cancelStroke()
-                        changed()
-                    } else appendEvent(event, i)
-                }
-            }
+            MotionEvent.ACTION_MOVE -> appendActive(event)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 if (event.getPointerId(index) == pointer) finishStroke(event, index)
+                else if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) appendActive(event)
             }
             MotionEvent.ACTION_CANCEL -> { cancelStroke(); stylusHovering = false; changed() }
         }

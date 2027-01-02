@@ -1,20 +1,36 @@
 # On-device dictation and ink
 
-The single release APK must be strictly smaller than 2,147,483,648 bytes after signing. Preserve the Qwen3-ASR tokenizer, frontend, encoder, decoder and runtime byte-for-byte when changing the editor. The translator is independent.
+The signed APK limit is 1,600,000,000 bytes. Run verify_apk.py with the signed reference and candidate. Recognition hashes must match apart from the pinned shared decoder, which also requires tools/bench/verify_asr_embedding.py and Android speech regression. Keep the recognition source and reference recordings separate from editing. The optional graph is for evaluation until the independent accuracy, memory and latency checks pass.
 
 ## Dictation
 
-Source [liangyue36/qwen3-0.6b-dictation-polish-GGUF](https://huggingface.co/liangyue36/qwen3-0.6b-dictation-polish-GGUF/tree/1adad3606e0f447ed0fd4a1c665353edca34c372), v8b Q8_0, Apache-2.0. Input SHA-256 f02d9c62d249bad358d491ec0864509c7dfe5b370c216f18951282e80a3dfc43. Use a temporary directory with the source model named polish-q8.gguf and a copy of app/src/main/assets/voice/edit/system.txt. With llama.cpp b9500 on CPU, run these steps from that directory.
+The candidate uses a local Chinese editor and a decision guard. Do not bundle a separate GGUF, edit JNI library or a return translation. The historical teacher used for offline calibration is [liangyue36/qwen3-0.6b-dictation-polish-GGUF](https://huggingface.co/liangyue36/qwen3-0.6b-dictation-polish-GGUF/tree/1adad3606e0f447ed0fd4a1c665353edca34c372), v8b Q8_0, Apache-2.0. Input SHA-256 f02d9c62d249bad358d491ec0864509c7dfe5b370c216f18951282e80a3dfc43. 
 
-```powershell
-python <repo>/tools/voice-edit/calibrate.py
-llama-imatrix -m polish-q8.gguf -f cal.txt -c 160 -t 4 -tb 4 -ngl 0 --process-output --no-ppl -o ourimat.gguf
-llama-quantize --allow-requantize --imatrix ourimat.gguf polish-q8.gguf voice-clean.gguf Q4_K_M 4
-```
+### Text model validation
 
-The packaged GGUF has 396704800 bytes, SHA-256 110eadf7ff1c75c25c010e9401ebf0865d6867c584146d5899a575a3f813e2ec. CPU implementations can round differently. Use the pinned LFS object for exact reconstruction. Build the separate library with tools/hy-native/Build.ps1 -Work <temporary-directory> -VoiceEdit. The byte length in Build.ps1, SpeechEditor.kt and the actual uncompressed asset must agree. Rebuild the auxiliary intent classifier with Python 3 and train_guard.py. Its training phrases are synthetic. The small guard is fitted locally and the teacher calibrates constrained edit families. The 0.6B model is recalibrated and requantized from upstream weights.
+Run from the repository root with Python 3. The generated context selector is
+a small fixed point classifier for local span edits. Its training examples
+are hand-authored contexts. An in-sample fit is a reproducibility check only.
 
-Process only the current Chinese segment. Exclude spoken punctuation commands. Do not pass earlier conversation, clipboard, editor selection or hotword lists to the model. The GGUF reviewer can only confirm an extractive correction. SpokenChinese also prepares a local written alternative for conversational requests, reports, transitions and explicit restarts. Compare protected facts before exposing a style change. Present both versions and wait for a choice whenever words differ. The original commit machinery owns the result and must reject stale sessions.
+    python -B tools/voice-edit/train_register.py --check
+    python -B tools/voice-edit/train_register.py --cross-validate
+    python -B tools/voice-edit/context_trial.py
+    python -B -m unittest discover -s tools/voice-edit
+
+The second command removes each right phrase and all its associated left
+contexts from the action before refitting. The third groups the same right
+phrase across actions in five folds to compare local and shared features.
+These diagnostic fits neither generate release weights nor measure audio CER.
+
+Run `python -B tools/voice-edit/corpus_audit.py TRAIN.jsonl EVAL.jsonl` before
+using a reviewed corpus. The schema and category keys are in corpus_audit.py.
+Use stable pseudonymous speaker and recording IDs, and label related paraphrases
+with one family ID before splitting. Include actual source, permitted scope,
+teacher version and cleaning revision. The tool compares normalized inputs,
+number-independent skeletons and group IDs using an ephemeral SQLite index.
+It reports missing coverage and exits nonzero on violations. The checks do
+not independently verify licenses, reviewer identities or semantic similarity.
+A human must assess provenance, near duplicates and any fact or tone changes.
 
 ## Handwriting
 
@@ -23,10 +39,47 @@ Process only the current Chinese segment. Exclude spoken punctuation commands. D
 
 ## Correction decision calibration
 
-Run `python <repo>/tools/voice-edit/distill.py --generate --export` from the calibration directory containing `polish-q8.gguf`, `system.txt` and the matching llama.cpp CLI under `runtime/`. Requires Python requests. The teacher is local and receives synthetic text only. Audit the generated labels in run8/ before accepting a change. The 208 template examples and 96 short-name examples are calibration data, not an accuracy test. The four families use independent acceptance estimates. Negative contexts are vetoed first even if the teacher would rewrite them. The narrow decision gates do not constitute generative model retraining. Dates must pass separate structural checks. During input the parser can prepare on a background thread, and the optional generative check has a 120 ms delivery target. Report direct inference latency separately from delivery latency.
-
+Run `python <repo>/tools/voice-edit/distill.py --generate --export` from the calibration directory containing `polish-q8.gguf`, `system.txt` and the matching llama.cpp CLI under `runtime/`. Requires Python requests. The teacher is local and receives synthetic text only. Audit the generated labels in run8/ before accepting a change. The 208 template examples and 96 short-name examples are calibration data, not an accuracy test. The four families use independent acceptance estimates. Negative contexts are vetoed first even if the teacher would rewrite them. The narrow decision gates do not constitute generative model retraining. Dates must pass separate structural checks. 
 ## Editor interaction and tests
 
-Keep the ASR transcript and its punctuated original until the user chooses. Insert unchanged or punctuation-only results immediately. When an edit changes the words, show both texts in the existing voice window. Keep Original and Rewrite available immediately. Only after the comparison opens, send the revised Chinese tail through the existing on-device Chinese → English → Chinese translator. Do not include the untouched prefix. Keep the third row and button stable even for identical translations. Disable the button only while pending, flag possible meaning changes without hiding the text, and offer an explicit retry on failure. Close the request on dismissal or selection. Verify the immediate two choices, delayed third choice, duplicate and failure paths separately. All choices insert once. Check editor session, connection, generation and live span before committing. Never replace a user edit with a late inference result. Explicit spoken punctuation bypasses rewriting.
+Unchanged and punctuation-only results bypass the chooser. Original and revision are reversible previews. Tapping a preview or typing commits once. Explicit spoken punctuation bypasses rewriting. Check focus, connection, generation and composing ownership on interruption. Test standard and handwriting surfaces. Measure capture, recognition, local editing, preview readiness and commit separately. Full microphone testing and blind comparisons must be recorded independently of synthetic component timings.
 
-Run SpeechEditRegressionTest and the Voice tests. Exercise unchanged output, original and revision selection, leaving the editor, and both standard and handwriting voice surfaces. Distinguish component tests with fixed transcripts from full microphone tests. Report fast-path latency, the review callback and direct GGUF latency separately. The shortened production prompt in app/src/main/assets/voice/edit/system.txt is independent of the calibration prompt.
+## Pause and repetition scorer
+
+The optional post-recognition edits use a quantized context classifier. See
+[CS2W](https://github.com/guozishan/CS2W/tree/be6e0519b433cfa9d8388b23308f1380716254fd)
+and the attribution in app/src/main/assets/licenses/CS2W.txt. Use the exact
+training split and Python 3. No network or recordings are used by training.
+
+    python -B tools/voice-edit/train_fluency.py path/to/CS2W/data/train.jsonl --check
+
+The first fit uses lexical features. The second keeps those quantized scores
+fixed and learns a correction to the log odds from word classes and their
+immediate left and right contexts. The classes are hand-authored and exported
+with the weights. Only repeated words below the lexical threshold can use this
+additional evidence. Grammatical boundaries, emphasis and negation still need
+separate checks in FluencyEditor. Keep all evaluation splits out of both fits.
+
+Omit `--check` to regenerate FluencyWeights.kt. The source file digest is checked
+after newline normalization. These research weights are distinct from any
+future training on the larger human-reviewed Seesea corpus. Assess val and
+test separately, keep the raw transcripts out of the distribution, and
+verify the behavior of the packaged editor, including quote/negation guards.
+
+### Recheck overlap and edit distance
+
+Use JDK 17 and Python 3.10+ with two trusted JVM classpaths. Put the chosen
+compiled SpeechEditor and its dependencies (including Kotlin stdlib) first on
+each classpath. Run from the repository root.
+
+    python -B tools/voice-edit/evaluate_fluency.py path/to/CS2W/data --baseline OLD_CLASSPATH --candidate NEW_CLASSPATH
+
+The Java bridge calls draft and needsChoice. When no choice would be offered,
+the metric uses the original text. Otherwise it evaluates the alternative,
+without assuming a user selected it. The report contains counts only.
+After normalized exact deduplication against train, val and earlier test rows,
+each stricter slice excludes short inputs without trigrams and filters by
+maximum character-trigram Jaccard similarity to any earlier input. It does
+not measure speaker overlap, meaning, acceptability or ASR performance.
+The long count uses 40 normalized characters. Literal edit distances include
+punctuation, and the same row can appear in several nested slices.

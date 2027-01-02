@@ -5,9 +5,9 @@ import android.content.Context
 import org.fcitx.fcitx5.android.data.keycustom.BarBindings
 import org.fcitx.fcitx5.android.data.keycustom.BindingCodec
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore
 import org.fcitx.fcitx5.android.data.keycustom.KeyModes
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import android.content.SharedPreferences
 import android.os.Looper
 import android.util.AtomicFile
@@ -27,12 +27,12 @@ object AndroidToolbarSettingsRestore {
         BackupPreferenceRules.Kind.STRING, choices = HandleMode.entries.map { it.name }.toSet()
     )
     internal val customRules = mapOf(
-        KeyBindings.ENTRIES to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+        KeyCustomStore.ENTRIES to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
             importString = BindingCodec::importEntries, predicate = { raw -> BindingCodec.valid(raw as String) }),
         KeyModes.PREF to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
             importString = KeyModes::importModes,
             predicate = { raw -> runCatching { KeyModes.decode(raw as String) }.isSuccess }),
-        KeyBindings.PROFILES to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
+        KeyCustomStore.PROFILES to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
             importString = BindingCodec::importProfiles,
             predicate = { raw -> runCatching { BindingCodec.decodeProfiles(raw as String) }.isSuccess }),
         BarBindings.PAIR to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,

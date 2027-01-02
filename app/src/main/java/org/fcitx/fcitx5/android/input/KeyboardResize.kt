@@ -4,8 +4,8 @@ package org.fcitx.fcitx5.android.input
 import android.view.MotionEvent
 import kotlin.math.abs
 import org.fcitx.fcitx5.android.input.adaptive.FloatingKeyboardPlacement.Rect
-import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutProfiles.Snapshot
-import org.fcitx.fcitx5.android.input.adaptive.OneHandLayout
+import org.fcitx.fcitx5.android.data.keyboard.FloatingLayoutProfiles.Snapshot
+import org.fcitx.fcitx5.android.data.keyboard.OneHandLayout
 
 /** A resize owns exactly one starting layout. Discarding it also discards any uncommitted bounds. */
 internal sealed class KeyboardResize(val edges: Int, private val x: Float, private val y: Float) {

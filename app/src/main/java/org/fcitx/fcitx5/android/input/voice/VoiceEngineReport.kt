@@ -13,7 +13,7 @@ import timber.log.Timber
 internal class VoiceEngineLoadException(message: String, cause: Throwable? = null) :
     IllegalStateException(message, cause)
 
-/** Qwen3-ASR uses sherpa's statically linked runtime. Probe that JNI and its model classes. */
+/** SenseVoiceSmall uses sherpa's statically linked runtime. Probe that JNI and its model classes. */
 internal object VoiceEngineReport {
     /** Version of app/libs/sherpa-onnx-classes-*.jar. The JNI reports its own version. */
     const val CLASSES_VERSION = "2.0.4"
@@ -24,11 +24,11 @@ internal object VoiceEngineReport {
         val jniResult: String,
         val sherpaVersion: String?,
         val qnnConfigPresent: Boolean,
-        val qwenConfigPresent: Boolean,
+        val senseVoiceConfigPresent: Boolean,
     ) {
         val ok: Boolean
             get() = jniResult == OK && sherpaVersion == CLASSES_VERSION &&
-                qnnConfigPresent && qwenConfigPresent
+                qnnConfigPresent && senseVoiceConfigPresent
 
         val summary: String
             get() = buildString {
@@ -36,7 +36,7 @@ internal object VoiceEngineReport {
                 append(" sherpa=").append(sherpaVersion ?: "?")
                 append(" classes=").append(CLASSES_VERSION)
                 append(" qnn=").append(qnnConfigPresent)
-                append(" qwen=").append(qwenConfigPresent)
+                append(" senseVoice=").append(senseVoiceConfigPresent)
                 append(" ok=").append(ok)
             }
 
@@ -50,7 +50,7 @@ internal object VoiceEngineReport {
                 if (!qnnConfigPresent) {
                     add("QnnConfig missing: the sherpa classes jar does not match the JNI library")
                 }
-                if (!qwenConfigPresent) add("OfflineQwen3AsrModelConfig missing from sherpa classes jar")
+                if (!senseVoiceConfigPresent) add("OfflineSenseVoiceModelConfig missing from sherpa classes jar")
             }
             return if (parts.isEmpty()) OK else parts.joinToString("; ")
         }
@@ -83,16 +83,16 @@ internal object VoiceEngineReport {
 
     private fun probe(): Snapshot {
         val qnn = hasClass("QnnConfig")
-        val qwen = hasClass("OfflineQwen3AsrModelConfig")
+        val senseVoice = hasClass("OfflineSenseVoiceModelConfig")
         if (usesArmTranslation()) {
-            return Snapshot("ARM64 voice runtime unavailable under x86 translation", null, qnn, qwen)
+            return Snapshot("ARM64 voice runtime unavailable under x86 translation", null, qnn, senseVoice)
         }
         return try {
             // Surface a linker error before initializing VersionInfo or OfflineRecognizer.
             System.loadLibrary("sherpa-onnx-jni")
-            Snapshot(OK, VersionInfo.version.removePrefix("v"), qnn, qwen)
+            Snapshot(OK, VersionInfo.version.removePrefix("v"), qnn, senseVoice)
         } catch (error: Throwable) {
-            Snapshot(describe(error), null, qnn, qwen)
+            Snapshot(describe(error), null, qnn, senseVoice)
         }
     }
 

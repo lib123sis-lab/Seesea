@@ -9,7 +9,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "app/src/main/assets"
 LOCAL = ROOT / "app/local-support/assets/support"
-VOICE = ROOT / "app/build/generated/bundledVoice/assets/voice/qwen3-asr"
+VOICE = ROOT / "app/build/generated/bundledVoice/assets/voice/sensevoice"
 MAPPED_HANDWRITING_MODELS = (
     "handwriting/youmo/char_image.ort",
     "handwriting/youmo/char_path.ort",
@@ -54,8 +54,29 @@ def check(apk):
         names = set(archive.namelist())
         if len(names) != len(archive.infolist()):
             raise ValueError("Ambiguous ZIP entries")
-        if apk.stat().st_size >= 2 ** 31:
-            raise ValueError("APK must remain below the single-asset 2 GiB limit")
+        if any(n.startswith("assets/voice/edit/") or n.endswith("/libseesea_edit.so") for n in names):
+            raise ValueError("Retired voice model or library in APK")
+        descriptor = json.loads(archive.read("assets/descriptor.json"))
+        if any(k == "tts" or k.startswith("tts/") for k in descriptor["files"]):
+            raise ValueError("Speech assets must not be copied on keyboard startup")
+        manifest = "assets/tts/moss/sha256.txt"
+        if archive.read(manifest) != (ASSETS / "tts/moss/sha256.txt").read_bytes():
+            raise ValueError("Unexpected speech manifest")
+        records = archive.read(manifest).decode().splitlines()
+        required = {"moss_tts_prefill.onnx", "moss_tts_decode_step.onnx", "moss_tts_global_shared_int8.data",
+                    "moss_tts_local_fixed_sampled_frame.onnx", "moss_tts_local_fixed_sampled_frame_int8.data",
+                    "moss_audio_tokenizer_decode_full.onnx", "moss_audio_tokenizer_decode_shared.data",
+                    "tokenizer.model", "prompts.json"}
+        for record in records:
+            expected_hash, asset = record.split("  ")
+            required.remove(asset)
+            with archive.open("assets/tts/moss/" + asset) as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != expected_hash:
+                    raise ValueError("Invalid speech resource: " + asset)
+        if required:
+            raise ValueError(f"Missing speech resources: {sorted(required)}")
+        if apk.stat().st_size > 2_147_483_647:
+            raise ValueError("APK must stay below 2 GiB")
         print(f"Verified engine configurations: {check_engine_configs(archive)}")
         locked = json.loads((ROOT / "tools/native70/lock.json").read_text(encoding="utf-8"))["arm64"]
         expected_libs = {f"lib/arm64-v8a/{name}" for name in locked}
@@ -73,8 +94,6 @@ def check(apk):
             "handwriting/youmo/LICENSE-scikit-image.txt",
             "handwriting/youmo/manifest.txt",
             "handwriting/youmo/prior.data",
-            "voice/edit/system.txt",
-            "voice/edit/voice-clean.gguf",
             "lexicon/manifest.json", "lexicon/readings.tsv", "lexicon/full.slx",
             "translation/Hy-MT2-1.8B-1.25Bit.gguf",
         ]}
@@ -86,8 +105,10 @@ def check(apk):
             if not files or set(files) != packaged:
                 raise ValueError(f"Theme inventory mismatch in {group}: {set(files) ^ packaged}")
             paths.update(files)
-        for name in ['conv_frontend.onnx', 'encoder.int8.onnx', 'decoder.int8.onnx', 'tokenizer/merges.txt', 'tokenizer/vocab.json', 'tokenizer/tokenizer_config.json']:
-            paths["voice/qwen3-asr/" + name] = VOICE / name
+        if any(name.startswith(("assets/voice/qwen3-asr/", "assets/voice/model-")) for name in names):
+            raise ValueError("Unexpected old ASR assets or duplicate archive")
+        for name in ["model.int8.onnx", "tokens.txt"]:
+            paths["voice/sensevoice/" + name] = VOICE / name
         expected = {"wechat.png", "alipay.jpg", "wechat.png.uri", "alipay.jpg.uri"} if LOCAL.exists() else set()
         actual = {p.removeprefix("assets/support/") for p in names if p.startswith("assets/support/")}
         if actual != expected:

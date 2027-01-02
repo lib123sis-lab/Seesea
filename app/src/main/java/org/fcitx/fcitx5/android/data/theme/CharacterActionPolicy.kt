@@ -66,7 +66,7 @@ object CharacterActionPolicy {
         // reaction is never worth a frame loop there.
         if (reducedMotion || powerSave) return null
         val playing = current != null && nowMs < playbackUntilMs
-        if (playing && current != null) {
+        if (playing) {
             when {
                 requested.priority > current.priority -> Unit
                 requested.priority == current.priority && requested == current -> return null

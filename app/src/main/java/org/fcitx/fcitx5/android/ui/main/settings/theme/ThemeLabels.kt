@@ -9,9 +9,7 @@ import org.fcitx.fcitx5.android.data.theme.Theme
  * Display label for a theme id.
  *
  * A theme's `name` is a stable id (it is what the preference stores), so every user-facing surface
- * has to translate it instead of printing the id: otherwise English UI leaks Chinese labels for the
- * gradient presets, and Chinese UI shows English ids for the photo presets. This is the single
- * mapping used by the gallery cards and the preview dialog.
+ * uses the same labels for the gallery cards and the preview dialog.
  */
 object ThemeLabels {
     fun custom(ctx: Context, theme: Theme.Custom, position: Int? = null): String {
@@ -28,17 +26,10 @@ object ThemeLabels {
         "Everest" -> ctx.getString(R.string.theme_scenery_everest)
         "Putuo" -> ctx.getString(R.string.theme_scenery_putuo)
         "Communards" -> ctx.getString(R.string.theme_landmark_communards)
-        "Pantheon" -> ctx.getString(R.string.theme_landmark_pantheon)
         "Academy" -> ctx.getString(R.string.theme_landmark_academy)
         "Jupiter" -> ctx.getString(R.string.theme_scenery_jupiter)
         "Mars" -> ctx.getString(R.string.theme_scenery_mars)
         "Saturn" -> ctx.getString(R.string.theme_scenery_saturn)
-        "PeachLight", "PeachDark" -> ctx.getString(R.string.theme_gradient_peach)
-        "SaffronLight", "SaffronDark" -> ctx.getString(R.string.theme_gradient_saffron)
-        "GroveLight", "GroveDark" -> ctx.getString(R.string.theme_gradient_grove)
-        "GlacierLight", "GlacierDark" -> ctx.getString(R.string.theme_gradient_glacier)
-        "RoseLight", "RoseDark" -> ctx.getString(R.string.theme_gradient_rose)
-        "GraphiteLight", "GraphiteDark" -> ctx.getString(R.string.theme_gradient_graphite)
         "Mercury" -> ctx.getString(R.string.theme_scenery_mercury)
         "Venus" -> ctx.getString(R.string.theme_scenery_venus)
         "Uranus" -> ctx.getString(R.string.theme_scenery_uranus)
@@ -61,16 +52,11 @@ object ThemeLabels {
         "Xinyang" -> ctx.getString(R.string.theme_scene_xinyang)
         "Seine" -> ctx.getString(R.string.theme_scene_seine)
         "Thames" -> ctx.getString(R.string.theme_scene_thames)
-        "Jinhua" -> ctx.getString(R.string.theme_scene_jinhua)
         "Hesse" -> ctx.getString(R.string.theme_scene_hesse)
         "Berlin" -> ctx.getString(R.string.theme_scene_berlin)
-        "Paris" -> ctx.getString(R.string.theme_scene_paris)
         "Sun" -> ctx.getString(R.string.theme_scenery_sun)
         "Earth" -> ctx.getString(R.string.theme_scenery_earth)
         "Moon" -> ctx.getString(R.string.theme_scenery_moon)
-        "Sanxia" -> ctx.getString(R.string.theme_scenery_sanxia)
-        "Nantaihang" -> ctx.getString(R.string.theme_scenery_nantaihang)
-        "Hutiaoxia" -> ctx.getString(R.string.theme_scenery_hutiaoxia)
         "Nalanda" -> ctx.getString(R.string.theme_landmark_nalanda)
         "Louvre" -> ctx.getString(R.string.theme_landmark_louvre)
         "MaterialLight" -> ctx.getString(R.string.theme_preset_material_light)
@@ -82,9 +68,6 @@ object ThemeLabels {
         "DeepBlue" -> ctx.getString(R.string.theme_preset_deep_blue)
         "Monokai" -> ctx.getString(R.string.theme_preset_monokai)
         "AMOLEDBlack" -> ctx.getString(R.string.theme_preset_amoled_black)
-        "DawnMistLight", "DawnMistDark" -> ctx.getString(R.string.theme_gradient_dawn_mist)
-        "AuroraLight", "AuroraDark" -> ctx.getString(R.string.theme_gradient_aurora)
-        "LagoonLight", "LagoonDark" -> ctx.getString(R.string.theme_gradient_lagoon)
         else -> theme.name.substringBefore('·')
     }
 }

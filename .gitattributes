@@ -1,8 +1,16 @@
 * -text
+"app/src/main/assets/voice/model-wu.zip" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so" filter=lfs diff=lfs merge=lfs -text
 "app/libs/bcprov-jdk18on-1.83.jar" filter=lfs diff=lfs merge=lfs -text
 "desktop/clipboard-sync/vendor/bouncycastle/BouncyCastle.Cryptography.dll" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/assets/handwriting/handwriting-zh_CN.model" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/assets/handwriting/rec.onnx" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/voice/model-cn.zip" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/voice/model-en.zip" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/translation/en-zh/decoder_model_merged_quantized.onnx" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/translation/en-zh/encoder_model_quantized.onnx" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/translation/zh-en/decoder_model_merged_quantized.onnx" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/translation/zh-en/encoder_model_quantized.onnx" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/assets/usr/share/opencc/HKVariants.ocd2" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/assets/usr/share/opencc/HKVariantsRev.ocd2" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/assets/usr/share/opencc/HKVariantsRevPhrases.ocd2" filter=lfs diff=lfs merge=lfs -text
@@ -20,6 +28,14 @@
 "app/src/main/assets/usr/share/opencc/TWVariantsRev.ocd2" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/assets/usr/share/opencc/TWVariantsRevPhrases.ocd2" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/assets/usr/share/fcitx5/pinyin/chaizi.dict" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/usr/share/fcitx5/table/db.main.dict" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/usr/share/fcitx5/table/wbpy.main.dict" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/usr/share/fcitx5/table/wbx.main.dict" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/usr/share/fcitx5/table/zrm.main.dict" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/usr/share/fcitx5/unicode/charselectdata" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/usr/share/fcitx5/pinyin/dictionaries/daily-cn.dict" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/usr/share/fcitx5/pinyin/dictionaries/modern-cn.dict" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/usr/share/fcitx5/pinyin/dictionaries/personal-cn.dict" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/jniLibs/arm64-v8a/libandroidfrontend.so" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/jniLibs/arm64-v8a/libandroidkeyboard.so" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/jniLibs/arm64-v8a/libandroidnotification.so" filter=lfs diff=lfs merge=lfs -text
@@ -45,11 +61,24 @@
 "app/src/main/jniLibs/arm64-v8a/libspell.so" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/jniLibs/arm64-v8a/libtable.so" filter=lfs diff=lfs merge=lfs -text
 "app/src/main/jniLibs/arm64-v8a/libunicode.so" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/jniLibs/arm64-v8a/libvosk.so" filter=lfs diff=lfs merge=lfs -text
 "tools/lexicon/output/daily-cn.dict" filter=lfs diff=lfs merge=lfs -text
 "tools/lexicon/output/personal-cn.dict" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/theme/v057/mascots.png" filter=lfs diff=lfs merge=lfs -text
+"data/translation/chinese-boundaries/dict.txt" filter=lfs diff=lfs merge=lfs -text
+"data/translation/chinese-boundaries/chinese-boundaries.bin" filter=lfs diff=lfs merge=lfs -text
+"data/translation/small100-direct/tokenizer.tsv" filter=lfs diff=lfs merge=lfs -text
+"data/translation/small100-direct/normalizer.bin" filter=lfs diff=lfs merge=lfs -text
 "tools/full-voice/jniLibs/arm64-v8a/libsherpa-onnx-jni.so" filter=lfs diff=lfs merge=lfs -text
-"app/src/main/assets/voice/model-qwen3-asr.zip" filter=lfs diff=lfs merge=lfs -text
+"app/src/main/assets/voice/model-sensevoice.zip" filter=lfs diff=lfs merge=lfs -text
 app/src/main/assets/translation/*.gguf filter=lfs diff=lfs merge=lfs -text
 "app/src/main/jniLibs/arm64-v8a/libseesea_hy.so" filter=lfs diff=lfs merge=lfs -text
 app/src/main/assets/voice/edit/*.gguf filter=lfs diff=lfs merge=lfs -text
-"app/src/main/assets/translation/pp-ocrv5-det.onnx" filter=lfs diff=lfs merge=lfs -text
+app/src/main/assets/handwriting/youmo/*.ort filter=lfs diff=lfs merge=lfs -text
+app/src/main/jniLibs/arm64-v8a/libseesea_edit.so filter=lfs diff=lfs merge=lfs -text
+app/src/main/assets/translation/pp-ocrv5-det.onnx filter=lfs diff=lfs merge=lfs -text
+app/src/main/assets/tts/moss/*.data filter=lfs diff=lfs merge=lfs -text
+app/src/main/assets/tts/moss/*.onnx -text
+app/src/main/assets/tts/moss/tokenizer.model -text
+app/src/main/assets/tts/moss/sha256.txt text eol=lf
+app/src/main/assets/tts/moss/prompts.json -text

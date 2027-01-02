@@ -30,10 +30,7 @@ internal class VideoRangeControls(context: Context, private val changed: (Long, 
             setText(R.string.theme_video_full)
             minimumHeight = (48 * resources.displayMetrics.density).toInt()
             gravity = Gravity.CENTER
-            setOnClickListener {
-                slider.values = listOf(0f, duration.toFloat())
-                changed(0L, 0L)
-            }
+            setOnClickListener { resetRange() }
         })
         addView(line, -1, -2)
         addView(frames, -1, (36 * resources.displayMetrics.density).toInt())
@@ -96,6 +93,12 @@ internal class VideoRangeControls(context: Context, private val changed: (Long, 
         val range = VideoSegment(v.first().toLong(), v.last().toLong(), duration)
         changed(range.start.toLong(), if (range.end == duration) 0L else range.end.toLong())
         if (range.full) slider.values = listOf(0f, duration.toFloat())
+    }
+
+    fun resetRange() {
+        if (visibility != VISIBLE || duration <= 0) return
+        slider.values = listOf(0f, duration.toFloat())
+        changed(0L, 0L)
     }
 
     fun sync(theme: Theme.Custom) {

@@ -31,26 +31,24 @@ class UnifiedCandidateSourceFactoryTest {
 
     private fun factory(
         learning: CandidateQuerySource = RecordingSource(CandidateKind.LEARNING, emptyList()),
-        contact: CandidateQuerySource = RecordingSource(CandidateKind.CONTACT, emptyList()),
         clipboard: CandidateQuerySource = RecordingSource(CandidateKind.CLIPBOARD, emptyList()),
         emoji: CandidateQuerySource = RecordingSource(CandidateKind.EMOJI, emptyList()),
         table: CandidateQuerySource = RecordingSource(CandidateKind.NINEKEY_TABLE, emptyList()),
         limit: Int = UnifiedCandidateSource.DEFAULT_LIMIT,
     ): UnifiedCandidateSource =
-        UnifiedCandidateSource.fromSources(learning, contact, clipboard, emoji, table, limit)
+        UnifiedCandidateSource.fromSources(learning, clipboard, emoji, table, limit)
 
     @Test
     fun assemblesSourcesInFixedPriorityOrder() {
         val source = factory(
             learning = RecordingSource(CandidateKind.LEARNING, listOf("微信")),
-            contact = RecordingSource(CandidateKind.CONTACT, listOf("张三")),
             clipboard = RecordingSource(CandidateKind.CLIPBOARD, listOf("hello")),
             emoji = RecordingSource(CandidateKind.EMOJI, listOf("😀")),
             table = RecordingSource(CandidateKind.NINEKEY_TABLE, listOf("河北")),
         )
         val hits = source.query("a", 32)
-        assertEquals(listOf("微信", "张三", "hello", "😀", "河北"), hits.map { it.text })
-        assertEquals(listOf(0, 1, 2, 3, 4), hits.map { it.priority })
+        assertEquals(listOf("微信", "hello", "😀", "河北"), hits.map { it.text })
+        assertEquals(listOf(0, 1, 2, 3), hits.map { it.priority })
     }
 
     @Test
@@ -68,30 +66,26 @@ class UnifiedCandidateSourceFactoryTest {
     fun failingSourceDoesNotHideOthers() {
         val hits = factory(
             learning = RecordingSource(CandidateKind.LEARNING, listOf("微信")),
-            contact = RecordingSource(CandidateKind.CONTACT, emptyList(), failing = true),
-            clipboard = RecordingSource(CandidateKind.CLIPBOARD, listOf("hello")),
+            clipboard = RecordingSource(CandidateKind.CLIPBOARD, emptyList(), failing = true),
             emoji = RecordingSource(CandidateKind.EMOJI, listOf("😀")),
             table = RecordingSource(CandidateKind.NINEKEY_TABLE, listOf("河北")),
         ).query("a", 32)
-        assertEquals(listOf("微信", "hello", "😀", "河北"), hits.map { it.text })
-        assertTrue(hits.none { it.kind == CandidateKind.CONTACT })
+        assertEquals(listOf("微信", "😀", "河北"), hits.map { it.text })
+        assertTrue(hits.none { it.kind == CandidateKind.CLIPBOARD })
     }
 
     @Test
     fun splitsLimitAcrossSources() {
         val learning = RecordingSource(CandidateKind.LEARNING, emptyList())
-        val contact = RecordingSource(CandidateKind.CONTACT, emptyList())
         val clipboard = RecordingSource(CandidateKind.CLIPBOARD, emptyList())
         val emoji = RecordingSource(CandidateKind.EMOJI, emptyList())
         val table = RecordingSource(CandidateKind.NINEKEY_TABLE, emptyList())
 
-        factory(learning, contact, clipboard, emoji, table, limit = 24).query("a", 24)
+        factory(learning, clipboard, emoji, table, limit = 24).query("a", 24)
 
-        // 权重 3:2:1:1:5，合计 12 份；24 条预算 => 6 / 4 / 2 / 2 / 10。
-        assertEquals(6, learning.lastLimit)
-        assertEquals(4, contact.lastLimit)
+        assertEquals(7, learning.lastLimit)
         assertEquals(2, clipboard.lastLimit)
         assertEquals(2, emoji.lastLimit)
-        assertEquals(10, table.lastLimit)
+        assertEquals(12, table.lastLimit)
     }
 }

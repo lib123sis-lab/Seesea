@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
-import org.fcitx.fcitx5.android.input.candidates.CandidateNormalizer
+import org.fcitx.fcitx5.android.data.pinyin.CandidateNormalizer
 import org.junit.Assert.*
 import org.junit.Test
 

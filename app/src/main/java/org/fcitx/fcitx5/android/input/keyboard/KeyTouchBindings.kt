@@ -5,7 +5,7 @@ import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.TapSequence
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -33,7 +33,7 @@ internal fun KeyView.installDeleteDrag(inPager: Boolean = false, action: (KeyAct
             }
             GestureType.Move -> if (event.countX != 0) {
                 action(KeyAction.MoveSelectionAction(event.countX))
-                if (AppPrefs.getInstance().keyboard.hapticOnRepeat.getValue()) InputFeedbacks.hapticFeedback(view)
+                InputFeedbacks.repeatHaptic(view)
                 return@OnGestureListener true
             }
             GestureType.Up -> action(KeyAction.DeleteSelectionAction(event.totalX))
@@ -80,10 +80,10 @@ internal class KeyTouchBindings(
 
     /** Check the direction without claiming it or changing the live swipe distance. */
     fun reservesStroke(dx: Float, dy: Float): Boolean =
-        KeyGesturePolicy.direction(dx, dy, 0f, space || selection, overrides.keys) in overrides.keys
+        KeyGesturePolicy.direction(dx, dy, 0f, space, selection, overrides.keys) in overrides.keys
 
     fun claim(x: Float, y: Float): KeyGesture? {
-        val direction = KeyGesturePolicy.direction(x - originX, y - originY, density, space || selection, overrides.keys)
+        val direction = KeyGesturePolicy.direction(x - originX, y - originY, density, space, selection, overrides.keys)
         return direction?.takeIf { overrides.containsKey(it) }?.also { claimed = it }
     }
 

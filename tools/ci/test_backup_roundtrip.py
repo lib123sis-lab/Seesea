@@ -78,6 +78,13 @@ class CollectionTests(unittest.TestCase):
             archive.writestr("entries/appearance/appearance.json", '{}')
         self.sample = data.getvalue()
 
+    def test_existing_file_stops_before_app_reset(self):
+        self.device.digest = Mock(return_value="a" * 64)
+        self.device.shell = Mock()
+        with self.assertRaisesRegex(RuntimeError, "Existing Seesea-user-data"):
+            self.device.fresh()
+        self.device.shell.assert_not_called()
+
     def collect(self, *versions):
         previous = "a" * 64
         hashes = [hashlib.sha256(v).hexdigest() for v in versions]

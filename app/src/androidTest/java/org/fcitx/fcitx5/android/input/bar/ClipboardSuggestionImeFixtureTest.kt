@@ -26,7 +26,7 @@ class ClipboardSuggestionImeFixtureTest {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("clipboard_ime_fixture") == "1" && Build.VERSION.SDK_INT >= 24)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        assumeTrue("clipboard suggestions are disabled", AppPrefs.getInstance().clipboard.clipboardSuggestion.getValue())
+        assumeTrue("clipboard listening is disabled", AppPrefs.getInstance().clipboard.clipboardListening.getValue())
         val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         val info = automation.serviceInfo
         val flags = info.flags

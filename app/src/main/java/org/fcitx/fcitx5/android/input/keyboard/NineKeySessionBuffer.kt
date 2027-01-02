@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidateRules
 import org.fcitx.fcitx5.android.input.candidates.NineKeyPrefixChoices
+import org.fcitx.fcitx5.android.input.candidates.NineKeySegmenter
 
 /**
  * PLAN3 #21: the digit run a nine-key keyboard accumulates between composition boundaries.
@@ -15,6 +16,36 @@ import org.fcitx.fcitx5.android.input.candidates.NineKeyPrefixChoices
  * [NineKeyCandidateRules.appendDigit] — this class never grows the run on its own.
  */
 internal class NineKeySessionBuffer {
+
+    // The active split is independent of the digit string. A split filters by full reading,
+    // while a letter or initials hint filters only by initials.
+    var pickedSegmentation: NineKeySegmenter.Segmentation? = null
+    var pickedInitials: String? = null
+    var pickedReading: String? = null
+    var selectedLetter: Char? = null
+    var localSyllableOverride: List<String>? = null
+    var sideReading: NineKeySideReading? = null
+
+    // Bigram context survives a commit, but never a change of editor.
+    var lastCommittedWord: String? = null
+
+    fun resetSelection(prefix: NineKeySideReading? = null) {
+        selectedLetter = null
+        pickedSegmentation = null
+        pickedInitials = null
+        sideReading = prefix
+        pickedReading = prefix?.syllables?.joinToString("")
+        localSyllableOverride = null
+    }
+
+    fun appendKeepingPrefix(key: Char) {
+        val previous = if (isEmpty) null else sideReading ?: localSyllableOverride?.let { parts ->
+            if (parts.isEmpty() || pickedReading != parts.joinToString("")) null
+            else NineKeySideReading(digits, parts, parts.lastIndex, parts.last())
+        }
+        append(key)
+        resetSelection(previous?.resized(digits))
+    }
 
     // A filter changes the candidate pool, never the available controls for this run.
     var initialChoices: List<NineKeySideSegmentation> = emptyList()
@@ -56,10 +87,7 @@ internal class NineKeySessionBuffer {
      * r11 ②：本地预览模式下按音节替换后，直接把 digit 串换成重建结果。
      * 仍然套用同一张 MAX_DIGITS 上限，避免替换后超出会话容量。
      */
-    fun replaceDigits(text: String): String {
-        digits = text.take(NineKeyCandidateRules.MAX_DIGITS)
-        return digits
-    }
+    fun replaceDigits(text: String): String = mirror(text)
 
     /**
      * 截掉尾部 [count] 位 digit（音节级退格 / 改段用）。返回截断后的串。

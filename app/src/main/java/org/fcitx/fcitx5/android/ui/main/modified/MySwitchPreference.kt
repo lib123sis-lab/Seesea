@@ -6,7 +6,6 @@ package org.fcitx.fcitx5.android.ui.main.modified
 
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import android.content.Context
-import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceViewHolder
 import androidx.preference.SwitchPreferenceCompat
 import org.fcitx.fcitx5.android.R

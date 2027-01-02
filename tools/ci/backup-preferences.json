@@ -47,7 +47,6 @@
     },
     "core/Fcitx.kt": {
       "compatibility": [
-        "file:\"data/pinyin/dictionaries\"",
         "store.getDefaultSharedPreferences",
         "type:SharedPreferences"
       ],
@@ -57,6 +56,11 @@
         "key.remove:NativeCorrectionStamp.KEY=\"verified_correction_stamp\"",
         "read.getString:NativeCorrectionStamp.KEY=\"verified_correction_stamp\"",
         "write.putString:NativeCorrectionStamp.KEY=\"verified_correction_stamp\""
+      ]
+    },
+    "core/NativeStartupAssets.kt": {
+      "compatibility": [
+        "file:\"data/pinyin/dictionaries\""
       ]
     },
     "core/data/DataManager.kt": {
@@ -181,6 +185,7 @@
         "editor",
         "key.BACKUP:\"auto-export\"",
         "key.RECEIVE:\"nearby-directory\"",
+        "key.remove:\"order\"",
         "key.remove:HINT=\"folder_hint\"",
         "key.remove:INHERIT=\"editor.inherit\"",
         "key.setOf:\"editor.auto\"",
@@ -452,22 +457,6 @@
         "file:\"clipboard-sync/images\""
       ]
     },
-    "data/contacts/ContactsSuggestion.kt": {
-      "local": [
-        "key.remove:PREF_PERMISSION_ASKED=\"contacts_suggestion_permission_asked\"",
-        "read.getBoolean:PREF_PERMISSION_ASKED=\"contacts_suggestion_permission_asked\"",
-        "read.getLong:idIndex",
-        "read.getString:dataIndex",
-        "read.getString:mimeIndex",
-        "read.getString:nameIndex",
-        "store.getDefaultSharedPreferences",
-        "write.putBoolean:PREF_PERMISSION_ASKED=\"contacts_suggestion_permission_asked\""
-      ],
-      "portable": [
-        "read.getBoolean:PREF_ENABLED=\"contacts_suggestion_enabled\"",
-        "write.putBoolean:PREF_ENABLED=\"contacts_suggestion_enabled\""
-      ]
-    },
     "data/correction/CorrectionPolicy.kt": {
       "adapter": [
         "editor",
@@ -557,6 +546,27 @@
         "write.putString:PREF_USAGE_KEY=\"emoji_usage\""
       ]
     },
+    "data/keyboard/CompactKeyboard.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:PREFS=\"compact-keyboard\""
+      ],
+      "portable": [
+        "key.remove:\"app:$packageName\"",
+        "read.getBoolean:\"auto-window\"",
+        "read.getBoolean:\"lock-size\"",
+        "read.getString:\"app:$packageName\"",
+        "read.getString:\"mode\"",
+        "read.getString:\"side\"",
+        "read.getStringSet:\"apps\"",
+        "write.putBoolean:\"auto-window\"",
+        "write.putBoolean:\"lock-size\"",
+        "write.putString:\"app:$packageName\"",
+        "write.putString:\"mode\"",
+        "write.putString:\"side\"",
+        "write.putStringSet:\"apps\""
+      ]
+    },
     "data/keyboard/KeyboardModeState.kt": {
       "adapter": [
         "editor",
@@ -581,36 +591,36 @@
         "write.putString:key"
       ]
     },
+    "data/keyboard/KeyboardPickerPanel.kt": {
+      "adapter": [
+        "type:SharedPreferences"
+      ],
+      "portable": [
+        "key.ENGLISH:\"english\"",
+        "key.FRENCH:\"fr\"",
+        "key.GERMAN:\"de\"",
+        "key.HANDWRITING:\"handwriting\"",
+        "key.JAPANESE:\"ja\"",
+        "key.KOREAN:\"ko\"",
+        "key.MICROSOFT:\"sp_ms\"",
+        "key.PINYIN_26:\"pinyin_26\"",
+        "key.PINYIN_9:\"pinyin_9\"",
+        "key.RUSSIAN:\"ru\"",
+        "key.STROKE:\"stroke\"",
+        "key.WUBI:\"wubi\"",
+        "key.XIAOHE:\"sp_xiaohe\"",
+        "key.ZIRANMA:\"sp_ziranma\"",
+        "read.getString:KEY_CURRENT=\"current\"",
+        "read.getString:KEY_ENABLED=\"enabled\"",
+        "read.getString:KEY_ORDER=\"order\""
+      ]
+    },
     "data/keycustom/BarBindings.kt": {
       "adapter": [
         "editor"
       ],
       "portable": [
         "write.putString:key"
-      ]
-    },
-    "data/keycustom/KeyBindings.kt": {
-      "adapter": [
-        "editor",
-        "read.getString:id",
-        "read.getString:setting",
-        "write.putString:key.id"
-      ],
-      "portable": [
-        "read.getString:ENTRIES=\"entries\"",
-        "read.getString:PROFILES=\"profiles-v2\"",
-        "read.getString:setting.first",
-        "write.putString:ENTRIES=\"entries\"",
-        "write.putString:KeyModes.PREF=\"key-modes\"",
-        "write.putString:PROFILES=\"profiles-v2\"",
-        "write.putString:setting.first"
-      ]
-    },
-    "data/keycustom/KeyCatalog.kt": {
-      "local": [
-        "read.getString:it",
-        "read.getString:it.labelRes",
-        "read.getString:res"
       ]
     },
     "data/keycustom/KeyCustomStore.kt": {
@@ -620,8 +630,8 @@
         "type:SharedPreferences"
       ],
       "portable": [
-        "read.getString:KEY_TABLE=\"entries\"",
-        "write.putString:KEY_TABLE=\"entries\""
+        "read.getString:ENTRIES=\"entries\"",
+        "write.putString:ENTRIES=\"entries\""
       ]
     },
     "data/learning/LearningDataExport.kt": {
@@ -853,6 +863,16 @@
         "file.writeText"
       ]
     },
+    "data/prefs/AppLanguage.kt": {
+      "adapter": [
+        "editor",
+        "store.getDefaultSharedPreferences"
+      ],
+      "portable": [
+        "read.getString:KEY=\"app_language\"",
+        "write.putString:KEY=\"app_language\""
+      ]
+    },
     "data/prefs/AppPrefs.kt": {
       "adapter": [
         "category:Advanced",
@@ -908,7 +928,6 @@
         "managed.int:\"emoji_size\"",
         "managed.switch:\"clipboard_enable\"",
         "managed.switch:\"clipboard_return_after_paste\"",
-        "managed.switch:\"clipboard_suggestion\"",
         "managed.switch:\"disable_animation\"",
         "managed.switch:\"expand_keypress_area\"",
         "managed.switch:\"haptic_on_keyup\"",
@@ -924,7 +943,6 @@
         "managed.switch:\"show_lang_switch_key\"",
         "managed.switch:\"show_voice_input_button\"",
         "managed.switch:\"toolbar_num_row_on_password\"",
-        "managed.switch:ContactsSuggestion.PREF_ENABLED=\"contacts_suggestion_enabled\"",
         "managed.twinInt:\"button_vibration_long_press_amplitude\"",
         "managed.twinInt:\"button_vibration_long_press_milliseconds\"",
         "managed.twinInt:\"button_vibration_press_amplitude\"",
@@ -1042,7 +1060,12 @@
       "adapter": [
         "store.getSharedPreferences:STORE=\"input-tools\""
       ],
+      "local": [
+        "key.VOICE_EN:\"voice-en-enabled\""
+      ],
       "portable": [
+        "key.HANDWRITING:\"handwriting-enabled\"",
+        "key.VOICE_CN:\"voice-cn-enabled\"",
         "read.getBoolean:EMOJI_RECOMMEND=\"emoji-recommend-enabled\""
       ]
     },
@@ -1058,6 +1081,19 @@
         "write.putBoolean:\"key_ripple_effect\"",
         "write.putBoolean:APPEARANCE_APPLIED=\"v060_requested_appearance_applied\"",
         "write.putBoolean:ENGLISH_APPLIED=\"v060_requested_english_hint_applied\""
+      ]
+    },
+    "data/prefs/VoiceQualityPreferences.kt": {
+      "adapter": [
+        "editor",
+        "store.getSharedPreferences:FILE=\"voice-quality\""
+      ],
+      "compatibility": [
+        "read.getBoolean:KEY_NEURAL_PUNCTUATION=\"neural-punctuation\""
+      ],
+      "portable": [
+        "read.getBoolean:\"auto-punctuation\"",
+        "write.putBoolean:\"auto-punctuation\""
       ]
     },
     "data/punctuation/PunctuationManager.kt": {
@@ -1223,11 +1259,12 @@
         "key.remove:\"blur:$name\"",
         "key.remove:\"brightness:$name\"",
         "key.remove:\"celestialMotion:$name\"",
-        "key.remove:\"gradientMotion:$name\"",
         "key.remove:\"opacity:$name\"",
         "key.remove:\"photoBlur:$name\"",
         "key.remove:\"photoMotion:$name\"",
         "key.remove:\"primaryColorIndex:$name\"",
+        "key.remove:\"capOptions:$name\"",
+        "key.remove:\"profile:$name\"",
         "key.remove:\"roundness:$name\"",
         "key.remove:\"tintColor$index:$name\"",
         "key.remove:\"tintRich$index:$name\"",
@@ -1239,11 +1276,12 @@
         "read.getInt:\"brightness:$name\"",
         "read.getInt:\"celestialMotion:$name\"",
         "read.getInt:\"glass:$name\"",
-        "read.getInt:\"gradientMotion:$name\"",
         "read.getInt:\"opacity:$name\"",
         "read.getInt:\"photoBlur:$name\"",
         "read.getInt:\"photoMotion:$name\"",
         "read.getInt:\"primaryColorIndex:$name\"",
+        "read.getInt:\"capOptions:$name\"",
+        "read.getInt:\"profile:$name\"",
         "read.getInt:\"roundness:$name\"",
         "read.getInt:\"tone:$name\"",
         "read.getInt:\"waterMotion:$name\"",
@@ -1251,11 +1289,12 @@
         "write.putInt:\"brightness:$name\"",
         "write.putInt:\"celestialMotion:$name\"",
         "write.putInt:\"glass:$name\"",
-        "write.putInt:\"gradientMotion:$name\"",
         "write.putInt:\"opacity:$name\"",
         "write.putInt:\"photoBlur:$name\"",
         "write.putInt:\"photoMotion:$name\"",
         "write.putInt:\"primaryColorIndex:$name\"",
+        "write.putInt:\"capOptions:$name\"",
+        "write.putInt:\"profile:$name\"",
         "write.putInt:\"roundness:$name\"",
         "write.putInt:\"tintColor$index:$name\"",
         "write.putInt:\"tintRich$index:$name\"",
@@ -1299,7 +1338,16 @@
         "read.getFloat:context.contentResolver"
       ]
     },
+    "data/theme/SkinConversion.kt": {
+      "local": [
+        "file.outputStream"
+      ]
+    },
     "data/theme/ThemeFilesManager.kt": {
+      "local": [
+        "file.outputStream",
+        "file:\"theme.$ext\""
+      ],
       "adapter": [
         "file.writeText",
         "file:\"$themeName-cropped.png\"",
@@ -1389,15 +1437,10 @@
         "read.getInt:\"to\"",
         "read.getString:\"editor.order\"",
         "read.getString:\"order\"",
-        "read.getStringSet:\"enabled\"",
         "write.putBoolean:\"editor.auto\"",
         "write.putInt:\"editor.from\"",
         "write.putInt:\"editor.to\"",
-        "write.putInt:\"from\"",
-        "write.putInt:\"to\"",
-        "write.putString:\"editor.order\"",
-        "write.putString:\"order\"",
-        "write.putStringSet:\"enabled\""
+        "write.putString:\"editor.order\""
       ]
     },
     "data/translation/HyService.kt": {
@@ -1460,7 +1503,7 @@
         "read.getFloat:context.contentResolver"
       ]
     },
-    "input/FcitxInputMethodService.kt": {
+    "input/ImeWindow.kt": {
       "adapter": [
         "store.getSharedPreferences:org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore.PREFS",
         "type:SharedPreferences"
@@ -1472,13 +1515,10 @@
         "store.getSharedPreferences:TypingPreferences.STORE=\"input-tools\""
       ],
       "local": [
-        "key.VOICE_EN:\"voice-en-enabled\"",
         "read.getLong:tool.key+\"-revision\"",
         "write.putLong:tool.key+\"-revision\""
       ],
       "portable": [
-        "key.HANDWRITING:\"handwriting-enabled\"",
-        "key.VOICE_CN:\"voice-cn-enabled\"",
         "read.getBoolean:HANDWRITING_ON_KEYBOARD=\"handwriting-on-keyboard\"",
         "read.getBoolean:tool.key",
         "read.getFloat:KEYBOARD_HEIGHT_SCALE=\"keyboardHeightScale\"",
@@ -1488,7 +1528,7 @@
         "write.putFloat:KEYBOARD_HEIGHT_SCALE=\"keyboardHeightScale\""
       ]
     },
-    "input/InputView.kt": {
+    "input/KeyboardViewport.kt": {
       "adapter": [
         "editor",
         "store.getSharedPreferences:FloatingLayoutProfiles.PREFS=\"tablet-ime-layout\"",
@@ -1513,27 +1553,6 @@
         "key.THEME_SYSTEM_STATE:\"theme\""
       ]
     },
-    "input/adaptive/CompactKeyboard.kt": {
-      "adapter": [
-        "editor",
-        "store.getSharedPreferences:PREFS=\"compact-keyboard\""
-      ],
-      "portable": [
-        "key.remove:\"app:$packageName\"",
-        "read.getBoolean:\"auto-window\"",
-        "read.getBoolean:\"lock-size\"",
-        "read.getString:\"app:$packageName\"",
-        "read.getString:\"mode\"",
-        "read.getString:\"side\"",
-        "read.getStringSet:\"apps\"",
-        "write.putBoolean:\"auto-window\"",
-        "write.putBoolean:\"lock-size\"",
-        "write.putString:\"app:$packageName\"",
-        "write.putString:\"mode\"",
-        "write.putString:\"side\"",
-        "write.putStringSet:\"apps\""
-      ]
-    },
     "input/adaptive/FloatingLayoutPreferences.kt": {
       "adapter": [
         "editor",
@@ -1543,6 +1562,11 @@
         "write.putBoolean:key",
         "write.putFloat:key",
         "write.putInt:key"
+      ]
+    },
+    "input/bar/BarBackdrop.kt": {
+      "local": [
+        "type:SharedPreferences"
       ]
     },
     "input/bar/SystemCandidateBlurController.kt": {
@@ -1556,7 +1580,6 @@
         "type:SharedPreferences"
       ],
       "portable": [
-        "key.remove:\"ink-mode\"",
         "key.remove:\"more\"",
         "key.remove:\"penguin\"",
         "key.remove:\"translation\""
@@ -1576,12 +1599,12 @@
     "input/candidates/EnglishHabit.kt": {
       "adapter": [
         "editor",
-        "store.getSharedPreferences:PREF_FILE=\"input-tools\""
+        "store.getSharedPreferences:TypingPreferences.STORE=\"input-tools\""
       ],
       "portable": [
         "key.contains:\"://\"",
-        "read.getBoolean:PREF_KEY=\"english_sentence_habits\"",
-        "write.putBoolean:PREF_KEY=\"english_sentence_habits\""
+        "read.getBoolean:TypingPreferences.ENGLISH_SENTENCE_HABITS=\"english_sentence_habits\"",
+        "write.putBoolean:TypingPreferences.ENGLISH_SENTENCE_HABITS=\"english_sentence_habits\""
       ]
     },
     "input/candidates/FuzzyRecall.kt": {
@@ -1644,9 +1667,16 @@
         "store.getSharedPreferences:CandidateEnhancements.PREF_FILE=\"candidate_enhancements\"",
         "store.getSharedPreferences:SpellSuggest.PREFS_NAME=\"input-tools\"",
         "type:SharedPreferences"
-      ],
-      "portable": [
+      ]
+    },
+    "input/candidates/horizontal/StripSurface.kt": {
+      "local": [
         "read.getString:it"
+      ]
+    },
+    "input/candidates/horizontal/StripAuxQueries.kt": {
+      "local": [
+        "read.getBoolean:CandidateEnhancements.PREF_UNIFIED_SOURCES=\"unified_sources\""
       ]
     },
     "input/candidates/horizontal/StripCandidateQueries.kt": {
@@ -1656,11 +1686,6 @@
         "read.getBoolean:PREF_SENTENCE_DECODE=\"sentence_decode\"",
         "store.getSharedPreferences:CandidateEnhancements.PREF_FILE=\"candidate_enhancements\"",
         "type:SharedPreferences"
-      ]
-    },
-    "input/candidates/horizontal/StripContactQueries.kt": {
-      "local": [
-        "read.getBoolean:CandidateEnhancements.PREF_UNIFIED_SOURCES=\"unified_sources\""
       ]
     },
     "input/clipboard/ClipboardSceneryView.kt": {
@@ -1698,14 +1723,9 @@
     },
     "input/handwriting/OfflineRecognition.kt": {
       "local": [
-        "read.getBoolean:InputToolPreferences.Tool.HANDWRITING.key",
+        "read.getBoolean:TypingPreferences.Tool.HANDWRITING.key",
         "read.getBoolean:key",
         "type:SharedPreferences"
-      ]
-    },
-    "input/keyboard/KeyView.kt": {
-      "local": [
-        "read.getString:label"
       ]
     },
     "input/keyboard/KeyboardHeightDragPolicy.kt": {
@@ -1714,8 +1734,8 @@
         "type:SharedPreferences"
       ],
       "portable": [
-        "read.getFloat:KEY=\"keyboardHeightDragRatio\"",
-        "write.putFloat:KEY=\"keyboardHeightDragRatio\""
+        "read.getFloat:TypingPreferences.HEIGHT_DRAG_RATIO=\"keyboardHeightDragRatio\"",
+        "write.putFloat:TypingPreferences.HEIGHT_DRAG_RATIO=\"keyboardHeightDragRatio\""
       ]
     },
     "input/keyboard/NineKeySentenceKeyboard.kt": {
@@ -1728,7 +1748,7 @@
     },
     "input/keyboard/NineKeySideColumn.kt": {
       "adapter": [
-        "store.getSharedPreferences:PREFS=\"nine-key-side-column\""
+        "store.getSharedPreferences:NineKeyColumnPrefs.PREFS=\"nine-key-side-column\""
       ],
       "portable": [
         "read.getInt:KEY_WIDTH_DP=\"width_dp\"",
@@ -1743,10 +1763,33 @@
         "read.getString:\"current\""
       ]
     },
+    "input/keycustom/KeyBindings.kt": {
+      "adapter": [
+        "editor",
+        "read.getString:id",
+        "read.getString:setting",
+        "write.putString:key.id"
+      ],
+      "portable": [
+        "read.getString:KeyCustomStore.ENTRIES=\"entries\"",
+        "read.getString:KeyCustomStore.PROFILES=\"profiles-v2\"",
+        "read.getString:setting.first",
+        "write.putString:KeyCustomStore.ENTRIES=\"entries\"",
+        "write.putString:KeyCustomStore.PROFILES=\"profiles-v2\"",
+        "write.putString:KeyModes.PREF=\"key-modes\"",
+        "write.putString:setting.first"
+      ]
+    },
+    "input/keycustom/KeyCatalog.kt": {
+      "local": [
+        "read.getString:it",
+        "read.getString:it.labelRes",
+        "read.getString:res"
+      ]
+    },
     "input/modes/InputModeController.kt": {
       "adapter": [
-        "read.getString:keyboard.labelRes",
-        "read.getString:requireNotNull(SeeseaKeyboard.ofId(it)).labelRes"
+        "read.getString:keyboard.labelRes"
       ],
       "portable": [
         "native:setEnabledIme",
@@ -1759,30 +1802,6 @@
       ],
       "portable": [
         "read.getString:keyboard.titleRes()"
-      ]
-    },
-    "input/modes/KeyboardPickerPanel.kt": {
-      "adapter": [
-        "type:SharedPreferences"
-      ],
-      "portable": [
-        "key.ENGLISH:\"english\"",
-        "key.FRENCH:\"fr\"",
-        "key.GERMAN:\"de\"",
-        "key.HANDWRITING:\"handwriting\"",
-        "key.JAPANESE:\"ja\"",
-        "key.KOREAN:\"ko\"",
-        "key.MICROSOFT:\"sp_ms\"",
-        "key.PINYIN_26:\"pinyin_26\"",
-        "key.PINYIN_9:\"pinyin_9\"",
-        "key.RUSSIAN:\"ru\"",
-        "key.STROKE:\"stroke\"",
-        "key.WUBI:\"wubi\"",
-        "key.XIAOHE:\"sp_xiaohe\"",
-        "key.ZIRANMA:\"sp_ziranma\"",
-        "read.getString:KEY_CURRENT=\"current\"",
-        "read.getString:KEY_ENABLED=\"enabled\"",
-        "read.getString:KEY_ORDER=\"order\""
       ]
     },
     "input/picker/StickerAssets.kt": {
@@ -1799,7 +1818,6 @@
     },
     "input/status/StatusAreaWindow.kt": {
       "local": [
-        "read.getString:modes.currentChineseLayout().labelRes",
         "type:SharedPreferences"
       ]
     },
@@ -1809,7 +1827,7 @@
         "type:SharedPreferences"
       ],
       "portable": [
-        "read.getBoolean:InputToolPreferences.HANDWRITING_ON_KEYBOARD=\"handwriting-on-keyboard\"",
+        "read.getBoolean:TypingPreferences.HANDWRITING_ON_KEYBOARD=\"handwriting-on-keyboard\"",
         "write.putInt:if(landscape)LiftTools.LANDSCAPEelseLiftTools.PORTRAIT"
       ]
     },
@@ -1859,6 +1877,12 @@
         "write.putStringSet:key"
       ]
     },
+    "input/translation/MossModel.kt": {
+      "local": [
+        "file.outputStream",
+        "file.writeText"
+      ]
+    },
     "input/translation/PhotoImage.kt": {
       "local": [
         "file.outputStream"
@@ -1893,21 +1917,13 @@
     },
     "input/voice/SherpaVoiceModels.kt": {
       "local": [
-        "file:\"qwen3-asr-sherpa\"",
+        "file:\"sensevoice-sherpa\"",
         "file:\"voice\""
       ]
     },
-    "input/voice/VoiceQualityPreferences.kt": {
-      "adapter": [
-        "editor",
-        "store.getSharedPreferences:FILE=\"voice-quality\""
-      ],
-      "compatibility": [
-        "read.getBoolean:KEY_NEURAL_PUNCTUATION=\"neural-punctuation\""
-      ],
-      "portable": [
-        "read.getBoolean:\"auto-punctuation\"",
-        "write.putBoolean:\"auto-punctuation\""
+    "input/voice/VoiceDraftEditor.kt": {
+      "local": [
+        "read.getString:label"
       ]
     },
     "input/voice/VoiceWindow.kt": {
@@ -1977,24 +1993,9 @@
         "write.putString:ARG_KEY"
       ]
     },
-    "ui/main/settings/AppLanguage.kt": {
-      "adapter": [
-        "editor",
-        "store.getDefaultSharedPreferences"
-      ],
-      "portable": [
-        "read.getString:KEY=\"app_language\"",
-        "write.putString:KEY=\"app_language\""
-      ]
-    },
     "ui/main/settings/AppLicensesFragment.kt": {
       "local": [
         "read.getString:entry.note"
-      ]
-    },
-    "ui/main/settings/ClipboardPageFragment.kt": {
-      "adapter": [
-        "ui-key:\"manual_suggestion\""
       ]
     },
     "ui/main/settings/CorrectionPreferences.kt": {
@@ -2044,7 +2045,6 @@
       "adapter": [
         "native:setEnabledIme",
         "read.getString:it.titleRes()",
-        "read.getString:mode.descriptionRes()",
         "read.getString:mode.titleRes()",
         "type:SharedPreferences"
       ]
@@ -2148,7 +2148,6 @@
     },
     "ui/main/settings/behavior/KeyboardLayoutFragment.kt": {
       "adapter": [
-        "ui-key:\"layout_page_note\"",
         "ui-key:\"layout_page_preview\"",
         "ui-key:\"layout_page_segment\""
       ]

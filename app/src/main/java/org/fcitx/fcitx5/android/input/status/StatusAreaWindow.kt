@@ -35,7 +35,7 @@ import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.Reload
 import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.ThemeList
 import org.fcitx.fcitx5.android.input.status.StatusAreaEntry.Android.Type.ToolbarManager
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools
 import org.fcitx.fcitx5.android.input.modes.InputModeController
@@ -77,7 +77,6 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
             StatusAreaEntry.Android(context.getString(R.string.i18n_m2_toolbar_layout),
                 R.drawable.ic_baseline_keyboard_24, StatusAreaEntry.Android.Type.Layout),
             StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_clipboard), R.drawable.ic_clipboard, StatusAreaEntry.Android.Type.Clipboard),
-            StatusAreaEntry.Android(context.getString(R.string.custom_ink_surface), R.drawable.ic_baseline_edit_24, StatusAreaEntry.Android.Type.Handwriting),
             StatusAreaEntry.Android(context.getString(R.string.hy_translate), R.drawable.ic_hy_translation, StatusAreaEntry.Android.Type.Translation),
             StatusAreaEntry.Android(context.getString(R.string.i18n_misc_entry_calculator), R.drawable.ic_calculator, StatusAreaEntry.Android.Type.Calculator),
             StatusAreaEntry.Android(context.getString(R.string.toolbar_day_night),
@@ -174,10 +173,6 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                             service.showDialog(it)
                         }
                         StatusAreaEntry.Android.Type.Clipboard -> windowManager.attachWindow(ClipboardWindow())
-                        StatusAreaEntry.Android.Type.Handwriting -> {
-                            windowManager.attachWindow(KeyboardWindow)
-                            modes.toggleHandwritingSurface()
-                        }
                         StatusAreaEntry.Android.Type.Translation -> {
                             windowManager.attachWindow(KeyboardWindow)
                             service.toggleTranslation()
@@ -279,15 +274,9 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                     ToolbarLayout.NIGHT_ID -> StatusAreaEntry.Android(
                         entry.label, LiftTools.icon(ToolbarLayout.NIGHT_ID), StatusAreaEntry.Android.Type.DayNight)
                     "layout" -> StatusAreaEntry.Android(
-                        context.getString(modes.currentChineseLayout().labelRes),
+                        context.getString(if (modes.currentChineseSurface() == org.fcitx.fcitx5.android.data.keycustom.BarBindings.INK_KEYS)
+                            R.string.ink_mode_keyboard else modes.currentChineseLayout().labelRes),
                         R.drawable.ic_baseline_keyboard_24, StatusAreaEntry.Android.Type.Layout)
-                    "ink-mode" -> {
-                        val ink = org.fcitx.fcitx5.android.input.InputToolPreferences.handwritingOnKeyboard(context)
-                        StatusAreaEntry.Android(
-                            context.getString(if (ink) R.string.ink_mode_pad else R.string.ink_mode_keyboard),
-                            entry.icon, StatusAreaEntry.Android.Type.Handwriting,
-                            active = ink && (theme as? Theme.Runtime)?.accent != null)
-                    }
                     else -> entry
                 }
             }.toTypedArray()

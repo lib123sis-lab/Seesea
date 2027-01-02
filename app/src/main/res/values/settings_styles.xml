@@ -41,10 +41,10 @@
         <item name="allowDividerAbove">false</item>
         <item name="allowDividerBelow">false</item>
     </style>
-    <style name="Widget.Fcitx.SeekBar" parent="android:style/Widget.Material.SeekBar">
+    <style name="Widget.Fcitx.SeekBar" parent="Base.Widget.Fcitx.SeekBar" />
+    <style name="Base.Widget.Fcitx.SeekBar" parent="android:style/Widget.Material.SeekBar">
         <item name="android:progressDrawable">@drawable/seesea_seekbar_progress</item>
         <item name="android:thumb">@drawable/seesea_seekbar_thumb</item>
-        <item name="android:tickMark">@drawable/seesea_seekbar_tick</item>
         <item name="android:minHeight">28dp</item>
         <item name="android:maxHeight">28dp</item>
         <item name="android:splitTrack">false</item>

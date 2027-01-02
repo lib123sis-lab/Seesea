@@ -6,7 +6,6 @@
 
 package org.fcitx.fcitx5.android.ui.main.settings
 
-import org.fcitx.fcitx5.android.data.theme.ToolPhase
 
 import android.content.Context
 import android.widget.ScrollView
@@ -81,13 +80,8 @@ class PersonalDictionaryFragment internal constructor(
             if (files.isNotEmpty()) importFrom(files.distinct())
         }
 
-    private var guide: org.fcitx.fcitx5.android.data.theme.MascotArtworkView? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        guide = view.findViewById<org.fcitx.fcitx5.android.data.theme.MascotArtworkView>(R.id.dictionary_character).apply {
-            hideWhenOriginal = true
-            showPhase(ToolPhase.READING)
-        }
         val context = requireContext().applicationContext
         repository = suppliedRepository ?: PersonalDictionaryRepository(
             store = UserDictStore(SharedPreferencesUserDictStorage(context)),
@@ -119,8 +113,6 @@ class PersonalDictionaryFragment internal constructor(
     }
 
     override fun onDestroyView() {
-        guide?.showPhase(null)
-        guide = null
         requestId++
         view?.findViewById<RecyclerView>(R.id.personal_dict_list)?.adapter = null
         batches = null
@@ -193,8 +185,6 @@ class PersonalDictionaryFragment internal constructor(
             val manual = combined.getOrDefault(rows) + oldPins + corrections
             batches?.submitList(libraries)
             adapter?.submitList(manual)
-            view?.findViewById<View>(R.id.personal_dict_empty)?.isVisible =
-                manual.isEmpty() && libraries.isEmpty()
             view?.findViewById<MaterialButton>(R.id.personal_dict_add)?.isEnabled = true
         }
     }
@@ -280,7 +270,6 @@ class PersonalDictionaryFragment internal constructor(
                         showFailure(ctx, failure, wordLayout, codeLayout, positionLayout)
                         return@launch
                     }
-                    guide?.showPhase(ToolPhase.READY)
                     if (existing?.phraseOrder != null) reloadPhrases()
                     dialog.dismiss()
                     ctx.toast(
@@ -414,14 +403,12 @@ class PersonalDictionaryFragment internal constructor(
             val button = view?.findViewById<MaterialButton>(R.id.personal_dict_import)
             val label = button?.text
             button?.isEnabled = false
-            guide?.showPhase(ToolPhase.READING)
-            var acceptedFiles = 0
             val results = mutableListOf<String>()
             try {
                 for ((index, uri) in files.withIndex()) {
                     ensureActive()
                     if (files.size > 1) button?.text = "$label  ${index + 1} / ${files.size}"
-                    val (name, result, accepted) = withContext(Dispatchers.IO) {
+                    val (name, result) = withContext(Dispatchers.IO) {
                         val name = runCatching { ctx.contentResolver.queryFileName(uri) }
                             .getOrNull().orEmpty().ifBlank { "#${index + 1}" }
                         val summary = try {
@@ -431,22 +418,16 @@ class PersonalDictionaryFragment internal constructor(
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
-                            return@withContext Triple(name, ctx.getString(R.string.personal_library_invalid), false)
+                            return@withContext name to ctx.getString(R.string.personal_library_invalid)
                         }
                         val message = if (summary == null || summary.accepted + summary.skipped == 0)
                             ctx.getString(R.string.i18n_personal_dict_import_empty)
                         else ctx.getString(R.string.personal_library_added, summary.accepted, summary.skipped)
-                        Triple(name, message, (summary?.accepted ?: 0) > 0)
+                        name to message
                     }
-                    if (accepted) acceptedFiles++
                     if (files.size == 1) ctx.toast(result)
                     else results.add(name.take(100) + "\n" + result)
                 }
-                guide?.showPhase(when (acceptedFiles) {
-                    0 -> ToolPhase.REVIEW
-                    files.size -> ToolPhase.READY
-                    else -> ToolPhase.REVIEW
-                })
                 if (results.isNotEmpty()) materialDialogBuilder(ctx)
                     .setTitle(label)
                     .setMessage(results.joinToString("\n\n"))

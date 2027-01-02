@@ -13,97 +13,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VoiceDictationWindowInstrumentedTest {
-    @Test fun warningRemainsSelectableAndOnlyTheHeadingRetries() {
+    @Test fun reversiblePreviewAndExactlyOneCommit() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
             val ctx = instrumentation.targetContext
+            val previewed = mutableListOf<String>()
             val committed = mutableListOf<String>()
-            val panel = DictationChoices(ctx, "先给袁老师。", "先给梁老师。") { committed.add(it) }
-            var retries = 0
-            panel.retry = { retries++; panel.pending() }
-            panel.pending()
-            val rows = (panel.getChildAt(0) as ScrollView).getChildAt(0) as LinearLayout
-            val heading = rows.getChildAt(4) as TextView
-            val button = (panel.getChildAt(1) as LinearLayout).getChildAt(2) as TextView
-            panel.flagMeaningChange()
-            panel.finish("先给亮老师。")
-            assertTrue(button.text.contains('⚠'))
-            assertNotNull(button.contentDescription)
-            heading.performClick()
-            heading.performClick()
-            button.performClick()
-            assertEquals(1, retries)
+            val panel = DictationChoices(ctx, "原始口述", "整理结果", { previewed.add(it) }) { committed.add(it) }
+            panel.colors(0xff000000.toInt(), 0xff122245.toInt(), -1, -1)
+            val bar = panel.getChildAt(1) as LinearLayout
+            val body = (panel.getChildAt(0) as ScrollView).getChildAt(0) as TextView
+            assertEquals(2, bar.childCount)
+            assertEquals("整理结果", body.text.toString())
+            assertTrue(bar.getChildAt(1).isSelected)
+            for (index in listOf(0,1,0)) bar.getChildAt(index).performClick()
+            assertEquals(listOf("原始口述", "整理结果", "原始口述"), previewed)
             assertTrue(committed.isEmpty())
-            assertNull(button.contentDescription)
-            panel.flagMeaningChange(allowRetry = false)
-            panel.finish("先给梁先生。")
-            heading.performClick()
-            button.performClick()
-            button.performClick()
-            assertEquals(1, retries)
-            assertEquals(listOf("先给梁先生。"), committed)
+            repeat(2) { body.performClick() }
+            assertEquals(listOf("原始口述"), committed)
+            panel.dismiss()
+            bar.getChildAt(1).performClick()
+            assertEquals(3, previewed.size)
         }
     }
 
-    @Test fun interruptedComparisonAndRepeatedTapsOnlyCommitOneCompleteCurrentChoice() {
+    @Test fun staleSelectionAfterDismissDoesNotCommit() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
-            val ctx = instrumentation.targetContext
-            val session = VoiceDictationSession()
-            val field = EditText(ctx)
-            field.setText("前文")
-            field.setSelection(field.length())
-            val connection = field.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
-            var callbacks = 0
-            var retries = 0
-            fun panel(): DictationChoices {
-                val ticket = session.generation
-                return DictationChoices(ctx, "原始口述", "改写口述") { selected ->
-                    callbacks++
-                    assertTrue(session.commit(ticket, true, false, selected) {
-                        assertTrue(connection.commitText(it, 1))
-                    })
-                }.apply {
-                    retry = {
-                        retries++
-                        pending()
-                    }
-                    pending()
-                }
-            }
-            fun DictationChoices.tap(slot: Int) =
-                (getChildAt(1) as LinearLayout).getChildAt(slot).performClick()
-
-            val old = panel()
-            old.preview("翻译中")
-            old.tap(2) // Programmatic and accessibility clicks must also honor disabled state.
-            old.finish(null)
-            old.tap(2)
-            old.tap(2)
-            assertEquals(1, retries)
-            old.dismiss()
-            session.discard()
-            val live = panel()
-            old.finish("过期回译")
-            old.tap(0)
-            old.tap(2)
-            assertEquals(0, callbacks)
-            assertEquals("前文", field.text.toString())
-            live.preview("半句")
-            live.tap(1)
-            live.finish("完整回译")
-            live.tap(1)
-            live.tap(2)
-            live.tap(0)
-            assertEquals(1, callbacks)
-            assertEquals("前文改写口述", field.text.toString())
-            session.discard()
-            val next = panel()
-            next.finish("新的完整回译")
-            next.tap(2)
-            next.tap(0)
-            assertEquals(2, callbacks)
-            assertEquals("前文改写口述新的完整回译", field.text.toString())
+            val panel = DictationChoices(instrumentation.targetContext, "原句", "整理", { fail() }) { fail() }
+            panel.dismiss()
+            (panel.getChildAt(1) as LinearLayout).getChildAt(0).performClick()
+            (panel.getChildAt(0) as ScrollView).getChildAt(0).performClick()
         }
     }
 

@@ -13,9 +13,9 @@ class InkDirectionsTest {
             val bytes = File(dir, name).readBytes()
             assertEquals(hash, MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
         }
-        verify("ink-raster.bin", "0fffa1cb6e0b8f892d3007c8d39a3f936534722e6816c563bc9a643304034760")
-        verify("ink-pairs.bin", "8991b03c6e7c562215b40020121b0cbaba07eb18c133695eb0dbfcea1d7a3054")
-        InkCentroids(File(dir, "ink-raster.bin").inputStream())
+        verify("rare-shape.bin", "b51ec8fc7263f15ad03af9e48fabcce4e62141bdc6e9ad06192cc4f24ed3be15")
+        verify("ink-pairs.bin", "4d06ac36cb5393826341a3cc6d558f6cfd4449baf400719516fbff162794a160")
+        assertEquals(102514, RareGlyphShapes(File(dir, "rare-shape.bin").inputStream()).size())
     }
 
     @Test fun checkedAssetHandlesSparseStrokesAtDifferentScales() {

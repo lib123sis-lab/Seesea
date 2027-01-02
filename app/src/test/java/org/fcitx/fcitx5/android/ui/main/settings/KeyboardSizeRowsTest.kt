@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.ui.main.settings
 
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard.Mode
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard.Mode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

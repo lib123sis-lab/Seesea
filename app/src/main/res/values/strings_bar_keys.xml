@@ -1,6 +1,6 @@
 <resources>
     <string name="custom_layout_pair">Choose keyboard pair</string>
-    <string name="custom_pair_title">Choose two keyboards · selected keyboards will be enabled</string>
+    <string name="custom_pair_title">Choose two Chinese keyboards</string>
     <string name="custom_ink_surface">Switch handwriting surface</string>
     <string name="custom_pair_disabled">Long press “Switch Chinese keyboards” to select two enabled keyboards</string>
     <string name="custom_xh">XH</string>

@@ -40,12 +40,68 @@ class AndroidReleaseTest {
         }
         assertEquals("0.70", update.version)
         assertEquals(AndroidRelease.COMPACT, calls.first())
-        assertTrue(calls.drop(1).all { it.endsWith("?per_page=10") })
+        assertTrue(calls.drop(1).all { it.endsWith("?per_page=3") })
         val bridge = AndroidRelease.discover(true, "0.71", 1422) { url ->
             assertTrue(url.endsWith("/tags/v0.72"))
             body.replace("0.70", "0.72").replace("\"draft\"", "\"body\":\"### 0.72 更新（1432）\\n- Migration guide\",\"draft\"")
         }
         assertEquals(1432, bridge.code)
+    }
+
+    @Test fun oversizedOrMalformedHistoryRetriesOneStableObject() = runBlocking {
+        val stable = body.replace("\"draft\"", "\"body\":\"### 0.70 更新（1402）\\n- 示例说明\",\"draft\"")
+        for (oversize in listOf(false, true)) {
+            val calls = mutableListOf<String>()
+            val update = AndroidRelease.discover(false, "0.69", 1302) { uri ->
+                calls += uri
+                when {
+                    uri == AndroidRelease.COMPACT -> throw IOException("offline")
+                    uri.endsWith("?per_page=3") && oversize ->
+                        ReleasePayload.read(ByteArray(ReleasePayload.LIMIT + 1).inputStream()) {}
+                    uri.endsWith("?per_page=3") -> "[{broken"
+                    uri.endsWith("/releases/latest") -> stable
+                    else -> error(uri)
+                }
+            }
+            assertEquals(AndroidRelease.parse(stable), update)
+            assertEquals(3, calls.size)
+            assertEquals("- 示例说明", update.notes)
+        }
+    }
+
+    @Test fun olderBackfillsCannotMaskLatestAndPreviewIsNotStable() = runBlocking {
+        val stable = body.replace("\"draft\"", "\"body\":\"### 0.70 更新（1402）\\n- 示例说明\",\"draft\"")
+        val older = body.replace("0.70", "0.68")
+        val preview = stable.replace("v0.70", "v0.70-1402").replace("\"prerelease\":false", "\"prerelease\":true")
+        val update = AndroidRelease.discover(false, "0.69", 1302) { uri ->
+            when {
+                uri == AndroidRelease.COMPACT -> "broken"
+                uri.endsWith("?per_page=3") -> "[$older]"
+                uri.startsWith("https://api.github.com/") -> preview
+                else -> stable
+            }
+        }
+        assertEquals(AndroidRelease.parse(stable), update)
+        assertFalse(update.preview)
+    }
+
+    @Test fun noUpdateOfflineAndCancellationDoNotProduceFalseUpdates() = runBlocking {
+        var attempts = 0
+        val same = AndroidRelease.discover(false, "0.70", 1402) { uri ->
+            attempts++
+            if (uri == AndroidRelease.COMPACT) throw IOException()
+            "[$body]"
+        }
+        assertFalse(same.newerThan("0.70", 1402))
+        assertEquals(2, attempts)
+        val offline = runCatching {
+            AndroidRelease.discover(false, "0.70", 1402) { throw IOException("offline") }
+        }
+        assertTrue(offline.exceptionOrNull() is IOException)
+        val cancelled = runCatching {
+            AndroidRelease.discover(false, "0.70", 1402) { throw kotlinx.coroutines.CancellationException() }
+        }
+        assertTrue(cancelled.exceptionOrNull() is kotlinx.coroutines.CancellationException)
     }
 
     @Test fun migrationRequiresSignedTargetMetadata() {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.backup
 
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -10,7 +10,8 @@ import kotlinx.serialization.json.Json
 object ToolbarSettingsRestore {
     private const val STORE = "input-toolbar"
     private val shortcut = BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.STRING,
-        choices = org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout.LIFT_TOOLS.toSet())
+        importString = { if (it == ToolbarLayout.INK_ID) "layout" else it },
+        choices = ToolbarLayout.LIFT_TOOLS.toSet())
     internal val bindingKeys = setOf("lift-left", "lift-right", "ink-center")
     internal val liftRules = bindingKeys.associateWith { shortcut } + mapOf(
         "lift-portrait" to BackupPreferenceRules.Rule(BackupPreferenceRules.Kind.INTEGER, 0L..ToolbarLayout.LIFT_PORTRAIT_DP.toLong()),

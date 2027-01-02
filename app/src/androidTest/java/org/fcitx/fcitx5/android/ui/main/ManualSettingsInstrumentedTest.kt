@@ -26,7 +26,7 @@ import org.fcitx.fcitx5.android.data.KeySound
 import org.fcitx.fcitx5.android.data.KeySounds
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
-import org.fcitx.fcitx5.android.input.voice.VoiceQualityPreferences
+import org.fcitx.fcitx5.android.data.prefs.VoiceQualityPreferences
 import org.fcitx.fcitx5.android.ui.main.settings.*
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeySoundFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardSettingsFragment
@@ -105,9 +105,10 @@ class ManualSettingsInstrumentedTest {
             assertTrue((dialog.context.resources.configuration.uiMode and mask) ==
                 (ctx.resources.configuration.uiMode and mask))
             val saved = mutableListOf<List<String>>()
+            var picked = -1
             val order = org.fcitx.fcitx5.android.ui.main.settings.PillLanguageOrder(
                 org.fcitx.fcitx5.android.data.translation.HyPrompt.languages, listOf(0, 1, 2, 3),
-                changed = { saved.add(it.toList()) }
+                current = 0, pick = { picked = it }, changed = { saved.add(it.toList()) }
             )
             val list = order.view(ctx)
             assertTrue(list.adapter === order)
@@ -116,21 +117,10 @@ class ManualSettingsInstrumentedTest {
             assertTrue(saved.single() == order.tags().toList())
             assertTrue(!order.move(0, 4))
             val row = order.onCreateViewHolder(list, 0)
-            fun toggle(position: Int): Boolean {
-                order.onBindViewHolder(row, position)
-                val check = requireNotNull(row.check)
-                check.performClick()
-                return check.isChecked
-            }
-            assertTrue(!toggle(3))
-            assertTrue(saved.last() == listOf("en", "ja", "fr"))
-            assertTrue(!toggle(2))
-            assertTrue(saved.last() == listOf("en", "ja"))
-            assertTrue(toggle(0)) // The last pair stays enabled and emits no change.
-            assertTrue(saved.size == 3)
-            assertTrue(toggle(2))
-            assertTrue(saved.last() == listOf("en", "ja", "zh"))
-            assertTrue(saved.size == 4)
+            order.onBindViewHolder(row, 3)
+            row.label.performClick()
+            assertTrue(picked == 0)
+            assertTrue(saved.size == 1)
         }
     }
 
@@ -379,14 +369,12 @@ class ManualSettingsInstrumentedTest {
             click("home_correction")
             page(SuggestionsFragment::class.java)
             main {
-                val contacts = screen().findPreference<androidx.preference.SwitchPreferenceCompat>("contacts_suggestion_enabled")
-                assertEquals(screen().getString(org.fcitx.fcitx5.android.R.string.contacts_suggestion), contacts?.title)
                 val rows = screen().preferenceScreen
-                assertEquals(4, rows.preferenceCount)
-                assertEquals(listOf("contacts_suggestion_enabled",
+                assertEquals(3, rows.preferenceCount)
+                assertEquals(listOf(
                     org.fcitx.fcitx5.android.input.InputToolPreferences.EMOJI_RECOMMEND, "suggestions_filter_offensive"),
-                    (0..2).map { rows.getPreference(it).key })
-                val group = rows.getPreference(3) as androidx.preference.PreferenceCategory
+                    (0..1).map { rows.getPreference(it).key })
+                val group = rows.getPreference(2) as androidx.preference.PreferenceCategory
                 assertEquals(screen().getString(org.fcitx.fcitx5.android.R.string.v2_typo), group.title)
                 assertEquals(4, group.preferenceCount)
                 assertEquals(listOf(policy.NEAR, policy.SPELL, policy.MODE),
@@ -474,18 +462,9 @@ class ManualSettingsInstrumentedTest {
         main {
             val group = requireNotNull(screen().preferenceScreen)
             assertNull(group.findPreference<androidx.preference.Preference>("manual_save_images"))
-            assertEquals("manual_suggestion", group.getPreference(1).key)
-            assertEquals(activity.getString(R.string.manual_recent), group.getPreference(0).title.toString())
-        }
-        val suggestion = AppPrefs.getInstance().clipboard.clipboardSuggestion
-        val old = suggestion.getValue()
-        try {
-            click("manual_suggestion")
-            verify("manual_suggestion", !old) { suggestion.getValue() }
-            click("manual_suggestion")
-            verify("manual_suggestion", old) { suggestion.getValue() }
-        } finally {
-            suggestion.setValue(old)
+            assertNull(group.findPreference<androidx.preference.Preference>("manual_suggestion"))
+            assertEquals(1, group.preferenceCount)
+            assertEquals(ClipboardPageFragment.RETENTION_KEY, group.getPreference(0).key)
         }
     }
 

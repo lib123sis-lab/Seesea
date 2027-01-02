@@ -2,7 +2,7 @@ Seesea · 主题与影像
 
 原创摄影与动态影像
 © 鲤白 · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
-安庆、虎跳峡、三峡、杭州、信阳、金华
+安庆、杭州、信阳
 安庆含无声循环影像。随包版本经缩放、裁切、编码，动态版本另经稳定与循环处理。
 
 南看海 · 鲤白拥有著作权的角色美术与动作设计
@@ -10,11 +10,6 @@ Seesea · 主题与影像
 
 第三方摄影 · 各作品沿用下列许可
 随包图像经过缩放、裁切或格式转换，水面效果由应用实时渲染。
-
-
-Xiyagou — Windmemories, CC BY-SA 4.0. WebP adaptation under CC BY-SA 4.0.
-https://commons.wikimedia.org/wiki/File:20260726_Xiyagou_Cliff_Road_Tunnels.jpg
-https://creativecommons.org/licenses/by-sa/4.0/
 
 Alpenglow on Everest — NASA Goddard Space Flight Center, CC BY 2.0
 https://commons.wikimedia.org/wiki/File:Alpenglow_on_Everest.jpg
@@ -27,8 +22,6 @@ https://commons.wikimedia.org/wiki/File:Cour_Napol%C3%A9on_at_dusk,_Louvre,_Pari
 https://creativecommons.org/publicdomain/zero/1.0/
 Mur des Fédérés 2022 — ManoSolo13241324, CC BY-SA 4.0
 https://commons.wikimedia.org/wiki/File:Mur_des_Fédérés_2022.jpg
-Pantheon - Paris — Loki0074, CC BY-SA 4.0. Adaptation under CC BY-SA 4.0. Visitors and fence removed, foreground reconstructed with generative editing.
-https://commons.wikimedia.org/wiki/File:Pantheon_-_Paris.jpg
 The School of Athens — Raphael, photograph by Wilfredor, CC0 1.0
 https://creativecommons.org/publicdomain/zero/1.0/
 https://commons.wikimedia.org/wiki/File:The_School_of_Athens_by_Raffaello_Sanzio_da_Urbino,_Vatican.jpg
@@ -43,10 +36,6 @@ Berlin — Bundesarchiv, Bild 183-H0814-0033-001 / Brueggmann, Eva / CC BY-SA 3.
 WebP adaptation under CC BY-SA 3.0 DE.
 https://commons.wikimedia.org/wiki/File:Bundesarchiv_Bild_183-H0814-0033-001%2C_Berlin%2C_Fernsehturm%2C_Bau.jpg
 https://creativecommons.org/licenses/by-sa/3.0/de/
-
-Paris — People walking — boklm, CC BY 2.0. Rescaled and converted to WebP.
-https://commons.wikimedia.org/wiki/File:People_walking_-_4277795770.jpg
-https://creativecommons.org/licenses/by/2.0/
 
 Paris - Seine (7) — Johannes Reimer, CC BY 4.0. Rescaled, converted to WebP and animated water.
 https://commons.wikimedia.org/wiki/File:Paris_-_Seine_%287%29.jpg

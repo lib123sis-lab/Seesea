@@ -27,7 +27,7 @@ import java.io.File
  * Keycap depth shared by every theme that sits on a coloured/photo backdrop: the character presets
  * (南看海), the photo-backed scenery/landmark presets, and user-created custom
  * themes. Only the alpha channel changes: a pale palette stays pale, a dark one stays dark, and the
- * keyboard surface behind it decides the final colour. Gradients and stock presets keep their own
+ * keyboard surface behind it decides the final colour. Stock presets keep their own
  * values.
  */
 internal fun Int.asTranslucentKeycap(): Int = alpha(0.55f)
@@ -70,6 +70,11 @@ sealed class Theme : Parcelable {
     abstract val genericActiveForegroundColor: Int
 
     open fun backgroundDrawable(keyBorder: Boolean = false): Drawable {
+        if (PenguinTheme.isPenguin(this)) return android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TR_BL,
+            if (isDark) intArrayOf(0xff245c68.toInt(), barColor, keyboardColor, keyboardColor)
+            else intArrayOf(barColor, keyboardColor, 0xffa6ccec.toInt())
+        )
         return ColorDrawable(if (keyBorder) backgroundColor else keyboardColor)
     }
 
@@ -150,7 +155,8 @@ sealed class Theme : Parcelable {
         override val genericActiveBackgroundColor: Int,
         override val genericActiveForegroundColor: Int,
         // The stable name above continues to identify the theme, its files and all preferences.
-        val displayName: String? = null
+        val displayName: String? = null,
+        val imported: ImportedLayout? = null
     ) : Theme() {
         @Parcelize
         @Serializable
@@ -206,12 +212,6 @@ sealed class Theme : Parcelable {
         override val clipboardEntryColor: Int,
         override val genericActiveBackgroundColor: Int,
         override val genericActiveForegroundColor: Int,
-        /**
-         * Two or more ARGB stops select the shared gradient background.
-         */
-        val gradientColors: List<Int>? = null,
-        /** Index into `GradientDrawable.Orientation.values()` when [gradientColors] is set. */
-        val gradientOrientation: Int = 0,
         /** Asset for the theme cover and device cards. Keyboard surfaces use the sampled palette. */
         val backgroundAsset: String? = null
     ) : Theme() {
@@ -242,8 +242,6 @@ sealed class Theme : Parcelable {
             clipboardEntryColor: Number,
             genericActiveBackgroundColor: Number,
             genericActiveForegroundColor: Number,
-            gradientColors: List<Int>? = null,
-            gradientOrientation: Int = 0,
             backgroundAsset: String? = null
         ) : this(
             name,
@@ -269,8 +267,6 @@ sealed class Theme : Parcelable {
             clipboardEntryColor.toInt(),
             genericActiveBackgroundColor.toInt(),
             genericActiveForegroundColor.toInt(),
-            gradientColors,
-            gradientOrientation,
             backgroundAsset
         )
 
@@ -344,11 +340,6 @@ sealed class Theme : Parcelable {
             genericActiveBackgroundColor,
             genericActiveForegroundColor
         )
-
-        override fun backgroundDrawable(keyBorder: Boolean): Drawable {
-            return if (hasGradient) GradientBackdrop(this, allowMotion = false)
-                else super.backgroundDrawable(keyBorder)
-        }
     }
 
     @Parcelize
@@ -447,15 +438,8 @@ sealed class Theme : Parcelable {
 internal val Theme.separateDeck: Boolean
     get() = when (this) {
         is Theme.Runtime -> source.separateDeck
-        is Theme.Builtin -> backgroundAsset != null || hasGradient
+        is Theme.Builtin -> backgroundAsset != null
         is Theme.Custom -> backgroundImage != null
-        else -> false
-    }
-
-internal val Theme.hasGradient: Boolean
-    get() = when (this) {
-        is Theme.Runtime -> source.hasGradient
-        is Theme.Builtin -> (gradientColors?.size ?: 0) >= 2
         else -> false
     }
 

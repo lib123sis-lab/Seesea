@@ -23,6 +23,7 @@ import android.widget.LinearLayout
 import org.fcitx.fcitx5.android.ui.common.glassPopup
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -95,6 +96,7 @@ class ClipboardShareActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this) { requestClose() }
         val base = dp(20)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -209,11 +211,6 @@ class ClipboardShareActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        requestClose()
     }
 
     private fun requestClose() {

@@ -10,10 +10,14 @@ import androidx.annotation.RequiresApi
 import kotlin.math.abs
 
 /** Preserve old theme tones on layered planets. Other backgrounds apply tone in their own drawable. */
-internal class BackdropFinish private constructor(tone: Int) {
+internal class BackdropFinish private constructor(private val tone: Int) {
     companion object {
-        fun forScene(style: KeycapStyle, celestial: Boolean): BackdropFinish? =
-            if (celestial && style.tone != 0) BackdropFinish(style.tone) else null
+        fun forScene(style: KeycapStyle, celestial: Boolean, previous: BackdropFinish? = null): BackdropFinish? =
+            when {
+                !celestial || style.tone == 0 -> null
+                previous?.tone == style.tone -> previous
+                else -> BackdropFinish(style.tone)
+            }
     }
 
     private val paint = Paint().apply {

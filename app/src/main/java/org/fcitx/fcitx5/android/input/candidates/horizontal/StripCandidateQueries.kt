@@ -6,12 +6,9 @@
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
-
 import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
 import org.fcitx.fcitx5.android.data.correction.NeighborCorrection
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
-import org.fcitx.fcitx5.android.input.candidates.PhoneCompletion
-import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
 import android.view.inputmethod.InputConnection
 import androidx.lifecycle.lifecycleScope
@@ -22,45 +19,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
-import org.fcitx.fcitx5.android.data.contacts.ContactsCandidateInjector
-import org.fcitx.fcitx5.android.data.contacts.ContactsSuggestion
 import org.fcitx.fcitx5.android.data.correction.SpellChips
 import org.fcitx.fcitx5.android.data.correction.SpellSuggest
-import org.fcitx.fcitx5.android.data.lm.CharBigramScorer
 import org.fcitx.fcitx5.android.data.lm.WordBigram
 import org.fcitx.fcitx5.android.data.lm.WordBigramProvider
-import org.fcitx.fcitx5.android.input.candidates.sentence.PinyinLattice
-import org.fcitx.fcitx5.android.input.candidates.sentence.SentenceCandidates
 import org.fcitx.fcitx5.android.data.lexicon.PinyinAbbrevIndex
 import org.fcitx.fcitx5.android.data.ranking.ContextScorer
 import org.fcitx.fcitx5.android.data.ranking.ContextScorerLoader
 import org.fcitx.fcitx5.android.input.candidates.ContextCorrection
 import org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars
 import org.fcitx.fcitx5.android.data.prefs.CandidateEnhancements
-import org.fcitx.fcitx5.android.input.bar.CandidateChipType
 import org.fcitx.fcitx5.android.input.bar.CandidateStripPolicy
-import org.fcitx.fcitx5.android.input.bar.UnifiedChipMapping
 import org.fcitx.fcitx5.android.input.preedit.PreeditComponent
 import org.fcitx.fcitx5.android.input.candidates.CommonPhrases
-import org.fcitx.fcitx5.android.input.candidates.HotwordCandidates
-import org.fcitx.fcitx5.android.input.candidates.RemainderCandidateFilter
-import org.fcitx.fcitx5.android.input.candidates.CandidateSyllableText
-import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
 import org.fcitx.fcitx5.android.input.candidates.NeighborKeyVariants
-import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
-import org.fcitx.fcitx5.android.input.candidates.NineKeySyllables
 import org.fcitx.fcitx5.android.input.candidates.PinnedCandidates
-import org.fcitx.fcitx5.android.input.candidates.UnifiedCandidateSource
-import org.fcitx.fcitx5.android.input.candidates.sentence.NativeSentencePresentation
-import org.fcitx.fcitx5.android.input.candidates.sentence.VerifiedSentencePrefix
-import org.fcitx.fcitx5.android.input.candidates.sentence.SentenceWordSources
-import org.fcitx.fcitx5.android.input.dependency.context
-import org.fcitx.fcitx5.android.input.dependency.fcitx
 import org.fcitx.fcitx5.android.input.PasswordFieldPolicy
 import org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker
-import org.mechdancer.dependency.manager.must
-import timber.log.Timber
 
 internal class StripCandidateQueries(private val host: Host) {
     interface Host {
@@ -68,7 +44,6 @@ internal class StripCandidateQueries(private val host: Host) {
         val service: FcitxInputMethodService
         val preeditComponent: PreeditComponent
         val enhancementPrefs: android.content.SharedPreferences
-        val contactsProvider: () -> List<Pair<String, String>>
         val engineTotal: Int
         val engineBaseTexts: Array<String>
         val panelPreedit: String
@@ -135,7 +110,9 @@ internal class StripCandidateQueries(private val host: Host) {
                     val previous = withContext(Dispatchers.IO) {
                         runCatching { connection.getTextBeforeCursor(CONTEXT_WINDOW_CHARS, 0)?.toString() }.getOrNull()
                     }
-                    if (previous.isNullOrBlank() || owner != service.inputSessionId || movement != service.directEditGeneration ||
+                    // Some editors echo the composing letters as all text before the cursor.
+                    // They add no context, so don't rank and publish the same page again.
+                    if (previous.isNullOrBlank() || previous == code || owner != service.inputSessionId || movement != service.directEditGeneration ||
                         key != service.keyDispatchEpoch || connection !== service.currentInputConnection ||
                         code != host.panelPreedit || host.englishMode || !service.isInputViewShown ||
                         !PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) return@launch
@@ -157,7 +134,7 @@ internal class StripCandidateQueries(private val host: Host) {
             field = value
         }
 
-    val contacts = StripContactQueries(host)
+    val auxiliary = StripAuxQueries(host)
 
     /**
      * G50：同音字选错时返回一条「→X」chip，否则返回 null。
@@ -257,7 +234,7 @@ internal class StripCandidateQueries(private val host: Host) {
 
         // Null means no outstanding keyboard preview. Empty means a pending final delete.
         fun current(panel: String, pending: String?, epoch: Long): Boolean =
-            if (!preview) code == panel
+            if (!preview) code == panel && pending == null
             else key == epoch && code == (pending ?: panel)
 
         fun adopt(live: Search?, panel: String, pending: String?): Boolean {
@@ -279,6 +256,21 @@ internal class StripCandidateQueries(private val host: Host) {
         return Search(code, policy, editor, host.service.inputSessionId, host.service.directEditGeneration,
             personal, if (personal && !preview) AdaptiveCorrection.previousContext(contextPreviousText) else null,
             epoch, preview)
+    }
+
+    private var lastLetterAt = 0L
+    private var lastLength = 0
+    private var quietUntil = 0L
+
+    fun onSpellingAdvanced(code: String) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val gap = if (lastLength + 1 == code.length) now - lastLetterAt else 0L
+        lastLetterAt = now
+        lastLength = code.length
+        quietUntil = now + AdaptiveCorrection.quietPeriod(code.length, gap)
+        // A superseded search cannot publish. Cancel before the next native
+        // frame, leaving already issued tap tickets and completed hits intact.
+        if (adaptiveJob != null && adaptiveSearch?.code != code) resetSearch()
     }
 
     private var adaptiveJob: Job? = null
@@ -333,12 +325,15 @@ internal class StripCandidateQueries(private val host: Host) {
             return if (preview) emptyList() else adaptiveHits
         }
         adaptiveJob = AdaptiveCorrection.schedule(
-            host.service.lifecycleScope, host.context, code, search.previous, search.personal, search.policy, nine = false, pending = preview
+            host.service.lifecycleScope, host.context, code, search.previous, search.personal, search.policy,
+            nine = false, pending = preview,
+            quietMs = if (code.length == lastLength && code.length >= 12)
+                (quietUntil - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0L) else 0L
         ) { suggestions ->
             if (adaptiveSearch !== search) return@schedule
             adaptiveJob = null
             val panel = host.panelPreedit
-            val pending = if (search.preview) pendingFor(panel) else null
+            val pending = pendingFor(panel)
             if (!search.current(panel, pending, host.service.keyDispatchEpoch) ||
                 host.englishMode || host.t9EnglishActive() || host.preeditHadCommittedPart ||
                 !search.matches(currentSearch(code, pending != null))) {
@@ -582,310 +577,13 @@ internal class StripCandidateQueries(private val host: Host) {
         prefs.getBoolean(PREF_SENTENCE_DECODE, true)
     }.getOrDefault(true)
 
-    /**
-     * P0-2: whole-run words for the 26-key sentence path.
-     *
-     * [SentenceCandidates] can only see single characters per syllable slot, so a word the user
-     * actually uses (中国电信 from the t9 table, 品牌/地名 from the hotword pack) can never be
-     * spelled out. This merges the same run from the t9 table (`NineKeyFull.appendExact`, a binary
-     * search), the hotword prefix index, and — once a read-only index exists — the learning store
-     * into [SentenceWordSources.latticeLookup]-compatible words, capped and deduped.
-     *
-     * Pure lookups on indexed tables, no scanning: at most four segmentations × 24 words per
-     * source. Any failure degrades to "no extra words" and never breaks the primary candidates.
-     */
-    /**
-     * 学习记忆：这条全拼码下用户亲手选过的整词。
-     *
-     * `usage.tsv` 里早就记着 `chenlong 陈隆`，但读取只发生在 [sentenceExtraWords] 的末尾附加
-     * 位置（第 8 位之后），候选条只显示前 7 个，于是「学过的词」永远看不见。这里直接向
-     * [org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker.wordsForCode] 取词，并且只接受
-     * 「汉字数 == 音节数」的整词，避免把半截学习记录提上来。
-     */
-    private var usageLoad: Job? = null
-
-    // Never wait on the storage lock from the frame callback. A refresh only
-    // invalidates the live strip, never publishes words from the previous code.
-    private fun learnedSource(code: String, limit: Int): List<String> {
-        val ranker = UserCandidateRanker.get(host.context)
-        if (ranker.usageReady) return ranker.wordsForCode(code, limit)
-        if (usageLoad?.isActive != true) {
-            val service = host.service
-            val owner = service.inputSessionId
-            usageLoad = service.lifecycleScope.launch {
-                withContext(Dispatchers.IO) { ranker.awaitUsageLoaded() }
-                if (owner == service.inputSessionId && service.isInputViewShown &&
-                    !host.englishMode && host.panelPreedit.isNotEmpty() && ranker.usageReady &&
-                    PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo)) host.requestRender()
-            }
-        }
-        return emptyList()
-    }
-
-    fun learnedWordsForPreedit(preedit: String): List<String> {
-        val letters = preedit.lowercase().filter { it in 'a'..'z' }
-        if (letters.length < 2) return emptyList()
-        val syllables = runCatching {
-            org.fcitx.fcitx5.android.input.preedit.CommitRemainderPlanner.syllablesOf(letters)
-        }.getOrNull() ?: return emptyList()
-        if (syllables.size < 2) return emptyList()
-        val words = runCatching {
-            learnedSource(letters, LEARNED_CANDIDATE_LIMIT)
-        }.getOrDefault(emptyList())
-        if (words.isEmpty()) return emptyList()
-        return words.filter { word ->
-            word.isNotEmpty() &&
-                word.codePointCount(0, word.length) == syllables.size &&
-                word.all { it in '\u4e00'..'\u9fff' }
-        }
-    }
-
-    private var backupPool: List<String> = emptyList()
-    private var backupScores: Map<String, Double> = emptyMap()
-
-    fun sentenceScores(code: String, pool: List<String>): Map<String, Double> {
-        if (code != sentenceDecodePreedit) return emptyMap()
-        if (pool != backupPool) {
-            backupPool = pool.toList()
-            backupScores = emptyMap()
-        }
-        return backupScores
-    }
-
-    private var sentenceDecodeJob: Job? = null
-    private var sentenceDecodePreedit = ""
-    private var decodeTicket: DecodeTicket? = null
-    private var decodedSentences: List<String> = emptyList()
-    var nativeSentenceAlternatives = NativeSentencePresentation.Empty
-    private var prefixJob: Job? = null
-    private var prefixQuery = ""
-    private var prefixWords: List<String> = emptyList()
+    val sentences = StripSentenceQueries(host, ::sentenceDecodeEnabled)
 
     fun clearCandidateRefinements(incoming: String? = null) {
         contextJob?.cancel()
         contextJob = null
         clearCorrections(incoming)
-        clearSentenceDecode()
-        prefixJob?.cancel()
-        prefixJob = null
-        prefixQuery = ""
-        prefixWords = emptyList()
-    }
-
-    fun syllableWords(query: String, prefix: Boolean): List<String> {
-        val ticket = if (prefix) "$query*" else query
-        if (prefixQuery == ticket) return prefixWords
-        prefixJob?.cancel()
-        prefixQuery = ticket
-        val cold = SingleSyllableChars.exactCharactersIfReady(query) == null
-        prefixWords = if (prefix) SingleSyllableChars.frequentLetters(query) else emptyList()
-        val session = host.service.inputSessionId
-        val spelling = host.panelPreedit
-        prefixJob = host.service.lifecycleScope.launch {
-            val words = try {
-                SingleSyllableChars.rankedOnWorker(query, if (prefix) 6 else 24, prefix)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Timber.w(error, "Could not rank single-syllable Pinyin candidates")
-                emptyList()
-            }
-            if (host.service.inputSessionId != session || prefixQuery != ticket || host.panelPreedit != spelling) {
-                return@launch
-            }
-            val next = if (prefix) InitialCandidateStrip.refine(prefixWords, words) else words
-            if (next != prefixWords || cold && SingleSyllableChars.exactCharactersIfReady(query) != null) {
-                prefixWords = next
-                host.requestRender()
-            }
-        }
-        return prefixWords
-    }
-
-    private fun clearSentenceDecode() {
-        decodeTicket = null
-        backupPool = emptyList()
-        backupScores = emptyMap()
-        sentenceDecodeJob?.cancel()
-        sentenceDecodeJob = null
-        sentenceDecodePreedit = ""
-        decodedSentences = emptyList()
-        nativeSentenceAlternatives = NativeSentencePresentation.Empty
-    }
-
-    fun decodedSentenceWords(preedit: String): List<String> {
-        if (preedit.length < 2) return emptyList()
-        val lexiconGeneration = NineKeyLexicon.generation()
-        val session = host.service.inputSessionId
-        val connection = host.service.currentInputConnection
-        val editGeneration = host.service.directEditGeneration
-        val ticket = DecodeTicket(preedit, lexiconGeneration, session, editGeneration, connection)
-        if (decodeTicket?.matches(ticket) == true) return decodedSentences
-        clearSentenceDecode()
-        if (connection == null) return emptyList()
-        decodeTicket = ticket
-        sentenceDecodePreedit = preedit
-        fun isCurrent(): Boolean =
-            decodeTicket === ticket && host.service.currentInputConnection === connection &&
-                host.service.inputSessionId == session && host.service.directEditGeneration == editGeneration &&
-                sentenceDecodePreedit == preedit && host.panelPreedit == preedit &&
-                !host.englishMode && !host.preeditHadCommittedPart && !NineKeyLocalCandidates.hasLocalChips() &&
-                NineKeyLocalCandidates.preedit() == null && sentenceDecodeEnabled()
-
-        sentenceDecodeJob = host.service.lifecycleScope.launch {
-            // The frame gate already skipped intermediate echoes of a burst.
-            // Retain a longer debounce on short, ambiguous prefixes.
-            delay(if (preedit.length >= 12) 24L else 75L)
-            if (!isCurrent()) return@launch
-            val words = try {
-                SentenceCandidates.decode(preedit)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Timber.w(error, "Could not decode sentence candidates")
-                emptyList()
-            }
-            if (!isCurrent()) {
-                return@launch
-            }
-            if (NineKeyLexicon.generation() != lexiconGeneration) {
-                host.requestRender()
-                return@launch
-            }
-            decodedSentences = words
-            val model = org.fcitx.fcitx5.android.data.lm.NeuralLm.get()
-            if (model != null && !PasswordFieldPolicy.isPassword(host.service.currentInputEditorInfo)) {
-                launch rerank@{
-                    delay(100)
-                    if (!isCurrent()) return@rerank
-                    val pool = backupPool
-                    val scores = withContext(Dispatchers.Default) {
-                        org.fcitx.fcitx5.android.input.candidates.sentence.SentenceBackupOrder.scores(
-                            pool, model::containsToken
-                        ) { tokens ->
-                            ensureActive()
-                            model.score(tokens)
-                        }
-                    }
-                    if (scores.isNotEmpty() && pool === backupPool && isCurrent() && NineKeyLexicon.generation() == lexiconGeneration) {
-                        backupScores = scores
-                        host.requestRender()
-                    }
-                }
-            }
-            if (words.isNotEmpty()) host.requestRender()
-
-            if (preedit.length !in 10..48 || preedit.any { it !in 'a'..'z' && it != '\'' }) return@launch
-            // Supplement only after a pause, so this extra native query stays off the typing path.
-            delay(145)
-            if (!isCurrent() || NineKeyLexicon.generation() != lexiconGeneration ||
-                PasswordFieldPolicy.isPassword(host.service.currentInputEditorInfo)
-            ) return@launch
-            val query = RemainderCandidateFilter.normalize(preedit)
-            fun matchesLongReading(text: String): Boolean =
-                text.length >= 5 && text.all { it in '㐀'..'鿿' } &&
-                    RemainderCandidateFilter.pinyinOf(text) == query
-
-            val enginePage = host.engineBaseTexts
-            val nativeSentences = enginePage.asSequence().distinct()
-                .filter(::matchesLongReading).toList()
-            if (nativeSentences.isEmpty()) return@launch
-            val additional = if (nativeSentences.size == 1) {
-                try {
-                    host.service.nativeSentenceAlternatives(preedit)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    Timber.w(error, "Could not supplement native sentence candidates")
-                    emptyList()
-                }
-            } else {
-                emptyList()
-            }
-            if (!isCurrent() || NineKeyLexicon.generation() != lexiconGeneration) return@launch
-            if (!enginePage.contentEquals(host.engineBaseTexts)) return@launch
-            val known = enginePage.toHashSet()
-            // This native lookup compares each complete candidate's dictionary reading with the query.
-            val alternatives = additional.asSequence()
-                .filter { it.length >= 5 && it.all { ch -> ch in '㐀'..'鿿' } }
-                .filter { !HiddenCandidates.isHidden(it) && known.add(it) }
-                .take(2).toList()
-            if (alternatives.isEmpty() && nativeSentences.size == 1) return@launch
-            val presentation = withContext(Dispatchers.Default) {
-                val options = NativeSentencePresentation.fromExactReadings(
-                    nativeSentences, alternatives, CharBigramScorer::supportsChangedPair
-                )
-                val full = NineKeyLexicon.current()?.full
-                if (full != null && options.anchor.length >= 4) {
-                    options.copy(verifiedPrefix = VerifiedSentencePrefix.find(options.anchor, preedit, full::pinyinOf))
-                } else {
-                    options
-                }
-            }
-            if (!isCurrent() || NineKeyLexicon.generation() != lexiconGeneration) return@launch
-            if (!enginePage.contentEquals(host.engineBaseTexts)) return@launch
-            nativeSentenceAlternatives = presentation
-            host.requestRender()
-        }
-        return emptyList()
-    }
-
-    fun sentenceExtraWords(preedit: String, combinations: MutableSet<String>,
-                           onPrimary: (List<String>) -> Unit): List<String> {
-        val letters = preedit.lowercase().filter { it in 'a'..'z' }
-        if (letters.length < 4) return emptyList()
-        val snapshot = NineKeyLexicon.current() ?: return emptyList()
-        val paths = LinkedHashSet<List<String>>(PinyinLattice.MAX_PATHS + 1)
-        CandidateSyllableText.syllables(preedit)
-            ?.takeIf { it.size in SentenceWordSources.MIN_SYLLABLES..SentenceWordSources.MAX_SYLLABLES }
-            ?.let(paths::add)
-        paths.addAll(PinyinLattice.segmentations(preedit, NineKeySyllables.current()))
-        if (paths.isEmpty()) return emptyList()
-        val primary = paths.first()
-        if (primary.size in 4..6 && primary.joinToString("") == letters) onPrimary(primary)
-        val words = LinkedHashSet<String>(SentenceWordSources.MAX_EXTRA_WORDS)
-        // Memoize only raw sources within this frame. Syllable boundaries
-        // still select different combinations, and no editor data survives.
-        val entries = HashMap<String, List<Pair<String, String>>>()
-        val hot = HashMap<String, List<String>>()
-        val learned = HashMap<String, List<String>>()
-        fun bucket(digits: String) = entries.getOrPut(digits) { snapshot.full.exactEntries(digits) }
-        for (path in paths) {
-            if (path.size !in SentenceWordSources.MIN_SYLLABLES..SentenceWordSources.MAX_SYLLABLES) continue
-            SentenceWordSources.modalQuestion(path, ::bucket,
-                org.fcitx.fcitx5.android.data.ranking.JiebaPos.current::posOf)
-                ?.takeUnless(HiddenCandidates::isHidden)?.let(combinations::add)
-            val pairs = if (path.size == 4) ArrayList<String>() else null
-            val extra = runCatching {
-                SentenceWordSources.extraWords(
-                    syllables = path,
-                    limit = SentenceWordSources.MAX_EXTRA_WORDS,
-                    tableEntries = ::bucket,
-                    collectCombination = { (pairs ?: combinations).add(it) },
-                    hotwordWords = { pinyin ->
-                        hot.getOrPut(pinyin) { HotwordCandidates.lookup(pinyin, SentenceWordSources.MAX_PER_SOURCE) }
-                    },
-                    learningWords = { letters ->
-                        runCatching {
-                            learned.getOrPut(letters) { learnedSource(letters, SentenceWordSources.MAX_PER_SOURCE) }
-                        }.getOrDefault(emptyList())
-                    },
-                )
-            }.getOrDefault(emptyList())
-            if (!pairs.isNullOrEmpty()) {
-                val readings = org.fcitx.fcitx5.android.input.candidates.CommonReadings.current
-                val whole = readings.exactWords(letters)
-                val endings = readings.exactWords(path[2] + path[3])
-                combinations.addAll(org.fcitx.fcitx5.android.input.candidates.CandidateQuality.joins(
-                    pairs, whole, endings))
-            }
-            for (word in extra) {
-                if (words.add(word) && words.size >= SentenceWordSources.MAX_EXTRA_WORDS) {
-                    return words.toList()
-                }
-            }
-        }
-        return words.toList()
+        sentences.clear()
     }
 
     fun scheduleEnglish(preedit: String) {

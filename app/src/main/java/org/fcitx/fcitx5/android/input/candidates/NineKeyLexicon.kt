@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.core.NineKeyPerf
 import android.content.Context
 import android.os.Handler
 import android.os.Looper

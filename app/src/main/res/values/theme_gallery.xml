@@ -1,16 +1,22 @@
 <resources>
+    <string name="theme_import_help">Skin compatibility</string>
+    <string name="theme_import_formats">Seesea ZIP · Restores the exported theme and its media.\n\nBDS · Adapts supported letter and nine-key layouts, key images, press states, candidate bar and toolbar order.\n\nPhoneSkin and INI · Reads available colors and images. Rime, Trime, Fcitx, JSON and XML · Reads supported palette fields.\n\nOnly the background may be available. Unsupported keys use the standard layout. Use unlocked files. Scripts and external animation code never run.</string>
+    <string name="theme_import_native">Imported the Seesea theme and its included media.</string>
+    <string name="theme_import_partial">Partial import. Unsupported parts use keyboard defaults.</string>
+    <string name="theme_import_picture">Imported the background only.</string>
+    <string name="theme_import_locked">Encrypted skin. Choose unlocked artwork or an unencrypted package.</string>
     <string name="theme_gallery_classic">Classic and dynamic colors</string>
-    <string name="theme_gallery_classic_detail">%1$d presets and light and dark dynamic colors</string>
+    <string name="theme_gallery_classic_detail">%1$d presets · Dynamic color</string>
     <string name="theme_gallery_dynamic">System colors</string>
     <string name="theme_gallery_places">Nature and culture</string>
-    <string name="theme_gallery_places_detail">%1$d landscapes · %2$d landmarks</string>
-    <string name="theme_gallery_gradient">Gradients</string>
-    <string name="theme_gallery_gradient_detail">%1$d gradients in light and dark</string>
+    <string name="theme_gallery_places_detail">Nature %1$d · Culture %2$d</string>
     <string name="theme_gallery_custom">Custom theme</string>
-    <string name="theme_gallery_custom_detail">Choose a photo or colors, or import a theme</string>
+    <string name="theme_gallery_custom_detail">Photo, color or import</string>
+    <string name="theme_gallery_import">Import theme</string>
+    <string name="theme_import_unsupported">Cannot read this skin. Choose an unencrypted theme with a background or color scheme.</string>
     <string name="theme_gallery_light">Light</string>
     <string name="theme_gallery_dark">Dark</string>
-    <string name="theme_gallery_universe_detail">Solar system and zodiac · %1$d themes</string>
+    <string name="theme_gallery_universe_detail">Planets and stars · %1$d</string>
     <string name="theme_group_solar">Solar system</string>
     <string name="theme_group_zodiac">Zodiac constellations</string>
     <string name="theme_scenery_mercury">Mercury</string>
@@ -35,9 +41,7 @@
     <string name="theme_scene_xinyang">Xinyang</string>
     <string name="theme_scene_seine">Seine</string>
     <string name="theme_scene_thames">Thames</string>
-    <string name="theme_scene_jinhua">Jinhua</string>
     <string name="theme_scene_hesse">Hesse’s Home</string>
     <string name="theme_scene_berlin">Wings of Desire</string>
-    <string name="theme_scene_paris">Paris Streets</string>
     <string name="photo_credits">Photography credits and licenses</string>
 </resources>

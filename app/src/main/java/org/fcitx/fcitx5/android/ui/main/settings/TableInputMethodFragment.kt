@@ -6,17 +6,13 @@ package org.fcitx.fcitx5.android.ui.main.settings
 
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import androidx.appcompat.app.AlertDialog
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.app.NotificationCompat
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +109,7 @@ class TableInputMethodFragment : GlassDynamicListFragment(), OnItemChangedListen
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        createNotificationChannel()
+        createDictionaryChannel(CHANNEL_ID, R.string.table_im)
         registerLauncher()
         super.onCreate(savedInstanceState)
     }
@@ -126,17 +122,6 @@ class TableInputMethodFragment : GlassDynamicListFragment(), OnItemChangedListen
         resetDustman()
         ui.addOnItemChangedListener(this)
         return wrapDynamicList(ui.root, ui.listView)
-    }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getText(R.string.table_im),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply { description = CHANNEL_ID }
-            requireContext().notificationManager.createNotificationChannel(channel)
-        }
     }
 
     private fun registerLauncher() {
@@ -218,14 +203,7 @@ class TableInputMethodFragment : GlassDynamicListFragment(), OnItemChangedListen
                 ctx.importErrorDialog(R.string.exception_table_im_filename, fileName)
                 return@launch
             }
-            NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_baseline_library_books_24)
-                .setContentTitle(getString(R.string.table_im))
-                .setContentText("${getString(R.string.importing)} $fileName")
-                .setOngoing(true)
-                .setProgress(100, 0, true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .build().let { nm.notify(importId, it) }
+            nm.notify(importId, dictionaryProgress(ctx, CHANNEL_ID, R.string.table_im, fileName))
             try {
                 val inputStream = cr.openInputStream(uri)!!
                 val imported = TableManager.importFromZip(inputStream).getOrThrow()
@@ -283,14 +261,7 @@ class TableInputMethodFragment : GlassDynamicListFragment(), OnItemChangedListen
             val importId = IMPORT_ID++
             val confName = cr.queryFileName(confUri) ?: return@launch
             val dictName = cr.queryFileName(dictUri) ?: return@launch
-            NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_baseline_library_books_24)
-                .setContentTitle(getString(R.string.table_im))
-                .setContentText("${getString(R.string.importing)} $confName")
-                .setOngoing(true)
-                .setProgress(100, 0, true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .build().let { nm.notify(importId, it) }
+            nm.notify(importId, dictionaryProgress(ctx, CHANNEL_ID, R.string.table_im, confName))
             try {
                 val confStream = cr.openInputStream(confUri)!!
                 val dictStream = cr.openInputStream(dictUri)!!
@@ -327,14 +298,7 @@ class TableInputMethodFragment : GlassDynamicListFragment(), OnItemChangedListen
                 ctx.importErrorDialog(R.string.exception_table_dict_filename, dictName)
                 return@launch
             }
-            NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_baseline_library_books_24)
-                .setContentTitle(getString(R.string.table_im))
-                .setContentText("${getString(R.string.importing)} $dictName")
-                .setOngoing(true)
-                .setProgress(100, 0, true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .build().let { nm.notify(importId, it) }
+            nm.notify(importId, dictionaryProgress(ctx, CHANNEL_ID, R.string.table_im, dictName))
             try {
                 val dictStream = cr.openInputStream(uri)!!
                 im.table = TableManager.replaceTableDict(im, dictName, dictStream).getOrThrow()

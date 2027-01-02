@@ -17,8 +17,8 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
-import org.fcitx.fcitx5.android.data.keycustom.KeyDescriptions
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyDescriptions
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.MissingAssetPolicy

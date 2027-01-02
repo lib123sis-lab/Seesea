@@ -1,7 +1,7 @@
 <resources>
     <string name="nearby_refresh">刷新</string>
     <string name="nearby_choose">选择接收设备</string>
-    <string name="nearby_hint">在同一网络中打开附近设备。允许通知后，离开此页也能收到请求。</string>
+    <string name="nearby_hint">同一网络可连接，开启通知可后台接收</string>
     <string name="nearby_unavailable">等待连接，将自动重试。</string>
     <string name="nearby_visible">%1$s · 对附近可见</string>
     <string name="nearby_empty">未发现附近设备</string>

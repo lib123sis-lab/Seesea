@@ -13,14 +13,14 @@
   "t11": "Ab Android 6.0 · ARM64 · seesea.ime",
   "t12": "APK herunterladen",
   "t13": "Falls der Download langsam ist, probiere einen der Spiegelserver unten aus. Prüfe vor der Installation die Prüfsumme.",
-  "t14": "Neu in 0.82 (Build 1782)",
-  "t15": "Die Fotoübersetzung lässt den Originaltext sichtbar. Wenn Platz ist, erscheint die Übersetzung direkt daneben. Lange Sätze werden automatisch umbrochen.",
-  "t16": "Auch bei dichtem oder schrägem Text bleiben erkannte Zeilen frei. Reicht der Platz nicht aus, stehen Original und Übersetzung zusammen in einer Spalte rechts neben dem Bild.",
-  "t20": "Nutzt du 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 oder 0.80 (1702, 1712, 1722)? Öffne „Info → Nach Updates suchen“, um 0.82 (Build 1782) zu installieren. Für passende APKs lädt Seesea nur die Änderungen herunter. Gibt es kein passendes Update oder schlägt die Prüfung fehl, lädt Seesea die vollständige APK. Wir empfehlen WLAN.",
+  "t14": "Neu in 0.84 (Build 1792)",
+  "t15": "Bei der Pinyin-Auswahl bleibt die restliche Eingabe erhalten. Beim Aktualisieren der Vorschläge kommt es seltener zu Fehleingaben.",
+  "t16": "Mit SenseVoice offline diktieren und die Mitschrift mit der überarbeiteten Fassung vergleichen. Übersetzungen lassen sich offline vorlesen.",
+  "t20": "Nutzt du 0.82 (1782), 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 oder 0.80 (1702, 1712, 1722)? Öffne „Info → Nach Updates suchen“, um 0.84 (Build 1792) zu installieren. Für passende APKs lädt Seesea nur die Änderungen herunter. Gibt es kein passendes Update oder schlägt die Prüfung fehl, lädt Seesea die vollständige APK. Wir empfehlen WLAN.",
   "t21": "Noch auf 0.70? Hol dir die Übergangsversion 0.71",
   "t22": "Wenn du die stabile Version 0.70 verwendest,",
   "t23": "lade Version 0.71 herunter",
-  "t24": "und installiere sie über die bestehende App. Exportiere eine ZIP-Sicherung in den Ordner „Downloads“. Suche nach Updates, um 0.72 zu installieren, und aktualisiere dann auf 0.82. Bei einem Debug-Build kannst du nach dem ZIP-Export direkt 0.82 installieren.",
+  "t24": "und installiere sie über die bestehende App. Exportiere eine ZIP-Sicherung in den Ordner „Downloads“. Suche nach Updates, um 0.72 zu installieren, und aktualisiere dann auf 0.84. Bei einem Debug-Build kannst du nach dem ZIP-Export direkt 0.84 installieren.",
   "t25": "Aktiviere die neue Tastatur in den Android-Einstellungen. Importiere die ZIP-Datei unter „Sichern und Wiederherstellen“. Prüfe, ob deine Daten wieder da sind, bevor du die alte App entfernst.",
   "t26": "Hast du ein älteres Paket mit derselben Build-Nummer, installiere die neue APK manuell. Android bietet dafür kein Update an.",
   "t27": "Windows-App",
@@ -78,5 +78,7 @@
   "copyFail": "Markiere und kopiere die Prüfsumme oben",
   "fast": "Beschleunigt",
   "fastAPK": "Schnelldownload · 4 Verbindungen",
-  "speed": "Jeder Teil wird beim Herunterladen geprüft. Falls dein Browser die Datei nicht speichern kann, nutze einen der direkten Links unten."
+  "speed": "Jeder Teil wird beim Herunterladen geprüft. Falls dein Browser die Datei nicht speichern kann, nutze einen der direkten Links unten.",
+  "t17": "Die Trennung handgeschriebener chinesischer Zeichen, die Vorschläge und der Umbruch langer Übersetzungen wurden verbessert.",
+  "t18": "Beim Erstellen eines Designs können Sie Skins importieren und vier Tastenstile einzeln anpassen. Das Design Nankanhai und seine Vorschau wurden überarbeitet."
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.keycustom
 
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.backup.AndroidToolbarSettingsRestore
 import org.fcitx.fcitx5.android.data.backup.BackupPreferenceValues
 import org.fcitx.fcitx5.android.data.backup.ToolbarSettingsRestore

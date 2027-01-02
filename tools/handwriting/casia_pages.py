@@ -63,6 +63,18 @@ def pairs(labels):
             prev = 0
 
 
+def named_pairs():
+    """Reuse the shipped curated spellings, never personal dictionaries or test labels."""
+    source = Path(__file__).resolve().parents[2] / 'app/src/main/assets/dictionaries/verified-vocabulary.tsv'
+    for row in source.read_text(encoding='utf-8').splitlines():
+        fields = row.split('\t')
+        if len(fields) != 3 or not (fields[2].startswith('文学·') or fields[2].endswith(('人名', '地名', '地理'))):
+            continue
+        for left, right in zip(fields[0], fields[0][1:]):
+            if '一' <= left <= '鿿' and '一' <= right <= '鿿':
+                yield (ord(left) << 16) | ord(right)
+
+
 def run(root, output, online):
     report = {}
     training = Counter()
@@ -98,7 +110,7 @@ def run(root, output, online):
                                     stats['supported'] += training[key] >= 4
                 report[name] = dict(stats)
                 print(name, stats, flush=True)
-    frequent = sorted(k for k, v in training.items() if v >= 4)
+    frequent = sorted({k for k, v in training.items() if v >= 4} | set(named_pairs()))
     report['frequent'] = len(frequent)
     output.mkdir(parents=True, exist_ok=True)
     with (output/'ink-pairs.bin').open('wb') as f:

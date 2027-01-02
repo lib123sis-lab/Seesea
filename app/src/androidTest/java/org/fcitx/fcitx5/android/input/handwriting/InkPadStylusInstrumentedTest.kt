@@ -17,6 +17,36 @@ class InkPadStylusInstrumentedTest {
         val coordinates = tools.mapIndexed { index, _ -> MotionEvent.PointerCoords().apply { x = 60f + index * 80f; y = 50f + index * 50f; pressure = 1f; size = .1f } }.toTypedArray()
         return MotionEvent.obtain(time - 10, time, action, tools.size, properties, coordinates, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, flags)
     }
+    @Test fun batchedMovesAndOtherPointerChangesRetainActivePenSamples() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val pad = InkPad(InstrumentationRegistry.getInstrumentation().targetContext) {}
+            pad.layout(0, 0, 300, 300)
+            val pen = intArrayOf(MotionEvent.TOOL_TYPE_STYLUS)
+            val both = intArrayOf(MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_FINGER)
+            val now = SystemClock.uptimeMillis()
+            val move = event(MotionEvent.ACTION_MOVE, pen, time = now + 1)
+            move.addBatch(now + 2, 72f, 55f, 1f, .1f, 0)
+            val events = listOf(
+                event(MotionEvent.ACTION_DOWN, pen, time = now),
+                move,
+                event(MotionEvent.ACTION_POINTER_DOWN or (1 shl 8), both, time = now + 3)
+                    .apply { offsetLocation(20f, 0f) },
+                event(MotionEvent.ACTION_POINTER_UP or (1 shl 8), both, time = now + 4)
+                    .apply { offsetLocation(35f, 0f) },
+                event(MotionEvent.ACTION_UP, pen, time = now + 5),
+            )
+            try {
+                events.forEach { pad.onTouchEvent(it) }
+                assertArrayEquals(LongArray(6) { now + it }, pad.snapshotTimes().single())
+                val density = pad.resources.displayMetrics.density
+                val xs = pad.snapshot().single().map { it[0] * density }.toFloatArray()
+                assertArrayEquals(floatArrayOf(60f, 60f, 72f, 80f, 95f, 60f), xs, .001f)
+            } finally {
+                events.forEach { it.recycle() }
+            }
+        }
+    }
+
     @Test fun stylusTakesOverUnfinishedPalmAndSurvivesOtherPointer() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val pad = InkPad(InstrumentationRegistry.getInstrumentation().targetContext) {}

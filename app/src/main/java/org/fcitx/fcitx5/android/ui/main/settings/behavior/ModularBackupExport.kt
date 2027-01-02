@@ -19,7 +19,6 @@ import org.fcitx.fcitx5.android.data.backup.BackupExportPreparation
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.backup.BackupPublication
 import org.fcitx.fcitx5.android.data.backup.BackupSlot
-import org.fcitx.fcitx5.android.utils.materialTextInput
 import org.fcitx.fcitx5.android.utils.toast
 import timber.log.Timber
 

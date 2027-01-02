@@ -31,7 +31,7 @@ class HomeLayoutTest {
     @Test fun panelsLeaveRoomForSettingsAndPreservePlanetBounds() {
         for (width in 900..2000 step 25) {
             for (name in listOf("Saturn", "Earth", "Moon", "Uranus", "Neptune", "Pluto", "Venus", "Mars",
-                "Mercury", "Jupiter", "Sun", "AMOLEDBlack", "GroveDark", "AuroraLight", "Custom")) {
+                "Mercury", "Jupiter", "Sun", "AMOLEDBlack", "Custom")) {
                 val panel = HomeLayout.panelWidth(width, name)
                 assertTrue(width - panel >= 520)
                 val view = HomeLayout.artwork(name, panel, 435, 640, 325, false, true)

@@ -76,23 +76,23 @@ final class InkLineSegments {
     }
 
     static int[] ends(List<float[][]> ink) {
-        return ends(ink, false, false);
+        return ends(ink, false, false, false);
     }
 
     /** Only after both the ordinary partition and late-stroke repair failed.
      * Prefer a clear gap in a short pair. In a longer line, allow touching strokes
      * and an isolated horizontal stroke, while resisting narrow radical cuts. */
     static int[] recover(List<float[][]> ink) {
-        return ends(ink, true, false);
+        return ends(ink, true, false, false);
     }
 
     // A single endpoint means that a plausible cut was vetoed by the ink
     // balance check. Only the caller with no other readings may inspect it.
     static int[] recoverOrWideGlyph(List<float[][]> ink) {
-        return ends(ink, true, true);
+        return ends(ink, true, true, false);
     }
 
-    private static int[] ends(List<float[][]> ink, boolean retry, boolean allowWideGlyph) {
+    private static int[] ends(List<float[][]> ink, boolean retry, boolean allowWideGlyph, boolean cursive) {
         int n=ink.size();
         if(n<3 || n>96) return null;
         float[] lo=new float[n], hi=new float[n], top=new float[n], bottom=new float[n];
@@ -110,7 +110,8 @@ final class InkLineSegments {
         double height=b-t, ratio=(r-l)/height;
         if(!(height>=3 && ratio>=1.26 && ratio<=15.0))return null;
         boolean compactPair = retry && ratio >= 1.4 && ratio <= 1.9;
-        if (retry && !compactPair && (ratio < 2.8 || ratio >= SHORT_LIMIT || n < 6)) return null;
+        boolean longLine=ratio>=2.05 && n>=6;
+        if (retry && !compactPair && (!longLine || ratio >= SHORT_LIMIT)) return null;
         double[] gaps=new double[n+1], score=new double[n+1];
         int[] prev=new int[n+1];
         Arrays.fill(score,Double.NEGATIVE_INFINITY);score[0]=0;
@@ -122,7 +123,6 @@ final class InkLineSegments {
             left=Math.max(left,hi[i-1]);
             gaps[i]=(gaps[i]-left)/height;
         }
-        boolean longLine=ratio>=2.05 && n>=6;
         // In cursive text a complete character may take one stroke and its
         // edge may touch the next. Keep the stricter gate for short/wide glyphs.
         double separation=longLine ? -.04 : .065;
@@ -141,7 +141,15 @@ final class InkLineSegments {
                 double w=(u-x)/height,h=(v-y)/height;
                 boolean isolated = (j==0 || gaps[j]>separation) && (end==n || gaps[end]>separation);
                 if (compactPair && (h < .55 || w < .42 || (j > 0 && gaps[j] < .1))) continue;
-                if(end-j==1 && (!isolated || (!compactPair && ratio<1.65) || w<(longLine?.20:.5)))continue;
+                if (end - j == 1 && !isolated) {
+                    // A full-height connected glyph can sweep into a neighbour.
+                    // Count only drawn distance, never a pen lift or the gap
+                    // before a short radical. Preserve the horizontal gate below.
+                    if (!cursive || w < .36 || h < .50 || (j > 0 && gaps[j] < -.16)
+                            || (end < n && gaps[end] < -.16)
+                            || strokeLength(ink.get(j)) < 1.6 * Math.hypot(u - x, v - y)) continue;
+                }
+                if(end-j==1 && ((!compactPair && ratio<1.65) || w<(longLine?.20:.5)))continue;
                 if (retry && longLine && end-j == 1 && w > .32 && w < 1.05 && h < .2 && isolated)
                     h = .82;
                 if(h<minHeight || w<.22 || w>1.85*h || internalGap>1.1)continue;
@@ -161,11 +169,17 @@ final class InkLineSegments {
             }
         }
         if (!Double.isFinite(score[n])) {
+            // Preserve the exact original partition whenever one exists.
+            // One geometry-only retry on an unanswered long line, no extra
+            // model pass on any previously successful reading.
+            if (retry && longLine && !cursive) return ends(ink, true, false, true);
             return compactPair ? touchingPair(ink, lo, hi, top, bottom, gaps, height, allowWideGlyph) : null;
         }
         int count=0;
         for(int k=n;k>0;k=prev[k])count++;
-        if (retry && (compactPair ? count != 2 : count < 4)) return null;
+        // The retry also covers a three-glyph line with a detached 一.
+        // A two-part retry still needs the compact-pair geometry above.
+        if (retry && (compactPair ? count != 2 : count < (ratio < 2.8 ? 3 : 4))) return null;
         // Widen only the final acceptance check, leaving all previous boundaries intact.
         // A tall, compact trace with many apparent cuts is often a sequence of radicals.
         int limit = ratio >= SHORT_LIMIT ? MAX_GLYPHS : SHORT_LIMIT;
@@ -219,7 +233,7 @@ final class InkLineSegments {
         return new int[]{cut, n};
     }
 
-    private static double strokeLength(float[][] stroke) {
+    static double strokeLength(float[][] stroke) {
         double length = 0;
         for (int j = 1; j < stroke.length; j++) {
             length += Math.hypot(stroke[j][0] - stroke[j - 1][0], stroke[j][1] - stroke[j - 1][1]);

@@ -25,6 +25,8 @@ import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.design.KeyMotion
 import java.util.Locale
+import org.fcitx.fcitx5.android.ui.main.settings.PillLanguageOrder
+import org.fcitx.fcitx5.android.utils.withAppLocale
 
 internal class TranslationPanel(
     private val ime: FcitxInputMethodService,
@@ -36,7 +38,7 @@ internal class TranslationPanel(
     private val close: () -> Unit,
     insert: (String) -> Unit
 ) {
-    private val ctx = slot.context
+    private val ctx = slot.context.withAppLocale()
     private val theme = ThemeManager.activeTheme
     private val options = org.fcitx.fcitx5.android.data.translation.HyOptions(ctx)
     private val prefs = options.prefs
@@ -235,6 +237,9 @@ internal class TranslationPanel(
         if (live.interrupted) guide?.showPhase(ToolPhase.REVIEW)
     }) { value, error ->
         result = value
+        if (!value.isNullOrBlank() && root.isShown && !disposed && !clientConserving()) {
+            speaker.prepare(HyPrompt.languages[selectionLanguage ?: to])
+        }
         updateSpeaker()
         if (value != null) {
             if (selected) showFallback(str(R.string.hy_review_tap) + "  " + value)
@@ -255,6 +260,8 @@ internal class TranslationPanel(
         })
         render(if (value == null) error else R.string.hy_result)
     }
+
+    private fun clientConserving(): Boolean = client.conserving()
 
     private var historyPending = false
     private var requestHistoryRevision = -1L
@@ -574,22 +581,44 @@ internal class TranslationPanel(
     }
 
     private fun choose(first: Boolean) {
-        val indices = if (first) listOf(-1) + options.active else options.active
-        val labels = indices.map { if (it < 0) str(R.string.hy_detect) else names[it] }
-        ime.showDialog(materialDialogBuilder(ctx).setItems(labels.toTypedArray()) { _, position ->
-            if (!root.isShown) return@setItems
-            val index = indices[position]
+        val builder = materialDialogBuilder(ctx)
+        val owner = builder.context
+        val current = if (!first) to else if (options.auto()) -1 else from
+        val density = owner.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + .5f).toInt()
+        // Match the previous Material list: seven 48dp language rows, 8dp insets,
+        // and one fixed detection row on the source side. Scroll the rest inside it.
+        val body = LinearLayout(owner).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(8), dp(8))
+        }
+        val dialog = builder.setView(body).create()
+        fun pick(index: Int) {
+            dialog.dismiss()
+            if (!root.isShown || disposed) return
             if (selectionLanguage != null) invalidateResult()
             selectionLanguage = null
             awaitingAction = false
             if (first) prefs.edit().putBoolean("auto", index < 0).apply()
-            if (index < 0) {
-                bindLanguages()
-                onKeyboardInput()
-                return@setItems
+            when {
+                index < 0 -> {
+                    bindLanguages()
+                    onKeyboardInput()
+                }
+                first -> change(index, to)
+                else -> change(from, index)
             }
-            if (first) change(index, to) else change(from, index)
-        }.create())
+        }
+        if (first) body.addView(androidx.appcompat.widget.AppCompatTextView(owner).apply {
+            text = str(R.string.hy_detect)
+            gravity = Gravity.CENTER_VERTICAL
+            textSize = 16f
+            isSelected = current == -1
+            setOnClickListener { pick(-1) }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        val order = PillLanguageOrder(names, options.languageOrder, current, ::pick, options::setOrder)
+        body.addView(order.view(owner), LinearLayout.LayoutParams(-1, dp(48) * 7, 1f))
+        ime.showDialog(dialog)
     }
 
     private fun change(a: Int, b: Int) {

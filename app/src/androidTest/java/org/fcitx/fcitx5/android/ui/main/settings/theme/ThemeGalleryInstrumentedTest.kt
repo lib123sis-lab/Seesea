@@ -33,7 +33,7 @@ class ThemeGalleryInstrumentedTest {
                 instrumentation.targetContext, org.fcitx.fcitx5.android.R.style.Theme_FcitxSettingsTheme
             )
             val panel = LinearLayout(ctx)
-            val theme = ThemeManager.GradientThemes.first()
+            val theme = ThemePreset.MaterialLight
             // The old draft ends before any swatch or per-theme glass setting.
             val old = KeycapStyle.fromState(intArrayOf(0, 83, 37, 86, 0, -22))
             assertEquals(86, old.brightness)
@@ -145,8 +145,8 @@ class ThemeGalleryInstrumentedTest {
             val context = androidx.appcompat.view.ContextThemeWrapper(
                 instrumentation.targetContext, org.fcitx.fcitx5.android.R.style.Theme_FcitxSettingsTheme
             )
-            val themes = listOf(ThemeManager.GradientThemes.first { !it.isDark },
-                ThemeManager.GradientThemes.first { it.isDark }, ThemeManager.SceneryThemes.first(),
+            val themes = listOf(ThemePreset.MaterialLight,
+                ThemePreset.MaterialDark, ThemeManager.SceneryThemes.first(),
                 ThemeManager.UniverseThemes.first(), PenguinTheme.Light, PenguinTheme.Dark,
                 ThemePreset.TransparentDark.deriveCustomNoBackground("gallery-test"))
             for (theme in themes) {
@@ -190,7 +190,7 @@ class ThemeGalleryInstrumentedTest {
                 assertTrue(theme.name, deck(theme) is SceneryPhoto)
             }
             val plain = ThemePreset.TransparentDark.deriveCustomNoBackground("plain")
-            for (theme in ThemeManager.GradientThemes + listOf(PenguinTheme.Light, PenguinTheme.Dark, plain)) {
+            for (theme in listOf(PenguinTheme.Light, PenguinTheme.Dark, plain)) {
                 val drawable = deck(theme)
                 assertFalse(theme.name, drawable is SceneryPhoto || drawable is CelestialBackdrop)
             }
@@ -328,13 +328,13 @@ class ThemeGalleryInstrumentedTest {
         val scenes = ThemeManager.SceneryThemes + ThemeManager.LandmarkThemes
         assertTrue(scenes.all { SceneryPhoto.supported(it) })
         assertTrue(ThemeManager.UniverseThemes.none { SceneryPhoto.supported(it) })
-        val rivers = setOf("Hutiaoxia", "Sanxia", "Seine", "Thames")
+        val rivers = setOf("Seine", "Thames")
         val water = if (android.os.Build.VERSION.SDK_INT >= 28) rivers + "Putuo" else rivers
         assertEquals(water, scenes.map { it.name }.filter { SceneryPhoto.hasWater(it) }.toSet())
-        val moving = water + ThemeManager.UniverseThemes.map { it.name } + ThemeManager.GradientThemes.map { it.name }
+        val moving = water + ThemeManager.UniverseThemes.map { it.name }
         assertEquals(moving, ThemeManager.getAllThemes().filter(ThemeKeyboardThumbnail::hasGalleryMotion)
             .map { it.name }.toSet())
-        for (id in listOf("Earth", "Sanxia")) {
+        for (id in listOf("Earth", "Seine")) {
             val personal = ThemePreset.TransparentDark.deriveCustomBackground(id, "unused", "unused")
             assertFalse(id, ThemeKeyboardThumbnail.hasGalleryMotion(personal))
         }
@@ -345,12 +345,10 @@ class ThemeGalleryInstrumentedTest {
     @Test fun galleryClockMovesOnlyTheArtworkAndKeepsThePausedFrame() {
         val runner = InstrumentationRegistry.getInstrumentation()
         val context = runner.targetContext
-        val examples = mapOf("Earth" to true, "Aries" to true, "Sanxia" to true, "Everest" to false) +
-            ThemeManager.GradientThemes.associate { it.name to true }
+        val examples = mapOf("Earth" to true, "Aries" to true, "Seine" to true, "Everest" to false)
         for ((name, moving) in examples) {
             val theme = ThemeManager.BuiltinThemes.single { it.name == name }
-            val poster = if (theme in ThemeManager.GradientThemes) null
-                else requireNotNull(ThemeSceneryBackdrop.previewBitmap(requireNotNull(theme.backgroundAsset)))
+            val poster = requireNotNull(ThemeSceneryBackdrop.previewBitmap(requireNotNull(theme.backgroundAsset)))
             val style = KeycapStyle(celestialMotion = true, waterMotion = true)
             val scene = KeyboardAppearance(theme, style, true, 0f)
                 .backdrop(context, allowMotion = true, poster = poster)
@@ -401,12 +399,10 @@ class ThemeGalleryInstrumentedTest {
         assertEquals(ThemeManager.SolarThemes + ThemeManager.ZodiacThemes, sky)
         assertEquals(GallerySection.Places.ordinal + 1, GallerySection.Universe.ordinal)
         val groups = listOf(ThemeManager.SceneryThemes, ThemeManager.LandmarkThemes, sky)
-        assertEquals(listOf(9, 9, 24), groups.map { it.size })
-        assertEquals(42, groups.flatten().map { it.name }.distinct().size)
-        assertEquals(42, groups.flatten().map { it.backgroundAsset }.distinct().size)
+        assertEquals(listOf(6, 6, 24), groups.map { it.size })
+        assertEquals(36, groups.flatten().map { it.name }.distinct().size)
+        assertEquals(36, groups.flatten().map { it.backgroundAsset }.distinct().size)
         assertEquals(24, sky.map { it.backgroundAsset }.distinct().size)
-        assertEquals(9, ThemeManager.GradientThemes.count { it.isDark })
-        assertEquals(9, ThemeManager.GradientThemes.count { !it.isDark })
         groups.flatten().forEach {
             val bitmap = requireNotNull(org.fcitx.fcitx5.android.data.theme.ThemeSceneryBackdrop.bitmap(requireNotNull(it.backgroundAsset)))
             assertTrue(bitmap.width >= 300 && bitmap.height >= 300)

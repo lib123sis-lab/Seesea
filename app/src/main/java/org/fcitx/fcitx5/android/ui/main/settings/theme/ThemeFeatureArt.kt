@@ -18,7 +18,17 @@ internal object ThemeFeatureArt {
 
     private const val ART = "penguin"
 
-    private val cache = LruCache<String, Bitmap>(1)
+    private val cache = LruCache<String, Bitmap>(3)
+
+    fun card(resources: Resources, dark: Boolean): Bitmap? {
+        val pose = if (dark) "resting" else "welcome"
+        cache.get(pose)?.let { return it }
+        val image = try {
+            resources.assets.open("theme/ext/v1/nankanhai/poses/$pose.webp").use { BitmapFactory.decodeStream(it) }
+        } catch (_: java.io.IOException) { null }
+        if (image != null) cache.put(pose, image)
+        return image
+    }
 
     fun familyOf(themeName: String): Int? = if (themeName.startsWith("南看海")) 1 else null
 

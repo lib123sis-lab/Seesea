@@ -61,6 +61,9 @@ internal object DictationSpans {
             "$marker($day)($period)?($hour)?\\5([。！]?)$"
     )
     private val partialWeek = Regex("^(?:周|星期|礼拜)")
+    // Require a repeated measure or a matching unit. Never invent a currency.
+    private val price = Regex("^(($number)(?:份|箱|件|盒|本|张|瓶|个|台|套)[，, ]+)(每[份箱件盒本张瓶个台套])($number)(元|块钱|块|美元)?$marker\\3($number)(元|块钱|块|美元)?([，,。！].*|)$")
+    private val correctedPayment = Regex("^((?:你|我|请你|麻烦你|请|请帮我)?(?:给他发|给她发|给我发|转给他|转给她|付给他|付给她|转账|付款|支付))($number)$marker($number)(元|块钱|块|美元)([。！]?)$")
     private val person = Regex("(发给|通知|联系|转给|安排给)([小老][\\u4e00-\\u9fff])$marker(?:\\1)?([小老][\\u4e00-\\u9fff])(?=[，。！, ]|$)")
     private const val roles = "(?:我|你|他|她)(?:妈妈?|爸爸?|哥哥?|姐姐?|弟弟?|妹妹?)"
     private val family = Regex("($roles)$marker($roles)")
@@ -74,6 +77,15 @@ internal object DictationSpans {
 
     fun correct(text: String): String {
         if (changes.findAll(text).take(2).count() != 1 || unsafe.containsMatchIn(text)) return text
+        price.matchEntire(text)?.groupValues?.let { g ->
+            if (g[1].trimEnd('，', ',', ' ').last() != g[3].last() ||
+                g[5] != g[7] ||
+                g[8].any { it in "不?" }) return text
+            return g[1] + g[3] + g[6] + g[5] + g[8]
+        }
+        correctedPayment.matchEntire(text)?.groupValues?.let { g ->
+            return g[1] + g[3] + g[4] + g[5]
+        }
         rescheduled.matchEntire(text)?.groupValues?.let { g ->
             if ((g[3].isNotEmpty() && g[7].isEmpty()) || (g[4].isNotEmpty() && g[8].isEmpty()) ||
                 ('月' in g[2] && '月' !in g[6]) ||

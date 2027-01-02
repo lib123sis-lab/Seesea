@@ -6,8 +6,10 @@ import org.fcitx.fcitx5.android.input.translation.DictationContext
 
 /** Edit a dictation, never the surrounding editor. Keep uncertainties and requests as such. */
 internal object SpokenChinese {
-    private val verbatim = Regex("照着念|原话|原文|原样|照抄|逐字|照读|不要改|别改|不要整理|保留原|读作|念作|怎么写|这句话|这几个字|这段话|口头禅|[“”‘’「」『』\"<>]|https?://|www\\.|[\\u0060@]|(?:他|她|老师|同事|朋友|客户)(?:说|问)|我说过")
+    private val verbatim = Regex("照着念|原话|原文|原样|照抄|逐字|照读|不要改|别改|不要整理|保留原(?!始(?:数据|材料|文件|记录|凭证|照片|版本))|读作|念作|怎么写|这句话|这几个字|这段话|口头禅|[“”‘’「」『』\"<>]|https?://|www\\.|[\\u0060@]|(?:他|她|老师|同事|朋友|客户)(?:说|问)|我说过")
     private const val sep = "[，,。；、\\s]*"
+    // 看 belongs to 问问 only at a pause. In 看病 or 看展 it begins the question.
+    private const val ask = "问问(?:看(?=[，,、 ]))?"
     private const val lead = "(?:^|(?<=[。？！；\\n]))"
     private val marker = Regex("不对|口误|说错了|哦不|更正一下|重新说一下|应该改成|我刚才讲错了")
     private val repair = Regex("(?:(?:哎|啊|哦|诶|嗯|呃)$sep)?(?:不对(?:$sep(?:是我)?(?:刚才)?说错了)?|(?:我(?:刚才)?)?(?:说错了|讲错了)|口误|哦不|更正一下|重新说一下|应该改成)$sep(?:应该是|改成|改到|改为|换成|换到|是指|是)?$sep")
@@ -243,7 +245,7 @@ internal object SpokenChinese {
     }
 
     private val openings = listOf(
-        Regex("$lead(?:嗯，?)?(?:我|我们)(?:这边)?(?:主要是|就是)?想(?:跟|向)(您|你)(?:这边)?(?:了解一下|咨询一下|请问一下|问问)$sep(?=.{3})") to "请问，",
+        Regex("$lead(?:嗯，?)?(?:我|我们)(?:这边)?(?:主要是|就是)?想(?:跟|向)(您|你)(?:这边)?(?:了解一下|咨询一下|请问一下|$ask)$sep(?=.{3})") to "请问，",
         Regex("$lead(?:我|我们)(?:这边)?(?:就是|主要是)?想问一下$sep(?:就是$sep)?(?=这个|这份|明天|今天|下周|咱们|我们|您|你|能否|能不能|是否|几点|什么时候)") to "请问，",
         Regex("$lead(?:我|我们)(?:这边)?(?:想|准备)(?:跟|和|向)(大家|各位)(?:先)?(?:简单)?(?:汇报一下|介绍一下|说一下|同步一下)(?:目前|现在)?的?(?:这个)?(项目|工作|活动|会议)的?(进展|情况|安排|计划)$sep(?=.{4})") to "$1，$2$3如下：",
         Regex("$lead(我|我们)(?:这边)?(?:刚刚|刚才)(?:已经)?(?:把|将)(这份|这张|这批|相关)?(报告|材料|文件|数据|合同|表格|方案)(?:给)?(整理|核对|检查|修改|审核)(?:完了|好了)(?=[，,。！]|$)") to "$1刚完成$2$3的$4",
@@ -255,17 +257,17 @@ internal object SpokenChinese {
         Regex("$lead(?:我这边|我)?(?:有个问题|有一个问题|有件事)(?:想|想要)(?:请教|问)(?:一下)?(?:你|您)?$sep(?=.{4})") to "请问，",
         Regex("$lead(?:我|我们)(?:这边)?(?:想|准备)?(?:跟|和)(你|您|大家)确认一下$sep(?=.{4})") to "想向$1确认：",
         Regex("$lead(?:我|我们)(?:这边)?(?:想|需要)(?:跟|和)(大家|各位)(?:简单)?(?:同步一下|说一说|讲一讲)(?:这个|那个)?(安排|计划|进展|情况)$sep(?=.{4})") to "$1，$2如下：",
-        Regex("$lead(?:我个人|我)(?:感觉|觉得)(?:吧|呢)?[，, ]*(?=咱们|我们|这个方案|这件事|这次|目前|还是|可以|应该|如果)") to "我认为",
+        Regex("$lead(?:我个人|我)(?:感觉[吧呢]|觉得[吧呢]?)[，, ]*(?=咱们|我们|这个方案|这件事|这次|目前|可以|应该|如果)") to "我认为",
         Regex("$lead(?:就|就是说)?(?:关于)?(这个项目|这个方案|这件事|这个问题|这份报告)(?:这块儿?|的话|嘛|呢)[，, ]*(?=我|我们|目前|现在|建议|还|已经|暂时|需要)") to "关于$1，",
         Regex("$lead(?:那个$sep|嗯$sep|呃$sep|就是$sep|然后呢$sep){0,3}(?:我这边$sep)?(?:我)?(?:想|想要|就是想)(?:跟大家|和大家|跟各位|给大家)(?:说一下|说一声|通知一下|讲一下)$sep(?=.{4})") to "各位，",
         Regex("$lead(?:我这边|我)?(?:想跟你说一下|想和你说一下|想跟您说一下|跟你说一声|跟您说一声)$sep(?=.{5})") to "",
-        Regex("$lead(?:我这边|我)?(?:就)?(?:想|想要)(?:问一下|问问|请问一下|咨询一下)$sep(?=.{2})") to "请问，",
+        Regex("$lead(?:我这边|我)?(?:就)?(?:想|想要)(?:问一下|$ask|请问一下|咨询一下)$sep(?=.{2})") to "请问，",
         Regex("$lead(?:我这边|我)?(?:想|还想)?麻烦(你|您)(?:这边)?$sep(?:帮忙)?(?=.{3})") to "麻烦$1",
         Regex("$lead(?:你|您)(?:这边)?(?:能否|能不能|可不可以)(?:帮我|帮忙)(?=.{3})") to "能否帮我",
         Regex("$lead(?:我这边|我)(?:想)?(?:跟大家|跟各位|向大家|向各位)(?:汇报一下|同步一下|简单汇报一下)(?:这个|一下)?(?:目前的|现在的)?(?:进度|情况)$sep(?=.{3})") to "进展如下：",
         Regex("$lead(?:这个|这次的|这次)?(?:事情|情况)(?:呢|啊)?$sep(?:其实)?(?:就是|是这样(?:子)?的)$sep(?=.{4})") to "情况如下："
     )
-    private val filler = Regex("$lead(?:嗯+|呃+|额|那个[，, ]+|就是说|然后呢|就是[，, ]+)$sep(?=我|今天|明天|这次|我们|请|麻烦|现在|想|关于|下午|早上|刚才|如果)")
+    private val filler = Regex("$lead(?:嗯+|呃+|额|那个[，, ]+|就是说[，, ]+|然后呢|就是[，, ]+)$sep(?=我|今天|明天|这次|我们|请|麻烦|现在|想|关于|下午|早上|刚才|如果)")
     private val hesitation = Regex("([，,。])\\s*(?:呃+|嗯+|那个|就是说|然后呢|怎么说呢|这个嘛|就是)[，,。 ]+(?=[一-鿿])")
     private val conditionalPause = Regex("否则[，,] *(?:呃+|嗯+)[，,] *(?=就)")
     private val transitions = listOf(
@@ -343,9 +345,14 @@ internal object SpokenChinese {
         .replace("能不能", "能否").replace("没有办法", "无法"))
         .map { it.value }.toList()
 
-    fun suggest(source: String, punctuation: Boolean): String {
-        if (source.length !in 4..512 || verbatim.containsMatchIn(source) || DictationIntent.preserve(source) ||
-            VoiceRulePunctuator.hasSpokenCommands(source)) return source
+    fun preserve(source: String): Boolean =
+        source.length !in 4..512 || verbatim.containsMatchIn(source) ||
+            DictationIntent.preserve(source) || VoiceRulePunctuator.hasSpokenCommands(source)
+
+    fun suggest(source: String, punctuation: Boolean): String =
+        if (preserve(source)) source else suggestChecked(source, punctuation)
+
+    fun suggestChecked(source: String, punctuation: Boolean): String {
         val input = if ("否则" in source && !marker.containsMatchIn(source) &&
             !DictationRepair.disallow(source) && SpeechEditGuard.allow(source)) {
             conditionalPause.replace(source, "否则")

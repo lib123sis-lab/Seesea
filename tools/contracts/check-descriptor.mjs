@@ -31,7 +31,7 @@ const QUICK_FILES = [
 ]
 
 // Keep in sync with app/build.gradle.kts `configure<DataDescriptorPluginExtension> { excludes ... }`.
-const EXCLUDED_DIRS = ['handwriting', 'keyboards', 'voice', 'theme', 'translation', 'ranking', 'fonts']
+const EXCLUDED_DIRS = ['handwriting', 'keyboards', 'voice', 'theme', 'translation', 'tts', 'ranking', 'fonts']
 const EXCLUDED_FILES = new Set([
   'lexicon/full.slx', 'lexicon/readings.tsv', 'lexicon/manifest.json',
   'usr/share/fcitx5/pinyin/t9-full.txt',

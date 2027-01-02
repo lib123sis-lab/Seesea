@@ -2,8 +2,9 @@
 import hashlib
 import json
 import unittest
+from unittest.mock import patch
 
-from check_update_capacity import check, encode, projected, LEGACY, COMPACT, REPO
+from check_update_capacity import check, encode, projected, verify_deployment, LEGACY, COMPACT, REPO
 
 
 class UpdateCapacityTest(unittest.TestCase):
@@ -47,6 +48,66 @@ class UpdateCapacityTest(unittest.TestCase):
         self.assertEqual(0, check(self.history, self.draft, plan, 1)[0]["plan_remaining"])
         with self.assertRaisesRegex(ValueError, "Signed plan"):
             check(self.history, self.draft, plan + b" ", 1)
+
+    def test_next_entry_budget_counts_exactly_nine_existing_releases(self):
+        report, listing, _ = check(self.history, self.draft, self.plan, 1)
+        public = json.loads(listing)
+        capacity = report["next_release_max_json_bytes"]
+        candidate = dict(public[0], tag_name="v0.82-1782", body="")
+        candidate["body"] = "x" * (capacity - len(encode(candidate)))
+        self.assertEqual(LEGACY - report["reserve"], len(encode(projected(public, candidate))))
+        candidate["body"] += "海"
+        self.assertEqual(LEGACY - report["reserve"] + 3, len(encode(projected(public, candidate))))
+        draft_body_size = len(encode(self.draft["body"])) - 2
+        self.assertEqual(draft_body_size + LEGACY - len(listing) - report["reserve"],
+                         report["max_draft_body_json_bytes"])
+
+    def test_live_response_counts_wire_bytes_and_rejects_unauthenticated_feed(self):
+        _, listing, _ = check(self.history, self.draft, self.plan, 1)
+        args = self.draft["tag_name"], self.plan, b"invalid", 1
+        with self.assertRaisesRegex(ValueError, "Live listing"):
+            verify_deployment(listing.ljust(LEGACY+1), *args)
+        with self.assertRaisesRegex(ValueError, "Unexpected update signer"):
+            verify_deployment(listing, *args)
+        with self.assertRaisesRegex(ValueError, "Expected public release"):
+            verify_deployment(listing, "v0.82", *args[1:])
+
+    def test_published_signature_domain_content_and_time(self):
+        import base64
+        from datetime import datetime, timedelta, timezone
+        try:
+            from cryptography import x509
+            from cryptography.hazmat.primitives import hashes, serialization
+            from cryptography.hazmat.primitives.asymmetric import padding, rsa
+        except ImportError:
+            self.skipTest("Python cryptography is required for deployment verification")
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "Unit Test")])
+        now = datetime.now(timezone.utc)
+        der = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+               .serial_number(1).not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=1))
+               .sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.DER))
+
+        def sign(kind, payload):
+            signature = key.sign(kind + payload, padding.PKCS1v15(), hashes.SHA256())
+            return b"\n".join((base64.b64encode(der), base64.b64encode(signature), payload))
+
+        plan = sign(b"Seesea-update-v1\n", self.plan.split(b"\n", 2)[2])
+        self.install_plan(plan)
+        tag = self.draft["tag_name"]
+        _, listing, payload = check(self.history, self.draft, plan, 1000)
+        feed = sign(b"Seesea-release-v1\n", payload)
+        with patch("check_update_capacity.SIGNER", hashlib.sha256(der).hexdigest()):
+            report = verify_deployment(listing, tag, plan, feed, 1000)
+            self.assertEqual(report["digest"], "sha256:" + self.target)
+            for bad in (feed + b" ", sign(b"Seesea-update-v1\n", payload)):
+                with self.assertRaisesRegex(ValueError, "Invalid update signature"):
+                    verify_deployment(listing, tag, plan, bad, 1000)
+            other = sign(b"Seesea-release-v1\n", payload.replace(b"1762", b"1763"))
+            with self.assertRaisesRegex(ValueError, "differs"):
+                verify_deployment(listing, tag, plan, other, 1000)
+            with self.assertRaisesRegex(ValueError, "Stale"):
+                verify_deployment(listing, tag, plan, feed, 31 * 86400000)
 
     def test_invalid_and_preview_metadata(self):
         self.draft["prerelease"] = True

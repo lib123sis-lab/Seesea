@@ -27,8 +27,6 @@ internal object ThemeSwatches {
             colors.add(rgb or -0x1000000)
         }
         samples.forEach { add(it.color) }
-        val stops = (theme as? Theme.Builtin)?.gradientColors.orEmpty()
-        stops.forEach { add(it) }
         add(theme.genericActiveBackgroundColor)
         add(theme.altKeyBackgroundColor)
         add(theme.keyboardColor)

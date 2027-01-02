@@ -22,8 +22,9 @@ object ThemeFilesManager {
 
     private fun themeFile(theme: Theme.Custom) = File(dir, theme.name + ".json")
 
-    fun newCustomBackgroundImages(): Triple<String, File, File> {
-        val themeName = UUID.randomUUID().toString()
+    fun newCustomBackgroundImages(): Triple<String, File, File> = backgroundImages(UUID.randomUUID().toString())
+
+    private fun backgroundImages(themeName: String): Triple<String, File, File> {
         val croppedImageFile = File(dir, "$themeName-cropped.png")
         val srcImageFile = File(dir, "$themeName-src")
         return Triple(themeName, croppedImageFile, srcImageFile)
@@ -128,65 +129,96 @@ object ThemeFilesManager {
             }
         }
 
-    /**
-     * @return (newCreated, theme, migrated)
-     */
-    fun importTheme(src: InputStream): Result<Triple<Boolean, Theme.Custom, Boolean>> =
-        runCatching {
-            ZipInputStream(src).use { zipStream ->
-                withTempDir { tempDir ->
-                    val extracted = zipStream.extract(tempDir)
-                    val jsonFile = extracted.find { it.extension == "json" }
-                        ?: errorRuntime(R.string.exception_theme_json)
-                    val (decoded, migrated) = Json.decodeFromString(
-                        CustomThemeSerializer.WithMigrationStatus,
-                        jsonFile.readText()
-                    )
-                    if (ThemeManager.BuiltinThemes.find { it.name == decoded.name } != null)
-                        errorRuntime(R.string.exception_theme_name_clash)
-                    val oldTheme = ThemeManager.getTheme(decoded.name) as? Theme.Custom
-                    val newCreated = oldTheme == null
-                    val newTheme = if (decoded.backgroundImage != null) {
-                        val srcName = decoded.backgroundImage.srcFilePath
-                        require(File(srcName).name == srcName)
-                        val srcFile = if (decoded.backgroundImage.videoLoop) {
-                            SharedVideoSource.store(extracted.first { it.name == srcName }, dir)
-                        } else {
-                            require(!SharedVideoSource.shared(srcName))
-                            File(dir, srcName)
-                        }
-                        val oldSrcFile = oldTheme?.backgroundImage?.srcFilePath?.let { File(it) }
-                        val srcFileNameMatches = oldSrcFile?.name == srcFile.name
-                        if (!decoded.backgroundImage.videoLoop) extracted.find { it.name == srcFile.name }
-                            // allow overwriting background image files when theme and file names all are same
-                            ?.copyTo(srcFile, overwrite = srcFileNameMatches)
-                            ?: errorRuntime(R.string.exception_theme_src_image)
-                        val croppedFile = File(dir, decoded.backgroundImage.croppedFilePath)
-                        val oldCroppedFile =
-                            oldTheme?.backgroundImage?.croppedFilePath?.let { File(it) }
-                        val croppedFileNameMatches = oldCroppedFile?.name == croppedFile.name
-                        extracted.find { it.name == croppedFile.name }
-                            ?.copyTo(croppedFile, overwrite = croppedFileNameMatches)
-                            ?: errorRuntime(R.string.exception_theme_cropped_image)
-                        if (!srcFileNameMatches) {
-                            if (oldSrcFile != null && !SharedVideoSource.shared(oldSrcFile.name)) oldSrcFile.delete()
-                        }
-                        if (!croppedFileNameMatches) {
-                            oldCroppedFile?.delete()
-                        }
-                        decoded.copy(
-                            backgroundImage = decoded.backgroundImage.copy(
-                                croppedFilePath = croppedFile.path,
-                                srcFilePath = srcFile.path
-                            )
-                        )
-                    } else {
-                        decoded
+    /** Import into the custom gallery without replacing a theme already in use. */
+    fun importTheme(src: InputStream, name: String): Result<Boolean> =
+        importWithReport(src, name).map { it == R.string.theme_migrated }
+
+    internal fun importWithReport(src: InputStream, name: String): Result<Int> = runCatching {
+        src.buffered().use { input ->
+            withTempDir { tempDir ->
+                input.mark(4)
+                val archive = input.read() == 'P'.code && input.read() == 'K'.code
+                input.reset()
+                val entries = if (archive) {
+                    try {
+                        ZipInputStream(input).use { it.extract(tempDir) }.filter { it.isFile }
+                    } catch (e: java.util.zip.ZipException) {
+                        if (e.message?.contains("encrypt", ignoreCase = true) == true)
+                            errorRuntime(R.string.theme_import_locked)
+                        errorRuntime(R.string.theme_import_unsupported)
                     }
-                    saveThemeFiles(newTheme)
-                    Triple(newCreated, newTheme, migrated)
+                } else {
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext !in setOf("yaml", "yml", "conf", "ini", "toml", "json", "xml"))
+                        errorRuntime(R.string.theme_import_unsupported)
+                    val file = File(tempDir, "theme.$ext")
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 1048576) errorRuntime(R.string.theme_import_unsupported)
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                    listOf(file)
                 }
+                val json = entries.singleOrNull { it.extension.equals("json", ignoreCase = true) }
+                    ?.takeIf { it.length() <= 1048576 }
+                val data = json?.readText()
+                if (json == null || data == null || !data.contains("\"keyBackgroundColor\"") ||
+                    !data.contains("\"isDark\"")) {
+                    return@withTempDir SkinConversion.convert(tempDir, name, ::saveImported)
+                }
+                if (importNative(data, entries - json)) R.string.theme_migrated else R.string.theme_import_native
             }
         }
+    }
 
+    private fun importNative(data: String, media: List<File>): Boolean {
+        val (theme, migrated) = Json.decodeFromString(
+            CustomThemeSerializer.WithMigrationStatus, data
+        )
+        val id = theme.name
+        if (id.isBlank() || id == "." || id == ".." || id.toByteArray().size > 128 ||
+            id.any { it.code < 32 || it.code == 127 || it in "/\\:<>\"|?*" }
+        ) errorRuntime(R.string.exception_theme_json)
+        val existing = ThemeManager.resolveTheme(id)
+        if (existing != null && existing !is Theme.Custom)
+            errorRuntime(R.string.exception_theme_name_clash)
+        val fresh = if (existing == null && !themeFile(theme).exists()) theme
+            else theme.copy(name = UUID.randomUUID().toString())
+        saveImported(fresh, media)
+        return migrated
+    }
+
+    private fun saveImported(theme: Theme.Custom, media: List<File>) {
+        val image = theme.backgroundImage ?: return saveThemeFiles(theme)
+        // Archive paths are lookup keys only. All targets belong to the new theme.
+        fun mediaFile(key: String) = media.singleOrNull { it.name == key && it.length() > 0 }
+        val source = mediaFile(image.srcFilePath) ?: errorRuntime(R.string.exception_theme_src_image)
+        val preview = mediaFile(image.croppedFilePath) ?: errorRuntime(R.string.exception_theme_cropped_image)
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(preview.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > 16777216L)
+            errorRuntime(R.string.exception_theme_cropped_image)
+
+        val (_, crop, original) = backgroundImages(theme.name)
+        check(!crop.exists() && !original.exists())
+        var savedSource: File? = null
+        try {
+            preview.copyTo(crop)
+            val input = if (image.videoLoop) SharedVideoSource.store(source, dir) else source.copyTo(original)
+            savedSource = input
+            saveThemeFiles(theme.copy(backgroundImage = image.copy(
+                croppedFilePath = crop.path, srcFilePath = input.path
+            )))
+        } catch (e: Exception) {
+            crop.delete()
+            if (image.videoLoop) savedSource?.let(::releaseSource) else original.delete()
+            throw e
+        }
+    }
 }

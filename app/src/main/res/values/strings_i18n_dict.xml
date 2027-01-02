@@ -24,9 +24,9 @@
     <string name="i18n_dict_pinyin">Pinyin: %1$s</string>
     <string name="i18n_dict_delete_entry">Delete this entry</string>
     <string name="i18n_dict_entries_title">Dictionary entries</string>
-    <string name="i18n_dict_personal_copy_note">Changes are saved as a personal copy and the downloaded dictionary is disabled; updates will not overwrite your edits</string>
+    <string name="i18n_dict_personal_copy_note">Edits create a personal copy and disable the original.</string>
     <string name="i18n_dict_no_matches">No matching entries</string>
-    <string name="i18n_dict_page_status">Entries %1$d–%2$d · Tap an entry to delete it</string>
+    <string name="i18n_dict_page_status">%1$d–%2$d</string>
     <string name="i18n_dict_word">Word</string>
     <string name="i18n_dict_pinyin_hint">Pinyin, for example ke bu ke yi</string>
     <string name="i18n_dict_save_personal_title">Save as a personal dictionary?</string>
@@ -51,7 +51,7 @@
     <string name="i18n_dict_conversion_omitted">; %1$d entries are not supported by the current engine and were not imported</string>
     <string name="i18n_dict_conversion_examples">. Examples: %1$s</string>
     <string name="i18n_dict_conversion_title">Cell dictionary import result</string>
-    <string name="i18n_dict_conversion_suffix">\n\nThe original file was not modified. Open the dictionary list to view or edit imported entries.</string>
+    <string name="i18n_dict_conversion_suffix">\n\nOriginal unchanged</string>
     <string name="i18n_dict_delete_personal_error">Unable to delete the personal dictionary; the original file was kept</string>
 
     <!-- Game dictionary packs -->

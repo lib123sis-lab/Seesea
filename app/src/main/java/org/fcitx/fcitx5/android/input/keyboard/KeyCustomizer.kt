@@ -85,19 +85,16 @@ object KeyCustomizer {
         // M-41：自定义快捷符号在键面只显示"第一个可见字符簇"，完整原值仍保存在 popup 里。
         val appearance = if (spec.popup.isNotEmpty()) {
             val preview = firstVisibleCluster(spec.popup.first())
-            when (val a = def.appearance) {
-                is KeyDef.Appearance.AltText -> KeyDef.Appearance.AltText(
-                    a.displayText, preview, a.textSize, a.textStyle, a.percentWidth, a.variant, a.border, a.margin, a.viewId, a.soundEffect
-                )
-                is KeyDef.Appearance.Text -> KeyDef.Appearance.AltText(
-                    a.displayText, preview, a.textSize, a.textStyle, a.percentWidth, a.variant, a.border, a.margin, a.viewId, a.soundEffect
-                )
-                else -> a
-            }
+            val a = def.appearance
+            KeyDef.Appearance.AltText(
+                a.displayText, preview, a.textSize, a.textStyle, a.percentWidth, a.variant,
+                a.border, a.margin, a.viewId, a.soundEffect
+            )
         } else {
             def.appearance
         }
-        return KeyDef(appearance, behaviors, popup)    }
+        return KeyDef(appearance, behaviors, popup)
+    }
 
     /**
      * M-41/M-41b：取「第一个可见字符簇」（grapheme cluster）。
@@ -111,6 +108,7 @@ object KeyCustomizer {
      */
     fun firstVisibleCluster(text: String): String {
         if (text.isEmpty()) return text
+        if (android.os.Build.VERSION.SDK_INT < 24) return fallbackFirstCluster(text)
         return try {
             val it = android.icu.text.BreakIterator.getCharacterInstance()
             it.setText(text)

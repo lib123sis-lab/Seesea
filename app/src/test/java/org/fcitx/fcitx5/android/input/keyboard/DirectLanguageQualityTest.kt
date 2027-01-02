@@ -6,6 +6,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DirectLanguageQualityTest {
+    @Test fun intentionClausesFavorVolitionalVerbsWithoutChangingIsolatedHomophones() {
+        val table = CodeTable(File("src/main/assets/keyboards/ja.bin").inputStream())
+        val isolated = table.japanese("いこう")
+        assertTrue("以降" in isolated)
+        for ((raw, expected) in mapOf(
+            "えきにいこうとおもいます" to "駅に行こうと思います",
+            "わたしはがっこうにいこうとおもっています" to "私は学校に行こうと思っています",
+            "ほんをよもうとおもっていました" to "本を読もうと思っていました",
+            "みずをのもうとおもいます" to "水を飲もうと思います",
+            "ほんをかおうとおもいます" to "本を買おうと思います"
+        )) {
+            val words = table.japanese(raw)
+            assertEquals(raw, words.first())
+            assertTrue("$raw $words", expected in words.take(3))
+            assertEquals(expected, words.first { word -> word.any { it in '㐀'..'鿿' } })
+        }
+        assertEquals(isolated, table.japanese("いこう"))
+    }
+
     @Test fun dictionaryAndInflectionsComposeWithoutLosingKana() {
         val table = CodeTable(File("src/main/assets/keyboards/ja.bin").inputStream())
         val cases = mapOf(

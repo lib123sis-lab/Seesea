@@ -8,7 +8,7 @@ import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidateRules
 import org.fcitx.fcitx5.android.input.candidates.NineKeyExpandedExtras
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
-import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
+import org.fcitx.fcitx5.android.core.NineKeyPerf
 import timber.log.Timber
 
 /** Prefetches only dropdown candidates. A superseded scan cannot replace the latest list. */

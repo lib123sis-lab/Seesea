@@ -13,7 +13,7 @@ import org.fcitx.fcitx5.android.data.theme.KeycapStyle
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.design.IcePalette
-import org.fcitx.fcitx5.android.ui.common.ContrastCheck
+import org.fcitx.fcitx5.android.data.theme.ContrastCheck
 import org.fcitx.fcitx5.android.utils.appContext
 
 /** Override only settings and dialog resources. Never tint the host app. */

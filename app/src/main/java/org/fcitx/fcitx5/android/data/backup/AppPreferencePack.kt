@@ -15,8 +15,8 @@ import org.fcitx.fcitx5.android.data.translation.HyHistory
 import org.fcitx.fcitx5.android.data.translation.HyOptions
 import org.fcitx.fcitx5.android.data.translation.HyPrompt
 import org.fcitx.fcitx5.android.data.update.UpdateChecks
-import org.fcitx.fcitx5.android.input.voice.VoiceQualityPreferences
-import org.fcitx.fcitx5.android.ui.main.settings.AppLanguage
+import org.fcitx.fcitx5.android.data.prefs.VoiceQualityPreferences
+import org.fcitx.fcitx5.android.data.prefs.AppLanguage
 
 /** Only user choices cross devices. No translation text, peer identities, grants or job state. */
 internal object AppPreferencePack : PreferencePack {
@@ -41,9 +41,6 @@ internal object AppPreferencePack : PreferencePack {
 
     override val rules = mapOf(
         TRANSLATION to mapOf(
-            "enabled" to Rule(Kind.STRING_SET, maxStringLength = 32, predicate = { value ->
-                (value as Set<*>).count { it in HyPrompt.languages } >= 2
-            }),
             "order" to order, "from" to language, "to" to language, "auto" to bool,
             "editor.order" to order, "editor.from" to language, "editor.to" to language,
             "editor.auto" to bool, INHERIT to bool, HyHistory.ENABLED to bool
@@ -70,16 +67,13 @@ internal object AppPreferencePack : PreferencePack {
 
     override fun export(context: Context): Map<String, Map<String, Any>> {
         val options = HyOptions(context)
-        val active = options.active.map { HyPrompt.languages[it] }
         val pair = options.pair
         val editor = options.editorPair
         val translation = buildMap<String, Any> {
-            put("enabled", active.toSet())
-            put("order", active.joinToString(","))
             put("from", pair.first)
             put("to", pair.second)
             put("auto", options.auto())
-            put("editor.order", options.editorLanguages.joinToString(",") { HyPrompt.languages[it] })
+            put("editor.order", options.languageOrder.joinToString(",") { HyPrompt.languages[it] })
             // The editor follows the pill until the user chooses a direction there.
             if (editorKeys.none(options.prefs::contains)) put(INHERIT, true)
             else {
@@ -117,20 +111,10 @@ internal object AppPreferencePack : PreferencePack {
     override fun normalize(admitted: Map<String, Map<String, Any>>) = admitted.mapValues { (name, fields) ->
         if (name != TRANSLATION) return@mapValues fields
         val result = fields.toMutableMap()
-        val enabled = (fields["enabled"] as? Set<*>)?.filterIsInstance<String>()
-            ?.filterTo(linkedSetOf()) { it in HyPrompt.languages }
-        if (enabled != null) {
-            result["enabled"] = enabled
-            fields["order"]?.let {
-                result["order"] = HyPrompt.ordered(enabled, it as String).joinToString(",") { id -> HyPrompt.languages[id] }
-            }
-            for (key in listOf("from", "to")) {
-                val id = fields[key] as? Int ?: continue
-                if (HyPrompt.languages[id] !in enabled) result.remove(key)
-            }
-        }
-        fields["editor.order"]?.let {
-            result["editor.order"] = HyPrompt.editorOrder(it as String).joinToString(",") { id -> HyPrompt.languages[id] }
+        val savedOrder = fields["editor.order"] ?: fields["order"]
+        result.remove("order")
+        if (savedOrder != null) {
+            result["editor.order"] = HyPrompt.editorOrder(savedOrder as String).joinToString(",") { id -> HyPrompt.languages[id] }
         }
         if (fields[INHERIT] != true || editorKeys.any { it in fields }) result.remove(INHERIT)
         result

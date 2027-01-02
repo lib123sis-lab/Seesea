@@ -2,7 +2,7 @@
 package org.fcitx.fcitx5.android.data.keyboard
 
 import android.content.Context
-import org.fcitx.fcitx5.android.input.modes.SeeseaKeyboard
+import org.fcitx.fcitx5.android.data.keyboard.SeeseaKeyboard
 import org.fcitx.fcitx5.android.utils.localizedResources
 
 /** Bindings store the picker ID, independent of the app language and keyboard order. */

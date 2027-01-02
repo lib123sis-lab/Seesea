@@ -13,7 +13,6 @@ import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.data.prefs.PowerSavePrefs
 import org.fcitx.fcitx5.android.data.theme.BackdropFinish
 import org.fcitx.fcitx5.android.data.theme.CelestialBackdrop
-import org.fcitx.fcitx5.android.data.theme.GradientBackdrop
 import org.fcitx.fcitx5.android.data.theme.KeycapStyle
 import org.fcitx.fcitx5.android.data.theme.ScenePower
 import org.fcitx.fcitx5.android.data.theme.SceneryPhoto
@@ -186,7 +185,6 @@ internal class GallerySceneView(context: Context, private val clock: GalleryScen
     private val drawScene: (Canvas) -> Unit = { canvas ->
         when (val background = scene) {
             is CelestialBackdrop -> background.drawGallery(canvas, seconds)
-            is GradientBackdrop -> background.drawGallery(canvas, seconds)
             is SceneryPhoto -> background.drawGallery(canvas, seconds)
             else -> background?.draw(canvas)
         }

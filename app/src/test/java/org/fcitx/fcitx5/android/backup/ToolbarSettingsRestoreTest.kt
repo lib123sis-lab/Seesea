@@ -10,6 +10,14 @@ class ToolbarSettingsRestoreTest {
         "other" to setOf("untouched"))
     private fun plan(values: Map<String, Any>) = ToolbarSettingsRestore.decode(
         BackupPreferenceValues.encode(mapOf("input-toolbar" to values, "other" to mapOf("untouched" to "SYNTHETIC")), allowed), allowed)
+    @Test fun mergedShortcutAndBothInkSurfacesRoundTripWithoutAnEnabledList() {
+        val source = mapOf("input-toolbar" to mapOf("lift-left" to "ink-mode"),
+            "key_customizations" to mapOf("layout_pair" to "ink-keys,handwriting"))
+        val bytes = BackupPreferenceValues.encode(source, source.mapValues { it.value.keys })
+        val values = AndroidToolbarSettingsRestore.plan(bytes, customOnly = true).values
+        assertEquals("layout", values["input-toolbar"]?.get("lift-left"))
+        assertEquals("ink-keys,handwriting", values["key_customizations"]?.get("layout_pair"))
+    }
     @Test fun compactKeyboardSurvivesBothToolbarAndShortcutRestore() {
         val settings = mapOf("lift-left" to "compact-keyboard", "ink-center" to "compact-keyboard",
             "grid-order" to """["compact-keyboard","manager"]""", "grid-hidden" to setOf("compact-keyboard"))

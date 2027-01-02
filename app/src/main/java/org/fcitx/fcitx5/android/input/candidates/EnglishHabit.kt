@@ -1,6 +1,7 @@
 package org.fcitx.fcitx5.android.input.candidates
 
 import android.content.Context
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
 import android.text.InputType
 
 /**
@@ -15,17 +16,15 @@ import android.text.InputType
  * belongs to the input service, which can call [apply] from its commit hook.
  */
 internal object EnglishHabit {
-    const val PREF_FILE = "input-tools"
-    const val PREF_KEY = "english_sentence_habits"
 
     /** Same bit value as `android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES`. */
     const val CAP_SENTENCES = 1 shl 14
 
     fun enabled(context: Context): Boolean =
-        prefs(context).getBoolean(PREF_KEY, true)
+        prefs(context).getBoolean(TypingPreferences.ENGLISH_SENTENCE_HABITS, true)
 
     fun setEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(PREF_KEY, enabled).apply()
+        prefs(context).edit().putBoolean(TypingPreferences.ENGLISH_SENTENCE_HABITS, enabled).apply()
     }
 
     /** Apply sentence habits only in ordinary text fields that permit suggestions. */
@@ -54,7 +53,7 @@ internal object EnglishHabit {
     }
 
     private fun prefs(context: Context) =
-        context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+        context.getSharedPreferences(TypingPreferences.STORE, Context.MODE_PRIVATE)
 
     /**
      * Returns [text] with the sentence-start capital and/or the trailing space applied.

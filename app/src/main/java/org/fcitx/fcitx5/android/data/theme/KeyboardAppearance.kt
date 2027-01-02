@@ -34,9 +34,6 @@ internal data class KeyboardAppearance(
             return CelestialBackdrop(style.toned(backgroundDrawable(keyBorder)), name, backgroundAsset,
                 CelestialBackdrop.enabled(this, style, allowMotion), poster)
         }
-        if (allowMotion && style.gradientMotion && this is Theme.Builtin && hasGradient) {
-            return style.toned(GradientBackdrop(this, allowMotion = true))
-        }
         if (this !is Theme.Custom || backgroundImage == null) return style.toned(backgroundDrawable(keyBorder))
         // Above baseline the shared backdrop layer lifts all scene types, including videos.
         val brightness = backgroundImage.brightness * style.brightness.coerceAtMost(100) / 100

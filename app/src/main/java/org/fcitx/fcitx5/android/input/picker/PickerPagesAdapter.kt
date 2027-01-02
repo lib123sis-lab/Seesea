@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.picker
 
+import org.fcitx.fcitx5.android.data.picker.PickerData
 import android.text.TextPaint
 import android.view.ViewGroup
 import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates

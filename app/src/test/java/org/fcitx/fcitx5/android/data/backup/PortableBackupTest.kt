@@ -14,10 +14,22 @@ class PortableBackupTest {
     @get:Rule val files = TemporaryFolder()
     private val metadata = BackupMetadata("org.example.keyboard", "0.69", 69L, 42L)
     private val state = PortableAppearance(KeyboardFontFamily.Default, 115,
-        mapOf("photoMotion:夏日" to 1, "waterMotion:Guilin" to 1, "waterMotion:Erhai" to 1, "waterMotion:Seine" to 1,
+        mapOf("photoMotion:夏日" to 1, "waterMotion:Seine" to 1,
             "waterMotion:Thames" to 1, "celestialMotion:Earth" to 1, "celestialMotion:Halley" to 1, "celestialMotion:Aquarius" to 1, "tone:夏日" to -100, "tone:山" to 100, "blur:山" to 42, "opacity:海" to 35,
             "roundness:雪" to 0, "photoBlur:雪" to 99, "brightness:海" to 0, "brightness:雪" to 39,
             "brightness:Moon" to 100, "brightness:Sun" to 150), true, true, emptyMap())
+
+    @Test fun retiredSceneryAndGradientFieldsDoNotDisplaceCurrentAppearance() {
+        val retired = mapOf(
+            "waterMotion:Guilin" to 1, "waterMotion:Erhai" to 1, "opacity:Paris" to 35,
+            "brightness:Jinhua" to 130, "photoMotion:Sanxia" to 1, "tone:Pantheon" to 10,
+            "roundness:Nantaihang" to 20, "waterMotion:Hutiaoxia" to 1,
+            "gradientMotion:AuroraDark" to 1, "opacity:DawnMistLight" to 0
+        )
+        val legacy = state.copy(styles = state.styles + retired)
+        val bytes = Json.encodeToString(legacy).toByteArray()
+        assertEquals(state, PortableAppearance.decode(bytes, state.files()))
+    }
 
     @Test fun libraryAcceptsLargeAndNumerousSegments() {
         val mib = 1024L * 1024
@@ -100,7 +112,7 @@ class PortableBackupTest {
 
     @Test fun invalidSettingsBatchReferencesAndLocksAreRejected() {
         for ((key, value) in listOf("tone:a" to -101, "tone:a" to 101, "opacity:a" to -1, "blur:" to 0,
-            "photoMotion:夏日" to 2, "celestialMotion:Moon" to 2, "celestialMotion:Sanxia" to 1, "background:a" to 1,
+            "photoMotion:夏日" to 2, "celestialMotion:Moon" to 2, "celestialMotion:Seine" to 1, "background:a" to 1,
             "brightness:a" to -1, "brightness:a" to 151, "opacity:a" to 101)) {
             assertThrows(IllegalArgumentException::class.java) { state.copy(styles = mapOf(key to value)).checked() }
         }

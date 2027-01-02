@@ -44,6 +44,7 @@ internal fun CandidateItemUi.enableWordScrolling() {
     label.isSingleLine = true
     label.setHorizontallyScrolling(false)
     label.ellipsize = null
+    org.fcitx.fcitx5.android.data.InputFeedbacks.bindPressHaptic(label)
     label.setOnClickListener { surface.performClick() }
     label.setOnLongClickListener { surface.performLongClick() }
     label.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO

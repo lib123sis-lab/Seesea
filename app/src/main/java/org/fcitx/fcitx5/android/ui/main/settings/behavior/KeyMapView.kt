@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
+import org.fcitx.fcitx5.android.data.keyboard.DirectAlphabet
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyCatalog
+import org.fcitx.fcitx5.android.input.keycustom.KeyDescriptions
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
@@ -27,7 +30,7 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.*
 import org.fcitx.fcitx5.android.input.bar.BarGesturePolicy
 import org.fcitx.fcitx5.android.input.bar.ui.idle.chineseLayoutLabel
-import org.fcitx.fcitx5.android.input.modes.SeeseaKeyboard
+import org.fcitx.fcitx5.android.data.keyboard.SeeseaKeyboard
 import org.fcitx.fcitx5.android.input.candidates.CandidateLabel
 import org.fcitx.fcitx5.android.input.candidates.CandidateTypography
 import org.fcitx.fcitx5.android.input.keyboard.*
@@ -92,7 +95,7 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
         val top = stack()
         if (!glass) top.background = shape(ColorUtils.compositeColors(theme.barWash(1f), theme.barColor), 18)
         when {
-            layout == "handwriting" -> add(top, band(shared.first().filter { it.id == "words" }))
+            layout == "handwriting" -> add(top, band(shared.first().filter { it.id == "words" } + KeyRef("bar", "t-layout")))
             page.session.toolbar -> add(top, toolStrip(shared[0], shared[1]))
             else -> add(top, band(shared.first()))
         }
@@ -443,7 +446,7 @@ internal class KeyMapView(private val page: KeyEditorPage, private val probe: Ke
             if (!shortcut) setPadding(dp(11), dp(11), dp(11), dp(11))
         } else {
             val label = when (key.id) {
-                "t-layout" -> shownChineseMode()?.let { ctx.chineseLayoutLabel(it) } ?: KeyCatalog.label(ctx, key)
+                "t-layout" -> if (layout == "handwriting" || page.session.previewInkOnKeys) "✎" else shownChineseMode()?.let { ctx.chineseLayoutLabel(it) } ?: KeyCatalog.label(ctx, key)
                 else -> KeyCatalog.face(ctx, key)
             }
             text(label, 17f, color).apply {

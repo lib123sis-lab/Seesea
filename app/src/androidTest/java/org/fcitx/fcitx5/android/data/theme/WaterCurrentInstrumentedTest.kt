@@ -7,7 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WaterCurrentInstrumentedTest {
-    private val periods = mapOf("Sanxia" to 3.6, "Hutiaoxia" to 1.35, "Seine" to 2.1, "Thames" to 2.1)
+    private val periods = mapOf("Seine" to 2.1, "Thames" to 2.1)
 
     private fun currentThemes(): List<Theme.Builtin> {
         val places = ThemeManager.SceneryThemes + ThemeManager.LandmarkThemes
@@ -117,8 +117,6 @@ class WaterCurrentInstrumentedTest {
             assertTrue("wrap discontinuity: $name", change(before, after) < change(a, b))
             // Fixed landmarks inside the vertical band of water, in 1440 x 720 coordinates.
             val landmarks = when (name) {
-                "Sanxia" -> listOf(576 to 621, 474 to 459, 630 to 495, 171 to 663)
-                "Hutiaoxia" -> listOf(1050 to 621, 1092 to 648)
                 "Thames" -> listOf(570 to 579, 1074 to 570)
                 "Seine" -> listOf(231 to 633, 318 to 663, 651 to 714)
                 else -> error("Missing landmark checks for $name")
@@ -144,12 +142,9 @@ class WaterCurrentInstrumentedTest {
             val mid = frame(period / 2 - .001)
             val next = frame(period / 2 + .001)
             assertTrue("half wrap: $name", change(mid, next) < change(a, b))
-            if (name == "Hutiaoxia") assertEquals(0, b[70 * 480 + 250])
             assertTrue(name, (0 until 480 * 45).all { a[it] == 0 && b[it] == 0 })
             val changed = a.indices.count { a[it] != b[it] }
-            // Only the distant sliver of river moves in the new gorge photograph.
-            if (name == "Hutiaoxia") assertTrue("$name: $changed", changed in 20..900)
-            else assertTrue("$name: $changed", changed > 500)
+            assertTrue("$name: $changed", changed > 500)
         }
     }
 

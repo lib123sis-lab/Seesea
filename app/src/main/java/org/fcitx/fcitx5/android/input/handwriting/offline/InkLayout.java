@@ -62,24 +62,35 @@ public final class InkLayout {
   Analysis(List<Line> lines){this.lines=Collections.unmodifiableList(lines);multi=lines.size()>1||(!lines.isEmpty()&&lines.get(0).multiple());}
  }
  private static final class Box {
-  final float[][] stroke;float top=Float.POSITIVE_INFINITY,bottom=Float.NEGATIVE_INFINITY;
-  Box(float[][] stroke){this.stroke=stroke;for(float[] p:stroke){if(p==null||p.length<2||!Float.isFinite(p[0])||!Float.isFinite(p[1]))throw new IllegalArgumentException("Malformed ink");top=Math.min(top,p[1]);bottom=Math.max(bottom,p[1]);}}
+  final float[][] stroke;
+  float top=Float.POSITIVE_INFINITY, bottom=Float.NEGATIVE_INFINITY, left=top, right=bottom;
+  Box(float[][] stroke){
+   if(stroke==null || stroke.length==0)throw new IllegalArgumentException("Empty stroke");
+   this.stroke=stroke;
+   for(float[] p:stroke){
+    if(p==null||p.length<2||!Float.isFinite(p[0])||!Float.isFinite(p[1]))throw new IllegalArgumentException("Malformed ink");
+    top=Math.min(top,p[1]);bottom=Math.max(bottom,p[1]);left=Math.min(left,p[0]);right=Math.max(right,p[0]);
+   }
+  }
  }
  public static Analysis analyze(List<float[][]> strokes){
   if(strokes==null)throw new IllegalArgumentException("Missing ink");
   if(strokes.isEmpty())return new Analysis(new ArrayList<>());
-  // Validate independently before layout, and derive tolerance from the actual written scale.
-  InkGeometry.normalize(strokes);
+  // Validate while collecting bounds. Routing never uses normalized coordinates.
   float top=Float.POSITIVE_INFINITY,leftAll=top,bottomAll=Float.NEGATIVE_INFINITY,rightAll=bottomAll,longest=0;
-  for(float[][] s:strokes){float sl=Float.POSITIVE_INFINITY,st=sl,sr=Float.NEGATIVE_INFINITY,sb=sr;
-   for(float[] p:s){sl=Math.min(sl,p[0]);st=Math.min(st,p[1]);sr=Math.max(sr,p[0]);sb=Math.max(sb,p[1]);}
-   top=Math.min(top,st);bottomAll=Math.max(bottomAll,sb);leftAll=Math.min(leftAll,sl);rightAll=Math.max(rightAll,sr);longest=Math.max(longest,Math.max(sr-sl,sb-st));
+  List<Box> boxes=new ArrayList<>(strokes.size());List<Float> heights=new ArrayList<>(strokes.size());
+  int points=0;
+  for(float[][] stroke:strokes){
+   Box box=new Box(stroke);
+   boxes.add(box);heights.add(box.bottom-box.top);points+=stroke.length;
+   top=Math.min(top,box.top);bottomAll=Math.max(bottomAll,box.bottom);
+   leftAll=Math.min(leftAll,box.left);rightAll=Math.max(rightAll,box.right);
+   longest=Math.max(longest,Math.max(box.right-box.left,box.bottom-box.top));
   }
   // A single glyph such as 二/三 can have several disconnected horizontal y intervals.
   float fullWidth=rightAll-leftAll,fullHeight=bottomAll-top;
+  if(points<2 || Math.max(fullWidth,fullHeight)<3f)throw new IllegalArgumentException("Write a larger glyph");
   boolean compact=fullHeight<=longest*1.25f || fullHeight<=fullWidth*1.35f&&fullWidth<=longest*2.5f;
-  List<Box> boxes=new ArrayList<>();List<Float> heights=new ArrayList<>();
-  for(float[][] s:strokes){Box box=new Box(s);boxes.add(box);heights.add(box.bottom-box.top);}
   heights.sort(Float::compare);float tolerance=Math.max(3f,heights.get(heights.size()/2)*.22f);
   boxes.sort(Comparator.comparingDouble(b->b.top));
   List<Line> lines=new ArrayList<>();List<float[][]> current=new ArrayList<>();float bottom=Float.NEGATIVE_INFINITY;

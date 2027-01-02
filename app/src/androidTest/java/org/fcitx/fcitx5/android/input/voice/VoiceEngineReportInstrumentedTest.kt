@@ -10,7 +10,7 @@ import org.junit.Test
 class VoiceEngineReportInstrumentedTest {
     @Test fun packagedVoiceRuntimeLoadsWhenExplicitlyRequested() {
         val report = VoiceEngineReport.snapshot()
-        assertTrue(report.reason(), report.qnnConfigPresent && report.qwenConfigPresent)
+        assertTrue(report.reason(), report.qnnConfigPresent && report.senseVoiceConfigPresent)
         if (VoiceEngineReport.usesArmTranslation()) {
             assertFalse(report.ok)
             assertTrue(report.reason().contains("x86 translation"))

@@ -36,7 +36,7 @@ internal class StripReadingQuality(
         if (firstPage) reorder(CandidateQuality.order(
             words.asList(), verified, { ids[it] in generatedIndices },
             { ids[it] >= 0 || ids[it] in nativeAlternativeIndices },
-            { words[it] in favorites || types[ids[it]] == CandidateChipType.CONTACT }
+            { words[it] in favorites }
         ))
         if (code.length !in 3..48 || !code.all { it in 'a'..'z' }) return@with
         val stale = if (literal && code.length >= 9 && code.last() in "ng" && words.size > 1)
@@ -98,7 +98,7 @@ internal class StripReadingQuality(
         reorder(BackupPriority.order(
             words.size, { i -> i > 0 && (ids[i] >= 0 ||
                 ids[i] in nativeAlternativeIndices || isCommonIndex(ids[i])) &&
-                words[i] !in pins && types[ids[i]] != CandidateChipType.CONTACT }
+                words[i] !in pins }
         ) { weak(words[it]) })
     }
 
@@ -117,12 +117,12 @@ internal class StripReadingQuality(
             val id = ids[i]
             (id >= 0 || id in generatedIndices || id in nativeAlternativeIndices) && words[i] !in favorites
         })
-        // Keep pins, learned entries, contacts, actions and the current winner fixed.
+        // Keep pins, learned entries, actions and the current winner fixed.
         val pinned = favorites
         fun movable(i: Int): Boolean {
             val id = ids[i]
             return i > 0 && (id >= 0 || id in generatedIndices || id in nativeAlternativeIndices || isCommonIndex(id)) &&
-                words[i] !in pinned && types[id] != CandidateChipType.CONTACT
+                words[i] !in pinned
         }
         val initialCode = code.takeIf { initials && ('n' in it || 'l' in it) }
         val typedCode = code
@@ -202,7 +202,6 @@ internal class StripReadingQuality(
             ReadingBoundary.weakLead(lead, shared, { tags.posOf(it) == "a" }, { tags.has(it) || known(it) })
         if (known != null && lead !in preserve && words.size > 1 &&
             ids.first() !in learnedIndices &&
-            types[ids.first()] != CandidateChipType.CONTACT &&
             (weakShared ||
                 (mixedRunner != null && mixedReading != null && !known(lead) && !tags.has(lead) &&
                     (ReadingBoundary.mismatchedMixedEdge(code, lead, mixedRunner, mixedReading,
@@ -241,8 +240,7 @@ internal class StripReadingQuality(
         }
         val kept = words.indices.filter { i ->
             val id = ids[i]
-            val auxiliary = id in learnedIndices ||
-                types[id] == CandidateChipType.CONTACT
+            val auxiliary = id in learnedIndices
             auxiliary || words[i] in favorites || !fence.conflicts(words[i])
         }
         if (kept.size < words.size) select(kept)

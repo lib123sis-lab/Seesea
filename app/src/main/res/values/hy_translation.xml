@@ -18,8 +18,6 @@
     <string name="hy_close">Close translation</string>
     <string name="hy_choose">Finish choosing the word first</string>
     <string name="hy_detect">Detect language</string>
-    <string name="hy_languages">Languages in translation bar</string>
-    <string name="hy_few">Keep at least two languages</string>
     <string name="hy_input">Source language</string>
     <string name="hy_target">Translate to</string>
     <string name="hy_style">Style</string>

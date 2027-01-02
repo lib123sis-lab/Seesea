@@ -28,7 +28,6 @@ internal enum class GallerySection(val title: Int, val detail: Int) {
     Classic(R.string.theme_gallery_classic, R.string.theme_gallery_classic_detail),
     Places(R.string.theme_gallery_places, R.string.theme_gallery_places_detail),
     Universe(R.string.theme_group_universe, R.string.theme_gallery_universe_detail),
-    Gradient(R.string.theme_gallery_gradient, R.string.theme_gallery_gradient_detail),
     Custom(R.string.theme_gallery_custom, R.string.theme_gallery_custom_detail)
 }
 
@@ -152,7 +151,7 @@ internal fun LinearLayout.galleryLinks(
     clipToOutline = true
     val sections = GallerySection.values()
     val presets = ThemeManager.BuiltinThemes.count {
-        !ThemeManager.isCharacter(it) && it !in ThemeManager.GradientThemes &&
+        !ThemeManager.isCharacter(it) &&
             it !in ThemeManager.SceneryThemes && it !in ThemeManager.LandmarkThemes &&
             it !in ThemeManager.UniverseThemes
     }
@@ -165,7 +164,6 @@ internal fun LinearLayout.galleryLinks(
             GallerySection.Places -> context.getString(section.detail,
                 ThemeManager.SceneryThemes.size, ThemeManager.LandmarkThemes.size)
             GallerySection.Universe -> context.getString(section.detail, ThemeManager.UniverseThemes.size)
-            GallerySection.Gradient -> context.getString(section.detail, ThemeManager.GradientThemes.size / 2)
             GallerySection.Characters, GallerySection.Custom -> context.getString(section.detail)
         }
         addView(LinearLayout(context).apply {
@@ -258,10 +256,6 @@ private fun LinearLayout.galleryIcon(section: GallerySection, accent: Int): View
                     canvas.drawCircle(20f, 20f, 8f, brush)
                     canvas.rotate(-28f, 20f, 20f)
                     canvas.drawOval(7f, 17f, 33f, 23f, brush)
-                }
-                GallerySection.Gradient -> {
-                    canvas.drawCircle(17f, 17f, 6.8f, brush)
-                    canvas.drawCircle(23f, 23f, 6.8f, brush)
                 }
                 GallerySection.Custom -> {
                     canvas.drawLine(20f, 12f, 20f, 28f, brush)

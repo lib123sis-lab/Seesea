@@ -52,7 +52,7 @@ class G113SyntheticVoiceInstrumentedTest {
             check(SherpaVoiceModels.ensureBundled(isolated) && SherpaVoiceModels.isAvailable(isolated, model))
             val recognizer = SherpaVoiceModels.createRecognizer(isolated, model)
             try {
-                val decoder = QwenVoiceDecoder(recognizer)
+                val decoder = SherpaVoiceDecoder(recognizer)
                 try {
                     var formatted = ""
                     var segments = 0
@@ -61,7 +61,7 @@ class G113SyntheticVoiceInstrumentedTest {
                         val json = JSONObject(result)
                         val raw = json.optString("text")
                         if (raw.isBlank()) return
-                        assertTrue("Qwen has no calibrated token confidence", !json.has("conf"))
+                        assertTrue("SenseVoice has no calibrated token confidence", !json.has("conf"))
                         rawSegments.append(raw)
                         val boosted = AccentLexicon.boost(raw)
                         formatted = VoiceTextFormatter.appendFinal("cn", formatted, boosted)

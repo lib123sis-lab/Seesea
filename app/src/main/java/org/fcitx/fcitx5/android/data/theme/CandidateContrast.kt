@@ -24,13 +24,12 @@ internal val Theme.barInk: Int
     }
 
 /** Smallest neutral wash needed over the worst case of the live background. */
-internal fun Theme.barWash(layerAlpha: Float, ink: Int = barInk): Int {
+internal fun Theme.barWash(layerAlpha: Float, ink: Int = barInk, glass: Boolean = ThemeManager.glassActive): Int {
     val lightInk = ColorUtils.calculateContrast(ink, Color.BLACK) >= 4.5
     val pole = if (lightInk) Color.BLACK else Color.WHITE
     val behind = if (lightInk) Color.WHITE else Color.BLACK
     // GlassSurface paints a translucent base, then white highlights. Account for
     // both highlights at their peak before compositing the view over a photo.
-    val glass = ThemeManager.glassActive
     var layer = ColorUtils.setAlphaComponent(barColor, if (glass) 232 else 255)
     if (glass && lightInk) {
         layer = ColorUtils.compositeColors(if (isDark) 0x16ffffff else 0x46ffffff, layer)

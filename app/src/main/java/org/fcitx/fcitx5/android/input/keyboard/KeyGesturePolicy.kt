@@ -25,6 +25,11 @@ internal object KeyGesturePolicy {
         }.takeIf { it in gestures }
     }
 
+    /** Space and delete also move the cursor or selection. Match their shorter horizontal drag in previews. */
+    fun direction(
+        dx: Float, dy: Float, density: Float, space: Boolean, backspace: Boolean, gestures: Set<KeyGesture>
+    ) = direction(dx, dy, density, space || backspace, gestures)
+
     fun direction(
         dx: Float, dy: Float, density: Float, preciseX: Boolean,
         gestures: Set<KeyGesture> = emptySet()

@@ -74,8 +74,12 @@ class OfflineRecorder internal constructor(
     init {
         val minimum = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minimum <= 0) throw IOException("设备不支持 16 kHz 单声道录音")
-        recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
-            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, 320000))
+        recorder = try {
+            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, 320000))
+        } catch (denied: SecurityException) {
+            throw IOException("无法使用麦克风，请检查录音权限", denied)
+        }
         if (recorder.state != AudioRecord.STATE_INITIALIZED) {
             recorder.release()
             throw IOException("麦克风初始化失败，可能正被其他应用占用")
@@ -113,8 +117,8 @@ class OfflineRecorder internal constructor(
                         val pending = decoder as? PendingVoiceDecoder
                         pending?.awaitReady()
                         if (cancelled) break
-                        val qwen = (pending?.current ?: decoder) as? QwenVoiceDecoder
-                        qwen?.skipPreview = stopping || queue.size > 2
+                        val senseVoice = (pending?.current ?: decoder) as? SherpaVoiceDecoder
+                        senseVoice?.skipPreview = stopping || queue.size > 2
                         val completed = decoder.acceptWaveForm(samples, samples.size)
                         val result: String
                         if (completed) {

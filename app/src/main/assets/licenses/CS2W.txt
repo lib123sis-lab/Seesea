@@ -1,0 +1,7 @@
+CS2W: A Chinese Spoken-to-Written Style Conversion Dataset with Multiple Conversion Types.
+Zishan Guo, Linhao Yu, Minghui Xu, Renren Jin and Deyi Xiong. EMNLP 2023.
+https://github.com/guozishan/CS2W/tree/be6e0519b433cfa9d8388b23308f1380716254fd
+
+Seesea trained a classifier on disfluency labels from the training split, extracted character and context features and quantized the resulting weights. The original dataset is not bundled. These derived fluency weights are provided under CC BY-SA 4.0, the same license as the dataset. No endorsement is implied. No warranties are given.
+https://creativecommons.org/licenses/by-sa/4.0/
+https://creativecommons.org/licenses/by-sa/4.0/legalcode

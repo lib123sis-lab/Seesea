@@ -8,16 +8,10 @@ import kotlin.math.*
 internal class RiverCurrent(
     scene: String, private val water: Path, width: Float, height: Float
 ) {
-    private val gorge = scene == "Hutiaoxia"
+    private val period = 2.1
+    private val cols = 48
+    private val rows = 72
     private val tidalReach = scene == "Thames"
-    private val river = scene == "Seine" || tidalReach
-    private val period = when {
-        gorge -> 1.35
-        river -> 2.1
-        else -> 3.6
-    }
-    private val cols = if (gorge) 90 else 48
-    private val rows = if (gorge) 90 else if (river) 72 else 48
     private val stride = (cols + 1) * 2
     private val base = FloatArray(stride * (rows + 1))
     private val velocity = FloatArray(base.size)
@@ -27,17 +21,10 @@ internal class RiverCurrent(
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val start = IntArray(rows + 1) { cols + 1 }
     private val end = IntArray(rows + 1) { -1 }
-    // The distant gorge has very little texture after downsampling. Use two
-    // scales of broken whitewater, travelling with the channel, never across the road.
-    private val rapids = if (gorge) GorgeRapids() else null
 
     init {
         val wet = Region().apply { setPath(water, Region(0, 0, width.toInt(), height.toInt())) }
-        val horizon = when {
-            gorge -> 557f
-            river -> 550f
-            else -> 380f
-        }
+        val horizon = 550f
         for (r in 0..rows) {
             val y = r * height / rows
             val depth = ((y - horizon) / (height - horizon)).coerceIn(0f, 1f)
@@ -50,11 +37,11 @@ internal class RiverCurrent(
                 start[r] = min(start[r], c)
                 end[r] = c
                 // Banks retard the current. Test upstream and downstream only at setup.
-                val reach = if (gorge) 6 else 20
+                val reach = 20
                 var clearance = 0
                 for (step in 1..4) {
                     val dx = reach * step / 4
-                    val dy = if (gorge) dx else dx / 2
+                    val dy = dx / 2
                     val ix = x.toInt()
                     val iy = y.toInt()
                     if (!wet.contains(ix - dx, iy) || !wet.contains(ix + dx, iy) ||
@@ -63,17 +50,8 @@ internal class RiverCurrent(
                 }
                 val speed = (.27f + .73f * depth) * (.14f + .215f * clearance) *
                     (1f + .13f * sin(x * .039f + y * .058f))
-                velocity[j] = speed * when (scene) {
-                    "Hutiaoxia" -> 15f
-                    "Thames" -> -29f
-                    "Seine" -> 26f
-                    else -> 18f
-                }
-                velocity[j+1] = speed * when {
-                    gorge -> 9f
-                    river -> 4f
-                    else -> 6f
-                }
+                velocity[j] = speed * (if (tidalReach) -29f else 26f)
+                velocity[j+1] = speed * 4f
             }
         }
         base.copyInto(first)
@@ -106,7 +84,7 @@ internal class RiverCurrent(
         // Source-over attenuates the middle pass once more when the top is drawn.
         middleAlpha = (255 * (1.0 - bottomWeight / (1.0 - topWeight))).roundToInt()
         topAlpha = (255 * topWeight).roundToInt()
-        val angle = time * (if (gorge) 4.1 else if (tidalReach) 2.65 else if (river) 3.2 else 1.35)
+        val angle = time * (if (tidalReach) 2.65 else 3.2)
         for (row in 1 until rows) {
             if (end[row] < 0) continue
             val a = (angle - row * 1.32).toFloat()
@@ -146,39 +124,6 @@ internal class RiverCurrent(
             paint.alpha = topAlpha
             canvas.drawBitmapMesh(image, cols, rows, third, 0, null, 0, paint)
         }
-        rapids?.draw(canvas, time)
         canvas.restoreToCount(save)
-    }
-}
-
-private class GorgeRapids {
-    private val random = kotlin.random.Random(476)
-    private fun texture(size: Int, opacity: Int): Paint {
-        val tile = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(size * size) {
-            val foam = random.nextFloat()
-            if (foam > .55f) Color.argb(((foam - .55f) * 2 * opacity).toInt(), 255, 255, 251)
-            else Color.argb(((.55f - foam) * opacity).toInt(), 129, 115, 94)
-        }
-        tile.setPixels(pixels, 0, size, 0, 0, size, size)
-        return Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        }
-    }
-    private val eddies = texture(64, 112)
-    private val foam = texture(128, 127)
-
-    fun draw(canvas: Canvas, time: Double) {
-        canvas.translate(980f, 563f)
-        canvas.rotate(28f)
-        fun layer(paint: Paint, size: Int, speed: Double, length: Float, breadth: Float) {
-            val save = canvas.save()
-            canvas.scale(length, breadth)
-            canvas.translate((time * speed / length % size).toFloat(), 0f)
-            canvas.drawRect(-size - 32f, -48f, 256f, 48f, paint)
-            canvas.restoreToCount(save)
-        }
-        layer(eddies, 64, 14.0, 8f, 5f)
-        layer(foam, 128, 21.0, 4f, 2.2f)
     }
 }

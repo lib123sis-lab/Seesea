@@ -13,6 +13,7 @@ internal class KeyboardBackdropImage(context: Context) : ImageView(context) {
     val typingBudget = SceneFramePolicy.TypingBudget()
     var sessionActive = ThemeManager.inputSessionActive
         set(value) {
+            if (field == value) return
             field = value
             if (!value) typingBudget.reset()
             syncSceneVisibility()
@@ -23,13 +24,14 @@ internal class KeyboardBackdropImage(context: Context) : ImageView(context) {
     // The IME can finish a session without detaching the ImageView. Explicitly
     // stop decoding and scheduled frames instead of waiting for another draw.
     private fun currentScene(): Drawable? = when (val scene = drawable) {
-        is SceneryPhoto, is CelestialBackdrop, is PhotoDrift, is GradientBackdrop -> scene
+        is SceneryPhoto, is CelestialBackdrop, is PhotoDrift -> scene
         else -> null
     }
 
+    private var aggregatedVisible = true
     private fun syncSceneVisibility() {
         val scene = currentScene() ?: return
-        val visible = sessionActive && isAttachedToWindow && isShown && windowVisibility == View.VISIBLE
+        val visible = sessionActive && aggregatedVisible && isAttachedToWindow && isShown && windowVisibility == View.VISIBLE
         if (scene.isVisible != visible) scene.setVisible(visible, false)
     }
 
@@ -62,7 +64,7 @@ internal class KeyboardBackdropImage(context: Context) : ImageView(context) {
 
     private fun refreshFinish(force: Boolean = false) {
         if (Build.VERSION.SDK_INT < 31 || !isAttachedToWindow) return
-        val enabled = directInputActive && KeyboardBackdropPolicy.active(
+        val enabled = directInputActive && aggregatedVisible && KeyboardBackdropPolicy.active(
             Build.VERSION.SDK_INT, finish != null, sessionActive, isAttachedToWindow, isShown,
             windowVisibility == View.VISIBLE, isHardwareAccelerated)
         if (!force && enabled == finishApplied) return
@@ -82,6 +84,13 @@ internal class KeyboardBackdropImage(context: Context) : ImageView(context) {
         super.onVisibilityChanged(changedView, visibility)
         syncSceneVisibility()
         if (sessionActive && visibility == View.VISIBLE) postInvalidateOnAnimation()
+        refreshFinish()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        aggregatedVisible = isVisible
+        syncSceneVisibility()
         refreshFinish()
     }
 

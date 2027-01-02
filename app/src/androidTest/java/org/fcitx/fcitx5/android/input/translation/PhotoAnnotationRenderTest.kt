@@ -19,7 +19,11 @@ class PhotoAnnotationRenderTest {
                 source.eraseColor(Color.WHITE)
                 for (x in 16..283) for (y in 10..69) source.setPixel(x, y, Color.BLUE)
                 val area = PhotoText.Read(PhotoText.Line(150f, 40f, 270f, 62f, 0f), "Departures")
-                PhotoImage.render(source, listOf(area), listOf("出发大厅"), file)
+                val rendered = PhotoImage.annotate(source, listOf(area), listOf("出发大厅"))
+                assertNotSame(source, rendered)
+                assertEquals(Color.WHITE, source.getPixel(295,40))
+                PhotoImage.save(rendered, file)
+                rendered.recycle()
                 val result = requireNotNull(BitmapFactory.decodeFile(file.path))
                 try {
                     assertEquals(dense, result.width > w)

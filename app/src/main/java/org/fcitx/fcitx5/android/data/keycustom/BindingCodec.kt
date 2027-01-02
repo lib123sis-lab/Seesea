@@ -8,7 +8,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 
 data class KeyRef(val layout: String, val id: String)
 data class KeySlot(val key: KeyRef, val gesture: KeyGesture) {
@@ -79,7 +79,11 @@ internal object BindingCodec {
         val args = row.drop(4)
         val action = when (row[3]) {
             "text" -> KeyBinding.Text(args.single().also { require(it.isNotEmpty()) })
-            "tool" -> KeyBinding.Tool(args.single().also {
+            "tool" -> KeyBinding.Tool(when (val id = args.single()) {
+                ToolbarLayout.INK_ID -> "layout"
+                "lift:ink-mode" -> "lift:layout"
+                else -> id
+            }.also {
                 require(it in supported || it in historical || isLiftTool(slot.key, it) || KeyCommands.valid(it))
             })
             "original" -> KeyBinding.Original(KeyGesture.valueOf(args.single()).also { require(it !is KeyGesture.Multi) })

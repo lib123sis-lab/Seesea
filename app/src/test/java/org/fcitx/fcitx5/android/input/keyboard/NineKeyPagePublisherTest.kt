@@ -7,8 +7,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NineKeyPagePublisherTest {
+    @Test fun wholeSyllableBeatsAnUnrequestedPairOfInitialsOnTheSameStem() {
+        val spelling = "ni zai hang zhou ma"
+        val digits = org.fcitx.fcitx5.android.data.pinyin.PinyinDigits.encodeDigits(spelling)
+        val words = listOf("你在杭州吗", "你在杭州牛比", "你在杭州南北", "你在杭州明白", "你在杭州", "你在")
+        assertEquals(setOf("你在杭州牛比"), NineKeyPagePublisher.conflictingTails(
+            digits, spelling, words, setOf("你在杭州南北")
+        ) { if (it == "你在杭州明白") digits else null })
+        for (other in listOf(null, "ni zai hang zhou n b", "ni zai hang zhou me"))
+            assertTrue(NineKeyPagePublisher.conflictingTails(digits, other, words, emptySet()) { null }.isEmpty())
+    }
+
+    @Test fun fullReadingLostFromTheRankedPageRemainsSelectableBehindTheOperator() {
+        val entry = requireNotNull(org.fcitx.fcitx5.android.data.pinyin.MathSymbolSuggestions.find("436426"))
+        assertEquals("根号", entry.name)
+        val offered = NineKeyPagePublisher.operatorPage(entry, listOf("根号", "跟", "√"),
+            linkedSetOf("根号", "很好", "跟好", "√"), false, { it == "跟好" })
+        assertEquals(listOf("根号", "√", "很好"), offered)
+    }
+
     @Test fun shortOperatorSharesItsRunWithNormalWords() {
-        val entry = requireNotNull(org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions.find("genhao"))
+        val entry = requireNotNull(org.fcitx.fcitx5.android.data.pinyin.MathSymbolSuggestions.find("genhao"))
         assertEquals(listOf("很好", "√", "根号"), NineKeyPagePublisher.operatorPage(
             entry, listOf("很好", "禾苗", "根号"), setOf("很好", "根号"), false, { false }))
     }
@@ -23,9 +42,9 @@ class NineKeyPagePublisherTest {
     }
 
     @Test fun symbolNameKeepsTheLeaderAndOnlyOneOperatorOnBothPages() {
-        val symbol = org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions.match("3298426")
+        val symbol = org.fcitx.fcitx5.android.data.pinyin.MathSymbolSuggestions.match("3298426")
         assertEquals(">", symbol)
-        val entry = requireNotNull(org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions.find("3298426"))
+        val entry = requireNotNull(org.fcitx.fcitx5.android.data.pinyin.MathSymbolSuggestions.find("3298426"))
         assertEquals("da yu hao", entry.reading)
         fun page(words: List<String>, hidden: String = "") = NineKeyPagePublisher.operatorPage(
             entry, words, setOf("大于号", ">"), true, { it == hidden })

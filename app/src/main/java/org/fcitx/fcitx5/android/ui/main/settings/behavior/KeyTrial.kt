@@ -31,7 +31,7 @@ internal class KeyPreviewGesture(private val holdMs: Long) {
             if (key.layout == "bar" || key.layout == "handwriting" || key.id == "side") {
                 return BarGesturePolicy.direction(dx, dy, BarGesturePolicy.threshold(slop, density), bindings, density)
             }
-            return KeyGesturePolicy.direction(dx, dy, density, key.id == "space" || key.id == "back", bindings)
+            return KeyGesturePolicy.direction(dx, dy, density, key.id == "space", key.id == "back", bindings)
         }
     }
 

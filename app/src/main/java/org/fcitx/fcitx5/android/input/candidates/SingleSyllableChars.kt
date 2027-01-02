@@ -1,13 +1,15 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.pinyin.SyllableCharIndex
+import org.fcitx.fcitx5.android.data.pinyin.SyllableDictionary.index
+import org.fcitx.fcitx5.android.data.pinyin.SyllableDictionary.readings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.data.lm.WordBigram
 import org.fcitx.fcitx5.android.data.lm.WordBigramProvider
 import org.fcitx.fcitx5.android.data.pinyin.HandwritingPinyin
-import org.fcitx.fcitx5.android.utils.appContext
 
 /**
  * 26 键单音节补字：引擎对 `he` 只给「和/河北/合肥/河南」，缺「河/喝/合/何」。这里维护一张
@@ -21,16 +23,9 @@ import org.fcitx.fcitx5.android.utils.appContext
 internal object SingleSyllableChars {
 
     private const val MAX_PER_READING = 8
-    private const val TABLE_ASSET = "pinyin/syllable-chars.tsv"
     private val prefixWorker = Dispatchers.IO.limitedParallelism(1)
     // Share the mapped bytes, not the foreground reader's seek position and LRU lock.
     @Volatile private var workerReader: WordBigram? = null
-
-    @Volatile
-    private var readings: Map<Char, String>? = null
-
-    @Volatile
-    private var index: SyllableCharIndex? = null
 
     @Volatile
     private var digitCache: Map<String, List<String>>? = null
@@ -91,9 +86,6 @@ internal object SingleSyllableChars {
         if (query.isEmpty() || limit <= 0) return emptyList()
         return index().chars(syllable(query), limit, weight())
     }
-
-    /** Shared immutable rows, in dictionary order. Cold callers must use a worker. */
-    fun spellingTable(): Map<String, List<String>> = index().table
 
     /** All characters indexed under this exact reading, including polyphones. */
     fun exactCharacters(query: String): List<String> = index().all(syllable(query))
@@ -197,25 +189,4 @@ internal object SingleSyllableChars {
         return reader::unigram
     }
 
-    private fun index(): SyllableCharIndex {
-        index?.let { return it }
-        synchronized(this) {
-            index?.let { return it }
-            val built = SyllableCharIndex(loadTable())
-            digitCache = null
-            index = built
-            return built
-        }
-    }
-
-    private fun loadTable(): Map<String, List<String>> {
-        val legacy = runCatching { HandwritingPinyin.readingMap() }.getOrNull().orEmpty()
-            .also { readings = it }
-        val primary = runCatching {
-            appContext.assets.open(TABLE_ASSET).bufferedReader().useLines { lines ->
-                SyllableCharIndex.parseTable(lines)
-            }
-        }.getOrNull()
-        return SyllableCharIndex.choose(primary) { SyllableCharIndex.legacyIndex(legacy) }
-    }
 }

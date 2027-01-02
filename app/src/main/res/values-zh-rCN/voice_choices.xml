@@ -1,15 +1,5 @@
 <resources>
     <string name="voice_memory_retry">可用内存不足，无法加载语音模型。请关闭其他应用后重试。</string>
     <string name="voice_choice_original">原句</string>
-    <string name="voice_choice_revision">改写句</string>
-    <string name="voice_choice_roundtrip">回译句</string>
-    <string name="voice_roundtrip_pending">正在通过英文回译…</string>
-    <string name="voice_roundtrip_failure">回译未完成，点下方重试。</string>
-    <string name="voice_roundtrip_retry">重试</string>
-    <string name="voice_roundtrip_check">回译句 · 请核对原意</string>
-    <string name="voice_roundtrip_extra">回译句 · 可能多出说明文字</string>
-    <string name="voice_roundtrip_english">回译句 · 请核对英文</string>
-    <string name="voice_roundtrip_recipient">回译句 · 请核对姓名和接收人</string>
-    <string name="voice_roundtrip_numbers">回译句 · 请核对数字和单位</string>
-    <string name="voice_roundtrip_previous">重试失败 · 请核对上次回译</string>
+    <string name="voice_choice_revision">整理</string>
 </resources>

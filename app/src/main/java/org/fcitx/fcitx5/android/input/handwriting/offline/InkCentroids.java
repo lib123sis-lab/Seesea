@@ -30,6 +30,10 @@ final class InkCentroids {
     }
 
     List<String> rank(List<float[][]> strokes, Runnable checkpoint) {
+        return rank(strokes, checkpoint, 3);
+    }
+
+    List<String> rank(List<float[][]> strokes, Runnable checkpoint, int limit) {
         float l=Float.MAX_VALUE, t=l, r=-l, b=-l;
         for (float[][] stroke : strokes) for (float[] p : stroke) {
             if (p.length < 2 || !Float.isFinite(p[0]) || !Float.isFinite(p[1])) return Collections.emptyList();
@@ -61,20 +65,24 @@ final class InkCentroids {
         }
         if (area<240 || area>1950) return Collections.emptyList();
         for (int i=0;i<256;i++) bins[i]=(float)Math.sqrt(bins[i]/area);
-        return classify(bins, checkpoint);
+        return classify(bins, checkpoint, limit);
     }
 
     List<String> classify(float[] bins, Runnable checkpoint) {
-        int[] top = new int[3];
-        float[] scores = new float[3];
+        return classify(bins, checkpoint, 3);
+    }
+
+    private List<String> classify(float[] bins, Runnable checkpoint, int limit) {
+        int[] top = new int[limit];
+        float[] scores = new float[limit];
         for (int i=0;i<labels.length;i++) {
             if ((i & 1023)==0) checkpoint.run();
             float score=-bias[i];
             int start=i*256;
             for (int j=0;j<256;j++) score+=bins[j]*weights[start+j];
-            if (score<=scores[2]) continue;
+            if (score<=scores[limit-1]) continue;
             int k=0;
-            while (k<2 && top[k]!=labels[i]) k++;
+            while (k<limit-1 && top[k]!=labels[i]) k++;
             if (score<=scores[k]) continue;
             while (k>0 && score>scores[k-1]) {
                 scores[k]=scores[k-1];
@@ -85,7 +93,7 @@ final class InkCentroids {
             top[k]=labels[i];
         }
         List<String> words=new ArrayList<>();
-        for (int i=0;i<3;i++) if (scores[i]>0 && scores[i]>=scores[0]*.88f)
+        for (int i=0;i<limit;i++) if (scores[i]>0 && scores[i]>=scores[0]*(.88f))
             words.add(new String(Character.toChars(top[i])));
         return words;
     }

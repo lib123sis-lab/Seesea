@@ -24,20 +24,7 @@ package org.fcitx.fcitx5.android.input.candidates
  *
  * 纯 Kotlin、无 Android 依赖：单测直接跑 JVM。
  *
- * 接线 TODO（**需 G85-接入 一步**，本任务只做内核，不接线）：
- * 候选条在 `HorizontalCandidateComponent.showCandidates` 里拼邮箱 chip，两处入口：
- * `EmailDomainSuggestions.chips(preedit)`（app/src/main/java/org/fcitx/fcitx5/android/input/
- * candidates/horizontal/HorizontalCandidateComponent.kt:2479）与 `@` 已上屏时的
- * `EmailDomainSuggestions.committedChips()`（同文件 :2483）。接线时要点：
- * 1. `@` 是立即上屏的，`preedit` 为空时拿不到「`@` 前那段」。需要上屏出口
- *    （`FcitxInputMethodService.commitText`，已在那里调 `EmailDomainSuggestions.noteCommitted`）
- *    额外记住 `@` 之前最近一段字母串，再传进 [suggest]。
- * 2. [suggest] 的返回值是**本地部分**（自带 `@`），不是完整地址；拼后缀时**不能**再追加一个
- *    `@`（否则成 `zhangwei@@qq.com`）。已上屏场景下 chip 是替换而不是追加，拼接方式由接线层
- *    定：与 `EmailDomainSuggestions` 的域表做笛卡尔积时必须限总数（建议每个本地部分只配
- *    第一个域，或本地部分×域总数不超过 `EmailDomainSuggestions.MAX_DOMAINS`）。
- * 3. 接线后要有回退：本对象返回空表时保持现有行为不变（`committedChips()` 的八个裸后缀
- *    仍然出）。
+ * CandidateChipWiring combines the local part (including @) with the domain.
  */
 internal object EmailLocalSuggestions {
 

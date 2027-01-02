@@ -7,7 +7,6 @@ package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 import android.view.ViewGroup
 import androidx.annotation.CallSuper
-import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.flexbox.FlexboxLayoutManager
@@ -66,11 +65,14 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
         this.nativeIndices = indices
         this.total = total
         if (oldCandidates.isEmpty() && data.isEmpty()) return
-        if (rebindWidths) {
-            notifyDataSetChanged()
-            return
+        if (oldIndices.contentEquals(indices)) {
+            // Renew click tickets and widths without invalidating stable positions.
+            if (rebindWidths) {
+                notifyItemRangeChanged(0, data.size)
+                return
+            }
+            if (oldCandidates.contentEquals(data)) return
         }
-        if (oldIndices.contentEquals(indices) && oldCandidates.contentEquals(data)) return
         DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = oldCandidates.size
 
@@ -81,7 +83,7 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
                         indices.getOrElse(newPosition) { newPosition }
 
             override fun areContentsTheSame(oldPosition: Int, newPosition: Int): Boolean =
-                oldPosition == newPosition && oldCandidates.size == data.size &&
+                !rebindWidths && oldPosition == newPosition && oldCandidates.size == data.size &&
                     (!perPositionWidth || oldCandidates.firstOrNull() == data.firstOrNull()) &&
                     oldCandidates[oldPosition] == data[newPosition]
         }, true).dispatchUpdatesTo(this)
@@ -135,8 +137,7 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
      * U4: give the first chip at least its content width (capped to 60% of the strip) and split
      * what remains evenly between the other chips. Measure the decorated text with its padding.
      */
-    @CallSuper
-    fun applyFirstCandidateWidth(holder: CandidateViewHolder, position: Int) {
+    private fun FlexboxLayoutManager.LayoutParams.reserveHead(holder: CandidateViewHolder, position: Int) {
         val head = candidates.firstOrNull() ?: return
         if (!perPositionWidth || head.codePointCount(0, head.length) <= 2) return
         val stripWidth = availableWidth.takeIf { it > 0 }
@@ -150,15 +151,12 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
         } else {
             restWidth(stripWidth, first, itemCount - 1)
         }
-        holder.itemView.updateLayoutParams<FlexboxLayoutManager.LayoutParams> {
-            this.minWidth = minWidth
-            flexGrow = 1f
-        }
+        this.minWidth = minWidth
+        flexGrow = 1f
     }
 
     /** Limit overflow after reserving touch width for nearby candidates. */
-    @CallSuper
-    fun applyAdaptiveChipWidth(holder: CandidateViewHolder) {
+    private fun FlexboxLayoutManager.LayoutParams.capWidth(holder: CandidateViewHolder) {
         val text = holder.ui.text
         val stripWidth = availableWidth.takeIf { it > 0 }
             ?: holder.itemView.resources.displayMetrics.widthPixels
@@ -174,9 +172,32 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
             return
         }
         text.maxWidth = contentCap
-        holder.itemView.updateLayoutParams<FlexboxLayoutManager.LayoutParams> {
-            if (minWidth > cap) minWidth = cap
-        }
+        if (minWidth > cap) minWidth = cap
     }
 
+    /** Calculate all constraints locally and request at most one layout per bind. */
+    internal fun bindWidth(holder: CandidateViewHolder, position: Int, base: Int, grow: Float, pending: Boolean) {
+        val item = holder.itemView
+        val params = item.layoutParams as FlexboxLayoutManager.LayoutParams
+        val previousMin = params.minWidth
+        val previousGrow = params.flexGrow
+        with(params) {
+            minWidth = base
+            flexGrow = grow
+            reserveHead(holder, position)
+            val word = holder.text
+            if (word.length in 1..2 && word.all { it in '㐀'..'鿿' }) {
+                val label = holder.ui.text
+                val natural = kotlin.math.ceil(label.paint.measureText(word) /
+                    label.textScaleX.coerceAtLeast(.01f)).toInt() + 2
+                minWidth = maxOf(minWidth, natural + item.paddingLeft + item.paddingRight)
+            }
+            capWidth(holder)
+            if (pending) {
+                flexGrow = 0f
+                minWidth = item.minimumWidth
+            }
+            if (previousMin != minWidth || previousGrow != flexGrow) item.layoutParams = this
+        }
+    }
 }

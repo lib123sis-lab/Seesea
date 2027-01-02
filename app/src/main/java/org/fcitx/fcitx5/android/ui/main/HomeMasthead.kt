@@ -62,7 +62,7 @@ internal class HomeMasthead(context: Context, private val host: MainFragment) : 
         }
         val accent = SettingsPalette.menuAccent(context)
         val backdrop = if (space) Color.BLACK else surface
-        val white = space || theme.name in setOf("Everest", "Sanxia", "Hutiaoxia") ||
+        val white = space || theme.name == "Everest" ||
             ColorUtils.calculateLuminance(surface) < .4
         val ink = if (white) Color.WHITE else context.getColor(R.color.settings_text)
         val shade = if (white && ColorUtils.calculateLuminance(backdrop) > .4) Color.BLACK else backdrop
@@ -83,7 +83,6 @@ internal class HomeMasthead(context: Context, private val host: MainFragment) : 
         root.background = when {
             space -> GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.BLACK, ColorUtils.blendARGB(Color.BLACK, accent, .35f)))
-            !builtin?.gradientColors.isNullOrEmpty() -> builtin!!.backgroundDrawable()
             else -> GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(surface, ColorUtils.blendARGB(surface, accent, .35f)))
         }
@@ -151,7 +150,7 @@ internal class HomeMasthead(context: Context, private val host: MainFragment) : 
                 val warm = (host.activity as? MainActivity)?.takeIf { it.presetName == theme.name }?.presetArt
                 val bitmap = current ?: warm?.await() ?: withContext(Dispatchers.IO) {
                     if (character) ThemeFeatureArt.load(context.resources, theme.name)
-                    else if (wideSpace && asset != null)
+                    else if (wideSpace)
                         org.fcitx.fcitx5.android.data.theme.ThemeSceneryBackdrop.previewBitmap(asset)
                     else loadCover(context, asset, file, width.coerceAtMost(1280))
                 } ?: return@launch

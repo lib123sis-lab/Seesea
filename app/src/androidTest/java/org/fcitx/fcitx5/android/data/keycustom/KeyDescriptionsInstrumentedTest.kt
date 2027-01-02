@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.data.keycustom
 
+import org.fcitx.fcitx5.android.input.keycustom.KeyCatalog
+import org.fcitx.fcitx5.android.input.keycustom.KeyDescriptions
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color

@@ -40,7 +40,7 @@ internal object KeyModes {
             val key = KeyRef(field(0).orEmpty(), field(1).orEmpty())
             val name = field(2)
             val mode = HandleMode.entries.firstOrNull { it.name == name }
-            if (values?.size != 3 || mode == null || key !in KeyCatalog.modeKeys) {
+            if (values?.size != 3 || mode == null || key !in BindableKeys.all) {
                 require(importing)
                 continue
             }

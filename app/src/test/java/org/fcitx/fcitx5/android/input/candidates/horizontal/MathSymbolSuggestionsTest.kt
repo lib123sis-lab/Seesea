@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
-import org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions
+import org.fcitx.fcitx5.android.data.pinyin.MathSymbolSuggestions
 import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidateRules
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.candidates.expanded.ExpandedDedup

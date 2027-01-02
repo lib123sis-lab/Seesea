@@ -1,9 +1,11 @@
 <resources>
-    <string name="backup_portable_import">Choose compatible items from a ZIP backup. Existing settings and dictionaries may be replaced.</string>
-    <string name="backup_portable_export">Includes personal words, import batches, dictionary packs, learning history, typing stats, pinned clipboard items, keyboard and toolbar settings, custom themes, fonts and candidate backgrounds. Automatic backups skip imported dictionary files. Models, downloadable packs and device credentials are excluded.</string>
-    <string name="backup_personal_dictionary">Replace personal words, shortcuts and batches</string>
-    <string name="backup_dictionary_packs">Replace imported dictionary packs</string>
-    <string name="backup_appearance">Themes, keycaps, fonts and backgrounds</string>
-    <string name="backup_clipboard_settings">Clipboard settings</string>
+    <string name="backup_portable_import">Selected data may be replaced</string>
+    <string name="backup_portable_export">Excludes imported dictionaries</string>
     <string name="backup_restore_selected">Restore selected</string>
+    <string name="restore_group_keyboard">Keyboard and toolbar</string>
+    <string name="restore_group_appearance">Appearance and fonts</string>
+    <string name="restore_group_settings">App and clipboard settings</string>
+    <string name="restore_group_dictionary">Dictionaries and word lists</string>
+    <string name="restore_group_learning">Learning history and statistics</string>
+    <string name="restore_group_pinned">Pinned clips</string>
 </resources>

@@ -38,7 +38,7 @@ class HyHistoryTest {
     }
 
     @Test fun languageOrderSurvivesMissingUnknownAndDuplicateTags() {
-        assertEquals(listOf(2,0,1), HyPrompt.ordered(setOf("en","ja","zh"),"ja,xx,ja,zh"))
-        assertEquals((0..6).toList(),HyPrompt.ordered(null,null))
+        assertEquals(listOf(2,0,1), HyPrompt.editorOrder("ja,xx,ja,zh").take(3))
+        assertEquals(HyPrompt.languages.indices.toList(), HyPrompt.editorOrder(null))
     }
 }

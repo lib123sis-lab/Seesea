@@ -13,25 +13,20 @@ import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore as Modes
 import org.fcitx.fcitx5.android.data.prefs.LegacyInputModeRestore
 import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
-import org.fcitx.fcitx5.android.input.InputToolPreferences as Tools
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard as Compact
-import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutProfiles as Profiles
-import org.fcitx.fcitx5.android.input.adaptive.OneHandLayout
-import org.fcitx.fcitx5.android.input.candidates.EnglishHabit
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragPolicy
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragPreferences
-import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPolicy
-import org.fcitx.fcitx5.android.input.keyboard.NineKeySideColumn as Column
-import org.fcitx.fcitx5.android.input.picker.PickerData
-import org.fcitx.fcitx5.android.input.picker.PickerWindow
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences as Tools
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard as Compact
+import org.fcitx.fcitx5.android.data.keyboard.FloatingLayoutProfiles as Profiles
+import org.fcitx.fcitx5.android.data.keyboard.OneHandLayout
+import org.fcitx.fcitx5.android.data.keyboard.NineKeyColumnPrefs as Column
+import org.fcitx.fcitx5.android.data.picker.PickerData
 
 /** Layout settings use several stores, including one that must work before the device is unlocked. */
 internal object KeyboardPreferencePack : PreferencePack {
     private const val APP_RULES = "app-rules"
     private const val PICKER = RecentlyUsed.PREFERENCE_NAME
-    private val emojiPins = PickerWindow.Key.Emoji.name + ".pinned"
-    private val emojiSeeded = PickerWindow.Key.Emoji.name + ".seeded"
-    private val emoticonPins = PickerWindow.Key.Emoticon.name + ".pinned"
+    private val emojiPins = PickerData.EMOJI_STORE + ".pinned"
+    private val emojiSeeded = PickerData.EMOJI_STORE + ".seeded"
+    private val emoticonPins = PickerData.EMOTICON_STORE + ".pinned"
     private val pickerItems by lazy {
         mapOf(
             emojiPins to buildSet {
@@ -61,7 +56,7 @@ internal object KeyboardPreferencePack : PreferencePack {
     private val flags = mapOf(
         Tools.Tool.HANDWRITING.key to true, Tools.Tool.VOICE_CN.key to true,
         Tools.HANDWRITING_ON_KEYBOARD to false,
-        EnglishHabit.PREF_KEY to true,
+        Tools.ENGLISH_SENTENCE_HABITS to true,
         SpellSuggest.PREF_ENABLED to SpellSuggest.DEFAULT_ENABLED,
         SpellSuggest.PREF_AUTOCORRECT to SpellSuggest.DEFAULT_AUTOCORRECT,
         NineKeyPrefs.KEY_SENTENCE_CANDIDATES to true, NineKeyPrefs.KEY_DEFER_PREWARM to false,
@@ -106,9 +101,9 @@ internal object KeyboardPreferencePack : PreferencePack {
         ),
         Profiles.PREFS to layoutRules,
         Modes.IME_PREFS to flags.keys.associateWith { bool } + mapOf(
-            Tools.KEYBOARD_HEIGHT_SCALE to Rule(Kind.FLOAT, predicate = { it as Float in KeyboardHeightPolicy.SCALES }),
-            KeyboardHeightDragPreferences.KEY to Rule(Kind.FLOAT,
-                floatRange = KeyboardHeightDragPolicy.MIN_RATIO..KeyboardHeightDragPolicy.MAX_RATIO),
+            Tools.KEYBOARD_HEIGHT_SCALE to Rule(Kind.FLOAT, predicate = { it as Float in Tools.keyboardHeightScales }),
+            Tools.HEIGHT_DRAG_RATIO to Rule(Kind.FLOAT,
+                floatRange = Tools.MIN_DRAG_RATIO..Tools.MAX_DRAG_RATIO),
             NineKeyPrefs.KEY_SIDE_COLUMN_MODE to choices(NineKeyPrefs.SideColumnMode.entries.map { it.value })
         ),
         Column.PREFS to mapOf(Column.KEY_WIDTH_DP to Rule(Kind.INTEGER,
@@ -161,7 +156,7 @@ internal object KeyboardPreferencePack : PreferencePack {
             Profiles.PREFS to geometry.filter { (key, value) -> layoutRules.getValue(key).accepts(value) },
             Modes.IME_PREFS to read(Modes.IME_PREFS, flags + mapOf(
                 Tools.KEYBOARD_HEIGHT_SCALE to Tools.DEFAULT_KEYBOARD_HEIGHT_SCALE,
-                KeyboardHeightDragPreferences.KEY to KeyboardHeightDragPolicy.DEFAULT_RATIO,
+                Tools.HEIGHT_DRAG_RATIO to Tools.DEFAULT_DRAG_RATIO,
                 NineKeyPrefs.KEY_SIDE_COLUMN_MODE to NineKeyPrefs.SideColumnMode.AUTO.value
             )),
             Column.PREFS to read(Column.PREFS, mapOf(Column.KEY_WIDTH_DP to 0))

@@ -25,7 +25,7 @@ import splitties.views.dsl.core.Ui
  * Grouped theme gallery: section headers, theme tiles and the "new theme" tile
  * share one list so headers span the whole three-column grid row.
  *
- * Every gallery theme — a preset, a Material You colour, a nature photo or a gradient — is drawn by
+ * Every gallery theme — a preset, a Material You colour, or a nature photo — is drawn by
  * the same [Item.Card] tile: one keyboard thumbnail from [ThemeKeyboardThumbnail] with the
  * theme name underneath. The full-width character card pairs the artwork with its keyboard.
  *

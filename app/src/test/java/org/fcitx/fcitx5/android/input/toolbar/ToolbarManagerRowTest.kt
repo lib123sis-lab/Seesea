@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.toolbar
 
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarDrop.canDrop
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarDrop.emptySection
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarDrop.moveToolRow

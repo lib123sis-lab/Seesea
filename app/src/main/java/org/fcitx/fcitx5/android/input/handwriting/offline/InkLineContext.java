@@ -9,6 +9,22 @@ import java.util.function.ToDoubleBiFunction;
 final class InkLineContext {
     private InkLineContext() {}
 
+    // Beam search and the repair passes revisit the same joins. Keep one
+    // bounded table per reading, with exact keys even on a hash collision.
+    static ToDoubleBiFunction<String, String> cached(ToDoubleBiFunction<String, String> lookup) {
+        if (lookup == null) return null;
+        String[] left = new String[64], right = new String[64];
+        double[] scores = new double[64];
+        return (a, b) -> {
+            int i = (31 * a.hashCode() + b.hashCode()) & (scores.length - 1);
+            if (a.equals(left[i]) && b.equals(right[i])) return scores[i];
+            double score = lookup.applyAsDouble(a, b);
+            left[i] = a;
+            right[i] = b;
+            return scores[i] = score;
+        };
+    }
+
     // Outside the three ordinary glyph choices, keep at most 61 reserves for
     // a sentence. An isolated pair can devote a wider search to its weak half.
     static final class Pool {
@@ -20,6 +36,7 @@ final class InkLineContext {
         private final int ordinaryLimit;
         private final double ordinaryMargin;
         private int count, retained;
+        int frequent;
 
         Pool() { this(false); }
 

@@ -105,7 +105,7 @@ internal object NineKeyInitialsHint {
             val initials = pinyinOf(word)?.let { compactInitials(it) }
             val repeated = initials != null && initials.length == run.length &&
                 initials.all { it == initials[0] }
-            if (repeated && initials != null && promotedGroups.add(initials)) {
+            if (repeated && promotedGroups.add(initials)) {
                 promoted += word
             } else {
                 rest += word

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.toolbar
 
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
@@ -35,10 +36,10 @@ import org.fcitx.fcitx5.android.ui.common.ImeDialogColors
 import splitties.dimensions.dp
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
-import org.fcitx.fcitx5.android.data.keycustom.KeyCatalog
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyCatalog
 import org.fcitx.fcitx5.android.data.keycustom.KeyCommands
-import org.fcitx.fcitx5.android.data.keycustom.KeyDescriptions
+import org.fcitx.fcitx5.android.input.keycustom.KeyDescriptions
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.theme.AppearanceFonts
@@ -68,7 +69,7 @@ internal object LiftTools {
     fun selected(context: Context, left: Boolean, options: Set<String>): String {
         val fallback = if (left) "clipboard" else "voice"
         return ToolbarPreferences.preferences(context).getString(if (left) LEFT else RIGHT, fallback)
-            ?.takeIf { it in options } ?: fallback
+            ?.let { if (it == ToolbarLayout.INK_ID) "layout" else it }?.takeIf { it in options } ?: fallback
     }
 
     // The same portrait as the gallery. Share the sampled source, never a drawable with a view callback.
@@ -169,9 +170,9 @@ internal object LiftTools {
 
     /** A remapped tap can replace the tool without changing the saved lift slot. */
     internal fun isInkToggle(id: String, tap: KeyBinding?): Boolean = when (tap) {
-        null -> id == ToolbarLayout.INK_ID
-        is KeyBinding.Original -> tap.gesture == KeyGesture.TAP && id == ToolbarLayout.INK_ID
-        is KeyBinding.Tool -> tap.id.removePrefix("lift:") == ToolbarLayout.INK_ID
+        null -> id == "layout"
+        is KeyBinding.Original -> tap.gesture == KeyGesture.TAP && id == "layout"
+        is KeyBinding.Tool -> tap.id.removePrefix("lift:") == "layout"
         else -> false
     }
 
@@ -186,7 +187,7 @@ internal object LiftTools {
     private const val INK_CENTER = "ink-center"
     fun inkShortcut(context: Context, options: Set<String>): String =
         ToolbarPreferences.preferences(context).getString(INK_CENTER, "voice")
-            ?.takeIf { it in options } ?: "voice"
+            ?.let { if (it == ToolbarLayout.INK_ID) "layout" else it }?.takeIf { it in options } ?: "voice"
 
     fun configure(context: Context, startLeft: Boolean?, onSelected: (() -> Unit)? = null, show: (Dialog) -> Unit) {
         val ctx = materialThemedContext(context, ThemeManager.activeTheme)

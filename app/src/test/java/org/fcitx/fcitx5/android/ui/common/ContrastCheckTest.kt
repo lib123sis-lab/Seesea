@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.ui.common
 
+import org.fcitx.fcitx5.android.data.theme.ContrastCheck
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -10,7 +10,6 @@ import androidx.core.content.ContextCompat
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.correction.SpellSuggest
 import org.fcitx.fcitx5.android.core.FcitxEvent
-import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
@@ -185,7 +184,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         onPreviewVisibilityChanged?.invoke()
     }
 
-    internal fun previewBackspace(refresh: () -> Unit) {
+    internal fun previewBackspace(erasedUnsent: Boolean, refresh: () -> Unit) {
         if (!pinyinEngine || renderedFromLocal || NineKeyLocalCandidates.preview() != null ||
             !ui.root.isAttachedToWindow) {
             clearPendingKeys()
@@ -203,11 +202,21 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         pendingKeys = pendingKeys.dropLast(1)
         deletingLast = pendingKeys.isEmpty()
         onPreviewTimeout = refresh
+        if (erasedUnsent && PendingSpelling.restoredPanel(pendingKeys, panel.preedit.toString(), panel.preedit.cursor)) {
+            // The engine already owns this whole reading. Waiting for a new
+            // panel would leave the cancelled suffix's page up until timeout.
+            updatePanel()
+            refresh()
+            return
+        }
         if (pendingKeys.isEmpty()) {
             hide(PreeditLifecycle.currentGeneration)
             onPreviewVisibilityChanged?.invoke()
             refresh()
-        } else ui.updateLocal(pendingKeys)
+        } else {
+            ui.updateLocal(pendingKeys)
+            if (erasedUnsent) refresh()
+        }
         armPreviewTimeout()
     }
 

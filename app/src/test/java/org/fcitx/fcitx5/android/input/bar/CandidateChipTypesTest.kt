@@ -4,7 +4,6 @@
  */
 package org.fcitx.fcitx5.android.input.bar
 
-import org.fcitx.fcitx5.android.data.contacts.ContactCandidateIndex
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,7 +24,6 @@ class CandidateChipTypesTest {
         assertEquals(5, CandidateChipType.ABBREV.group)
         assertEquals(6, CandidateChipType.SPELL.group)
         assertEquals(7, CandidateChipType.FORMAT.group)
-        assertEquals(8, CandidateChipType.CONTACT.group)
         // G50：纠错 chip 单独一组，且自带 `→` 前缀，decorate 不能再加符号。
         assertEquals(11, CandidateChipType.CORRECTION.group)
         assertEquals("", CandidateChipType.CORRECTION.prefix)
@@ -42,31 +40,9 @@ class CandidateChipTypesTest {
         assertEquals("中国电信", CandidateChipTypes.decorate("中国电信", CandidateChipType.ABBREV))
         assertEquals("好", CandidateChipTypes.decorate("好", CandidateChipType.SPELL))
         assertEquals("ƒ2026-11-25", CandidateChipTypes.decorate("2026-11-25", CandidateChipType.FORMAT))
-        assertEquals("👤张三", CandidateChipTypes.decorate("张三", CandidateChipType.CONTACT))
         // Emoji/English chips are recognizable by their own text.
         assertEquals("😀", CandidateChipTypes.decorate("😀", CandidateChipType.EMOJI))
         assertEquals("hello", CandidateChipTypes.decorate("hello", CandidateChipType.ENGLISH))
     }
 
-    @Test
-    fun contactIndexInstallsAndClearsNames() {
-        ContactCandidateIndex.clear()
-        assertTrue(ContactCandidateIndex.isEmpty())
-        assertFalse(ContactCandidateIndex.contains("张三"))
-
-        ContactCandidateIndex.install(listOf("张三", "  ", "李四"))
-        assertFalse(ContactCandidateIndex.isEmpty())
-        assertTrue(ContactCandidateIndex.contains("张三"))
-        assertTrue(ContactCandidateIndex.contains("李四"))
-        assertFalse(ContactCandidateIndex.contains("王五"))
-        // Blank entries are not installed.
-        assertFalse(ContactCandidateIndex.contains("  "))
-
-        ContactCandidateIndex.install(listOf("王五"))
-        assertFalse(ContactCandidateIndex.contains("张三"))
-        assertTrue(ContactCandidateIndex.contains("王五"))
-
-        ContactCandidateIndex.clear()
-        assertTrue(ContactCandidateIndex.isEmpty())
-    }
 }

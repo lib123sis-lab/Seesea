@@ -47,6 +47,8 @@ class KeyFeedbackGestureInstrumentedTest {
             var clicks = 0
             view.setOnClickListener { clicks++ }
             touch(view, MotionEvent.ACTION_DOWN)
+            assertEquals(listOf(false to false), view.haptics)
+            assertEquals(0, clicks)
             touch(view, MotionEvent.ACTION_UP)
             assertEquals(listOf(false to false, false to true), view.haptics)
             assertEquals(1, view.sounds)

@@ -1,7 +1,7 @@
 <resources>
     <string name="nearby_refresh">重新整理</string>
     <string name="nearby_choose">選擇接收裝置</string>
-    <string name="nearby_hint">在同一網路中開啟附近裝置。允許通知後，離開此頁也能收到請求。</string>
+    <string name="nearby_hint">同一網路可連線，開啟通知可在背景接收</string>
     <string name="nearby_unavailable">等待連線，將自動重試。</string>
     <string name="nearby_visible">%1$s · 附近可見</string>
     <string name="nearby_empty">找不到附近裝置</string>

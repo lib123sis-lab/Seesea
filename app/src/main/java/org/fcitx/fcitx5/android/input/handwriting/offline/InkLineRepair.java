@@ -13,6 +13,10 @@ final class InkLineRepair {
         String predict(List<float[][]> strokes) throws Exception;
     }
 
+    interface Finish {
+        List<String> apply(List<String> lines) throws Exception;
+    }
+
     interface Choices {
         List<String> predict(List<float[][]> strokes, double[] costs, Pool reserve) throws Exception;
     }
@@ -77,6 +81,102 @@ final class InkLineRepair {
         return known.test(word) ? word : null;
     }
 
+    // A missed pair can be too compressed for ordinary pen-lift segmentation.
+    // Look for a single full-height seam, not a detached dot or a narrow radical.
+    // This route is reserved for a completely unanswered trace.
+    static final double MIN_PAIR_ASPECT = 1.08;
+
+    static int touchingCut(List<float[][]> ink) {
+        int n = ink.size();
+        if (n < 3 || n > 50) return -1;
+        Box[] suffix = new Box[n];
+        for (int i = n - 1; i >= 0; i--) {
+            if (ink.get(i).length == 0) return -1;
+            suffix[i] = bounds(ink.get(i));
+            if (i + 1 < n) suffix[i].include(suffix[i + 1]);
+        }
+        Box line = suffix[0];
+        double h = line.height();
+        if (!(h >= 3 && line.width() > MIN_PAIR_ASPECT*h && line.width() < 2.05*h)) return -1;
+        int best = -1;
+        double high = Double.NEGATIVE_INFINITY;
+        Box a = bounds(ink.get(0));
+        for (int i = 2; i <= n - 2; i++) {
+            a.include(bounds(ink.get(i - 1)));
+            Box b = suffix[i];
+            double gap = b.left - a.right;
+            // Inside a single-glyph canvas require a clean seam. Never split
+            // interleaving radicals, even if their overall shape is balanced.
+            if (line.width() <= 1.25*h) {
+                if (gap < 0 || Math.min(a.height(), b.height()) < .60*h ||
+                        Math.min(a.width(), b.width()) < .30*h) continue;
+            } else if (gap < -.20*h || Math.min(a.height(), b.height()) < .58*h ||
+                    Math.min(a.width(), b.width()) < .36*h) continue;
+            double score = gap + Math.min(a.height(), b.height()) - .35*Math.abs(a.width()-b.width());
+            if (score > high) {
+                high = score;
+                best = i;
+            }
+        }
+        if (best >= 0) return best;
+        // A whole cursive character can be drawn in one stroke. In sparse
+        // three-stroke samples require more width to exclude wide radicals.
+        if (line.width() < (n == 3 ? 1.5 : 1.35) * h) return -1;
+        for (int edge : new int[]{0, n - 1}) {
+            float[][] stroke = ink.get(edge);
+            Box lone = bounds(stroke);
+            if (lone.height() < .62*h || lone.width() < .42*h ||
+                    InkLineSegments.strokeLength(stroke) < 2*Math.hypot(lone.width(), lone.height())) continue;
+            Box rest = suffix[1];
+            if (edge != 0) {
+                a.include(bounds(ink.get(n - 2)));
+                rest = a;
+            }
+            if (rest.height() < .58*h || rest.width() < .38*h) continue;
+            double gap = edge == 0 ? rest.left - lone.right : lone.left - rest.right;
+            if (gap < -.12*h) continue;
+            if (best >= 0) return -1;
+            best = edge == 0 ? 1 : edge;
+        }
+        return best;
+    }
+
+    // Use only the visual winners. Trying lower-ranked combinations here can
+    // turn two uncertain components of one character into a common word.
+    static String touchingWord(List<String> left, String leftVote, List<String> right, String rightVote,
+                               ToDoubleBiFunction<String, String> support, Predicate<String> known) {
+        if (left.isEmpty() || right.isEmpty() || support == null) return null;
+        String a = left.get(0), b = right.get(0);
+        if (left.size() > 1 && right.size() > 1 && !a.equals(leftVote) && !b.equals(rightVote)) return null;
+        double value = support.applyAsDouble(a, b);
+        if (!Double.isFinite(value) || value < 2) return null;
+        String word = a + b;
+        return known.test(word) ? word : null;
+    }
+
+    // Both independent votes abstained on an otherwise unanswered trace.
+    // Require a clear visual anchor and a combined margin. A single attested
+    // rival, even a sparse link, vetoes recovery. Never emit a runner-up.
+    static String exclusivePair(List<String> left, double leftGap, List<String> right, double rightGap,
+                                ToDoubleBiFunction<String, String> support, Predicate<String> known) {
+        if (support == null || left.size() < 2 || right.size() < 2 ||
+                !Double.isFinite(leftGap) || !Double.isFinite(rightGap) ||
+                Math.min(leftGap, rightGap) < .25 || Math.max(leftGap, rightGap) < 1.5 ||
+                leftGap + rightGap < 2) return null;
+        String word = left.get(0) + right.get(0);
+        if (!known.test(word)) return null;
+        double strength = support.applyAsDouble(left.get(0), right.get(0));
+        if (!Double.isFinite(strength) || strength < 2) return null;
+        for (int i = 0; i < left.size(); i++) {
+            for (int j = 0; j < right.size(); j++) {
+                if (i == 0 && j == 0) continue;
+                String a = left.get(i), b = right.get(j);
+                if (support.applyAsDouble(a, b) != 0 || known.test(a + b)) return null;
+            }
+        }
+        return word;
+    }
+
     static boolean compactPair(List<float[][]> ink, int cut) {
         if (cut < 3 || cut + 3 > ink.size()) return false;
         Box left = new Box(), right = new Box();
@@ -96,7 +196,7 @@ final class InkLineRepair {
         // Independent recognition can reorder an individual fragment. Its
         // verified label no longer corresponds to the margins used for this
         // seam. Check the visual path, preserving every verified candidate.
-        int[] head = visualHead.codePoints().toArray();
+        int[] head = InkCodePoints.of(visualHead);
         if (head.length != ends.length) return lines;
         Box[] boxes = new Box[ink.size()];
         int found = -1;
@@ -184,11 +284,12 @@ final class InkLineRepair {
                     Math.min(left.width(), right.width()) >= .2 * h)) continue;
             double[] x = new double[3], y = new double[3];
             List<String> first = choices.predict(ink.subList(start, start + 1), x, null);
-            List<String> second = choices.predict(ink.subList(start + 1, start + 2), y, null);
+            List<String> second = null;
             String pair = null;
             for (int j = 0; j < first.size(); j++) {
                 String l = first.get(j);
                 if (!(x[j] <= 1 && support.applyAsDouble(prev, l) >= 1.5)) continue;
+                if (second == null) second = choices.predict(ink.subList(start + 1, start + 2), y, null);
                 for (int k = 0; k < second.size(); k++) {
                     String r = second.get(k);
                     if (!(x[j] + y[k] <= 1.5 && support.applyAsDouble(l, r) >= 1.5 &&
@@ -351,17 +452,157 @@ final class InkLineRepair {
         for (int i = 0; i < costs.length; i++) {
             if (i != group && costs[i] != null && !(costs[i][1] >= 1.5)) return false;
         }
-        int[] prior = original.codePoints().toArray();
+        int[] prior = InkCodePoints.of(original);
         if (prior.length != costs.length) return false;
         for (int j = Math.max(1, group); j <= Math.min(group + 1, prior.length - 1); j++) {
             if (support.applyAsDouble(new String(prior, j-1, 1), new String(prior, j, 1)) != 0) return false;
         }
-        int[] next = repaired.codePoints().toArray();
+        int[] next = InkCodePoints.of(repaired);
         if (next.length != prior.length + 1) return false;
         for (int j = 1; j < next.length; j++) {
             if (!(support.applyAsDouble(new String(next, j-1, 1), new String(next, j, 1)) >= 1.5))
                 return false;
         }
         return true;
+    }
+
+    // At most one seam is eligible. Only inspect an unsupported boundary
+    // next to a wide glyph or two narrow radicals and never retry a whole line.
+    static List<String> reopen(List<float[][]> ink, int[] ends, double[][] costs, List<String> lines,
+                               Choices predict, ToDoubleBiFunction<String, String> support,
+                               Predicate<String> known) throws Exception {
+        int n = ends.length;
+        if (n < 2 || n > InkLineSegments.SHORT_LIMIT || support == null || lines.isEmpty()) return lines;
+        String top = lines.get(0);
+        int[] head = InkCodePoints.of(top);
+        if (head.length != n || costs == null || known.test(top)) return lines;
+        boolean[] missing = new boolean[n - 1];
+        int count = 0;
+        for (int i = 0; i < n - 1; i++) {
+            double link = support.applyAsDouble(new String(head, i, 1), new String(head, i+1, 1));
+            if (!(link >= 0) || !Double.isFinite(link)) return lines;
+            if (link == 0) {
+                missing[i] = true;
+                count++;
+            }
+        }
+        if (count == 0) return lines;
+        Box[] boxes = new Box[ink.size()];
+        for (int i = 0; i < boxes.length; i++) boxes[i] = bounds(ink.get(i));
+        int at = -1, cut = -1;
+        double best = -1;
+        for (int i = 0; i < n; i++) {
+            if ((i == 0 || !missing[i-1]) && (i == n - 1 || !missing[i])) continue;
+            int start = i == 0 ? 0 : ends[i-1];
+            Box box = span(boxes, start, ends[i]);
+            if (n < InkLineSegments.SHORT_LIMIT && costs[i] != null && costs[i][1] < 2.5
+                    && box.height() > 0 && box.width() >= box.height()) {
+                for (int j = start + 1; j < ends[i]; j++) {
+                    Box a = span(boxes, start, j), b = span(boxes, j, ends[i]);
+                    double h = box.height();
+                    if (Math.min(a.width(), b.width()) < .28*h || b.left - a.right < -.22*h) continue;
+                    double height = Math.min(a.height(), b.height());
+                    if (height < .55*h) {
+                        // A detached horizontal 一 has almost no height. It can be swallowed
+                        // by its neighbour on a short line. Require whitespace, one pen
+                        // stroke and a full-height companion before spending another pass.
+                        boolean left = a.height() < b.height();
+                        Box bar = left ? a : b, other = left ? b : a;
+                        if ((left ? j - start : ends[i] - j) != 1 || height > .18*h ||
+                                bar.width() < .36*h || bar.width() > 1.15*h ||
+                                other.height() < .7*h || b.left - a.right < .04*h) continue;
+                        height = .7*h;
+                    }
+                    double v = (b.left - a.right + height - .4*Math.abs(a.width()-b.width()))/h;
+                    if (v > best) {
+                        best = v;
+                        at = i;
+                        cut = j;
+                    }
+                }
+            }
+            if (i + 1 == n || n <= 2 || !missing[i] || costs[i] == null && costs[i+1] == null) continue;
+            Box both = span(boxes, start, ends[i+1]), right = span(boxes, ends[i], ends[i+1]);
+            if (both.height() <= 0 || both.width() > 1.4 * both.height() || right.left - box.right > .18 * both.height() ||
+                    Math.min(box.width(), right.width()) > .65 * both.height()) continue;
+            double v = 1 - Math.abs(both.width() / both.height() - .85) - (right.left - box.right) / both.height();
+            if (v > best) {
+                best = v;
+                at = i;
+                cut = -1;
+            }
+        }
+        if (at < 0) return lines;
+        int start = at == 0 ? 0 : ends[at-1], after = at + (cut < 0 ? 2 : 1);
+        double[] ca = new double[3], cb = new double[3];
+        String prev = at == 0 ? null : new String(head, at-1, 1);
+        String next = after == n ? null : new String(head, after, 1);
+        // At the beginning of a line only the right half has a neighbour.
+        // Score that side first: an entirely disconnected edge vetoes both
+        // the ordinary proposal and the manual fallback.
+        List<String> first = null, second = null;
+        boolean confidentLeft = false, confidentRight = false;
+        boolean rightFirst = prev == null && cut >= 0;
+        for (int pass = 0; pass < (cut < 0 ? 1 : 2); pass++) {
+            boolean right = (pass == 0) == rightFirst;
+            double[] margins = right ? cb : ca;
+            int from = right ? cut : start;
+            int to = cut < 0 ? ends[at + 1] : right ? ends[at] : cut;
+            List<String> words = predict.predict(ink.subList(from, to), margins, null);
+            boolean confident = words.size() == 1 || words.size() > 1 && margins[1] >= 2;
+            boolean usable = false;
+            for (int i = 0; i < words.size(); i++) {
+                String word = words.get(i);
+                margins[i] = edge(right ? word : prev, right ? next : word, support, known) - margins[i];
+                usable |= Double.isFinite(margins[i]);
+            }
+            if (!usable) return lines;
+            if (right) {
+                second = words;
+                confidentRight = confident;
+            } else {
+                first = words;
+                confidentLeft = confident;
+            }
+        }
+
+        String answer = null;
+        double high = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < first.size(); i++) {
+            if (!Double.isFinite(ca[i])) continue;
+            String a = first.get(i);
+            for (int j = 0; j < (cut < 0 ? 1 : second.size()); j++) {
+                String b = cut < 0 ? next : second.get(j);
+                double score = ca[i] + edge(a, b, support, known) + cb[j];
+                if (score > high) {
+                    high = score;
+                    answer = cut < 0 ? a : a + b;
+                }
+            }
+        }
+        // A split can expose a rare word. If the independent halves are both
+        // clear, retain it for manual selection even when its inner link is weak.
+        boolean spare = answer == null || high < 2.5;
+        if (spare) {
+            if (!confidentLeft || !confidentRight || !Double.isFinite(ca[0]) ||
+                    !Double.isFinite(cb[0]) || ca[0] + cb[0] < 1.5) return lines;
+            double link = support.applyAsDouble(first.get(0), second.get(0));
+            if (!Double.isFinite(link) || link < 0) return lines;
+            answer = first.get(0) + second.get(0);
+        }
+        String word = new String(head, 0, at) + answer + new String(head, after, n-after);
+        List<String> out = new ArrayList<>(lines);
+        if (spare && out.contains(word)) return lines;
+        out.remove(word);
+        out.add(spare ? Math.min(2, out.size()) : 0, word);
+        return out;
+    }
+
+    private static double edge(String left, String right, ToDoubleBiFunction<String, String> support,
+                               Predicate<String> known) {
+        if (left == null || right == null) return 0;
+        double value = support.applyAsDouble(left, right);
+        if (!Double.isFinite(value) || value < 1) return Double.NEGATIVE_INFINITY;
+        return Math.min(3, value) + (known.test(left + right) ? 1.5 : 0);
     }
 }

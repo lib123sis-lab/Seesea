@@ -5,6 +5,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AdaptiveCorrectionWeightsTest {
+    @Test fun onlyLongRapidRunsWaitForAQuietGap() {
+        assertEquals(0L, AdaptiveCorrection.quietPeriod(11, 65))
+        assertEquals(0L, AdaptiveCorrection.quietPeriod(18, 0))
+        assertEquals(0L, AdaptiveCorrection.quietPeriod(18, 167))
+        assertEquals(84L, AdaptiveCorrection.quietPeriod(18, 30))
+        assertEquals(87L, AdaptiveCorrection.quietPeriod(18, 67))
+        assertEquals(116L, AdaptiveCorrection.quietPeriod(18, 100))
+    }
+
     @Test fun aRepeatedPairReadsOnlyOnceWhileKeepingTheTouchAtEachPosition() {
         var reads = 0
         val weights = AdaptiveCorrection.queryWeights("nn", { position, _ -> position }) { pair ->

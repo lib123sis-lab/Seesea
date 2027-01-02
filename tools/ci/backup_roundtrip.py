@@ -21,7 +21,7 @@ MODE = "language-page-keyboards"
 LAYOUT = "compact-keyboard"
 GEOMETRY = "tablet-ime-layout"
 DEFAULT = "default"
-PICK = ("主题、键帽、字体与背景", "剪贴板设置", "键盘与候选设置", "按键自定义", "工具栏设置", "应用与服务设置")
+PICK = ("键盘与工具栏", "外观与字体", "应用与剪贴板设置")
 
 
 def require(condition, message):
@@ -35,6 +35,19 @@ def file_digest(path):
         for block in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def check_pinyin_order(values, xiaohe=False):
+    """Check only the fresh test profile. A user's custom order must still be restorable."""
+    order = values[MODE, "order"].split(",")
+    enabled = values[MODE, "enabled"].split(",")
+    group = ["pinyin_9", "sp_xiaohe", "sp_ziranma", "sp_ms"]
+    require("pinyin_9" in order, "Nine-key is absent from the keyboard catalog")
+    start = order.index("pinyin_9")
+    require(order[start:start + len(group)] == group, "Double pinyin must follow nine-key in a fresh catalog")
+    require(enabled == [key for key in order if key in enabled], "Enabled list differs from catalog order")
+    profiles = [key for key in enabled if key.startswith("sp_")]
+    require(profiles == (["sp_xiaohe"] if xiaohe else []), "Incorrect double pinyin membership")
 
 
 def check_retention(values, hours):
@@ -73,6 +86,7 @@ class Device:
         self.out = args.out
         self.appearance = {}
         self.digests = {}
+        self.avd_name = args.avd
         require(self.shell("getprop ro.kernel.qemu") == "1", "Not an AVD")
         require(self.run("emu", "avd", "name").splitlines()[0] == args.avd, "Wrong AVD")
         require(self.shell("getprop ro.build.version.sdk") == "35", "Android 15 required")
@@ -86,7 +100,15 @@ class Device:
         return subprocess.check_output([*self.adb, *map(str, cmd)], timeout=60).decode("utf-8").strip()
 
     def shell(self, line, wait=0):
-        result = self.run("shell", line)
+        try:
+            result = self.run("shell", line)
+        except subprocess.CalledProcessError:
+            # ADB can briefly reconnect under load. Never replay a tap or a write.
+            if line not in {"dumpsys input", "dumpsys input_method"}:
+                raise
+            self.run("wait-for-device")
+            require(self.run("emu", "avd", "name").splitlines()[0] == self.avd_name, "AVD changed")
+            result = self.run("shell", line)
         if wait:
             time.sleep(wait)
         return result
@@ -219,7 +241,10 @@ class Device:
                 "Snapshot replay changed the document or lost bytes")
 
     def fresh(self):
+        # Clearing app data can detach MediaStore ownership. A pre-existing ZIP
+        # would then mask the scheduled export or force a numbered filename.
         previous = self.digest()
+        require(previous is None, f"Existing {ARCHIVE} on test AVD. Use a clean disposable AVD before reset.")
         self.shell("input keyevent 82")
         require(self.shell(f"pm clear {APP}") == "Success", "Unable to reset test app")
         self.shell(f"cmd locale set-app-locales {APP} --user 0 --locales zh-CN; ime enable {APP}/{BASE}.input.FcitxInputMethodService; ime set {APP}/{BASE}.input.FcitxInputMethodService; input keyevent 82")
@@ -234,7 +259,7 @@ class Device:
         if label in ("restored", "default-restored"):
             self.need("每月" if label == "restored" else "每周")
         previous = self.digest()
-        self.choose("导出使用者资料", 2)
+        self.choose("导出备份", 2)
         if previous:
             require(not any("documentsui" in n.get("package", "") for n in self.nodes),
                     "Existing backup unexpectedly reopened the save picker")
@@ -255,9 +280,9 @@ class Device:
         self.tap(save, 1.7)
         return self.collect(label, previous)
 
-    def restore(self, name, label):
+    def restore(self, name, label, only=None):
         self.page("备份与恢复")
-        self.choose("导入使用者资料", 1.5)
+        self.choose("导入备份", 1.5)
         # DocumentsUI remembers the last scroll position. Visit both ends
         # without guessing a ZIP by its truncated title or deleting other runs.
         files = self.names()
@@ -280,12 +305,19 @@ class Device:
                 break
         self.choose(name, 1.8)
         self.need("恢复所选")
-        for text in PICK:
-            node = self.need(text)
-            if node.get("checked") != "true":
+        allowed = set(PICK) | {"词典与词库", "学习记录与统计", "固定的剪贴板内容"}
+        groups = [n for n in self.nodes if n.get("text") in allowed]
+        names = {n.get("text") for n in groups}
+        require(set(PICK) <= names and len(names) == len(groups), "Missing or duplicate restore group")
+        require(only is None or only in names, "Missing requested restore group")
+        for node in groups:
+            wanted = only is None or node.get("text") == only
+            if (node.get("checked") == "true") != wanted:
                 self.tap(node, .14)
         self.read()
-        require(all(self.need(t).get("checked") == "true" for t in PICK), "Incomplete selection")
+        for text in names:
+            require((self.need(text).get("checked") == "true") == (only is None or text == only),
+                    "Restore group selection failed: " + text)
         self.screen(label + "-selected")
         self.tap(self.need("恢复所选"), 4)
         self.read()
@@ -341,14 +373,11 @@ class Device:
 
     def translation_order(self, side, before, after=None):
         self.page("翻译")
-        if side == "pill":
-            self.choose("药丸中的语言")
-            require(not self.find("确定"), "Pill changes should apply immediately")
-        else:
-            field = next(n for n in self.nodes if n.get("resource-id") == f"{APP}:id/hy_{side}")
-            self.tap(field)
-            self.read()
-            self.need("原文语言" if side == "from" else "译为")
+        require(not self.find("药丸中的语言"), "Separate pill selector is obsolete")
+        field = next(n for n in self.nodes if n.get("resource-id") == f"{APP}:id/hy_{side}")
+        self.tap(field)
+        self.read()
+        self.need("原文语言" if side == "from" else "译为")
         require(not self.find("恢复默认"), "Removed language reset action still visible")
 
         def handles():
@@ -365,8 +394,6 @@ class Device:
             # ItemTouchHelper requires the dragged row to move beyond its neighbour.
             self.shell(f"input swipe {x} {y} {x} {y + (y2 - y1) * 4 // 3} 650", 1)
             self.read()
-            if side == "pill":
-                self.choose("韩语")
             check(after)
         self.shell("input keyevent 4", .6)
 
@@ -437,10 +464,13 @@ class Device:
         moved = drag((l+r)//2, b-48, -42, -195)
         require(moved[1] < t-100 and moved[2]-moved[0] == r-l, "Grip must move without resizing")
         l, t, r, b = moved
-        small = drag(r-12, t+12, -172, 84)
+        # Keep the gesture inside the resize edge on low-density AVDs.
+        # At 210 dpi a 12 px inset can hit the toolbar hide button instead.
+        inset = 4
+        small = drag(r-inset, t+inset, -172, 84)
         self.screen("floating-smaller")
         require(small[2]-small[0] < r-l-95 and small[3]-small[1] < b-t-35, "Corner did not shrink both axes")
-        large = drag(small[2]-12, small[1]+12, 76, -48)
+        large = drag(small[2]-inset, small[1]+inset, 76, -48)
         require(large[2] > small[2]+45 and large[1] < small[1]-24, "Corner did not enlarge both axes")
         self.screen("floating-larger")
         self.page("语言与键盘")
@@ -451,7 +481,7 @@ class Device:
         l, t, r, b = current
         # The upper-right toolbar control hides the keyboard when not resizing.
         # Use the unoccupied lower corner for the lock check.
-        locked = drag(r-12, b-12, -120, -90)
+        locked = drag(r-inset, b-inset, -120, -90)
         require(locked == current, "Locked size was changed")
         self.shell("input keyevent 4", .5)
         print("phone bounds", moved, small, large, locked, flush=True)
@@ -467,6 +497,7 @@ def test(d, clipboard_retention=False):
     auto_name, scheduled = d.fresh()
     _, original = d.export("defaults")
     diff(original, scheduled, "manual vs scheduled")
+    check_pinyin_order(original)
     if clipboard_retention:
         check_retention(original, 1)
         check_retention(scheduled, 1)
@@ -474,9 +505,6 @@ def test(d, clipboard_retention=False):
     require("key_sound" in json.loads(original["portable-defaults", DEFAULT]), "Missing implicit theme tone")
     original_order = ["简体中文", "英语", "日语"]
     swapped = ["英语", "简体中文", "日语"]
-    pill = original_order + ["法语", "德语", "俄语", "韩语"]
-    short_pill = swapped + ["法语", "德语", "俄语"]
-    d.translation_order("pill", pill, short_pill)
     d.translation_order("to", original_order, swapped)
     d.tone("软弹")
     d.layouts()
@@ -486,8 +514,11 @@ def test(d, clipboard_retention=False):
     name, captured = d.export("custom")
     if clipboard_retention:
         check_retention(captured, 168)
+    check_pinyin_order(captured, xiaohe=True)
     order_key = ("hy-languages", "editor.order")
-    require(captured["hy-languages", "order"] == "en,zh,ja,fr,de,ru", "Pill changes missing from backup")
+    require(("hy-languages", "order") not in captured and ("hy-languages", "enabled") not in captured,
+            "Duplicate pill language settings exported")
+    require(len(set(captured[order_key].split(","))) == 42, "Missing shared translation languages")
     require(captured[order_key].startswith("en,zh,ja,"), "Editor order missing from backup")
     require(captured[DEFAULT, "key_sound"] not in ("", "system", "adelie"), "Sound not saved")
     require(captured[DEFAULT, "keyboard_number_row"] == "true", "Number row not saved")
@@ -498,7 +529,6 @@ def test(d, clipboard_retention=False):
     prefix = "profile-v1/floating/portrait/"
     require(all(int(captured[GEOMETRY, prefix + key]) > 0 for key in ("width-dp", "keys-height-dp")), "Dimensions not saved")
     d.tone("阿德利企鹅")
-    d.translation_order("pill", short_pill, pill)
     d.translation_order("from", swapped, original_order)
     d.page("语言与键盘")
     d.choose("锁定悬浮尺寸")
@@ -514,10 +544,18 @@ def test(d, clipboard_retention=False):
             and altered[MODE, "current"] == "pinyin_9"
             and altered[LAYOUT, "mode"] == "FULL", "Mutation did not take")
     d.reinstate("custom", "changed")
+    if clipboard_retention:
+        d.restore(name, "settings-only", only="应用与剪贴板设置")
+        _, partial = d.export("partial")
+        check_retention(partial, 168)
+        require(partial[order_key] == captured[order_key] and partial["auto-export", "period"] == "MONTHLY",
+                "App settings group was incomplete")
+        require(partial[MODE, "current"] == "pinyin_9" and partial[LAYOUT, "mode"] == "FULL",
+                "Unselected keyboard group changed")
+        d.reinstate("custom", "partial")
     d.restore(name, "manual")
     if clipboard_retention:
         d.retention("restored", 168)
-    d.translation_order("pill", short_pill)
     d.translation_order("from", swapped)
     d.translation_order("to", swapped)
     d.tone("软弹", False)
@@ -534,7 +572,6 @@ def test(d, clipboard_retention=False):
     d.restore(auto_name, "auto")
     if clipboard_retention:
         d.retention("default-restored", 1)
-    d.translation_order("pill", pill)
     d.translation_order("to", original_order)
     d.tone("阿德利企鹅" if original.get((DEFAULT, "penguin_theme_enabled")) == "true" else "系统键音", False)
     _, defaults = d.export("default-restored")
@@ -546,7 +583,6 @@ def test(d, clipboard_retention=False):
                   archive=ARCHIVE, archive_sha256=d.digests,
                   appearance="matched", automatic_period="restored", ime=APP,
                   editor_languages=len(captured[order_key].split(",")),
-                  pill_languages=len(captured["hy-languages", "order"].split(",")),
                   reset_keys=sum(len(json.loads(v)) for (scope, _), v in original.items() if scope == "portable-defaults"))
     if clipboard_retention:
         report["clipboard_retention_hours"] = {

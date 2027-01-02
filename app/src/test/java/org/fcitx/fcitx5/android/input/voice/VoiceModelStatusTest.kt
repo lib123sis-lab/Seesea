@@ -104,7 +104,7 @@ class VoiceModelStatusTest {
         jniResult = jni,
         sherpaVersion = VoiceEngineReport.CLASSES_VERSION,
         qnnConfigPresent = qnn,
-        qwenConfigPresent = true,
+        senseVoiceConfigPresent = true,
     )
 
     @Test

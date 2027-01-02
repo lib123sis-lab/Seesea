@@ -54,12 +54,6 @@
 -keep class ai.onnxruntime.** { *; }
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep class org.fcitx.fcitx5.android.data.translation.HyNative** { *; }
-# The signed-APK instrumented regression exercises both translation legs and cancellation.
--keep class org.fcitx.fcitx5.android.input.voice.DictationRoundTrip {
-    public <init>(android.content.Context);
-    public void start(...);
-    public void close();
-}
 
 # These callbacks are exposed via weak references. The UI owner must keep them
 # strongly reachable across GC, including before the first layout switch.

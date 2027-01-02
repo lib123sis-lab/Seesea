@@ -6,43 +6,45 @@ Seesea is an open-source keyboard built on Fcitx5 for Android. Switch languages 
 
 [Website](https://lib123sis-lab.github.io/Seesea/index.en.html) · [Meet Seesea in two minutes](https://lib123sis-lab.github.io/Seesea/Seesea-overview.en.mp4) · [Support the developer](https://lib123sis-lab.github.io/Seesea/support.en.html)
 
-**[⚡ Fast downloads](https://lib123sis-lab.github.io/Seesea/index.en.html#download)　·　[Latest release 0.82 (1782)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.82-1782)　·　[Upgrading from 0.70](https://lib123sis-lab.github.io/Seesea/index.en.html#migration)**
+**[⚡ Fast downloads](https://lib123sis-lab.github.io/Seesea/index.en.html#download)　·　[Latest release 0.84 (1792)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.84-1792)　·　[Upgrading from 0.70](https://lib123sis-lab.github.io/Seesea/index.en.html#migration)**
 
 > Downloading from mainland China? Try the official website first. It offers parallel downloads, alternative mirrors and checksums for each part.
 
-Android APK 2138.18 MB (2,138,180,153 bytes) · Windows EXE 79.72 MB (79,717,326 bytes)
+Android APK 1135.86 MB (1,135,856,121 bytes) · Windows EXE 79.72 MB (79,717,326 bytes)
 
 | Download from | Android 6+ · ARM64 | Windows 10 / 11 · x64 |
 |---|---|---|
-| GitHub | [Download APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-arm64-v8a.apk) | [Download EXE](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
-| Mirror for mainland China (third-party proxy) | [APK mirror](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-arm64-v8a.apk) | [EXE mirror](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| GitHub | [Download APK](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-arm64-v8a.apk) | [Download EXE](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| Mirror for mainland China (third-party proxy) | [APK mirror](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-arm64-v8a.apk) | [EXE mirror](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
 | Official website | [Parallel APK download](https://lib123sis-lab.github.io/Seesea/index.en.html#download) | [Parallel EXE download](https://lib123sis-lab.github.io/Seesea/index.en.html#windows) |
 
 The Windows companion app sends and receives files and clipboard content between a PC and Android phones or tablets. Connect both devices to the same local network and enable device sharing on each. Choose a nearby device to send to, then confirm on the receiving device.
 
 All three download options deliver the same signed APK. Supported browsers verify each part during parallel downloads. If you use a third-party mirror, check the file against the [SHA-256 checksums](https://lib123sis-lab.github.io/Seesea/SHA256SUMS.txt).
 
-[Release notes and checksums](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.82-1782) · [Integration guide](docs/INTEGRATION.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/lib123sis-lab/Seesea/discussions)
+[Release notes and checksums](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.84-1792) · [Integration guide](docs/INTEGRATION.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/lib123sis-lab/Seesea/discussions)
 
-## What's new in 0.82 (1782)
+## What's new in 0.84 (1792)
 
-- Photo translation keeps the original text visible. Translations appear beside it where space allows, and long lines wrap automatically.
-- On crowded pages or tilted signs, translations avoid detected text. If there’s no room nearby, the original and translation appear together in a column on the right.
+- Selecting a Pinyin candidate keeps the rest of your composition intact. Suggestions are less likely to shift as you tap.
+- Dictate offline with SenseVoice and compare the transcript with a polished version. Listen to translations offline.
+- Improved segmentation and suggestions for handwritten Chinese, plus better text wrapping for long translations.
+- Import skins when creating a theme, customize four keycap styles separately and explore the updated Nankanhai theme and preview.
 
 ## Installation and upgrades
 
 Seesea supports ARM64 devices running Android 6.0 or later. The APK includes the offline models. After installation, enable and select Seesea in Android's keyboard settings.
 
-To update from 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 or 0.80 (1702, 1712, 1722), open About → Check for updates and install 0.82 (build 1782). If your APK matches a supported build, Seesea downloads only the changes. If there’s no match or verification fails, it downloads the full APK. We recommend Wi-Fi.
+To update from 0.82 (1782), 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 or 0.80 (1702, 1712, 1722), open About → Check for updates and install 0.84 (build 1792). If your APK matches a supported build, Seesea downloads only the changes. If there’s no match or verification fails, it downloads the full APK. We recommend Wi-Fi.
 
 **From the 0.70 release** — The current app uses the package name `seesea.ime`. Keep your old app until you've checked that your data is back.
 
 1. Download and install the [0.71 migration release](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.71) over 0.70.
 2. Export a ZIP backup to Downloads.
-3. Check for updates in 0.71 and install 0.72 as a separate app. Then update 0.72 to 0.82.
+3. Check for updates in 0.71 and install 0.72 as a separate app. Then update 0.72 to 0.84.
 4. Enable Seesea, import your ZIP in **Backup and restore**, and verify your data before removing the old app.
 
-**From a development build** — Debug builds have a separate `.debug` package name. Export a ZIP backup, install 0.82 directly and import the backup. Verify your data before removing the old build.
+**From a development build** — Debug builds have a separate `.debug` package name. Export a ZIP backup, install 0.84 directly and import the backup. Verify your data before removing the old build.
 
 ## Explore the code
 
@@ -56,7 +58,7 @@ To update from 0.81 (1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 or 0.80 (17
 
 ## Get the source
 
-Release 0.82 (1782) includes both a [code-only archive for browsing](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-code.zip) and a [full source archive](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-source.zip) with models and dictionaries. The main branch has the latest examples and contributor documentation.
+Release 0.84 (1792) includes both a [code-only archive for browsing](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-code.zip) and a [full source archive](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-source.zip) with models and dictionaries. The main branch has the latest examples and contributor documentation.
 
 To run the candidate example, use JDK 17 and Git LFS.
 
@@ -69,7 +71,7 @@ chmod +x gradlew
 ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample
 ```
 
-If large files still contain Git LFS pointers, download the [0.82 source snapshot](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-source.zip). Extract it directly or run `python tools/release/restore_snapshot_assets.py Seesea-0.82-source.zip` from the project root.
+If large files still contain Git LFS pointers, download the [0.84 source snapshot](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-source.zip). Extract it directly or run `python tools/release/restore_snapshot_assets.py Seesea-0.84-source.zip` from the project root.
 
 The Android project uses SDK 35, Build Tools 35.0.1 and Python 3.11+. On Windows, use `.\gradlew.bat` in place of `./gradlew`. You can also run `pwsh -File tools/release/build-local.ps1` with PowerShell 7.2 or later. The script skips writes to the Gradle build cache, verifies the result and removes duplicate resource copies after a successful build. Pass `-KeepCopies` to keep intermediate files.
 

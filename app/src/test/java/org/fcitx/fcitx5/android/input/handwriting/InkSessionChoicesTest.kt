@@ -10,14 +10,23 @@ class InkSessionChoicesTest {
         val items = listOf("由", "甲", "田")
         fun order() = state.order(1L, true, items) { it }
         state.selected(1, 2, true, "由", "田")
-        assertEquals(items, order())
-        state.selected(1, 3, true, "由", "田")
         assertEquals(listOf("由", "田", "甲"), order())
+        state.selected(1, 3, true, "由", "田")
+        assertEquals(listOf("田", "由", "甲"), order())
         assertEquals("田", state.context(1, 3, true))
         assertEquals("", state.context(1, 4, true))
         assertEquals(items, state.order(1, false, items) { it })
         assertEquals(items, order())
         assertEquals("", state.context(2, 3, true))
+    }
+
+    @Test fun supplementaryCharactersAreOneChoice() {
+        val state = InkSessionChoices()
+        val items = listOf("吉", "士", "𠮷")
+        repeat(2) { state.selected(1, 1, true, "吉", "𠮷") }
+        assertEquals("𠮷", state.context(1, 1, true))
+        assertEquals("𠮷", state.order(1, true, items) { it }.first())
+        assertEquals(items, state.order(2, true, items) { it })
     }
 
     @Test fun contextOnlyBreaksTies() {

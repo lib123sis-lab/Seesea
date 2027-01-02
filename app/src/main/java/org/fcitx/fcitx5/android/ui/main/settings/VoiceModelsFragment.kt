@@ -5,12 +5,11 @@ import android.os.Bundle
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import androidx.preference.Preference
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.InputToolPreferences
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
 import org.fcitx.fcitx5.android.input.voice.VoiceEngineReport
-import org.fcitx.fcitx5.android.input.voice.VoiceQualityPreferences
+import org.fcitx.fcitx5.android.data.prefs.VoiceQualityPreferences
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 import org.fcitx.fcitx5.android.ui.common.glassDialogBuilder
 

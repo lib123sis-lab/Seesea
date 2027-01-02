@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android
 import org.fcitx.fcitx5.android.input.adaptive.FloatingKeyboardPlacement as Placement
-import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutProfiles as Profiles
+import org.fcitx.fcitx5.android.data.keyboard.FloatingLayoutProfiles as Profiles
 import org.junit.Assert.*
 import org.junit.Test
 class FloatingKeyboardPlacementTest {

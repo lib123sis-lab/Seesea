@@ -9,6 +9,38 @@ import org.fcitx.fcitx5.android.input.candidates.ExactPhrasePromotion
 internal object FullSpellingOrder {
     data class FinalPage(val words: Array<String>, val ids: IntArray, val deferred: Set<String>)
 
+    /**
+     * Late stable-strip, context and correction passes may reinsert the first
+     * syllable. Only promote an attested whole spelling with a live ticket.
+     * A literal single syllable (先 / xian) remains a valid full reading.
+     */
+    fun restoreWholeHead(
+        code: String, row: StripEntries, verified: List<String>, packed: List<String>,
+        visibleChoice: String?, favorite: (String) -> Boolean, reading: (String) -> String?
+    ) {
+        val head = row.words.firstOrNull() ?: return
+        if (head.length != 1 || head[0] !in '㐀'..'鿿' || row.words.size < 2 ||
+            row.words.size != row.ids.size || head in verified || head in packed || favorite(head)) return
+        val letters = code.replace("'", "").replace(" ", "")
+        if (letters.length !in 3..40 || letters.any { it !in 'a'..'z' }) return
+        // Preserve the existing context order among exact homophones, even
+        // when the first exact ticket came from the full dictionary.
+        val exact = when {
+            verified.isEmpty() -> packed
+            packed.isEmpty() -> verified
+            else -> verified + packed
+        }
+        val result = finalReading(letters, row.words, row.ids, exact, reading) { favorite(row.words[it]) }
+        if (result.first === row.words) return
+        row.replace(result)
+        // One pick reserves a visible slot. Two picks own the head and the
+        // caller skips this default-order pass altogether.
+        if (visibleChoice != null) {
+            val at = row.words.indexOf(visibleChoice)
+            if (at > 1) row.promote(at, 1)
+        }
+    }
+
     /** Final first-page decisions after context and native restoration. Keep every live ticket. */
     fun finish(
         preedit: String, words: Array<String>, ids: IntArray, verified: List<String>, packed: List<String>,
@@ -47,14 +79,21 @@ internal object FullSpellingOrder {
             fun reserved(i: Int) = tickets[i] in learnedIndices || tickets[i] <= PERSONAL_INDEX_BASE ||
                 tickets[i] in (QUESTION_INDEX_BASE - 1)..QUESTION_INDEX_BASE ||
                 protected(page[i], tickets[i])
-            val literal = (1 until page.size).firstOrNull { page[it] in packed &&
-                page[it].length == 2 && page[it].all { ch -> ch in '㐀'..'鿿' } }
+            // A native prefix and the exact packed word may both be valid words.
+            // Promote only an attested extension of that prefix, keeping the shorter
+            // ticket available for partial commits. Never infer it from length alone.
+            val head = page[0]
+            val literal = (1 until page.size).firstOrNull { page[it] in packed }
             if (literal != null && (0..literal).none(::reserved)) {
-                val other = reading(page[0])
-                if (!other.isNullOrBlank() && other != preedit && !preedit.startsWith(other)) {
-                    val moved = StripPromotion.move(page, tickets, literal, 0)
-                    page = moved.first
-                    tickets = moved.second
+                val word = page[literal]
+                val extension = word.length > head.length && word.startsWith(head)
+                if ((extension || word.length == 2) && word.all { it in '㐀'..'鿿' }) {
+                    val other = reading(head)
+                    if (!other.isNullOrBlank() && other != preedit && extension == preedit.startsWith(other)) {
+                        val moved = StripPromotion.move(page, tickets, literal, 0)
+                        page = moved.first
+                        tickets = moved.second
+                    }
                 }
             }
         }

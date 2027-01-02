@@ -38,17 +38,8 @@
     <string name="i18n_models_backup_restart_committed">个人文件已恢复，输入引擎尚未重新启动，请重新打开应用。</string>
     <string name="i18n_models_backup_restart_not_committed">个人文件未恢复或已回退，输入引擎尚未重新启动，请重新打开应用。</string>
     <string name="i18n_models_backup_personal_failed">个人文件恢复未提交，原文件已经核验或回退；输入引擎已恢复运行。</string>
-    <string name="i18n_models_backup_choice_title">恢复使用者资料</string>
+    <string name="i18n_models_backup_choice_title">选择恢复内容</string>
     <string name="i18n_models_backup_choice_empty">此备份没有可兼容恢复的个人资料。</string>
-    <string name="i18n_models_backup_choice_files">个人词库与学习记录</string>
-    <string name="i18n_models_backup_choice_pins">钉住的剪贴板文字</string>
-    <string name="i18n_models_backup_choice_images">钉住的剪贴板图片</string>
-    <string name="i18n_models_backup_choice_learning">本地学习纠偏记录</string>
-    <string name="i18n_models_backup_choice_learning_records">九键置顶与使用记录</string>
-    <string name="i18n_models_backup_choice_telemetry">本地输入统计</string>
-    <string name="backup_application_settings">应用与服务设置</string>
-    <string name="i18n_models_backup_choice_keyboard">键盘与候选设置</string>
-    <string name="i18n_models_backup_choice_toolbar">工具栏设置</string>
     <string name="i18n_models_misc_component_voice">语音</string>
     <string name="i18n_models_misc_component_voice_summary">设置语音输入与自动标点</string>
 

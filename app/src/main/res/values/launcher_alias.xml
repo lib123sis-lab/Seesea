@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Both legacy icons share all densities. API 26+ keeps its separate adaptive icons. -->
+    <item type="mipmap" name="ic_launcher">@mipmap/ic_seesea</item>
+</resources>

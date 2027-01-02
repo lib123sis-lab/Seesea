@@ -9,7 +9,7 @@
     <string name="my_dict_v2_reload_error">已儲存詞條，請重新開啟輸入法以載入變更。</string>
     <string name="my_dict_v2_save">儲存</string>
     <string name="my_dict_unpin_title">取消固定「%1$s」？</string>
-    <string name="my_dict_unpin_hint">取消這個編碼下的候選置頂。詞條、快捷碼和其他讀音會保留。</string>
-    <string name="my_dict_manual_pin">候選置頂 · %1$s · 點選取消固定</string>
-    <string name="my_dict_correction">固定更正 · %1$s · 點選取消固定</string>
+    <string name="my_dict_unpin_hint">只取消目前編碼的置頂，保留詞條。</string>
+    <string name="my_dict_manual_pin">已置頂 · %1$s</string>
+    <string name="my_dict_correction">固定修正 · %1$s</string>
 </resources>

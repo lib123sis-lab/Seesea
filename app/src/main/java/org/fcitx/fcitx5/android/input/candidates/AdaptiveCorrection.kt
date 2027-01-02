@@ -59,15 +59,22 @@ internal object AdaptiveCorrection {
         else -> 24L
     }
 
+    // Only speculative corrections share this quiet period. Local candidates,
+    // native key dispatch and preedit drawing never wait for it.
+    internal fun quietPeriod(length: Int, gapMs: Long): Long = when {
+        length < 12 || gapMs !in 1L..110L -> 0L
+        else -> (gapMs + 20L).coerceIn(84L, 116L)
+    }
+
     /** Capture touch evidence while it belongs to this edit. Only a surviving query reads preferences. */
     fun schedule(
         scope: CoroutineScope, context: Context, code: String, previous: String?,
-        personal: Boolean, policy: CorrectionPolicy, nine: Boolean, pending: Boolean = false,
+        personal: Boolean, policy: CorrectionPolicy, nine: Boolean, pending: Boolean = false, quietMs: Long = 0L,
         publish: (List<Hit>) -> Unit,
     ): Job {
         val touch = if (personal) KeyTouchEvidence.weights(code) else null
         return scope.launch {
-            delay(delayMillis(code.length, nine, pending))
+            delay(maxOf(quietMs, delayMillis(code.length, nine, pending)))
             val table = index.await()
             ensureActive()
             if (table == null) {

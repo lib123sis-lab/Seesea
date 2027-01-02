@@ -4,6 +4,58 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FullSpellingOrderTest {
+    @Test fun eachPublicationRestoresFullSpellingAndPreservesLiveSelectionTickets() {
+        for (code in listOf("hewei", "he wei", "he'wei")) {
+            val row = StripEntries(arrayOf("何", "和", "何为", "合围"), intArrayOf(0, 6, 11, 17))
+            FullSpellingOrder.restoreWholeHead(code, row, listOf("合围"), listOf("何为"), "和",
+                { false }, { null })
+            assertEquals(listOf("何为", "和", "何", "合围"), row.words.toList())
+            assertEquals(listOf(11, 6, 0, 17), row.ids.toList())
+        }
+        val late = StripEntries(arrayOf("也", "夜生活"), intArrayOf(2, 27))
+        FullSpellingOrder.restoreWholeHead("yeshenghuo", late, emptyList(), emptyList(), null,
+            { false }, { "yeshenghuo" })
+        assertEquals(listOf(27, 2), late.ids.toList())
+    }
+
+    @Test fun noPromotionOverPinnedOrLiteralSinglesOrForAnIncompleteSpelling() {
+        for ((code, first, other) in listOf(Triple("xian", "先", "西安"),
+            Triple("woqu", "我", "我去"), Triple("hewe", "何", "何为"))) {
+            val row = StripEntries(arrayOf(first, other), intArrayOf(7, 8))
+            FullSpellingOrder.restoreWholeHead(code, row, if (code == "xian") listOf(first, other) else emptyList(),
+                emptyList(), null, { it == "我" }, { if (it == "何为") "hewei" else code })
+            assertEquals(listOf(7, 8), row.ids.toList())
+        }
+    }
+
+    @Test fun prefixExtensionCannotLeapfrogAnEarlierCompleteHomophone() {
+        // A segmented reading can coexist with a shorter whole-run homophone.
+        val words = arrayOf("西安", "先行", "西安行")
+        val page = FullSpellingOrder.finish("xianxing", words, intArrayOf(3, 4, 7),
+            emptyList(), listOf("先行", "西安行"), { _, _ -> false }, { "xian" })
+        assertSame(words, page.words)
+        assertArrayEquals(intArrayOf(3, 4, 7), page.ids)
+    }
+
+    @Test fun packedCompleteReadingOutranksItsNativePrefixWithoutInventingATicket() {
+        for ((code, prefixCode, target) in listOf(
+            Triple("yiqishenghuo", "yiqi", "一起生活"), Triple("tushuguan", "tushu", "图书馆"),
+            Triple("baicubao", "baicu", "白醋包"), Triple("nizaihangzhouma", "nizai", "你在杭州吗")
+        )) {
+            val words = arrayOf(target.take(2), "其它", target)
+            val ids = intArrayOf(42, 21, -115023)
+            fun rank(reading: String?, pin: String = "") = FullSpellingOrder.finish(
+                code, words, ids, emptyList(), listOf(target), { w, _ -> w == pin }, { reading })
+            val result = rank(prefixCode)
+            assertEquals(target, result.words.first())
+            assertArrayEquals(intArrayOf(-115023, 42, 21), result.ids)
+            for (pin in words) assertSame(words, rank(prefixCode, pin).words)
+            for (reading in listOf(code, null)) assertSame(words, rank(reading).words)
+            ids[0] = LEARNED_INDEX_BASE
+            assertSame(words, rank(prefixCode).words)
+        }
+    }
+
     @Test fun exactPairsRetainTheirTicketsAheadOfFuzzyHeads() {
         val words = arrayOf("心曲", "星期五", "兴趣", "性趣", "星区")
         val ids = intArrayOf(-115002, 3, 17, -115020, 8)

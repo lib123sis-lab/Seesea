@@ -11,6 +11,23 @@ class KeyEditSessionTest {
     private val left = up.copy(gesture = KeyGesture.LEFT)
     private val target = KeyRef("english", "m")
 
+    @Test fun toolbarPairHasTwoInkSurfacesEvenWithOnlyEnglishInTheGlobe() {
+        val session = KeyEditSession().apply { layout = "english" }
+        val slot = KeySlot(KeyRef("bar", "t-layout"), KeyGesture.TAP)
+        val pair = BarBindings.pair("ink-keys,handwriting")
+        repeat(2) {
+            assertTrue(session.previewPair(slot, pair))
+            assertTrue(session.previewInkOnKeys)
+            assertEquals("pinyin_26", session.layout)
+            assertTrue(session.previewPair(slot, pair))
+            assertFalse(session.previewInkOnKeys)
+            assertEquals("handwriting", session.layout)
+            assertEquals("english", session.nextMode(listOf("english")))
+        }
+        assertTrue(session.previewPair(slot, BarBindings.pair("wubi,stroke")))
+        assertEquals("wubi", session.layout)
+    }
+
     @Test fun reopeningAGestureShowsItsSavedActionGroup() {
         val session = KeyEditSession().apply { slot = up }
         fun checkGroup(expected: KeyActionGroup, vararg bindings: KeyBinding) {

@@ -61,7 +61,7 @@ class ReadingBoundaryTest {
     }
 
     @Test fun initialConflictsPreservePolyphonesUnknownsAndUnalignedSegments() {
-        val db = org.fcitx.fcitx5.android.input.candidates.SyllableCharIndex(mapOf(
+        val db = org.fcitx.fcitx5.android.data.pinyin.SyllableCharIndex(mapOf(
             "nai" to listOf("奶", "奈", "耐"), "lai" to listOf("来", "耐"),
             "li" to listOf("理"), "lie" to listOf("列")))
         fun weak(word: String) = ReadingBoundary.initialConflict("mlnb", "茉莉奶白", word,

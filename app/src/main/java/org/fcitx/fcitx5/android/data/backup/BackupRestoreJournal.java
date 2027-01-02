@@ -92,13 +92,21 @@ public final class BackupRestoreJournal {
         }
     }
 
+    private static boolean hasControlCharacter(String path) {
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (c < 32 || c == 127) return true;
+        }
+        return false;
+    }
+
     /** Do not allow arbitrary folders, optional packs, traversal or sync/credential paths. */
     public static void validatePath(String root, String path) {
         Objects.requireNonNull(root);
         Objects.requireNonNull(path);
         if (path.isEmpty() || path.getBytes(StandardCharsets.UTF_8).length > 512 ||
             path.startsWith("/") || path.contains("\\") || path.contains(":") ||
-            path.chars().anyMatch(c -> c < 32 || c == 127) ||
+            hasControlCharacter(path) ||
             path.contains("//") || path.equals(".") || path.equals("..") ||
             path.startsWith("../") || path.endsWith("/..") || path.contains("/../") ||
             path.startsWith("./") || path.endsWith("/.") || path.contains("/./"))

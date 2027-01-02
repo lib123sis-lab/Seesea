@@ -1,10 +1,25 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.data.pinyin.SyllableCharIndex
 import org.junit.Assert.*
 import org.junit.Test
 
 class CommonReadingsTest {
+    @Test fun previewOfPriorityPhrasesRequiresOneReadingAndNoCompetingSpelling() {
+        val words = listOf("我爱你\two ai ni", "没关系\tmei guan xi")
+        val priorities = listOf("我爱你", "没关系")
+        val table = CommonReadings.build(words.asSequence(), priorities)
+        assertEquals("我爱你", table.previewCompressed("waini"))
+        assertEquals("没关系", table.previewCompressed("mguanxi"))
+        assertNull(table.previewCompressed("wain"))
+        assertNull(table.previewCompressed("92464"))
+        assertNull(CommonReadings.build(words.asSequence()).previewCompressed("waini"))
+        for (alternative in listOf("外拟\twai ni", "我爱泥\two ai ni")) {
+            assertNull(CommonReadings.build((words + alternative).asSequence(), priorities).previewCompressed("waini"))
+        }
+    }
+
     @Test fun compressedFirstSyllableOnlyDisplacesUnverifiedFragments() {
         val table = CommonReadings.build(sequenceOf("我爱你\two ai ni", "你好吗\tni hao ma"))
         for ((code, phrase) in listOf("waini" to "我爱你", "nhaoma" to "你好吗")) {

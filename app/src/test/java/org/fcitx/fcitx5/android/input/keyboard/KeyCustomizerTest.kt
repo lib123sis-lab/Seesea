@@ -18,7 +18,7 @@ class KeyCustomizerTest {
         assertEquals("handwriting", bindings.default("more"))
         assertEquals("pair", bindings.default("layout"))
         assertEquals(listOf("pinyin_26", "pinyin_9"), bindings.pair(null))
-        assertEquals(7, bindings.chinese.distinct().size)
+        assertEquals(9, bindings.chinese.distinct().size)
         var cases = 0
         for (a in bindings.chinese) for (b in bindings.chinese) {
             if (a == b) continue
@@ -30,13 +30,17 @@ class KeyCustomizerTest {
             assertEquals(a, bindings.next(pair, "english"))
             cases++
         }
-        assertEquals(42, cases)
-        for (value in listOf("stroke,stroke","handwriting,wubi","english,wubi","wubi,stroke,sp_ms")) {
+        assertEquals(72, cases)
+        assertEquals("ink-keys", bindings.surface("pinyin_26", true))
+        assertEquals("handwriting", bindings.surface("handwriting", true))
+        assertEquals("wubi", bindings.surface("wubi", true))
+        assertEquals("pinyin_9", bindings.surface("pinyin_9", false))
+        assertEquals(listOf("ink-keys", "handwriting"), bindings.pair("ink-keys,handwriting"))
+        for (value in listOf("stroke,stroke","english,handwriting","english,wubi","wubi,stroke,sp_ms")) {
             assertTrue(!bindings.validPair(value.split(',')))
             assertEquals(bindings.chinese.take(2), bindings.pair(value))
         }
-        val actions = mapOf("more" to "handwriting", "layout" to "pair",
-            "ink-mode" to "typing")
+        val actions = mapOf("more" to "handwriting", "layout" to "pair")
         for (button in bindings.buttons) {
             assertEquals(actions[button] ?: "none", bindings.default(button))
         }

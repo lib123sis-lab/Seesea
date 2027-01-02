@@ -42,7 +42,14 @@ internal class PhotoAnnotations(
             Box(b.right + gap, y, w, h),
             Box(x, b.bottom + gap, w, h),
             Box(b.x - w - gap, y, w, h),
-            Box(x, b.y - h - gap, w, h)
+            Box(x, b.y - h - gap, w, h),
+            // A price column or a note between adjacent rows can obstruct just
+            // the centre of the source. Try alignment to each edge before
+            // spending a whole extra column on an otherwise sparse page.
+            Box(b.x, b.bottom + gap, w, h),
+            Box(b.right - w, b.bottom + gap, w, h),
+            Box(b.x, b.y - h - gap, w, h),
+            Box(b.right - w, b.y - h - gap, w, h)
         )
         return options.firstOrNull { box ->
             box.x >= gap && box.y >= gap && box.right <= width - gap && box.bottom <= height - gap &&

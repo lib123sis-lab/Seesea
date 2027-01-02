@@ -42,6 +42,20 @@ public class InkLineRecoveryTest {
         assertNull(InkLineSegments.recover(withEnding(8)));
     }
 
+    @Test public void threeGlyphFallbackHandlesDetachedHorizontalButNotShortDot() {
+        List<float[][]> ink = new ArrayList<>();
+        for (int x : new int[]{0,205}) {
+            ink.add(new float[][]{{x, 0}, {x + 70, 100}});
+            ink.add(new float[][]{{x + 10, 80}, {x + 65, 45}});
+            ink.add(new float[][]{{x + 10, 10}, {x + 50, 80}});
+        }
+        ink.add(3, new float[][]{{87, 45}, {188, 48}});
+        assertNull(InkLineSegments.ends(ink));
+        assertArrayEquals(new int[]{3, 4, 7}, InkLineSegments.recover(ink));
+        ink.get(3)[1][0] = 99;
+        assertNull(InkLineSegments.recover(ink));
+    }
+
     @Test public void refusesUnsupportedGeometryAndOversizedJobs() {
         List<float[][]> ink = pair(15, 70);
         ink.set(0, new float[0][]);

@@ -16,12 +16,6 @@ class KeyboardLayoutFragment : PaddingPreferenceFragment() {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext())
         preferenceScreen.addPreference(PreviewPreference(requireContext()))
         preferenceScreen.addPreference(SegmentPreference(requireContext()))
-        preferenceScreen.addPreference(Preference(requireContext()).apply {
-            key = "layout_page_note"
-            isPersistent = false
-            isSelectable = false
-            summary = getString(R.string.settings_keyboard_layout_note)
-        })
     }
 
     /** 左右两张缩略图：左 QWERTY、右 QWERTZ，用来直观对比。 */

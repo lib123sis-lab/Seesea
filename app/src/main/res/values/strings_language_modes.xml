@@ -6,13 +6,6 @@
     <string name="settings_language_mode_handwriting">Handwriting</string>
     <string name="settings_language_mode_english">English</string>
 
-    <string name="settings_language_mode_desc_pinyin_26">Simplified Chinese · Full keyboard pinyin</string>
-    <string name="settings_language_mode_desc_pinyin_9">Simplified Chinese · T9 nine-grid</string>
-    <string name="settings_language_mode_current">In use</string>
-    <string name="settings_language_mode_handwriting_on">Simplified Chinese · In-keyboard writing · On</string>
-    <string name="settings_language_mode_handwriting_off">Simplified Chinese · In-keyboard writing · Off, tap to turn on</string>
-    <string name="settings_language_mode_english_on">English · QWERTY · On</string>
-    <string name="settings_language_mode_english_off">English · QWERTY · Off, tap to turn on</string>
 
     <string name="settings_language_mode_move_up">Move up</string>
     <string name="settings_language_mode_move_down">Move down</string>

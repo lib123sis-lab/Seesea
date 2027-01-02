@@ -79,13 +79,13 @@ class CandidateSessionTest {
     fun extraOriginsRoundTripThroughSession() {
         val session = CandidateSession()
         val extra = listOf(
-            CandidateSession.Item("张三", CandidateSession.Origin.CONTACT, 0),
+            CandidateSession.Item("张三", CandidateSession.Origin.LEARNED, 0),
             CandidateSession.Item("会议纪要", CandidateSession.Origin.CLIPBOARD, 1),
             CandidateSession.Item("😊", CandidateSession.Origin.EMOJI, 2),
         )
         val snapshot = session.begin("zhangsan", "zs", extra)
         assertEquals(3, snapshot.items.size)
-        assertEquals(CandidateSession.Origin.CONTACT, snapshot.items[0].origin)
+        assertEquals(CandidateSession.Origin.LEARNED, snapshot.items[0].origin)
         assertEquals(CandidateSession.Origin.CLIPBOARD, snapshot.items[1].origin)
         assertEquals(CandidateSession.Origin.EMOJI, snapshot.items[2].origin)
         assertEquals("😊", session.commit(snapshot.token, 2)!!.text)

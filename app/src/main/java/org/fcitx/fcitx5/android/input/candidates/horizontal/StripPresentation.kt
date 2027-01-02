@@ -42,7 +42,6 @@ internal object StripPresentation {
         CandidateChipType.SPELL -> R.string.candidate_type_spell
         CandidateChipType.CORRECTION -> R.string.candidate_type_correction
         CandidateChipType.FORMAT -> R.string.candidate_type_format
-        CandidateChipType.CONTACT -> R.string.candidate_type_contact
         CandidateChipType.EMAIL -> R.string.candidate_type_email
         CandidateChipType.EMOJI -> R.string.candidate_type_emoji
         else -> null

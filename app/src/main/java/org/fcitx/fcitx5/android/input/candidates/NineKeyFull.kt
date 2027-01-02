@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.core.NineKeyPerf
 import android.content.Context
 import org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon
 import org.fcitx.fcitx5.android.input.ninekey.NineKeyReadingShape

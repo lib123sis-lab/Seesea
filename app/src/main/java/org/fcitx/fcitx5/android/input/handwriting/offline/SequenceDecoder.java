@@ -24,10 +24,27 @@ public final class SequenceDecoder {
   for(float[] row:frames){double sum=0;if(row.length!=alphabet.length)throw new IllegalArgumentException("Alphabet mismatch");
    for(float p:row){if(!Float.isFinite(p)||p<0||p>1)throw new IllegalArgumentException("Invalid probability");sum+=p;}
    if(Math.abs(sum-1)>.01)throw new IllegalArgumentException("Not probability output");}
+  // No prefix can pass the final run-count gate without a strong
+  // non-blank frame. Validate all rows before this early exit.
+  int supportedRuns=0,last=0;boolean counted=false;
+  for(float[] row:frames){int best=0;for(int c=1;c<row.length;c++)if(row[c]>row[best])best=c;
+   if(best!=last)counted=false;
+   if(best!=0&&!counted&&row[best]>=.55f&&allowed(alphabet[best],chinese)){supportedRuns++;counted=true;}
+   last=best;
+  }
+  if(supportedRuns==0)return new Result(Collections.emptyList());
   Map<List<Integer>,Prefix> beam=new HashMap<>();Prefix empty=new Prefix(Collections.emptyList());empty.blank=0;beam.put(empty.ids,empty);
   for(float[] row:frames){
    List<Integer> top=new ArrayList<>();
-   for(int c=1;c<row.length;c++)if(allowed(alphabet[c],chinese)&&row[c]>=.0001f){top.add(c);top.sort((a,b)->Float.compare(row[b],row[a]));if(top.size()>8)top.remove(top.size()-1);}
+   for(int c=1;c<row.length;c++){
+    float value=row[c];
+    if(value<.0001f || top.size()==8 && value<=row[top.get(7)] || !allowed(alphabet[c],chinese))continue;
+    // Keep original alphabet order on ties, matching the stable descending sort.
+    int at=top.size();
+    while(at>0 && value>row[top.get(at-1)])at--;
+    top.add(at,c);
+    if(top.size()>8)top.remove(8);
+   }
    Map<List<Integer>,Prefix> next=new HashMap<>();
    for(Prefix p:beam.values()){
     Prefix same=get(next,p.ids);same.blank=add(same.blank,p.total()+Math.log(row[0]));
@@ -44,16 +61,10 @@ public final class SequenceDecoder {
    for(int i=0;i<Math.min(12,ranked.size());i++)beam.put(ranked.get(i).ids,ranked.get(i));
   }
   List<Candidate> out=new ArrayList<>();double blankLog=0;for(float[] r:frames)blankLog+=Math.log(r[0]);
-  int supportedRuns=0,last=0;boolean counted=false;
-  for(float[] row:frames){int best=0;for(int c=1;c<row.length;c++)if(row[c]>row[best])best=c;
-   if(best!=last)counted=false;
-   if(best!=0&&!counted&&row[best]>=.55f&&allowed(alphabet[best],chinese)){supportedRuns++;counted=true;}
-   last=best;
-  }
-  for(Prefix p:beam.values())if(!p.ids.isEmpty()){
+  for(Prefix p:beam.values())if(!p.ids.isEmpty()&&p.ids.size()<=supportedRuns){
    StringBuilder text=new StringBuilder();for(int c:p.ids)text.append(alphabet[c]);
    Candidate c=new Candidate(text.toString(),exact(frames,p.ids));
-   if(p.ids.size()<=supportedRuns&&c.score>=.12&&Math.log(Math.max(c.probability,Double.MIN_VALUE))>blankLog+Math.log(1.2))out.add(c);
+   if(c.score>=.12&&Math.log(Math.max(c.probability,Double.MIN_VALUE))>blankLog+Math.log(1.2))out.add(c);
   }
   out.sort(Comparator.comparingDouble((Candidate c)->c.probability).reversed());
   if(out.size()>10)out=new ArrayList<>(out.subList(0,10));return new Result(out);

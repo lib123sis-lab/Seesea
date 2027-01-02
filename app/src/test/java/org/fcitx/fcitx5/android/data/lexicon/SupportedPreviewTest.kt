@@ -16,6 +16,16 @@ class SupportedPreviewTest {
         "精神\tjing'shen\t\tcommon-readings\t0",
         "具体\tju'ti\t\tcommon-readings\t0"))
 
+    @Test fun weakButVerifiedPairNeedsIndependentFullSpellingAgreement() {
+        val row = "所见\tsuo'jian\t日常词语\tverified-vocabulary\t1"
+        val exact = MixedReadingIndex(sequenceOf(row))
+        val peers = listOf("所见", "所建", "缩减")
+        assertEquals(listOf("所见"), exact.supportedPreview("suojian", { peers }) { 0 })
+        assertTrue(exact.supportedPreview("suojian", { peers.reversed() }) { 0 }.isEmpty())
+        val collision = MixedReadingIndex(sequenceOf(row, "所建\tsuo'jian\t\tcommon-readings\t0"))
+        assertTrue(collision.supportedPreview("suojian", { peers }) { 0 }.isEmpty())
+    }
+
     @Test fun wholeInitialsNeedBothUniqueIndexesAndAllSyllables() {
         val exact: (String) -> List<String> = { if (it == "xinniankuaile") listOf("新年快乐") else emptyList() }
         assertEquals(listOf("新年快乐"), table.supportedPreview("xnkl", exact) { 0 })

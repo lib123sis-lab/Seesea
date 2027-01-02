@@ -5,10 +5,10 @@ import org.fcitx.fcitx5.android.MemoryPreferences
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore as Modes
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard as Compact
-import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutProfiles as Profiles
-import org.fcitx.fcitx5.android.input.keyboard.NineKeySideColumn as Column
-import org.fcitx.fcitx5.android.input.picker.PickerData
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard as Compact
+import org.fcitx.fcitx5.android.data.keyboard.FloatingLayoutProfiles as Profiles
+import org.fcitx.fcitx5.android.data.keyboard.NineKeyColumnPrefs as Column
+import org.fcitx.fcitx5.android.data.picker.PickerData
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test

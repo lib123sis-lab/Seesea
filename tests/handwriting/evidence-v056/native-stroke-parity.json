@@ -1,0 +1,8 @@
+{
+  "samples": 972,
+  "rank_list_differences": 0,
+  "max_score_difference": 5.602999999965164e-06,
+  "upstream_commit": "581faa8f6f15e4a7b21964be3a5ec36265c80e5b",
+  "normalization": "InkGeometry .8 extent; native coordinates rounded to 1/1000000",
+  "limitation": "Port compatibility only. Tegaki Han reference traces overlap pretrained model training."
+}

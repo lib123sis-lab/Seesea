@@ -30,6 +30,58 @@ class PhotoTextTest {
         }
     }
 
+    @Test fun groupingSkipsPricesAndReusesRepeatedLabelsInOriginalOrder() = kotlinx.coroutines.runBlocking {
+        val areas = listOf(label("Entrance",120f),label("£15",125f,540f),
+            label("Exit",240f),label("Entrance",420f))
+        val calls = mutableListOf<String>()
+        val result = PhotoText.resolve(areas, "en", "zh", {}) { text, batch ->
+            assertTrue(batch)
+            calls.add(text)
+            "入口 / 出口"
+        }
+        assertEquals(listOf("Entrance / Exit"),calls)
+        assertEquals(listOf("入口","£15","出口","入口"),result)
+    }
+
+    @Test fun ambiguousBatchIsReplacedWithCheckedSingleResultsAndPublishesWithoutPrices() = kotlinx.coroutines.runBlocking {
+        val areas = listOf(label("Entrance",120f),label("£15",125f,540f),
+            label("Exit",240f),label("Exit",420f))
+        val seen = mutableListOf<List<String?>>()
+        val result = PhotoText.resolve(areas, "en", "zh", { seen.add(it) }) { text, batch ->
+            if (batch) "入口和出口" else when (text) {
+                "Entrance" -> "入口"
+                "Exit" -> "出口"
+                else -> error("unexpected request")
+            }
+        }
+        assertEquals(listOf(listOf("入口","£15",null,null)),seen)
+        assertEquals(listOf("入口","£15","出口","出口"),result)
+    }
+
+    @Test fun composesWholeDishNamesWithoutErasingModifiers() {
+        assertEquals("香煎金枪鱼", PhotoText.localLabel("pan-fried tuna", "en", "zh"))
+        assertEquals("烤鴨三明治", PhotoText.localLabel("Roast Duck Sandwich",null,"zh-Hant"))
+        assertEquals("南瓜汤", PhotoText.localLabel("pumpkin soup","en","zh"))
+        assertEquals("蘑菇燉飯", PhotoText.localLabel("Mushroom Risotto","en","zh-Hant"))
+        for (s in listOf("Smoked salmon with nuts","Roast beef (GF)","Milk 300 ml","No milk",
+            "vegan curry","Fruit juice — mango","menu of the day","beef")) {
+            assertNull(PhotoText.localLabel(s, "en", "zh"))
+        }
+        assertNull(PhotoText.localLabel("MENU","fr","zh"))
+        assertNull(PhotoText.localLabel("pineapple juice","en","ja"))
+    }
+
+    @Test fun failedReadsStillProtectThePriceColumn() = kotlinx.coroutines.runBlocking {
+        val areas = listOf(label("Coffee",120f), label("",120f,470f), label("",320f,470f))
+        val labels = PhotoText.resolve(areas, "en", "zh", { error("unexpected progress") }) { _, _ ->
+            error("an unread price must not be translated")
+        }
+        assertEquals(listOf("咖啡", "", ""), labels)
+        val plan = PhotoAnnotations(800,600,areas.map { it.line },4)
+        val note = requireNotNull(plan.place(0,100,42))
+        assertTrue(note.bottom <= 78 || note.y >= 162)
+    }
+
     @Test fun repeatedCharactersNeedABlankAndSpacesSurvive() {
         val alphabet = listOf("", "A", "B", " ")
         val raw = listOf(3, 1, 1, 0, 1, 3, 2, 2, 0)
@@ -105,9 +157,13 @@ class PhotoTextTest {
     }
 
     @Test fun pricesStayInPlaceWithoutInference() {
-        for (price in listOf("8", "\$12.50", "€ 24,90", "￥５００", "١٢٫٣٠", "25%")) {
+        for (price in listOf("8", "\$12.50", "€ 24,90", "￥５００", "١٢٫٣٠", "25%", "USD 29", "199,00 EUR", "4,500 KRW")) {
             assertEquals(price, PhotoText.localLabel(price, "fr", "en"))
         }
+        assertEquals("橙汁", PhotoText.localLabel("Orange juice USD 4.50","en","zh"))
+        assertEquals("烤鴨", PhotoText.localLabel("Roast duck 7,50 EUR","en","zh-Hant"))
+        assertNull(PhotoText.localLabel("Save USD 4.50","en","zh"))
+        assertNull(PhotoText.localLabel("Coffee 150 ml","en","zh"))
         assertEquals(null, PhotoText.localLabel("Dish 12", "en", "zh"))
         assertEquals(null, PhotoText.localLabel("𠮷", "zh", "en"))
     }

@@ -5,6 +5,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StripDrawQueueTest {
+    @Test fun onlyTheFirstCallbackMayConsumeAnUpgradedPage() {
+        val q = StripDrawQueue()
+        for (upgrade in listOf(false, true)) {
+            if (upgrade) q.request(false)
+            assertEquals(false, q.promptPending)
+            q.request(true)
+            assertEquals(true, q.promptPending)
+            q.request(false)
+            assertEquals(true, q.promptPending)
+            assertEquals(true, q.consume())
+            assertEquals(false, q.promptPending)
+            assertEquals(false, q.consume())
+        }
+    }
+
     @Test fun emptyStripCanUpgradeAnOutstandingFrameOnce() {
         val q = StripDrawQueue()
         assertEquals(StripDrawQueue.Action.FRAME, q.request(false))

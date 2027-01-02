@@ -66,7 +66,6 @@ internal class VoiceCandidateRow(
             item.root.setPadding(dp(8), 0, dp(8), 0)
             item.root.contentDescription = context.getString(R.string.i18n_input_voice_pinyin_candidate, value)
             item.root.setOnClickListener {
-                org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(it)
                 if (current() && !insertionGuard.busy() && pinyinCandidates.accepts(token, index, value)) {
                     service.postFcitxJob {
                         // Native keys may already be queued ahead of this tap. Verify against

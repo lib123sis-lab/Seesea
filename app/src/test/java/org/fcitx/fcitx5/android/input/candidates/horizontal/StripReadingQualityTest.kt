@@ -25,11 +25,11 @@ class StripReadingQualityTest {
         assertEquals(GENERATED_SENTENCE_INDEX_BASE, tickets[1])
     }
 
-    @Test fun contactsPinnedEntriesAndLearnedWordsRetainTheirSelectionIdentity() {
+    @Test fun pinnedEntriesAndLearnedWordsRetainTheirSelectionIdentity() {
         val words = arrayOf("沃集鲜", "我既", "我把", "你将", "沃")
         val ids = intArrayOf(0, 13, 19, LEARNED_INDEX_BASE, 24)
         val page = StripEntries(words.copyOf(), ids.copyOf())
-        rank(page, pins = setOf("我把"), types = mapOf(13 to CandidateChipType.CONTACT))
+        rank(page, pins = setOf("我把", "我既"))
         assertArrayEquals(words, page.words)
         assertArrayEquals(ids, page.ids)
     }

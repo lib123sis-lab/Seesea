@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.picker
 
+import org.fcitx.fcitx5.android.data.picker.PickerData
 import android.view.View
 import android.content.Context
 import android.widget.FrameLayout

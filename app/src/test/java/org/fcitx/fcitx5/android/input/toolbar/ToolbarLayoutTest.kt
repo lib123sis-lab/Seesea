@@ -4,6 +4,7 @@
 
 package org.fcitx.fcitx5.android.input.toolbar
 
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,15 +20,15 @@ import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
  */
 class ToolbarLayoutTest {
     @Test fun inkSelectionTracksTheEffectiveLiftTap() {
-        assertTrue(LiftTools.isInkToggle("ink-mode", null))
-        assertTrue(LiftTools.isInkToggle("ink-mode", KeyBinding.Original(KeyGesture.TAP)))
-        assertTrue(LiftTools.isInkToggle("voice", KeyBinding.Tool("ink-mode")))
-        assertTrue(LiftTools.isInkToggle("voice", KeyBinding.Tool("lift:ink-mode")))
+        assertTrue(LiftTools.isInkToggle("layout", null))
+        assertTrue(LiftTools.isInkToggle("layout", KeyBinding.Original(KeyGesture.TAP)))
+        assertTrue(LiftTools.isInkToggle("voice", KeyBinding.Tool("layout")))
+        assertTrue(LiftTools.isInkToggle("voice", KeyBinding.Tool("lift:layout")))
         assertFalse(LiftTools.isInkToggle("voice", null))
-        assertFalse(LiftTools.isInkToggle("ink-mode", KeyBinding.Tool("voice")))
-        assertFalse(LiftTools.isInkToggle("ink-mode", KeyBinding.Text("ok")))
-        assertFalse(LiftTools.isInkToggle("ink-mode", KeyBinding.Off))
-        assertFalse(LiftTools.isInkToggle("ink-mode", KeyBinding.Original(KeyGesture.HOLD)))
+        assertFalse(LiftTools.isInkToggle("layout", KeyBinding.Tool("voice")))
+        assertFalse(LiftTools.isInkToggle("layout", KeyBinding.Text("ok")))
+        assertFalse(LiftTools.isInkToggle("layout", KeyBinding.Off))
+        assertFalse(LiftTools.isInkToggle("layout", KeyBinding.Original(KeyGesture.HOLD)))
     }
 
     @Test fun extraToolsUpgradeWithoutChangingMainAndCanMoveBothWays() {
@@ -60,7 +61,7 @@ class ToolbarLayoutTest {
         val main = ToolbarLayout.mainOrder(emptyList(), old)
         assertTrue(main.isEmpty())
         val upgraded = ToolbarLayout.gridOrder(old, main)
-        assertEquals(old.dropLast(1) + listOf("compact-keyboard", "manager"), upgraded)
+        assertEquals((old.dropLast(1) - "ink-mode") + listOf("compact-keyboard", "manager"), upgraded)
         assertEquals(upgraded, ToolbarLayout.gridOrder(upgraded, main))
         assertEquals(upgraded, ToolbarLayout.gridOrder(upgraded + "compact-keyboard", main))
         assertEquals(setOf("more"), ToolbarLayout.visible(emptySet(), main).toSet())
@@ -75,22 +76,24 @@ class ToolbarLayoutTest {
         assertFalse("globe" in ToolbarLayout.LIFT_TOOLS)
     }
     @Test fun partialOrdersRecoverEveryToolExactlyOnceWithManagerLast() {
-        val main = ToolbarLayout.withInk(listOf("layout", "clipboard"), listOf("ink-mode"))
+        val main = ToolbarLayout.mainOrder(listOf("layout", "clipboard"), listOf("ink-mode"))
         val grid = ToolbarLayout.completeGrid(listOf("manager", "ink-mode", "layout", "ink-mode", "gone"), main)
-        assertEquals("ink-mode", grid.first())
+        assertFalse("ink-mode" in grid)
         assertEquals("manager", grid.last())
         assertEquals(ToolbarLayout.TOOLS.sorted(), (main + grid.dropLast(1)).sorted())
         assertEquals(grid, ToolbarLayout.completeGrid(grid, main))
         assertEquals(ToolbarLayout.TOOLS.toSet(), ToolbarLayout.completeGrid(emptyList(), emptyList()).dropLast(1).toSet())
     }
-    @Test fun inkToolIsIndependentOfGlobeListAndStaysInOnePanel() {
-        val old = listOf("clipboard", "layout")
-        val main = ToolbarLayout.withInk(old, emptyList())
-        assertEquals(old + "ink-mode", main)
-        assertEquals(main, ToolbarLayout.withInk(main, emptyList()))
-        val (after, grid) = ToolbarLayout.moveAcross(main, listOf("manager"), "ink-mode", "grid-order", 0)
-        assertEquals(old, ToolbarLayout.withInk(after.toList(), grid.toList()))
-        assertEquals(listOf("ink-mode", "night", "system-settings", "compact-keyboard", "manager"), ToolbarLayout.gridOrder(grid.toList(), old))
+    @Test fun legacyInkToolMergesIntoTheChineseSwitchWithoutChangingItsPanel() {
+        for (location in listOf(true, false)) {
+            val old = listOf("clipboard", "ink-mode", "voice")
+            val grid = if (location) listOf("layout", "ink-mode") else listOf("ink-mode")
+            val main = ToolbarLayout.mainOrder(old, grid)
+            val more = ToolbarLayout.completeGrid(grid, main)
+            assertEquals(location, "layout" in more)
+            assertEquals(1, (main + more).count { it == "layout" })
+            assertFalse("ink-mode" in main + more + ToolbarLayout.LIFT_TOOLS)
+        }
     }
 
     @Test fun layoutSurvivesDragReloadAndMoveBack() {

@@ -8,6 +8,10 @@ import android.graphics.drawable.LayerDrawable
 /** Shared key and panel edge. Keep labels and handwriting strokes outside the translucent layer. */
 internal fun Theme.glassKeySurface(
     base: Drawable, radius: Float, stroke: Int, horizontal: Int = 0, vertical: Int = 0
+): Drawable = glassCapSurface(base, radius, stroke, horizontal, vertical, isDark)
+
+internal fun glassCapSurface(
+    base: Drawable, radius: Float, stroke: Int, horizontal: Int, vertical: Int, isDark: Boolean
 ): Drawable {
     val sheen = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,

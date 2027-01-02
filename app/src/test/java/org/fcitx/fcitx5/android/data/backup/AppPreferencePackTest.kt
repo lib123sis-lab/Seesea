@@ -17,14 +17,21 @@ class AppPreferencePackTest {
         return pack.project(pack.normalize(admitted).filterValues { it.isNotEmpty() })
     }
 
-    @Test fun pillAndTranslationPageKeepSeparateOrdersDirectionsAndDetection() {
+    @Test fun pillAndTranslationPageShareOrderButKeepSeparateDirectionsAndDetection() {
         val editor = HyPrompt.languages.reversed().joinToString(",")
         val fields = mapOf(
             "enabled" to setOf("ko", "zh", "fr"), "order" to "fr,ko,zh",
             "from" to 3, "to" to 0, "auto" to false, "recent_translation_enabled" to false,
             "editor.order" to editor, "editor.from" to 1, "editor.to" to 1, "editor.auto" to true
         )
-        assertEquals(fields, restore("hy-languages" to fields).getValue("hy-languages"))
+        assertEquals(fields - "enabled" - "order", restore("hy-languages" to fields).getValue("hy-languages"))
+    }
+
+    @Test fun legacyQuickListPreservesItsPriorityAndRegainsAllLanguages() {
+        val settings = restore("hy-languages" to mapOf("order" to "ko,fr")).getValue("hy-languages")
+        val order = (settings.getValue("editor.order") as String).split(',')
+        assertEquals(listOf("ko", "fr"), order.take(2))
+        assertEquals(HyPrompt.languages.size, order.distinct().size)
     }
 
     @Test fun partialLanguagesRetainSupportedTagsAndAppendMissingEditorLanguages() {
@@ -33,9 +40,8 @@ class AppPreferencePackTest {
             "order" to "ja,ja,unknown,en,zh", "from" to 1, "to" to 2, "auto" to true,
             "editor.order" to "zh-Hant,ja,unknown", "editor.from" to -1, "editor.to" to 200
         )).getValue("hy-languages")
-        assertEquals(setOf("ja", "zh"), settings["enabled"])
-        assertEquals("ja,zh", settings["order"])
-        assertFalse("from" in settings)
+        assertFalse("enabled" in settings || "order" in settings)
+        assertEquals(1, settings["from"])
         assertEquals(2, settings["to"])
         assertEquals(true, settings["auto"])
         assertFalse("editor.from" in settings || "editor.to" in settings)

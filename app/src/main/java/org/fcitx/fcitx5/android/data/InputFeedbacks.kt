@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.data
 
+import android.annotation.SuppressLint
 import android.database.ContentObserver
 import android.media.AudioManager
 import android.os.Build
@@ -12,6 +13,7 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
@@ -31,13 +33,7 @@ object InputFeedbacks {
     @Volatile private var systemSoundEffects = false
     private var systemHapticFeedback = false
 
-    /**
-     * 系统「声音效果 / 振动反馈」开关的实时跟随。
-     *
-     * 以前只在 `FcitxInputMethodService.onWindowShown` 里同步一次：打字过程中把系统的音效
-     * 或触感反馈关掉，键盘要等下一次弹出才生效。这里挂上 `Settings.System` 的
-     * `ContentObserver`，开关一变就重读，省掉「收起键盘再打开」这一步。
-     */
+    // Observe changes while the keyboard stays open.
     private var observingSystemPrefs = false
     private val systemPrefsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
@@ -88,6 +84,41 @@ object InputFeedbacks {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()
     }
 
+    // Key down runs on the UI thread. Reuse the immutable one-shot for repeated
+    // taps and use the live settings as the cache key (including special keys).
+    private object Pulse {
+        @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+        private class Cached(val ms: Long, val amplitude: Int) {
+            val effect = VibrationEffect.createOneShot(ms, amplitude)
+        }
+        @Volatile private var last: Cached? = null
+
+        @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+        fun play(ms: Long, amplitude: Int) {
+            val previous = last
+            val pulse = if (previous != null && previous.ms == ms && previous.amplitude == amplitude)
+                previous else Cached(ms, amplitude).also { last = it }
+            vibrator.vibrate(pulse.effect)
+        }
+    }
+
+    // For platform buttons only. Keep normal click cancellation, accessibility and sound dispatch.
+    private val pressHaptic = View.OnTouchListener { target, event ->
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && target.isEnabled && target.isClickable) {
+            hapticFeedback(target)
+        }
+        false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun bindPressHaptic(view: View) {
+        view.setOnTouchListener(pressHaptic)
+    }
+
+    internal inline fun repeatHaptic(view: View, allow: () -> Boolean = { true }) {
+        if (AppPrefs.getInstance().keyboard.hapticOnRepeat.getValue() && allow()) hapticFeedback(view)
+    }
+
     fun hapticFeedback(view: View, longPress: Boolean = false, keyUp: Boolean = false) {
         if (keyUp && !hapticOnKeyUp) return
         val mode = hapticOnKeyPress
@@ -100,12 +131,16 @@ object InputFeedbacks {
             amplitude = buttonLongPressVibrationAmplitude
             hfc = HapticFeedbackConstants.LONG_PRESS
         } else {
-            val substantial = view.id == org.fcitx.fcitx5.android.R.id.button_space ||
-                view.id == org.fcitx.fcitx5.android.R.id.button_return ||
-                view.id == org.fcitx.fcitx5.android.R.id.button_backspace
-            val multiplier = if (substantial && !keyUp) 1.35 else 1.0
-            duration = (buttonPressVibrationMilliseconds * multiplier).toLong().coerceAtMost(100L)
-            amplitude = (buttonPressVibrationAmplitude * multiplier).toInt().coerceAtMost(255)
+            val ms = buttonPressVibrationMilliseconds
+            val level = buttonPressVibrationAmplitude
+            val boost = !keyUp && (ms != 0 || level != 0) && when (view.id) {
+                org.fcitx.fcitx5.android.R.id.button_space,
+                org.fcitx.fcitx5.android.R.id.button_return,
+                org.fcitx.fcitx5.android.R.id.button_backspace -> true
+                else -> false
+            }
+            duration = (if (boost) (ms * 1.35).toLong() else ms.toLong()).coerceAtMost(100L)
+            amplitude = (if (boost) (level * 1.35).toInt() else level).coerceAtMost(255)
             hfc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && keyUp) {
                 HapticFeedbackConstants.KEYBOARD_RELEASE
             } else {
@@ -120,21 +155,14 @@ object InputFeedbacks {
         if (duration != 0L) {
             // on Android 13, if system haptic feedback was disabled, `vibrator.vibrate()` won't work
             // but `view.performHapticFeedback()` with `FLAG_IGNORE_GLOBAL_SETTING` still works
-            if (amplitude != 0 && hasAmplitudeControl) {
-                vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude))
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val ve = VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE)
-                vibrator.vibrate(ve)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Pulse.play(duration, if (amplitude != 0 && hasAmplitudeControl) amplitude else VibrationEffect.DEFAULT_AMPLITUDE)
             } else {
                 @Suppress("DEPRECATION")
                 vibrator.vibrate(duration)
             }
-        } else if (amplitude != 0 && hasAmplitudeControl) {
-            // The user picked an explicit amplitude but left the duration on the system
-            // default (0): fall back to a short pulse so the amplitude setting applies.
-            vibrator.vibrate(
-                VibrationEffect.createOneShot(if (longPress) 20L else 10L, amplitude)
-            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && amplitude != 0 && hasAmplitudeControl) {
+            Pulse.play(if (longPress) 20L else 10L, amplitude)
         } else {
             var flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
             if (mode == InputFeedbackMode.Enabled) {

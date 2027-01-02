@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InitialCandidateStripTest {
+    @Test fun coldPreviewSharesTheNormalFirstThreeChoicesAndOwnsEachTicket() {
+        for (letter in 'a'..'z') {
+            val code = letter.toString()
+            val words = InitialCandidateStrip.preview(letter)
+            if (letter in "iuv") {
+                assertTrue(words.isEmpty())
+                continue
+            }
+            val normal = InitialCandidateStrip.fill(letter, emptyArray(), intArrayOf(), -500) { false }
+            assertEquals(normal.first.take(3), words)
+            val page = PendingWordPage(code, words, 4L)
+            for (i in words.indices) {
+                assertTrue(page.accepts(page.indices[i], words[i], code, words, words.toTypedArray(), page.indices))
+                assertFalse(page.accepts(page.indices[i], words[i], code + "i", words, words.toTypedArray(), page.indices))
+            }
+        }
+        assertEquals(listOf("就", "家", "见"), InitialCandidateStrip.preview('j'))
+    }
+
     @Test fun singleLetterPreservesNativeIdsAndHiddenWords() {
         val (texts, ids) = InitialCandidateStrip.fill('b', arrayOf("🙅‍♀️", "不", "不", "b"), intArrayOf(0, 1, 9, 3), -500) { it == "吧" }
         assertEquals("不", texts.first())

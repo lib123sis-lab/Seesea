@@ -5,7 +5,6 @@
 
 package org.fcitx.fcitx5.android.input.candidates
 
-import org.fcitx.fcitx5.android.data.theme.ThemeManager
 
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context

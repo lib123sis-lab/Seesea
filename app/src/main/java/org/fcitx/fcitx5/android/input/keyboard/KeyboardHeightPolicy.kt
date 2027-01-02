@@ -5,6 +5,7 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import kotlin.math.roundToInt
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
 
 /**
  * Width-proportional keyboard height.
@@ -19,16 +20,16 @@ import kotlin.math.roundToInt
  */
 object KeyboardHeightPolicy {
     /** Compact tier: 90% of the base height, clamped to 42% of the screen width. */
-    const val SCALE_COMPACT = 0.9f
+    const val SCALE_COMPACT = TypingPreferences.COMPACT_KEYBOARD_HEIGHT_SCALE
 
     /** Default tier: 100% of the base height, i.e. 47% of the screen width. */
-    const val SCALE_DEFAULT = 1.0f
+    const val SCALE_DEFAULT = TypingPreferences.DEFAULT_KEYBOARD_HEIGHT_SCALE
 
     /** Roomy tier: 110% of the base height, clamped to 52% of the screen width. */
-    const val SCALE_ROOMY = 1.1f
+    const val SCALE_ROOMY = TypingPreferences.ROOMY_KEYBOARD_HEIGHT_SCALE
 
     /** The three values offered by the settings screen. */
-    val SCALES = listOf(SCALE_COMPACT, SCALE_DEFAULT, SCALE_ROOMY)
+    val SCALES = TypingPreferences.keyboardHeightScales
 
     /** Height of the middle tier, expressed as a fraction of the screen width. */
     const val BASE_RATIO = 0.47f

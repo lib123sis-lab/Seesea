@@ -33,8 +33,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard.Rule
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard.Rule
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.ui.main.SettingsPalette
 import splitties.dimensions.dp

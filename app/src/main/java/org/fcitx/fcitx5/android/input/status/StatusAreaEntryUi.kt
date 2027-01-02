@@ -6,7 +6,7 @@ package org.fcitx.fcitx5.android.input.status
 
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context

@@ -3,7 +3,7 @@
 """Offline preflight for a complete GitHub draft, its signed plan and the last ten releases.
 
 Use full REST objects, including every uploaded asset, not gh release view projections.
-This checks size, shape and digests. The Android verifier checks the certificate and signature.
+Use --deployed-feed with captures of the actual public endpoints to check both signed envelopes.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from pathlib import Path
 
 LEGACY = 256 * 1024
 COMPACT = 16 * 1024
+SIGNER = "fa7523ce6804df3d308df77a675a01281d4bebb948000d2bfb84ae4d1c04f643"
 REPO = "https://github.com/lib123sis-lab/Seesea/releases/download/"
 TAG = re.compile(r"v([0-9]{1,9}(?:\.[0-9]{1,9}){1,3})(?:-([1-9][0-9]{0,9}))?")
 HASH = re.compile(r"[0-9a-f]{64}")
@@ -114,8 +115,11 @@ def check(public, draft, signed, now, reserve=1024):
     rows = projected(public, draft)
     listing = encode(rows)
     require(0 <= reserve < LEGACY, "Invalid listing reserve")
-    require(len(listing) + reserve <= LEGACY,
-            f"Projected listing is {len(listing)} bytes (limit {LEGACY}, reserve {reserve})")
+    remaining = LEGACY - len(listing) - reserve
+    body_budget = len(encode(rows[0].get("body") or "")) - 2 + remaining
+    require(remaining >= 0,
+            f"Projected listing is {len(listing)} bytes (limit {LEGACY}, reserve {reserve}). "
+            f"Reduce by {-remaining} bytes. Maximum JSON-escaped body: {body_budget} bytes.")
     apk = validate_plan(rows[0], signed)
     payload = None
     if not rows[0]["prerelease"]:
@@ -124,8 +128,51 @@ def check(public, draft, signed, now, reserve=1024):
         require(len(payload) + header_size <= COMPACT, "Compact release would exceed client limit")
     report = dict(tag=rows[0]["tag_name"], listing_bytes=len(listing), listing_remaining=LEGACY-len(listing),
                   plan_bytes=len(signed), plan_remaining=LEGACY-len(signed), reserve=reserve,
+                  max_draft_body_json_bytes=body_budget,
+                  # The tenth release falls off the wire. Budget for the new comma, too.
+                  next_release_max_json_bytes=LEGACY - reserve - len(encode(rows[:9])) - 1,
                   compact_bytes_with_same_signer=len(payload) + header_size if payload else None)
     return report, listing, payload
+
+
+def verified_payload(data, prefix, limit):
+    require(0 < len(data) <= limit, f"Invalid envelope size ({len(data)} bytes)")
+    cert, signature, payload = data.split(b"\n", 2)
+    der = base64.b64decode(cert, validate=True)
+    require(hashlib.sha256(der).hexdigest() == SIGNER, "Unexpected update signer")
+    try:
+        from cryptography import x509
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+    except ImportError as error:
+        raise ValueError("Deployment verification requires Python cryptography") from error
+    try:
+        key = x509.load_der_x509_certificate(der).public_key()
+        key.verify(base64.b64decode(signature, validate=True), prefix + payload, padding.PKCS1v15(), hashes.SHA256())
+    except InvalidSignature as error:
+        raise ValueError("Invalid update signature") from error
+    return json.loads(payload.decode("utf-8"))
+
+
+def verify_deployment(wire, tag, signed, feed, now):
+    """Check unmodified response bytes, not a re-encoded projection of the public list."""
+    require(0 < len(wire) <= LEGACY, f"Live listing is {len(wire)} bytes (limit {LEGACY})")
+    rows = json.loads(wire.decode("utf-8"))
+    require(isinstance(rows, list) and len(rows) == 10 and all(not r["draft"] for r in rows),
+            "Expected ten public releases")
+    matches = [r for r in rows if r["tag_name"] == tag]
+    require(len(matches) == 1 and TAG.fullmatch(tag), f"Expected public release {tag}")
+    row = matches[0]
+    verified_payload(signed, b"Seesea-update-v1\n", LEGACY)
+    apk = validate_plan(row, signed)
+    actual = verified_payload(feed, b"Seesea-release-v1\n", COMPACT)
+    generated = actual["generatedAt"]
+    require(type(generated) is int and now - 30 * 86400000 <= generated <= now + 86400000,
+            "Stale or future announcement")
+    require(actual == json.loads(announcement(row, apk, generated)), "Feed differs from public release")
+    return dict(tag=tag, live_bytes=len(wire), live_remaining=LEGACY-len(wire),
+                signed_plan_bytes=len(signed), signed_feed_bytes=len(feed), digest=apk["digest"])
 
 
 def main():
@@ -142,9 +189,19 @@ def main():
     channel.add_argument("--preview", action="store_true", help="Project a prerelease draft")
     cli.add_argument("--projection", type=Path, help="Optional local fixture for old clients")
     cli.add_argument("--announcement", type=Path, help="Unsigned compact announcement for sign-plan.ps1")
+    cli.add_argument("--deployed-feed", type=Path,
+                     help="Postflight only: use --tag and exact public ?per_page=10, plan and latest.plan bytes")
     args = cli.parse_args()
     try:
-        history = json.loads(sys.stdin.buffer.read() if args.history == "-" else Path(args.history).read_bytes())
+        wire = sys.stdin.buffer.read() if args.history == "-" else Path(args.history).read_bytes()
+        if args.deployed_feed:
+            require(args.tag and not any((args.notes, args.stable, args.preview, args.projection, args.announcement)),
+                    "Use --deployed-feed with --tag and no projection options")
+            report = verify_deployment(wire, args.tag, args.plan.read_bytes(), args.deployed_feed.read_bytes(),
+                                       int(time.time() * 1000))
+            print(json.dumps(report))
+            return
+        history = json.loads(wire)
         if args.draft:
             draft = json.loads(args.draft.read_bytes())
         else:

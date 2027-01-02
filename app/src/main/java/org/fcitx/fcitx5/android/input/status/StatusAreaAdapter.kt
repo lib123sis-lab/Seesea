@@ -12,7 +12,7 @@ import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.bar.ControlGestures
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 
 abstract class StatusAreaAdapter internal constructor(
     private val controls: ControlGestures

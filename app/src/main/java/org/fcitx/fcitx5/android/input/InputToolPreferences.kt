@@ -3,13 +3,11 @@ package org.fcitx.fcitx5.android.input
 
 import android.content.Context
 import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences.Tool
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightDragPreferences
 
 /** Separate availability from toolbar visibility. Models and user dictionaries are never deleted here. */
 object InputToolPreferences {
-    enum class Tool(val key:String) {
-        HANDWRITING("handwriting-enabled"), VOICE_CN("voice-cn-enabled"), VOICE_EN("voice-en-enabled"),
-    }
     fun preferences(context:Context)=context.getSharedPreferences(TypingPreferences.STORE,Context.MODE_PRIVATE)
     @Synchronized fun enabled(context:Context,tool:Tool)=preferences(context).getBoolean(tool.key,true)
     @Synchronized fun revision(context:Context,tool:Tool)=preferences(context).getLong(tool.key+"-revision",0L)
@@ -20,7 +18,7 @@ object InputToolPreferences {
         preferences(context).edit().putBoolean(tool.key,value).putLong(tool.key+"-revision",next+1).apply()
     }
 
-    const val HANDWRITING_ON_KEYBOARD = "handwriting-on-keyboard"
+    const val HANDWRITING_ON_KEYBOARD = TypingPreferences.HANDWRITING_ON_KEYBOARD
 
     fun handwritingOnKeyboard(context: Context): Boolean =
         preferences(context).getBoolean(HANDWRITING_ON_KEYBOARD, false)
@@ -43,8 +41,8 @@ object InputToolPreferences {
         if (!value) org.fcitx.fcitx5.android.input.candidates.EmojiRecommendation.endSession()
     }
 
-    const val KEYBOARD_HEIGHT_SCALE = "keyboardHeightScale"
-    const val DEFAULT_KEYBOARD_HEIGHT_SCALE = 1.0f
+    const val KEYBOARD_HEIGHT_SCALE = TypingPreferences.KEYBOARD_HEIGHT_SCALE
+    const val DEFAULT_KEYBOARD_HEIGHT_SCALE = TypingPreferences.DEFAULT_KEYBOARD_HEIGHT_SCALE
 
     /** Keyboard height tier saved by the settings screen; invalid values fall back to 100%. */
     fun keyboardHeightScale(context:Context):Float {
@@ -72,7 +70,7 @@ object InputToolPreferences {
         )
 
     fun voiceTool(language:String)=when(language) {
-        // 中英两个模型在同一次录音里一起跑，用户只看到一个语音开关。
+        // 中英文共用一个语音开关，识别提示由实际键盘决定。
         "cn", "en" -> Tool.VOICE_CN
         else -> throw IllegalArgumentException("Unsupported voice language")
     }

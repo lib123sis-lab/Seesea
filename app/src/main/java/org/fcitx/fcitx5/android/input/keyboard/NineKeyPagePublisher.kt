@@ -2,7 +2,7 @@
 package org.fcitx.fcitx5.android.input.keyboard
 
 import org.fcitx.fcitx5.android.data.pinyin.customphrase.PinyinCustomPhrase
-import org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions
+import org.fcitx.fcitx5.android.data.pinyin.MathSymbolSuggestions
 import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidatePool
 import org.fcitx.fcitx5.android.input.candidates.NineKeyCandidatePoolStore
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
@@ -30,7 +30,13 @@ internal object NineKeyPagePublisher {
         }
         result.add(symbol)
         if (name != null) result.add(name)
-        for (word in words) if (word in exact && !hidden(word)) result.add(word)
+        fun append(word: String) {
+            if (!MathSymbolSuggestions.equivalent(word, symbol) && !hidden(word)) result.add(word)
+        }
+        for (word in words) if (word in exact) append(word)
+        // The ranking window can drop a whole reading before a symbol is
+        // recognized. Retain those exact alternatives after the ranked choices.
+        for (word in exact) if (word !in result) append(word)
         return result.toList()
     }
 
@@ -51,6 +57,30 @@ internal object NineKeyPagePublisher {
                     (code.isNullOrEmpty() || !digits.startsWith(code)))) rejected.add(word)
         }
         return rejected
+    }
+
+    // A two-letter final syllable (ma, ni, le...) is also a pair of initials.
+    // Never expand just that suffix into two unrelated words after a full sentence.
+    fun conflictingTails(
+        digits: String, preview: String?, ranked: List<String>, protected: Set<String>,
+        exactReading: (String) -> String?,
+    ): Set<String> {
+        val first = ranked.firstOrNull() ?: return emptySet()
+        if (first.length < 3 || preview == null || preview.length < 4) return emptySet()
+        val reading = preview.trimEnd()
+        val boundary = reading.length - 3
+        if (boundary < 1 || reading[boundary] !in " '" || reading.count { it == ' ' || it == '\'' } != first.lastIndex ||
+            org.fcitx.fcitx5.android.data.pinyin.PinyinDigits.encodeDigits(preview) != digits) return emptySet()
+        var rejected: MutableSet<String>? = null
+        for (word in ranked) {
+            if (word.length != first.length + 1 || !word.regionMatches(0, first, 0, first.lastIndex) ||
+                word in protected || word.takeLast(2).any { it !in '\u3400'..'\u9fff' }) continue
+            // Valid alternatives (e.g. xi'an) must retain their own full spelling.
+            if (exactReading(word) == digits) continue
+            if (rejected == null) rejected = HashSet()
+            rejected.add(word)
+        }
+        return rejected ?: emptySet()
     }
 
     fun pool(

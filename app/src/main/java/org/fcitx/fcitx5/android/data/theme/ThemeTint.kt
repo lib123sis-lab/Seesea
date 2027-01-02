@@ -2,7 +2,6 @@
 package org.fcitx.fcitx5.android.data.theme
 
 import kotlin.math.roundToInt
-import org.fcitx.fcitx5.android.ui.common.ContrastCheck
 
 /** Keep opacity per role, including completely transparent keys. */
 internal fun Int.withAccent(color: Int): Int = (this and -0x1000000) or (color and 0x00ffffff)

@@ -68,7 +68,7 @@ class UnifiedCandidateSourceTest {
     @Test
     fun isolatesFailingSource() {
         val failing = FakeSource(CandidateKind.ENGINE, listOf("never"), failing = true)
-        val healthy = FakeSource(CandidateKind.CONTACT, listOf("张三"))
+        val healthy = FakeSource(CandidateKind.CLIPBOARD, listOf("张三"))
         val failures = mutableListOf<String>()
         val source = UnifiedCandidateSource(listOf(failing, healthy)) { broken, error ->
             failures += "${broken.source}:${error.message}"

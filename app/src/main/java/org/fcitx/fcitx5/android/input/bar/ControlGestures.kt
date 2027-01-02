@@ -18,8 +18,8 @@ import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.keycustom.BindingCodec
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
-import org.fcitx.fcitx5.android.data.keycustom.KeyDescriptions
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyDescriptions
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.keycustom.TapSequence
@@ -142,11 +142,9 @@ internal class ControlGestures(
             }
         }
 
-        private fun pressTool(
-            view: View, sound: InputFeedbacks.SoundEffect = InputFeedbacks.SoundEffect.Standard
-        ) {
+        private fun pressTool(view: View) {
             InputFeedbacks.hapticFeedback(view)
-            InputFeedbacks.soundEffect(sound)
+            InputFeedbacks.soundEffect(InputFeedbacks.SoundEffect.Standard)
         }
 
         // Panels accept a tap only after the final session and button-state checks.
@@ -156,9 +154,10 @@ internal class ControlGestures(
             action: () -> Unit
         ) {
             useKeyboardFeedback(this)
-            setOnClickListener { target ->
+            InputFeedbacks.bindPressHaptic(this)
+            setOnClickListener {
                 if (accept()) {
-                    pressTool(target, sound)
+                    InputFeedbacks.soundEffect(sound)
                     action()
                 }
             }
@@ -399,6 +398,11 @@ internal class ControlGestures(
 
         override fun onTouch(v: View, e: MotionEvent): Boolean {
             if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                // Native gesture keys vibrate themselves unless we intercept the press below.
+                if (view !is CustomGestureView) {
+                    if (tool) pressTool(view)
+                    else if (key.layout == "handwriting") InputFeedbacks.hapticFeedback(view)
+                }
                 if (tracking) stop(true)
                 // A new control interrupts the previous letter run before this press is routed,
                 // including the punctuation rail and the in-place candidate tools.
@@ -425,7 +429,10 @@ internal class ControlGestures(
                 // CustomGestureView emits feedback itself only when DOWN reaches it. Taps,
                 // slides and shortcut forwarding can all finish on a different control.
                 val intercepted = slide != null || map.isNotEmpty()
-                if (tool && (intercepted || view !is CustomGestureView)) pressTool(view)
+                if (intercepted && view is CustomGestureView) {
+                    if (tool) pressTool(view)
+                    else if (key == words) InputFeedbacks.hapticFeedback(view)
+                }
                 if (!intercepted) return native?.invoke(e) ?: false
                 tracking = true
                 owner = e.getPointerId(0)

@@ -2,7 +2,7 @@
 package org.fcitx.fcitx5.android.input
 
 import org.fcitx.fcitx5.android.input.adaptive.KeyboardViewportSizing
-import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutProfiles
+import org.fcitx.fcitx5.android.data.keyboard.FloatingLayoutProfiles
 
 /** Allocate height once per layout pass. All dimensions except [floating]'s saved height are pixels. */
 internal class KeyboardDeckSizing(private val dp: (Int) -> Int) {

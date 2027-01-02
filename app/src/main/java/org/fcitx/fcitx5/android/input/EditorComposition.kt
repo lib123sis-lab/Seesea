@@ -424,7 +424,7 @@ internal class EditorComposition(
      */
     fun seatRemainder(ic: InputConnection, start: Int, plan: CommitRemainderPlanner.Plan) {
         val remainder = plan.remainder
-        val applied = runCatching { ic.setComposingText(remainder, 1) }.isSuccess
+        val applied = runCatching { ic.setComposingText(remainder, 1) }.getOrDefault(false)
         if (!applied) {
             Timber.w("commit: host rejected remainder setComposingText")
             closeHostComposition(ic)

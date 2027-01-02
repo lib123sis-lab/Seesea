@@ -17,12 +17,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.BuildConfig
-import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.data.DataManager
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
-import org.fcitx.fcitx5.android.utils.Locales
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.toast
 import timber.log.Timber
@@ -354,7 +352,6 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             throw IllegalAccessException("Fcitx5 has already been created!")
     }
 
-
     override val lifecycle: FcitxLifecycle
         get() = lifecycleRegistry
 
@@ -385,11 +382,9 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             System.loadLibrary("native-lib")
         }
 
-        @JvmStatic
-        external fun setupLogStream(verbose: Boolean)
+        @JvmStatic external fun setupLogStream(verbose: Boolean)
 
-        @JvmStatic
-        external fun startupFcitx(
+        @JvmStatic external fun startupFcitx(
             locale: String,
             appData: String,
             appLib: String,
@@ -398,20 +393,15 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             extDomains: Array<String>
         )
 
-        @JvmStatic
-        external fun getFcitxTranslation(domain: String, str: String): String
+        @JvmStatic external fun getFcitxTranslation(domain: String, str: String): String
 
-        @JvmStatic
-        external fun exitFcitx()
+        @JvmStatic external fun exitFcitx()
 
-        @JvmStatic
-        external fun saveFcitxState()
+        @JvmStatic external fun saveFcitxState()
 
-        @JvmStatic
-        external fun reloadFcitxConfig()
+        @JvmStatic external fun reloadFcitxConfig()
 
-        @JvmStatic
-        external fun sendKeyToFcitxString(
+        @JvmStatic external fun sendKeyToFcitxString(
             key: String,
             state: Int,
             code: Int,
@@ -419,130 +409,87 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             timestamp: Int
         )
 
-        @JvmStatic
-        external fun sendKeyToFcitxChar(c: Char, state: Int, code: Int, up: Boolean, timestamp: Int)
+        @JvmStatic external fun sendKeyToFcitxChar(c: Char, state: Int, code: Int, up: Boolean, timestamp: Int)
 
-        @JvmStatic
-        external fun sendKeySymToFcitx(sym: Int, state: Int, code: Int, up: Boolean, timestamp: Int)
+        @JvmStatic external fun sendKeySymToFcitx(sym: Int, state: Int, code: Int, up: Boolean, timestamp: Int)
 
-        @JvmStatic
-        external fun selectCandidate(idx: Int): Boolean
+        @JvmStatic external fun selectCandidate(idx: Int): Boolean
 
-        @JvmStatic
-        external fun isInputPanelEmpty(): Boolean
+        @JvmStatic external fun isInputPanelEmpty(): Boolean
 
-        @JvmStatic
-        external fun resetInputContext()
+        @JvmStatic external fun resetInputContext()
 
-        @JvmStatic
-        external fun repositionCursor(position: Int)
+        @JvmStatic external fun repositionCursor(position: Int)
 
-        @JvmStatic
-        external fun toggleInputMethod()
+        @JvmStatic external fun toggleInputMethod()
 
-        @JvmStatic
-        external fun nextInputMethod(forward: Boolean)
+        @JvmStatic external fun nextInputMethod(forward: Boolean)
 
-        @JvmStatic
-        external fun listInputMethods(): Array<InputMethodEntry>?
+        @JvmStatic external fun listInputMethods(): Array<InputMethodEntry>?
 
-        @JvmStatic
-        external fun inputMethodStatus(): InputMethodEntry?
+        @JvmStatic external fun inputMethodStatus(): InputMethodEntry?
 
-        @JvmStatic
-        external fun setInputMethod(ime: String)
+        @JvmStatic external fun setInputMethod(ime: String)
 
-        @JvmStatic
-        external fun availableInputMethods(): Array<InputMethodEntry>?
+        @JvmStatic external fun availableInputMethods(): Array<InputMethodEntry>?
 
-        @JvmStatic
-        external fun setEnabledInputMethods(array: Array<String>)
+        @JvmStatic external fun setEnabledInputMethods(array: Array<String>)
 
-        @JvmStatic
-        external fun getFcitxGlobalConfig(): RawConfig?
+        @JvmStatic external fun getFcitxGlobalConfig(): RawConfig?
 
-        @JvmStatic
-        external fun getFcitxAddonConfig(addon: String): RawConfig?
+        @JvmStatic external fun getFcitxAddonConfig(addon: String): RawConfig?
 
-        @JvmStatic
-        external fun getFcitxAddonSubConfig(addon: String, path: String): RawConfig?
+        @JvmStatic external fun getFcitxAddonSubConfig(addon: String, path: String): RawConfig?
 
-        @JvmStatic
-        external fun getFcitxInputMethodConfig(im: String): RawConfig?
+        @JvmStatic external fun getFcitxInputMethodConfig(im: String): RawConfig?
 
-        @JvmStatic
-        external fun setFcitxGlobalConfig(config: RawConfig)
+        @JvmStatic external fun setFcitxGlobalConfig(config: RawConfig)
 
-        @JvmStatic
-        external fun setFcitxAddonConfig(addon: String, config: RawConfig)
+        @JvmStatic external fun setFcitxAddonConfig(addon: String, config: RawConfig)
 
-        @JvmStatic
-        external fun setFcitxAddonSubConfig(addon: String, path: String, config: RawConfig)
+        @JvmStatic external fun setFcitxAddonSubConfig(addon: String, path: String, config: RawConfig)
 
-        @JvmStatic
-        external fun setFcitxInputMethodConfig(im: String, config: RawConfig)
+        @JvmStatic external fun setFcitxInputMethodConfig(im: String, config: RawConfig)
 
-        @JvmStatic
-        external fun getFcitxAddons(): Array<AddonInfo>?
+        @JvmStatic external fun getFcitxAddons(): Array<AddonInfo>?
 
-        @JvmStatic
-        external fun setFcitxAddonState(name: Array<String>, state: BooleanArray)
+        @JvmStatic external fun setFcitxAddonState(name: Array<String>, state: BooleanArray)
 
+        @JvmStatic external fun setFcitxClipboard(string: String, password: Boolean)
 
+        @JvmStatic external fun focusInputContext(focus: Boolean)
 
-        @JvmStatic
-        external fun setFcitxClipboard(string: String, password: Boolean)
+        @JvmStatic external fun activateInputContext(uid: Int, pkgName: String)
 
-        @JvmStatic
-        external fun focusInputContext(focus: Boolean)
+        @JvmStatic external fun deactivateInputContext(uid: Int)
 
-        @JvmStatic
-        external fun activateInputContext(uid: Int, pkgName: String)
+        @JvmStatic external fun setCapabilityFlags(flags: Long)
 
-        @JvmStatic
-        external fun deactivateInputContext(uid: Int)
+        @JvmStatic external fun getFcitxStatusAreaActions(): Array<Action>?
 
-        @JvmStatic
-        external fun setCapabilityFlags(flags: Long)
+        @JvmStatic external fun activateUserInterfaceAction(id: Int)
 
-        @JvmStatic
-        external fun getFcitxStatusAreaActions(): Array<Action>?
+        @JvmStatic external fun getFcitxCandidates(offset: Int, limit: Int): Array<String>?
 
-        @JvmStatic
-        external fun activateUserInterfaceAction(id: Int)
+        @JvmStatic external fun getFcitxCandidateActions(idx: Int): Array<CandidateAction>?
 
-        @JvmStatic
-        external fun getFcitxCandidates(offset: Int, limit: Int): Array<String>?
+        @JvmStatic external fun triggerFcitxCandidateAction(idx: Int, actionIdx: Int)
 
-        @JvmStatic
-        external fun getFcitxCandidateActions(idx: Int): Array<CandidateAction>?
+        @JvmStatic external fun setFcitxCandidatePagingMode(mode: Int)
 
-        @JvmStatic
-        external fun triggerFcitxCandidateAction(idx: Int, actionIdx: Int)
+        @JvmStatic external fun offsetFcitxCandidatePage(delta: Int)
 
-        @JvmStatic
-        external fun setFcitxCandidatePagingMode(mode: Int)
+        @JvmStatic external fun configureC2Storage(path: String): Boolean
 
-        @JvmStatic
-        external fun offsetFcitxCandidatePage(delta: Int)
+        @JvmStatic external fun withdrawNativeLearning(epoch: String, ids: LongArray): Int
 
-        @JvmStatic
-        external fun configureC2Storage(path: String): Boolean
+        @JvmStatic external fun nativeSentenceCandidates(query: String): Array<String>
 
-        @JvmStatic
-        external fun withdrawNativeLearning(epoch: String, ids: LongArray): Int
+        @JvmStatic external fun nativeSentenceAlternatives(query: String): Array<String>
 
-        @JvmStatic
-        external fun nativeSentenceCandidates(query: String): Array<String>
+        @JvmStatic external fun loopOnce()
 
-        @JvmStatic
-        external fun nativeSentenceAlternatives(query: String): Array<String>
-
-        @JvmStatic
-        external fun loopOnce()
-
-        @JvmStatic
-        external fun scheduleEmpty()
+        @JvmStatic external fun scheduleEmpty()
 
         /**
          * Called from native-lib
@@ -633,65 +580,20 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             mark("recovery")
             DataManager.sync()
             mark("assets")
-            runCatching {
-                org.fcitx.fcitx5.android.data.pinyin.PinyinDictManager.retireExternalDailyCopy()
-            }.onFailure { Timber.w(it, "Could not retire historical daily dictionary copy") }
-
-            runCatching {
-                org.fcitx.fcitx5.android.data.pinyin.PinyinDictManager.retireExternalWusongCopy()
-            }.onFailure { Timber.w(it, "Could not retire historical Wusong dictionary copy") }
-            val locale = Locales.fcitxLocale
-            val dataDir = DataManager.dataDir.absolutePath
-            val plugins = DataManager.getLoadedPlugins()
-            val nativeLibDir = StringBuilder(context.applicationInfo.nativeLibraryDir)
-            val extDomains = arrayListOf<String>()
-            plugins.forEach {
-                if (it.nativeLibraryDir.isNotBlank()) {
-                    nativeLibDir.append(':')
-                    nativeLibDir.append(it.nativeLibraryDir)
-                }
-                it.domain?.let { d ->
-                    extDomains.add(d)
-                }
-            }
-            Timber.d(
-                """
-               Starting fcitx with:
-               locale=$locale
-               dataDir=$dataDir
-               nativeLibDir=$nativeLibDir
-               extDomains=${extDomains.joinToString()}
-            """.trimIndent()
-            )
+            val assets = NativeStartupAssets(context)
             with(FcitxApplication.getInstance().directBootAwareContext) {
-                org.fcitx.fcitx5.android.data.lexicon.LexiconInstaller.install(this, getExternalFilesDir(null) ?: filesDir)
-                DefaultFuzzyPinyin.seedIfMissing(getExternalFilesDir(null) ?: filesDir)
-                // Restore interrupted optional installs before the native engine enumerates .dict files.
-                val dictionaryDirectory = java.io.File(getExternalFilesDir(null) ?: filesDir, "data/pinyin/dictionaries")
-                if (dictionaryDirectory.isDirectory) {
-                    for (downloaded in listOf(false, true)) runCatching {
-                        val store = if (downloaded)
-                            org.fcitx.fcitx5.android.data.pinyin.AndroidDictionaryStore.downloads(dictionaryDirectory)
-                        else org.fcitx.fcitx5.android.data.pinyin.AndroidDictionaryStore.games(dictionaryDirectory)
-                        store.recoverPendingTransactions()
-                    }
-                        .onFailure {
-                            Timber.w(it, "Optional dictionary startup recovery incomplete")
-                            if (it !is org.fcitx.fcitx5.android.data.pinyin.GamePackStore.RecoveryException || !it.safeForNative)
-                                throw FcitxDispatcher.StartupDeferred("词库安装尚未安全恢复，请打开词库管理检查；文件已保留。", it)
-                        }
-                }
+                assets.prepareDictionaries(this)
                 check(configureC2Storage(org.fcitx.fcitx5.android.data.learning.NativeLearningStorage.directory(this).absolutePath)) {
                     "本地学习存储无法安全打开，未启动输入引擎"
                 }
                 mark("dictionaries")
                 startupFcitx(
-                    locale,
-                    dataDir,
-                    nativeLibDir.toString(),
+                    assets.locale,
+                    assets.dataDir,
+                    assets.nativeLibDir.toString(),
                     (getExternalFilesDir(null) ?: filesDir).absolutePath,
                     (externalCacheDir ?: cacheDir).absolutePath,
-                    extDomains.toTypedArray()
+                    assets.extDomains.toTypedArray()
                 )
             }
             lifecycle.launchWhenReady {

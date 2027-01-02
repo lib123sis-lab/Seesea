@@ -9,18 +9,16 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
-import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -30,144 +28,166 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.utils.rippleDrawable
 import splitties.dimensions.dp
 
-/** A full-body portrait beside the real keyboard. Both resize with the actual gallery viewport. */
-internal class CharacterThemeCard(context: Context) : LinearLayout(context) {
+/** The card opens the live keyboard preview. Keep the scene itself free of nested thumbnails. */
+internal class CharacterThemeCard(context: Context) : FrameLayout(context) {
     private val art = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-    private val keyboard = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.FIT_CENTER
-        background = GradientDrawable().apply {
-            cornerRadius = dp(10).toFloat()
-            setColor(0x25ffffff)
-            setStroke(dp(1), 0x50ffffff)
-        }
-        setPadding(dp(4), dp(4), dp(4), dp(4))
-        clipToOutline = true
-    }
     private val title = TextView(context).apply {
-        textSize = 20f
+        setText(R.string.theme_character_name)
         setTypeface(typeface, Typeface.BOLD)
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        letterSpacing = .06f
+        textSize = 24f
     }
+    private val season = TextView(context).apply { textSize = 13f; letterSpacing = .12f }
     private val check = ImageView(context).apply {
         setImageResource(R.drawable.ic_baseline_check_24)
-        setPadding(dp(4), dp(4), dp(4), dp(4))
+        setPadding(dp(3), dp(3), dp(3), dp(3))
     }
-    private var source: Theme? = null
-    private var portraitJob: Job? = null
     private var dark = false
-    private val water = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val wave = Path()
+    private var bound = false
+    private var portraitJob: Job? = null
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shape = Path()
 
     init {
         layoutParams = GridLayoutManager.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
         clipToOutline = true
         isClickable = true
         isFocusable = true
         setWillNotDraw(false)
-        addView(art, LayoutParams(0, MATCH_PARENT, .38f))
+        addView(art, LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.END))
         addView(LinearLayout(context).apply {
-            orientation = VERTICAL
-            addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(title, LayoutParams(0, WRAP_CONTENT, 1f))
-                addView(check, LayoutParams(dp(24), dp(24)))
-            }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(keyboard, LayoutParams(MATCH_PARENT, dp(100)).apply { topMargin = dp(8) })
-        }, LayoutParams(0, WRAP_CONTENT, .62f).apply { marginStart = dp(10) })
-        keyboard.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
-            if (r - l != oldR - oldL || b - t != oldB - oldT) renderKeyboard()
-        }
+            orientation = LinearLayout.VERTICAL
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(title)
+            addView(season)
+        }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+            marginStart = dp(22)
+        })
+        addView(check, LayoutParams(dp(21), dp(21), Gravity.END or Gravity.TOP).apply {
+            topMargin = dp(9); marginEnd = dp(9)
+        })
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // Keep the two subjects together when the gallery spans a landscape tablet.
-        val available = MeasureSpec.getSize(widthMeasureSpec)
-        val inset = maxOf(dp(16), (available - dp(620)) / 2)
-        setPadding(inset, dp(16), inset, dp(16))
-        keyboard.layoutParams.height = ((available - 2 * inset) * .36f).toInt().coerceIn(dp(92), dp(180))
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = (width * .36f).toInt().coerceIn(dp(112), dp(184))
+        val size = minOf(width * .46f, height * if (dark) 1.18f else .98f).toInt()
+        (art.layoutParams as LayoutParams).apply {
+            this.width = size
+            this.height = height
+            marginEnd = (width * .28f - size / 2).toInt().coerceAtLeast(dp(8))
+        }
+        title.textSize = if (width < dp(330)) 20f else 24f
+        minimumHeight = height
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     fun bind(theme: Theme, selected: Boolean) {
-        source = theme
+        bound = true
+        if (dark != theme.isDark) {
+            portraitJob?.cancel()
+            portraitJob = null
+            art.setImageDrawable(null)
+        }
         dark = theme.isDark
-        val accent = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, theme.accentKeyBackgroundColor)
-        val sky = if (dark) 0xff16384c.toInt() else 0xffe5f8ff.toInt()
-        val sea = if (dark) 0xff185465.toInt() else 0xffa7dee4.toInt()
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(sky, sea)).apply {
-            cornerRadius = dp(22).toFloat()
-            setStroke(dp(if (selected) 2 else 1), if (selected) accent else ColorUtils.setAlphaComponent(accent, 50))
+        background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(if (dark) 0xff14203e.toInt() else 0xffd4eeff.toInt(),
+                if (dark) 0xff245c68.toInt() else 0xffa6ccec.toInt())).apply {
+            cornerRadius = dp(20).toFloat()
         }
         foreground = rippleDrawable(theme.keyPressHighlightColor)
-        title.setText(R.string.theme_character_name)
-        title.setTextColor(ThemeContrast.readableOn(sky, theme.keyTextColor))
+        title.setTextColor(theme.keyTextColor)
+        season.setText(if (dark) R.string.nan_polar_night else R.string.nan_ice_bay)
+        season.setTextColor(if (dark) theme.accentKeyBackgroundColor else theme.altKeyTextColor)
         check.isVisible = selected
-        check.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) }
-        check.setColorFilter(ThemeContrast.readableOn(accent, Color.WHITE))
+        check.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(theme.accentKeyBackgroundColor)
+        }
+        check.setColorFilter(theme.accentKeyTextColor)
         isSelected = selected
-        contentDescription = title.text
-        bindPortrait(theme)
-        renderKeyboard()
+        contentDescription = "${title.text} · ${season.text}"
+        bindPortrait()
+        requestLayout()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        source?.let(::bindPortrait)
+        bindPortrait()
     }
 
-    private fun bindPortrait(theme: Theme) {
-        // Only one portrait is shared by the two palettes. Never decode the atlas in a bind pass.
-        if (art.drawable != null || portraitJob?.isActive == true) return
-        ThemeFeatureArt.cached(theme.name)?.let { art.setImageBitmap(it); return }
-        val scope = findViewTreeLifecycleOwner()?.lifecycleScope
-        if (scope == null) {
-            if (isAttachedToWindow) art.setImageResource(R.drawable.setup_nan_kanhai)
-            return
-        }
+    private fun bindPortrait() {
+        if (!bound || art.drawable != null || portraitJob?.isActive == true) return
+        val scope = findViewTreeLifecycleOwner()?.lifecycleScope ?: return
+        val night = dark
         portraitJob = scope.launch {
-            val bitmap = withContext(Dispatchers.IO) { ThemeFeatureArt.load(resources, theme.name) }
-            if (source == null) return@launch
-            if (bitmap != null) art.setImageBitmap(bitmap) else art.setImageResource(R.drawable.setup_nan_kanhai)
+            val image = withContext(Dispatchers.IO) { ThemeFeatureArt.card(resources, night) }
+            if (!bound || dark != night) return@launch
+            if (image != null) art.setImageBitmap(image) else art.setImageResource(R.drawable.setup_nan_kanhai)
+            art.scaleX = if (night) 1f else -1f
+            art.translationY = if (night) dp(9f) else 0f
         }
-    }
-
-    private fun renderKeyboard() {
-        val theme = source ?: return
-        val w = keyboard.width - keyboard.paddingLeft - keyboard.paddingRight
-        val h = keyboard.height - keyboard.paddingTop - keyboard.paddingBottom
-        if (w > 0 && h > 0) ThemeKeyboardThumbnail.bind(keyboard, theme, w, h)
     }
 
     fun recycle() {
-        source = null
+        bound = false
         portraitJob?.cancel()
         portraitJob = null
         art.setImageDrawable(null)
-        ThemeKeyboardThumbnail.cancel(keyboard)
-        keyboard.setImageDrawable(null)
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        val cx = (art.left + art.right) * .5f
-        val radius = minOf(art.width * .52f, art.height * .48f)
-        water.color = if (dark) 0x5076d4e5 else 0x88ffffff.toInt()
-        canvas.drawCircle(cx, h * .45f, radius, water)
-        fun swell(y: Float, rise: Float, color: Int) {
-            water.color = color
-            wave.rewind()
-            wave.moveTo(0f, h * y)
-            wave.cubicTo(.28f * w, h * (y - rise), .66f * w, h * (y + rise), w, h * (y - .06f))
-            wave.lineTo(w, h)
-            wave.lineTo(0f, h)
-            wave.close()
-            canvas.drawPath(wave, water)
+        if (w == 0f || h == 0f) return
+        val state = canvas.save()
+        if (layoutDirection == LAYOUT_DIRECTION_RTL) {
+            canvas.translate(w, 0f)
+            canvas.scale(-1f, 1f)
         }
-        swell(.78f, .21f, if (dark) 0x3074d6e8 else 0x50ffffff)
-        swell(.87f, -.12f, if (dark) 0x650c344d else 0x392185a5)
+        fun draw(color: Int) { paint.color = color; canvas.drawPath(shape, paint); shape.rewind() }
+        if (dark) {
+            paint.color = 0xbce6ffff.toInt()
+            repeat(34) { i ->
+                val x = (i * 97 % 500) / 500f
+                val y = (i * i * 39 % 103 + 7) / 180f
+                if (x > .42f || y < .18f) canvas.drawCircle(x * w, y * h, h * (.003f + i % 3 * .002f), paint)
+            }
+            shape.moveTo(.32f*w, 0f)
+            shape.quadTo(.65f*w, .81f*h, w, .23f*h)
+            shape.lineTo(w, 0f)
+            shape.quadTo(.74f*w, .5f*h, .48f*w, 0f)
+            draw(0x4847d5b6)
+            shape.moveTo(0f, .82f*h)
+            shape.lineTo(.28f*w, .86f*h)
+            shape.lineTo(.47f*w, .69f*h)
+            shape.lineTo(.73f*w, .83f*h)
+            shape.lineTo(w, .67f*h)
+            shape.lineTo(w, h); shape.lineTo(0f, h)
+            draw(0xff15233d.toInt())
+            shape.moveTo(.38f*w, h); shape.lineTo(.6f*w, .76f*h)
+            shape.lineTo(w, .79f*h); shape.lineTo(w, h)
+            draw(0xffb0d3e4.toInt())
+        } else {
+            paint.color = 0xfffff6d6.toInt()
+            canvas.drawCircle(.69f*w, .39f*h, .28f*h, paint)
+            shape.moveTo(0f, .76f*h); shape.lineTo(.17f*w, .69f*h)
+            shape.lineTo(.28f*w, .73f*h); shape.lineTo(.46f*w, .4f*h)
+            shape.lineTo(.61f*w, .68f*h); shape.lineTo(.84f*w, .47f*h)
+            shape.lineTo(w, .66f*h); shape.lineTo(w, h); shape.lineTo(0f, h)
+            draw(Color.WHITE)
+            shape.moveTo(.27f*w, .76f*h); shape.lineTo(.46f*w, .4f*h)
+            shape.lineTo(.43f*w, .61f*h); shape.lineTo(.49f*w, .53f*h)
+            shape.lineTo(.63f*w, .79f*h)
+            draw(0xffd4e9fb.toInt())
+            shape.moveTo(0f, .76f*h); shape.cubicTo(.32f*w,.72f*h,.58f*w,.87f*h,w,.71f*h)
+            shape.lineTo(w,h); shape.lineTo(0f,h)
+            draw(0xff85b9e4.toInt())
+            shape.moveTo(.51f*w,.89f*h); shape.lineTo(.76f*w,.84f*h)
+            shape.lineTo(.96f*w,.88f*h); shape.lineTo(.78f*w,.98f*h)
+            draw(Color.WHITE)
+        }
+        canvas.restoreToCount(state)
     }
 }

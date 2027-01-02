@@ -8,19 +8,13 @@ internal object HomeLayout {
         "Academy" -> Crop(.02f, .84f, 1.25f)
         "Everest" -> Crop(.5f, .15f)
         "Putuo" -> Crop(.50f, .49f)
-        "Pantheon" -> Crop(.58f, .20f)
         "Communards" -> Crop(.5f, .62f)
-        "Sanxia" -> Crop(.5f, .52f)
-        "Hutiaoxia" -> Crop(.45f, .72f)
-        "Nantaihang" -> Crop(.5f, .40f)
         "Nalanda" -> Crop(.55f, .48f)
         "Louvre" -> Crop(.52f, .46f)
         "Hangzhou" -> Crop(.34f, .56f)
-        "Jinhua" -> Crop(.6f, .48f)
         "Xinyang" -> Crop(.4f, .52f)
         "Seine" -> Crop(.44f, .58f)
         "Thames" -> Crop(.58f, .57f)
-        "Paris" -> Crop(.52f, .33f)
         "Berlin" -> Crop(.53f, .44f)
         "Hesse" -> Crop(.46f, .65f)
         "Halley" -> Crop(.57f, .42f)
@@ -44,8 +38,8 @@ internal object HomeLayout {
 
     fun panelWidth(widthDp: Int, name: String = ""): Int {
         val percent = when (name.removeSuffix("Light").removeSuffix("Dark")) {
-            "Saturn", "Halley", "Seine", "Thames", "Sanxia", "Aurora" -> 42
-            "Earth", "Jupiter", "Sun", "Hangzhou", "Lagoon", "DawnMist" -> 40
+            "Saturn", "Halley", "Seine", "Thames" -> 42
+            "Earth", "Jupiter", "Sun", "Hangzhou" -> 40
             "Material", "Graphite", "Pixel", "AMOLEDBlack", "Monokai" -> 34
             "Monet", "Nord", "Peach", "Rose", "Glacier", "Grove", "Saffron" -> 36
             else -> 38

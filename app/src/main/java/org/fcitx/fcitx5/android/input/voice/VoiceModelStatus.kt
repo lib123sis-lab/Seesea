@@ -40,7 +40,7 @@ internal object VoiceModelStatus {
         data class EngineLoadFailed(val reason: String) : State
     }
 
-    /** Compatibility check for an extracted Qwen3-ASR model. */
+    /** Compatibility check for an extracted SenseVoiceSmall model. */
     fun streaming(directory: File, language: String): State =
         inspect(directory, SherpaVoiceModels.files(language).map { it.local to it.bytes })
 

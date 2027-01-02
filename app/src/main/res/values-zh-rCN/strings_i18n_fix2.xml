@@ -3,7 +3,7 @@
     <!-- Crash records / behavior diagnostics -->
 
     <string name="i18n_fix2_pinned_load_failed_title">读取不到本地学习记录</string>
-    <string name="i18n_fix2_pinned_unpin_message">取消后这条纠正仍会按普通学习结果参与判断，之后可能被新的学习挤出。已经输入的文字不会改变。</string>
+    <string name="i18n_fix2_pinned_unpin_message">取消后仍会参与学习，已输入文字不变。</string>
     <string name="i18n_fix2_pinned_unpin_positive">取消固定</string>
     <string name="i18n_fix2_pinned_unpinned">已取消固定。</string>
     <string name="i18n_fix2_pinned_unpin_failed">没能取消固定，请稍后再试。</string>
@@ -13,7 +13,6 @@
     <string name="i18n_fix2_backup_preparing">正在保存输入配置并准备备份…</string>
     <string name="i18n_fix2_backup_prepare_failed">无法生成备份：%1$s</string>
     <string name="i18n_fix2_backup_writing">正在写入备份文件…</string>
-    <string name="i18n_fix2_backup_open_failed">无法打开保存位置</string>
     <string name="i18n_fix2_backup_saved">备份已保存</string>
     <string name="i18n_fix2_backup_export_failed">导出失败，目标文件可能不完整。原有数据未修改：%1$s</string>
     <string name="i18n_fix2_backup_retry">请重试</string>

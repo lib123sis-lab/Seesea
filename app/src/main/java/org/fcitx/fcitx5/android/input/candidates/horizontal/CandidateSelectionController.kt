@@ -5,6 +5,9 @@
 
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
+import org.fcitx.fcitx5.android.input.candidates.CommonReadings
+import org.fcitx.fcitx5.android.input.candidates.RemainderCandidateFilter
+import org.fcitx.fcitx5.android.input.candidates.sentence.VerifiedSentencePrefix
 import org.fcitx.fcitx5.android.input.candidates.AdaptiveCorrection
 import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import org.fcitx.fcitx5.android.BuildConfig
@@ -323,7 +326,32 @@ internal class CandidateSelectionController(private val host: Host,
 
     fun selectionAction(index: Int, text: String): () -> Unit {
         val action = bindSelection(index, text)
-        return { if (!host.previewAhead && !rewritingSegment()) action() }
+        val code = host.panelPreedit
+        val stem = if ((index >= 0 || isCommonIndex(index)) && text.length in 2..8 &&
+            host.service.fullPinyinActive && !host.englishMode && !host.preeditHadCommittedPart &&
+            !NineKeyLocalCandidates.hasLocalChips()) WaitingPrefix.stem(code) else null
+        if (stem == null) return { if (!host.previewAhead && !rewritingSegment()) action() }
+        val service = host.service
+        val owner = org.fcitx.fcitx5.android.utils.EditorIdentity(service.inputSessionId,
+            service.directEditGeneration, service.currentInputConnection)
+        val epoch = service.keyDispatchEpoch
+        return select@{
+            if (host.previewAhead || rewritingSegment()) return@select
+            if (code != host.panelPreedit || epoch != service.keyDispatchEpoch ||
+                !owner.matches(service.inputSessionId, service.directEditGeneration, service.currentInputConnection) ||
+                !service.fullPinyinActive || HiddenCandidates.isHidden(text)) {
+                host.requestRender()
+                return@select
+            }
+            // A correction and a native ticket can share the same label. A tap on a
+            // verified stem must not consume the onset, even if those tickets swap.
+            val common = CommonReadings.current
+            if (text !in common.exactWords(code) &&
+                (text in common.exactWords(stem) || RemainderCandidateFilter.pinyinOf(text) == stem)) {
+                val prefix = VerifiedSentencePrefix(text, code, code.takeLast(1))
+                if (!service.commitVerifiedSentencePrefix(prefix)) host.requestRender()
+            } else action()
+        }
     }
 
     private fun bindSelection(index: Int, text: String): () -> Unit {
@@ -344,7 +372,7 @@ internal class CandidateSelectionController(private val host: Host,
             }
         }
         if (index == VERIFIED_SENTENCE_PREFIX_INDEX) {
-            val prefix = queries.nativeSentenceAlternatives.verifiedPrefix?.takeIf { it.text == text }
+            val prefix = queries.sentences.nativeSentenceAlternatives.verifiedPrefix?.takeIf { it.text == text }
             val connection = host.service.currentInputConnection
             val session = host.service.inputSessionId
             val edit = host.service.directEditGeneration
@@ -352,7 +380,7 @@ internal class CandidateSelectionController(private val host: Host,
             return {
                 if (prefix == null || connection == null || connection !== host.service.currentInputConnection ||
                     session != host.service.inputSessionId || edit != host.service.directEditGeneration ||
-                    host.panelPreedit != code || queries.nativeSentenceAlternatives.verifiedPrefix != prefix ||
+                    host.panelPreedit != code || queries.sentences.nativeSentenceAlternatives.verifiedPrefix != prefix ||
                     HiddenCandidates.isHidden(text) || !host.service.commitVerifiedSentencePrefix(prefix)
                 ) {
                     host.requestRender()
@@ -391,7 +419,7 @@ internal class CandidateSelectionController(private val host: Host,
             return {
                 if (connection != null && connection === host.service.currentInputConnection &&
                     session == host.service.inputSessionId && edit == host.service.directEditGeneration &&
-                    host.panelPreedit == code && text in queries.nativeSentenceAlternatives.words &&
+                    host.panelPreedit == code && text in queries.sentences.nativeSentenceAlternatives.words &&
                     !HiddenCandidates.isHidden(text)
                 ) {
                     recordTelemetry(index, text, TelemetryLayer.OTHER)

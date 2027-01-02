@@ -9,7 +9,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.fragment.app.Fragment
-import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.calculator.CalculatorState
 
 /**

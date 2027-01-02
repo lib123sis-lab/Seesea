@@ -60,8 +60,7 @@ internal class TabletSections(
                 icon.setBounds(0, 0, dp(22), dp(22))
                 setCompoundDrawablesRelative(icon, null, null, null)
             }
-            val colors = (active as? Theme.Builtin)?.gradientColors?.toIntArray()
-                ?: intArrayOf(active.backgroundColor, active.accentKeyBackgroundColor)
+            val colors = intArrayOf(active.backgroundColor, active.accentKeyBackgroundColor)
             mark(GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
                 shape = GradientDrawable.OVAL
                 setStroke(dp(1), context.getColor(R.color.settings_outline))

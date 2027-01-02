@@ -24,7 +24,6 @@ import org.fcitx.fcitx5.android.core.candidates.CandidateKind
 import org.fcitx.fcitx5.android.core.candidates.CandidateQuerySource
 
 import android.content.Context
-import org.fcitx.fcitx5.android.data.contacts.ContactsCandidateIndexSnapshot
 import org.fcitx.fcitx5.android.data.ranking.UserCandidateRanker
 import org.fcitx.fcitx5.android.input.ninekey.NineKeyReadingShape
 import timber.log.Timber
@@ -87,18 +86,16 @@ internal class UnifiedCandidateSource(
         /** 三.3A：统一入口的默认候选条预算。 */
         const val DEFAULT_LIMIT = 32
 
-        // 固定优先级：LEARNING > CONTACT > CLIPBOARD > EMOJI > 表。数字越小越靠前。
+        // 固定优先级：LEARNING > CLIPBOARD > EMOJI > 表。数字越小越靠前。
         private const val RANK_LEARNING = 0
-        private const val RANK_CONTACT = 1
-        private const val RANK_CLIPBOARD = 2
-        private const val RANK_EMOJI = 3
-        private const val RANK_TABLE = 4
+        private const val RANK_CLIPBOARD = 1
+        private const val RANK_EMOJI = 2
+        private const val RANK_TABLE = 3
 
 
-        // 每源预算权重，合计 12 份；避免单个源吃掉整条候选条。
-        private const val SHARE_TOTAL = 12
+        // 每源预算权重，合计 10 份；避免单个源吃掉整条候选条。
+        private const val SHARE_TOTAL = 10
         private const val SHARE_LEARNING = 3
-        private const val SHARE_CONTACT = 2
         private const val SHARE_CLIPBOARD = 1
         private const val SHARE_EMOJI = 1
         private const val SHARE_TABLE = 5
@@ -106,7 +103,7 @@ internal class UnifiedCandidateSource(
         /**
          * 三.3A 工厂：装配“学习库 / 联系人 / 剪贴板 / 表情 / 九键表”五个真实来源。
          *
-         * 固定优先级 LEARNING > CONTACT > CLIPBOARD > EMOJI > 表；每源按权重分片预算，
+         * 固定优先级 LEARNING > CLIPBOARD > EMOJI > 表；每源按权重分片预算，
          * 单源异常由 [UnifiedCandidateSource] 自己的 `runCatching` 隔离。
          *
          * 只用 `context` 读系统剪贴板，不持有 Activity、不做异步初始化；真实接线由
@@ -119,7 +116,6 @@ internal class UnifiedCandidateSource(
         ): UnifiedCandidateSource {
             return fromSources(
                 learning = LearningCandidateSource(entries = { rankerProvider()?.entries().orEmpty() }),
-                contact = ContactsCandidateSource(),
                 clipboard = RecentClipboardSource(recent = { systemClipboardTexts(context) }),
                 emoji = NineKeyEmojiSource(),
                 table = NineKeyLocalQuerySource(
@@ -136,7 +132,6 @@ internal class UnifiedCandidateSource(
          */
         internal fun fromSources(
             learning: CandidateQuerySource,
-            contact: CandidateQuerySource,
             clipboard: CandidateQuerySource,
             emoji: CandidateQuerySource,
             table: CandidateQuerySource,
@@ -144,9 +139,8 @@ internal class UnifiedCandidateSource(
         ): UnifiedCandidateSource {
             val budget = maxOf(1, limit)
             return UnifiedCandidateSource(
-                buildList(6) {
+                buildList(4) {
                     add(RankedCandidateSource(learning, share(budget, SHARE_LEARNING), RANK_LEARNING))
-                    add(RankedCandidateSource(contact, share(budget, SHARE_CONTACT), RANK_CONTACT))
                     add(RankedCandidateSource(clipboard, share(budget, SHARE_CLIPBOARD), RANK_CLIPBOARD))
                     add(RankedCandidateSource(emoji, share(budget, SHARE_EMOJI), RANK_EMOJI))
                     add(RankedCandidateSource(table, share(budget, SHARE_TABLE), RANK_TABLE))
@@ -172,7 +166,7 @@ internal class UnifiedCandidateSource(
  * 三.3A：给一个源分配固定优先级与查询预算。
  *
  * 命中统一改成 [rank]：`CandidateHit.priority` 默认来自 kind，而工厂的期望顺序
- * （LEARNING > CONTACT > CLIPBOARD > EMOJI > 表）与 kind 的默认顺序（表在 learning 之前）
+ * （LEARNING > CLIPBOARD > EMOJI > 表）与 kind 的默认顺序（表在 learning 之前）
  * 不同。同一源内所有命中 rank 相同，合并时的稳定排序会保留该源自己的顺序。
  */
 internal class RankedCandidateSource(
@@ -311,66 +305,6 @@ internal class LearningCandidateSource(
         /** Build a source straight from a ranker accessor (`null` while the ranker is not ready). */
         fun fromRanker(ranker: () -> UserCandidateRanker?): LearningCandidateSource =
             LearningCandidateSource(entries = { ranker()?.entries().orEmpty() })
-    }
-}
-
-/**
- * Address-book contacts (三.3 skeleton).
- *
- * The provider is injected so the keyboard can wire the real content resolver later; until then
- * the default returns nothing and the source is simply an empty page. Matching is the caller's
- * job (prefix on the raw preedit), which keeps this class free of Android APIs.
- */
-internal class ContactsSource(
-    private val provider: (prefix: String, limit: Int) -> List<String> = { _, _ -> emptyList() },
-) : CandidateQuerySource {
-
-    override val kind: CandidateKind = CandidateKind.CONTACT
-    override val source: String = "contact"
-    val origin: CandidateSession.Origin = CandidateSession.Origin.CONTACT
-
-    override fun query(prefix: String, limit: Int): List<CandidateHit> =
-        legacyQuery(null, prefix, limit).map { CandidateHit(it.text, kind, priority, source) }
-
-    fun query(code: String?, preedit: String?, limit: Int): List<CandidateSession.Item> =
-        legacyQuery(code, preedit, limit)
-
-    private fun legacyQuery(code: String?, preedit: String?, limit: Int): List<CandidateSession.Item> =
-        prefixItems(preedit, limit, origin, provider)
-}
-
-/**
- * 三.3A：联系人候选源，读 [org.fcitx.fcitx5.android.data.contacts.ContactsCandidateInjector]
- * 已安装的只读快照，按前缀返回 [CandidateHit]（`kind = CONTACT`）。
- *
- * 它不持有 Context、不碰 ContentResolver、不申请权限：联系人读取仍然由
- * [org.fcitx.fcitx5.android.data.contacts.ContactsSuggestion] 负责，本类只做“已可见名字”
- * 的前缀过滤。未安装（索引为空）、开关关闭、权限被拒绝或前缀为空时返回空列表，绝不抛异常。
- */
-internal class ContactsCandidateSource(
-    private val names: () -> List<String> = { ContactsCandidateIndexSnapshot.names() },
-) : CandidateQuerySource {
-
-    override val kind: CandidateKind = CandidateKind.CONTACT
-    override val source: String = "contacts"
-
-    override fun query(prefix: String, limit: Int): List<CandidateHit> {
-        if (limit <= 0) return emptyList()
-        val key = prefix.trim()
-        if (key.isEmpty()) return emptyList()
-        val snapshot = runCatching { names() }.getOrDefault(emptyList())
-        if (snapshot.isEmpty()) return emptyList()
-        val out = ArrayList<CandidateHit>(minOf(limit, snapshot.size))
-        val seen = HashSet<String>(minOf(limit, snapshot.size) * 2)
-        for (name in snapshot) {
-            if (name.isEmpty()) continue
-            // 联想层本来就不区分拉丁大小写，这里再按前缀过滤时也不区分，否则 “tom” 会漏掉 “Tom”。
-            if (!name.startsWith(key, ignoreCase = true)) continue
-            if (!seen.add(name)) continue
-            out += CandidateHit(name, kind, priority, source)
-            if (out.size >= limit) break
-        }
-        return out
     }
 }
 

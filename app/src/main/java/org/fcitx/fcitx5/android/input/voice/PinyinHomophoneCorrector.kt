@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.voice
 
+import org.fcitx.fcitx5.android.data.prefs.VoiceQualityPreferences
 import org.fcitx.fcitx5.android.data.lm.BigramModel
 import org.fcitx.fcitx5.android.data.lm.BigramScorer
 import org.fcitx.fcitx5.android.data.lm.ConfusionSets
 
 import android.content.Context
-import java.io.BufferedReader
 import kotlin.concurrent.thread
 
 /**
@@ -610,9 +610,10 @@ internal object VoiceFinalText {
      */
     fun punctuate(context: Context?, language: String, text: String, hotwords: List<String>): String {
         if (text.isBlank()) return ""
+        val contextual = if (language == VoiceLanguagePolicy.CHINESE) VoiceContext.correct(text, hotwords) else text
         val normalized = runCatching {
-            VoiceHotwordNormalizer.normalize(text, hotwords)
-        }.getOrDefault(text)
+            VoiceHotwordNormalizer.normalize(contextual, hotwords)
+        }.getOrDefault(contextual)
         if (context != null && !VoiceQualityPreferences.autoPunctuation(context)) return normalized
         // Explicit spoken punctuation is authoritative even when a neural pack is loaded.
         if (language != "en" && VoiceRulePunctuator.hasSpokenCommands(normalized))

@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.picker
 
+import org.fcitx.fcitx5.android.data.picker.PickerData
 import org.fcitx.fcitx5.android.data.theme.*
 import android.content.Context
 import android.graphics.Typeface

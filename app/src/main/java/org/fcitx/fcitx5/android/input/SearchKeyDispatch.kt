@@ -3,7 +3,7 @@ package org.fcitx.fcitx5.android.input
 
 import androidx.lifecycle.lifecycleScope
 import org.fcitx.fcitx5.android.BuildConfig
-import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
+import org.fcitx.fcitx5.android.core.NineKeyPerf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay

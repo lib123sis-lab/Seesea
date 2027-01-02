@@ -5,6 +5,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PendingSpellingBurstTest {
+    @Test fun deletingAnUnsentSuffixCanRestoreTheCurrentPanelWithoutAnotherNativeEvent() {
+        val queue = org.fcitx.fcitx5.android.input.QueuedLetters<Char>()
+        val editor = Any()
+        for (raw in listOf("j", "wo qu", "yi qi sheng huo", "ni zai hang zhou ma")) {
+            val code = raw.replace(" ", "")
+            val run = queue.offer(1, editor, 0, 'x')!!
+            assertTrue(queue.erase(1, editor, 0) { it == 'x' })
+            assertFalse(queue.canDispatch(run))
+            assertTrue(PendingSpelling.restoredPanel(code, raw, raw.length))
+            assertFalse(PendingSpelling.restoredPanel(code, raw, 0))
+            assertFalse(PendingSpelling.restoredPanel(code, raw.dropLast(1), -1))
+            assertFalse(PendingSpelling.restoredPanel(code, raw + "x", -1))
+            assertFalse(PendingSpelling.restoredPanel(code, "你$raw", -1))
+            queue.finish(run)
+        }
+        assertFalse(PendingSpelling.restoredPanel("", "", -1))
+    }
+
     @Test fun aBlankEngineAnnouncementOnlyUsesTheLiveFullPinyinKeyboard() {
         assertTrue(PendingSpelling.acceptsKeys("", true))
         assertFalse(PendingSpelling.acceptsKeys("", false))

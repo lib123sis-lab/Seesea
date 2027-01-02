@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.translation
 
+import org.fcitx.fcitx5.android.data.translation.HyQuality
 import java.nio.FloatBuffer
 import kotlin.math.*
 
@@ -10,9 +11,15 @@ internal object PhotoText {
     data class Line(val cx: Float, val cy: Float, val width: Float, val height: Float, val degrees: Float)
     data class Read(val line: Line, val text: String)
 
+    private const val CURRENCY = """(?:\p{Sc}|USD|EUR|GBP|CNY|JPY|CAD|AUD|HKD|KRW|CHF|INR|SEK|THB|NZD|SGD|TWD|RMB)"""
+    private const val AMOUNT = """\p{Nd}+(?:[,.，．]\p{Nd}+)*"""
+    private val priceOnly = Regex("""(?:$CURRENCY\s*$AMOUNT|$AMOUNT\s*$CURRENCY)""")
+    private val endPrice = Regex("""\s+(?:$CURRENCY\s*$AMOUNT|$AMOUNT\s*$CURRENCY)$""")
+
     // Keep every region in the geometry, including price columns. Only
     // words need an inference request or a second label in the photo.
     fun needsTranslation(text: String): Boolean {
+        if (priceOnly.matches(text.trim())) return false
         var i = 0
         while (i < text.length) {
             val code = text.codePointAt(i)
@@ -40,14 +47,107 @@ internal object PhotoText {
         "tiramisu" to ("提拉米苏" to "提拉米蘇")
     )
 
+    // Only compose closed food noun phrases. The entire remaining phrase must
+    // match, so "with", allergens, sizes and other qualifiers go to the model.
+    private val culinaryTerms = mapOf(
+        "menu" to "菜单|菜單", "breakfast" to "早餐", "lunch" to "午餐", "dinner" to "晚餐",
+        "appetizers" to "前菜", "starters" to "前菜", "entrees" to "主菜",
+        "main courses" to "主菜", "mains" to "主菜", "sides" to "配菜",
+        "salads" to "沙拉", "soups" to "汤品|湯品", "desserts" to "甜点|甜點",
+        "drinks" to "饮品|飲品", "beverages" to "饮料|飲料", "hot drinks" to "热饮|熱飲",
+        "cold drinks" to "冷饮|冷飲", "tea" to "茶", "coffee" to "咖啡",
+        "espresso" to "意式浓缩咖啡|義式濃縮咖啡", "latte" to "拿铁咖啡|拿鐵咖啡",
+        "cappuccino" to "卡布奇诺|卡布奇諾", "iced coffee" to "冰咖啡", "iced tea" to "冰茶",
+        "green tea" to "绿茶|綠茶", "black tea" to "红茶|紅茶", "milk" to "牛奶",
+        "sparkling water" to "气泡水|氣泡水", "still water" to "无气水|無氣水",
+        "red wine" to "红葡萄酒|紅葡萄酒", "white wine" to "白葡萄酒", "beer" to "啤酒",
+        "ice cream" to "冰淇淋", "chocolate cake" to "巧克力蛋糕", "cheesecake" to "芝士蛋糕|起司蛋糕"
+    )
+    private val ingredients = mapOf(
+        "salmon" to "三文鱼|鮭魚", "fish" to "鱼|魚", "tuna" to "金枪鱼|鮪魚",
+        "seafood" to "海鲜|海鮮", "shrimp" to "虾|蝦", "prawns" to "大虾|大蝦",
+        "chicken" to "鸡|雞", "duck" to "鸭|鴨", "turkey" to "火鸡|火雞", "steak" to "牛排",
+        "beef" to "牛肉", "lamb" to "羊肉", "pork" to "猪肉|豬肉", "pork ribs" to "猪肋排|豬肋排",
+        "carrot" to "胡萝卜|紅蘿蔔", "potato" to "土豆|馬鈴薯", "corn" to "玉米",
+        "tomato" to "番茄", "mushroom" to "蘑菇", "onion" to "洋葱|洋蔥",
+        "pumpkin" to "南瓜", "vegetable" to "蔬菜", "vegetables" to "蔬菜", "tofu" to "豆腐",
+        "cheese" to "芝士|起司", "apple" to "苹果|蘋果", "orange" to "橙|柳橙",
+        "lemon" to "柠檬|檸檬", "cherry" to "樱桃|櫻桃", "fruit" to "水果",
+        "strawberry" to "草莓", "blueberry" to "蓝莓|藍莓", "pineapple" to "菠萝|鳳梨"
+    )
+    private val methods = mapOf(
+        "grilled" to "烤", "roast" to "烤", "roasted" to "烤", "baked" to "焗",
+        "fried" to "炸", "pan-fried" to "香煎", "steamed" to "清蒸",
+        "smoked" to "烟熏|煙燻", "braised" to "炖|燉", "sauteed" to "炒", "sautéed" to "炒"
+    )
+    private val courses = mapOf(
+        "soup" to "汤|湯", "pie" to "派", "salad" to "沙拉", "juice" to "汁",
+        "sandwich" to "三明治", "burger" to "汉堡|漢堡", "pasta" to "意面|義大利麵",
+        "pizza" to "披萨|披薩", "risotto" to "烩饭|燉飯", "curry" to "咖喱|咖哩"
+    )
+
+    private fun dish(key: String, target: String): String? {
+        fun String.localized() = if (target == "zh") substringBefore('|') else substringAfter('|')
+        culinaryTerms[key]?.let { return it.localized() }
+        val method = methods[key.substringBefore(' ')]
+        val body = if (method == null) key else key.substringAfter(' ')
+        val course = courses[body.substringAfterLast(' ')]
+        if (course == null && method == null) return null
+        val part = if (course == null) body else body.substringBeforeLast(' ')
+        val ingredient = ingredients[part]?.localized() ?: return null
+        return method?.localized().orEmpty() + ingredient + course?.localized().orEmpty()
+    }
+
     // Named dishes are frequently mistaken for people. Match whole labels
     // only. Never substitute part of a sentence or drop a qualifier.
     fun localLabel(text: String, source: String?, target: String): String? {
         if (!needsTranslation(text)) return text
         if (source != null && source != "en" || target != "zh" && target != "zh-Hant") return null
-        val key = text.trim().lowercase().replace('’', '\'').replace(spaces, " ")
-        val pair = menuNames[key] ?: return null
+        val key = text.trim().replace(endPrice, "").lowercase().replace('’', '\'').replace(spaces, " ")
+        val pair = menuNames[key] ?: return dish(key, target)
         return if (target == "zh") pair.first else pair.second
+    }
+
+    /** Translate each distinct unknown label once. Exclude price blocks from
+     * requests, but keep their original indices reserved for annotation. */
+    suspend fun resolve(
+        regions: List<Read>, source: String?, target: String,
+        progress: suspend (List<String?>) -> Unit,
+        request: suspend (text: String, batch: Boolean) -> String?
+    ): List<String> {
+        val answers = mutableMapOf<String, String>()
+        val unique = regions.distinctBy { it.text }
+        val pending = unique.filter { region ->
+            val local = localLabel(region.text, source, target)
+            if (local != null) answers[region.text] = local
+            local == null
+        }
+        suspend fun publish() {
+            if (answers.keys.any(::needsTranslation) && answers.size < unique.size)
+                progress(regions.map { answers[it.text] })
+        }
+        if (pending.isNotEmpty()) publish()
+        var index = 0
+        while (index < pending.size) {
+            val count = if (source == target) 1 else groupSize(pending, index)
+            val names = pending.subList(index, index + count).map { it.text }
+            val grouped = if (count > 1) {
+                request(names.joinToString(" / "), true)?.let { splitLabels(it, count) }?.takeIf { parts ->
+                    names.indices.all { HyQuality.accept(names[it], parts[it], target) }
+                }
+            } else null
+            if (grouped != null) {
+                for (i in names.indices) answers[names[i]] = grouped[i]
+                publish()
+            } else {
+                for (name in names) {
+                    answers[name] = requireNotNull(request(name, false))
+                    publish()
+                }
+            }
+            index += count
+        }
+        return regions.map { answers.getValue(it.text) }
     }
 
     /** Pair neighboring labels, not addresses or prose. A common baseline is

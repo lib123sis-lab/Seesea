@@ -16,6 +16,17 @@ def log(rows):
 class ReplayTests(unittest.TestCase):
     row = ["huyishi", [850, "huyish", ["湖一师"]], [950, "hu yi shi", ["湖一师"]]]
 
+    def test_intermediate_empty_and_lost_leader(self):
+        frames = [[10, "wo qu", []], [20, "woqu", ["我去"]], [30, "woqu", ["我", "我去"]],
+                  [40, "woqu", ["我去"]]]
+        source = log([["woqu", frames]])
+        rows = list(measure(parse(source, ["woqu"], every=True), {"woqu": "我去"}))
+        self.assertEqual(["empty", "first", "lower", "first"], [r[6] for r in rows])
+        for invalid in [source + "INSTRUMENTATION_RESULT: error=timeout",
+                        log([["woqu", frames[:1]]]), log([["woqu", frames[::-1]]])]:
+            with self.assertRaises(ValueError):
+                parse(invalid, every=True)
+
     def test_stale_target_does_not_score(self):
         first, last = measure(parse(log([self.row])), {"huyishi": "湖一师"})
         self.assertEqual((0, "preedit"), first[5:7])

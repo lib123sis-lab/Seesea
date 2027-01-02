@@ -76,7 +76,7 @@ internal class ClipboardSceneryView(context: Context, initialTheme: Theme) : Vie
             onSceneryTap?.invoke()
         }
         setOnLongClickListener {
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this, longPress = true)
             onSceneryLongPress?.invoke()
             true
         }

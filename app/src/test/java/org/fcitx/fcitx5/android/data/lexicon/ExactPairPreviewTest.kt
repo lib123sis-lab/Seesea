@@ -51,4 +51,14 @@ class ExactPairPreviewTest {
         assertTrue(index.preview("jiangfeng", listOf("江风")).isEmpty())
         assertTrue(index.preview("xiang", listOf("西昂")).isEmpty())
     }
+
+    @Test fun fourLetterDailyPairRequiresTwoUnambiguousSyllables() {
+        val day = "我去\two'qu\t日常交流\tdaily-vocabulary\t4"
+        val index = MixedReadingIndex(sequenceOf(day))
+        assertEquals(listOf("我去"), index.preview("woqu"))
+        assertTrue(index.preview("woqu", listOf("我取")).isEmpty())
+        assertTrue(MixedReadingIndex(sequenceOf(day, "我取\two'qu")).preview("woqu").isEmpty())
+        assertTrue(MixedReadingIndex(sequenceOf(day.dropLast(1) + "1")).preview("woqu").isEmpty())
+        assertTrue(MixedReadingIndex(sequenceOf("下雨\txia'y\t天气\tdaily-vocabulary\t4")).preview("xiay").isEmpty())
+    }
 }

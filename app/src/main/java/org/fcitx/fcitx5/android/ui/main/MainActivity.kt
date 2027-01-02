@@ -22,8 +22,6 @@ import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.async
 import android.view.Menu
-import android.view.MenuItem
-import com.google.android.material.button.MaterialButton
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.DialogFragment
@@ -31,7 +29,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.color.MaterialColors
 import androidx.appcompat.graphics.drawable.DrawerArrowDrawable
@@ -46,7 +43,6 @@ import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.databinding.ActivityMainBinding
-import org.fcitx.fcitx5.android.ui.main.settings.AppLanguage
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
 import org.fcitx.fcitx5.android.ui.setup.SetupActivity
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -104,8 +100,7 @@ class MainActivity : AppCompatActivity() {
         val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, surface)
         val secondary = run {
             val theme = ThemeManager.activeTheme
-            val stop = (theme as? org.fcitx.fcitx5.android.data.theme.Theme.Builtin)?.gradientColors?.lastOrNull()
-            androidx.core.graphics.ColorUtils.setAlphaComponent(stop ?: theme.backgroundColor, 255)
+            androidx.core.graphics.ColorUtils.setAlphaComponent(theme.backgroundColor, 255)
         }
         val tint = !ThemeManager.isCharacter() && ThemeManager.activeTheme.name != "AMOLEDBlack"
         val background = android.graphics.drawable.GradientDrawable(

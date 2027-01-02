@@ -16,13 +16,13 @@ import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.barInk
+import org.fcitx.fcitx5.android.data.theme.bind
 import org.fcitx.fcitx5.android.design.DesignTokens
 import org.fcitx.fcitx5.android.input.bar.ui.CandidateUi
 import org.fcitx.fcitx5.android.input.bar.ui.toolbarCharacter
-import org.fcitx.fcitx5.android.input.bar.ui.toolMarker
 import org.fcitx.fcitx5.android.input.toolbar.LiftTools
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarActions
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
 import splitties.dimensions.dp
 
@@ -32,7 +32,6 @@ internal class CandidateToolRow(
     private val translating: () -> Boolean,
     private val controls: ControlGestures,
     private val layoutName: () -> String,
-    private val inkSelected: () -> Boolean,
     private val activate: (String, KeyGesture) -> Unit
 ) {
     private val row = ui.tools
@@ -43,6 +42,12 @@ internal class CandidateToolRow(
     private var pages = emptyList<List<String>>()
     private var page = 0
     val showing get() = row.visibility == View.VISIBLE
+
+    init {
+        ui.theme.bind(row) { _, _ ->
+            if (showing) refresh()
+        }
+    }
 
     private fun inside(view: View, x: Float, y: Float): Boolean {
         view.getLocationOnScreen(point)
@@ -73,13 +78,18 @@ internal class CandidateToolRow(
     }
 
     // Both keyboard heights use the same main toolbar. Grid tools stay behind More.
-    private fun ids() = ToolbarPreferences.visibleMain(context).filterNot {
-        translating() && (it == "penguin" || it == "translation" || it == ToolbarLayout.INK_ID)
+    private fun ids() = ui.theme.barTools(context).filterNot {
+        translating() && (it == "penguin" || it == "translation")
     }
 
     fun show(): Boolean {
         if (showing) return true
         if (!anchor.isAttachedToWindow || !anchor.isShown || row.width <= 0) return false
+        refresh()
+        return true
+    }
+
+    private fun refresh() {
         val tools = ids()
         val columns = BarGesturePolicy.columns(row.width, tools.size, context.dp(40))
         pages = tools.chunked(columns)
@@ -90,7 +100,6 @@ internal class CandidateToolRow(
             shape = GradientDrawable.OVAL
             setColor(ColorUtils.setAlphaComponent(ui.theme.barInk, 40))
         }
-        return true
     }
 
     private fun advance() {
@@ -106,7 +115,6 @@ internal class CandidateToolRow(
         val labels = ToolbarPreferences.toolLabels(context)
         val group = if (pages.size > 1) pages[page] + nextPage else pages[page]
         for (tool in group) {
-            val active = accent?.takeIf { tool == ToolbarLayout.INK_ID && inkSelected() }
             val cell = when (tool) {
                 nextPage, "layout" -> TextView(context).apply {
                     gravity = Gravity.CENTER
@@ -138,16 +146,14 @@ internal class CandidateToolRow(
                 else -> ImageButton(context).apply {
                     setPadding(0, 0, 0, 0)
                     setImageResource(LiftTools.icon(tool))
-                    imageTintList = ColorStateList.valueOf(active?.selectionInk ?: ink)
-                    isSelected = active != null
+                    imageTintList = ColorStateList.valueOf(ink)
                     contentDescription = if (tool == ToolbarLayout.NIGHT_ID)
                         ToolbarActions.appearanceDescription(context) else labels[tool]
                 }
             }
             cell.tag = tool
             val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ink) }
-            val ripple = active?.let { ColorUtils.setAlphaComponent(it.selectionInk, 48) } ?: press
-            cell.background = RippleDrawable(ColorStateList.valueOf(ripple), active?.toolMarker(context), mask)
+            cell.background = RippleDrawable(ColorStateList.valueOf(press), null, mask)
             if (tool != nextPage) {
                 cell.setOnClickListener { select(tool, KeyGesture.TAP) }
                 if (tool != "penguin") cell.setOnLongClickListener { select(tool, KeyGesture.HOLD); true }

@@ -5,8 +5,7 @@ import java.util.*;
 public final class DirectionBench {
     public static void main(String[] args) throws Exception {
         long start = System.nanoTime();
-        InkCentroids raster = args.length > 1 ? new InkCentroids(new FileInputStream(args[1])) : null;
-        InkDirections model = new InkDirections(new FileInputStream(args[0]), raster);
+        InkDirections model = new InkDirections(new FileInputStream(args[0]));
         long loaded = System.nanoTime();
         List<float[][]> strokes = Arrays.asList(
             new float[][]{{0,0},{0,100}}, new float[][]{{0,0},{100,0},{100,100}},

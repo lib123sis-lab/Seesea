@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.keyboard
 
+import org.fcitx.fcitx5.android.data.keyboard.DirectAlphabet
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
 import org.junit.Assert.*
 import org.junit.Test
 
 class DirectAlphabetTest {
     @Test fun chineseInputMethodsPrecedeForeignLayouts() {
-        assertEquals(listOf("wubi", "stroke", "sp_xiaohe", "sp_ziranma", "sp_ms", "ja", "ko", "fr", "de", "ru"),
+        assertEquals(listOf("sp_xiaohe", "sp_ziranma", "sp_ms", "wubi", "stroke", "ja", "ko", "fr", "de", "ru"),
             KeyboardMode.compatible.filterNot { it.defaultEnabled }.map { it.id })
     }
 

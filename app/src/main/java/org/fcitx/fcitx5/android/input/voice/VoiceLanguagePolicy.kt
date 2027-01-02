@@ -5,6 +5,8 @@
 
 package org.fcitx.fcitx5.android.input.voice
 
+import org.fcitx.fcitx5.android.data.keycustom.BarBindings
+
 /**
  * C4: language/model decisions extracted from [VoiceWindow] so they can be unit-tested and the
  * window stays an orchestrator (views, lifecycle, recorder).
@@ -17,9 +19,15 @@ internal object VoiceLanguagePolicy {
     const val CHINESE = "cn"
     const val ENGLISH = "en"
 
+    fun forKeyboard(id: String): String = if (id in BarBindings.chinese) CHINESE else ENGLISH
+
     /** Maps a persisted/requested language to one that actually has a model. */
     fun effectiveLanguage(requested: String): String =
         if (requested == "wu" || requested == "mixed") CHINESE else requested
+
+    // SenseVoice uses "zh" as a Mandarin prompt. Keep automatic language ID outside Chinese.
+    fun recognitionHint(requested: String): String =
+        if (effectiveLanguage(requested) == CHINESE) "zh" else "auto"
 
     /** Only the Chinese dictation path uses Chinese terms and punctuation preloading. */
     fun supportsChineseTerms(language: String): Boolean = language == CHINESE

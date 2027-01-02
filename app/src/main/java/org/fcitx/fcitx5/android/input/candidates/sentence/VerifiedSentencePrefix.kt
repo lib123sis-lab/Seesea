@@ -11,8 +11,19 @@ internal data class VerifiedSentencePrefix(
     fun matchesComposition(composition: String?): Boolean {
         if (composition == null || !composition.all { it in 'a'..'z' || it == ' ' || it == '\'' }) return false
         if (composition.filter { it in 'a'..'z' } != code) return false
-        val plan = CommitRemainderPlanner.plan(composition, text)
+        val plan = planFor(composition)
         return plan.reseat && plan.remainder.filter { it in 'a'..'z' } == remaining
+    }
+
+    // An isolated onset is not a complete syllable. Only an independently
+    // verified dictionary prefix can authorize this exception.
+    fun planFor(composition: String): CommitRemainderPlanner.Plan {
+        if (remaining.length == 1 && remaining[0] in "bpmfdtlkhjqxzcswy" &&
+            composition.filter { it in 'a'..'z' } == code && code.endsWith(remaining)) {
+            return CommitRemainderPlanner.Plan(remaining, listOf(CommitRemainderPlanner.Op.SetComposing(remaining)),
+                true, "verified-onset")
+        }
+        return CommitRemainderPlanner.plan(composition, text)
     }
 
     companion object {

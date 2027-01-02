@@ -7,6 +7,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SeeseaLexiconTest {
+    @Test fun realExactSpellingsRemainAheadOfSingleCharacterFallbacks() {
+        val source = File(root, "readings.tsv").useLines { SeeseaLexicon.parse(it) }
+        val table = CommonReadings.build(source.rows.asSequence(), frequencies = source.scores)
+        val packed = NineKeyFull.fromPacked(File(root, "full.slx").inputStream().use(PackedReadings::read), source)
+        val phrases = mapOf("woqu" to "我去", "nizaihangzhouma" to "你在杭州吗", "yigebuluo" to "一个部落",
+            "yiqishenghuo" to "一起生活", "hewei" to "何为", "xvyuanxing" to "许愿星")
+        for (correct in listOf(false, true)) {
+            for ((code, word) in phrases) {
+                val matches = table.lookup(code, correct).withPackedWord(code, packed)
+                val page = matches.merge(listOf("里", "好", word), false)
+                assertEquals(code, word, page.first())
+                assertEquals(code, 1, page.count { it == word })
+            }
+        }
+        assertEquals("xu yuan xing", table.readingOf("许愿星", "xvyuanxing"))
+    }
+
+    @Test fun aliasFallbackDoesNotFoldDistinctVowelsOrOverrideAnExplicitSpelling() {
+        val table = CommonReadings.build(sequenceOf("居民\tju'min", "去年\tqu'nian", "远方\tyuan'fang",
+            "路上\tlu'shang", "女儿\tnv'er", "虚构\txu'gou", "选项\txv'gou"))
+        for ((code, target) in mapOf("jvmin" to "居民", "qvnian" to "去年", "yvanfang" to "远方",
+            "xvgou" to "选项", "xugou" to "虚构", "nver" to "女儿")) {
+            assertEquals(code, listOf(target), table.lookup(code, false).exact)
+        }
+        for (code in listOf("lvshang", "nuer")) assertTrue(code, table.lookup(code, false).exact.isEmpty())
+    }
+
     @Test fun literatureKeepsInitialsWithoutPromotingCoincidentHotwords() {
         val literary = "海伦\thai'lun\t文学·简爱\tverified-vocabulary\t1"
         val place = "海伦\thai'lun\t地名\tverified-vocabulary\t1"

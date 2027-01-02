@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:layout_marginStart="@dimen/seesea_row_outer_inset"
     android:layout_marginEnd="@dimen/seesea_row_outer_inset"
@@ -20,33 +21,36 @@
             android:gravity="center" android:layout_weight="1" android:textSize="16sp"
             android:textColor="@color/settings_accent" android:textStyle="bold"/>
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical" android:orientation="horizontal">
-        <EditText android:id="@+id/hy_inline_input" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="wrap_content" android:minHeight="52dp" android:maxLines="5"
+    <org.fcitx.fcitx5.android.ui.main.settings.TranslationTextRow android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <EditText android:id="@+id/hy_inline_input" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="52dp" android:gravity="start|center_vertical"
+            android:breakStrategy="simple" android:hyphenationFrequency="none"
             android:hint="@string/hy_write" android:textColorHint="@color/settings_secondary"
             android:inputType="textMultiLine|textCapSentences"
             android:saveEnabled="false" android:importantForAutofill="no" android:background="@null"
             android:textSize="16sp" android:textColor="@color/settings_text"/>
-        <org.fcitx.fcitx5.android.data.theme.MascotArtworkView
-            android:id="@+id/hy_character" android:layout_width="36dp" android:layout_height="42dp"
-            android:importantForAccessibility="no" android:visibility="gone"/>
-        <TextView android:id="@+id/hy_submit" android:layout_width="wrap_content" android:layout_height="48dp"
-            android:minWidth="56dp" android:text="@string/hy_translate" android:gravity="center"
-            android:background="?attr/selectableItemBackground" android:textColor="@color/settings_accent"/>
-        <ImageButton android:id="@+id/hy_camera" android:layout_width="48dp" android:layout_height="48dp"
-            android:contentDescription="@string/hy_camera" android:tint="@color/settings_accent"
-            android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_hy_camera"/>
-    </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical" android:orientation="horizontal">
-        <TextView android:id="@android:id/summary" android:layout_width="0dp" android:layout_weight="1"
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="48dp"
+            android:layout_gravity="top|end" android:layout_marginTop="2dp" android:orientation="horizontal">
+            <TextView android:id="@+id/hy_submit" android:layout_width="wrap_content" android:layout_height="48dp"
+                android:minWidth="56dp" android:text="@string/hy_translate" android:gravity="center"
+                android:background="?attr/selectableItemBackground" android:textColor="@color/settings_accent"/>
+            <ImageButton android:id="@+id/hy_camera" android:layout_width="48dp" android:layout_height="48dp"
+                android:contentDescription="@string/hy_camera" app:tint="@color/settings_accent"
+                android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_hy_camera"/>
+        </LinearLayout>
+    </org.fcitx.fcitx5.android.ui.main.settings.TranslationTextRow>
+    <org.fcitx.fcitx5.android.ui.main.settings.TranslationTextRow android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <TextView android:id="@android:id/summary" android:layout_width="match_parent"
+            android:breakStrategy="simple" android:hyphenationFrequency="none"
             android:layout_height="wrap_content" android:minHeight="@dimen/seesea_touch_target"
             android:paddingTop="@dimen/seesea_rhythm" android:paddingBottom="@dimen/seesea_rhythm"
             android:textSize="16sp" android:textColor="@color/settings_text" android:gravity="center_vertical"
             android:textIsSelectable="true"/>
         <ImageButton android:id="@+id/hy_listen" android:layout_width="48dp" android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:visibility="gone"
-            android:contentDescription="@string/hy_speak" android:tint="@color/settings_accent"/>
-    </LinearLayout>
+            android:layout_gravity="top|end"
+            android:contentDescription="@string/hy_speak" app:tint="@color/settings_accent"/>
+    </org.fcitx.fcitx5.android.ui.main.settings.TranslationTextRow>
 </LinearLayout>

@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.ui.main.settings
 
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
+import org.fcitx.fcitx5.android.data.prefs.AppLanguage
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
@@ -25,7 +27,7 @@ import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeSnapshot
 import org.fcitx.fcitx5.android.data.keyboard.KeyboardModeStore
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.InputToolPreferences
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.FloatingAppsPicker
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.ui.main.MainViewModel
@@ -96,6 +98,7 @@ class LanguageAndInputFragment : Fragment() {
         adapter = LanguagePageAdapter(
             adaptiveRows = true,
             onAction = ::onAction,
+            onChoice = ::onAction,
             onModeClick = ::applyMode,
             onModeMore = ::showModeMenu,
             onToggle = { key, checked ->
@@ -167,21 +170,17 @@ class LanguageAndInputFragment : Fragment() {
         val rows = mutableListOf<LanguageRow>()
         rows += LanguageRow.Header(ctx.getString(R.string.language_page_group_general))
         // M-17：界面语言与键盘语言是两条独立链路，这一行只改应用文案。
-        rows += LanguageRow.Action(
+        rows += LanguageRow.Choice(
             id = ACTION_APP_LANGUAGE,
             title = ctx.getString(R.string.language_page_app_language),
-            summary = ctx.getString(
-                R.string.language_page_app_language_summary,
-                AppLanguage.label(ctx, AppLanguage.current(ctx))
-            ),
-            chevron = true
+            summary = null,
+            value = AppLanguage.label(ctx, AppLanguage.current(ctx))
         )
         rows += LanguageRow.Header(ctx.getString(R.string.settings_language_engine_category))
         snapshot.enabled.forEach { mode ->
             rows += LanguageRow.Mode(
                 key = mode.id,
                 title = ctx.getString(mode.titleRes()),
-                summary = modeSummary(mode, snapshot),
                 current = mode.id == snapshot.selectedId
             )
         }
@@ -189,7 +188,7 @@ class LanguageAndInputFragment : Fragment() {
             rows += LanguageRow.Action(
                 id = ACTION_ADD_KEYBOARD,
                 title = ctx.getString(R.string.language_page_add_keyboard),
-                summary = ctx.getString(R.string.language_page_add_keyboard_summary),
+                summary = null,
                 chevron = true
             )
         }
@@ -198,17 +197,16 @@ class LanguageAndInputFragment : Fragment() {
         rows += size
         if (!size.showFloatingOptions) return rows
         rows += LanguageRow.Toggle(AUTO_WINDOW, ctx.getString(R.string.compact_auto_window),
-            ctx.getString(R.string.compact_window_hint), CompactKeyboard.windowEnabled())
+            null, CompactKeyboard.windowEnabled())
         val count = CompactKeyboard.apps().size
-        rows += LanguageRow.Action(
+        rows += LanguageRow.Choice(
             id = ACTION_FLOATING_APPS,
             title = ctx.getString(R.string.compact_apps_picker_title),
-            summary = if (count == 0) ctx.getString(R.string.compact_apps_hint)
-                else ctx.getString(R.string.compact_apps_selected, count),
-            chevron = true
+            summary = null,
+            value = if (count == 0) null else ctx.getString(R.string.compact_apps_selected, count)
         )
         rows += LanguageRow.Toggle(LOCK_SIZE, ctx.getString(R.string.compact_lock_size),
-            ctx.getString(R.string.compact_size_hint), CompactKeyboard.sizeLocked())
+            null, CompactKeyboard.sizeLocked())
         return rows
     }
 
@@ -228,40 +226,6 @@ class LanguageAndInputFragment : Fragment() {
         KeyboardMode.Ziranma -> R.string.sp_ziranma
         KeyboardMode.Microsoft -> R.string.sp_ms
     }
-
-    private fun KeyboardMode.descriptionRes(): Int = when (this) {
-        KeyboardMode.Pinyin26 -> R.string.settings_language_mode_desc_pinyin_26
-        KeyboardMode.Pinyin9 -> R.string.settings_language_mode_desc_pinyin_9
-        KeyboardMode.Handwriting -> if (handwritingEnabled()) {
-            R.string.settings_language_mode_handwriting_on
-        } else {
-            R.string.settings_language_mode_handwriting_off
-        }
-        KeyboardMode.Xiaohe, KeyboardMode.Ziranma, KeyboardMode.Microsoft -> R.string.sp_summary
-        KeyboardMode.Wubi -> R.string.layout_wubi_summary
-        KeyboardMode.Stroke -> R.string.layout_stroke_summary
-        KeyboardMode.Japanese -> R.string.layout_ja_summary
-        KeyboardMode.Korean -> R.string.layout_ko_summary
-        KeyboardMode.French -> R.string.layout_fr_summary
-        KeyboardMode.German -> R.string.layout_de_summary
-        KeyboardMode.Russian -> R.string.layout_ru_summary
-        KeyboardMode.English -> if (ENGINE_ENGLISH in engines) {
-            R.string.settings_language_mode_english_on
-        } else {
-            R.string.settings_language_mode_english_off
-        }
-    }
-
-    private fun modeSummary(mode: KeyboardMode, snapshot: KeyboardModeSnapshot): String {
-        val ctx = requireContext()
-        if (mode.id == snapshot.selectedId) return ctx.getString(R.string.settings_language_mode_current)
-        return ctx.getString(mode.descriptionRes())
-    }
-
-    private fun handwritingEnabled() = InputToolPreferences.enabled(
-        requireContext(),
-        InputToolPreferences.Tool.HANDWRITING
-    )
 
     /**
      * M-20 / M-70：点行 = 一个动作内校验模式仍可用 → 同步 renderer（26/9 布局）→ 引擎 →
@@ -316,7 +280,7 @@ class LanguageAndInputFragment : Fragment() {
                 ensureEngine(ENGINE_PINYIN)
                 InputToolPreferences.setEnabled(
                     requireContext(),
-                    InputToolPreferences.Tool.HANDWRITING,
+                    TypingPreferences.Tool.HANDWRITING,
                     true
                 )
             }
@@ -425,7 +389,7 @@ class LanguageAndInputFragment : Fragment() {
             .setTitle(R.string.language_page_add_keyboard)
             .setItems(missing.map { ctx.getString(it.titleRes()) }.toTypedArray()) { _, which ->
                 val mode = missing.getOrNull(which) ?: return@setItems
-                store.setEnabled(snapshot.enabledIds + mode.id)
+                store.setEnabled(snapshot.including(mode))
                 refresh()
             }
             .setNegativeButton(android.R.string.cancel, null)

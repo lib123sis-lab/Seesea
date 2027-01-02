@@ -32,6 +32,7 @@ internal data class PortableAppearance(
         for ((key, value) in styles) {
             val name = key.substringAfter(':', "")
             require(validThemeName(name))
+            if (obsoleteThemeField(key)) continue
             require(value in range(key, name)) { "主题参数超出范围" }
             if (key.startsWith("primaryColorIndex:")) {
                 require("tintColor$value:$name" in styles) { "主题缺少所选主体色" }
@@ -55,10 +56,16 @@ internal data class PortableAppearance(
     companion object {
         private fun validThemeName(name: String) = name.isNotBlank() && name.length <= 128 &&
             name.none { it.isISOControl() || it == '/' || it == '\\' }
-        private val gradientNames = listOf("DawnMist", "Aurora", "Lagoon", "Peach", "Saffron",
-            "Grove", "Glacier", "Rose", "Graphite").flatMap { listOf(it + "Light", it + "Dark") }.toSet()
 
-        private fun retired(key: String) = key.startsWith("glassBlur:") || key.startsWith("sceneryPhoto:")
+        private fun retired(key: String) = key.startsWith("glassBlur:") || key.startsWith("sceneryPhoto:") ||
+            obsoleteThemeField(key)
+
+        private fun obsoleteThemeField(key: String) = key.startsWith("gradientMotion:") ||
+            key.substringAfter(':', "") in removedPresets
+
+        private val removedPresets = setOf("Sanxia", "Nantaihang", "Hutiaoxia", "Pantheon", "Jinhua", "Paris",
+            "Qiantang", "Guilin", "Erhai") + listOf("DawnMist", "Aurora", "Lagoon", "Peach", "Saffron",
+            "Grove", "Glacier", "Rose", "Graphite").flatMap { listOf(it + "Light", it + "Dark") }
 
         // Match KeycapStyle.load on older preference values. Only normalize
         // local exports. Imported archives must still pass checked() as-is.
@@ -73,16 +80,14 @@ internal data class PortableAppearance(
                 "opacity" -> 0..100
                 "brightness" -> KeycapStyle.MIN_BRIGHTNESS..KeycapStyle.MAX_BRIGHTNESS
                 "primaryColorIndex" -> 0..3
+                "profile" -> 1..3
+                "capOptions" -> 1..63
                 "tone", "tintShade0", "tintShade1", "tintShade2", "tintShade3",
                 "tintRich0", "tintRich1", "tintRich2", "tintRich3" -> -100..100
                 "tintColor0", "tintColor1", "tintColor2", "tintColor3" -> -16777216..-1
                 "sceneryPhoto", "photoMotion", "glass" -> 0..1
-                "gradientMotion" -> {
-                    require(name in gradientNames)
-                    0..1
-                }
                 "waterMotion" -> {
-                    require(name in setOf("Sanxia", "Hutiaoxia", "Qiantang", "Putuo", "Guilin", "Erhai", "Seine", "Thames"))
+                    require(name in setOf("Putuo", "Seine", "Thames"))
                     0..1
                 }
                 "celestialMotion" -> {

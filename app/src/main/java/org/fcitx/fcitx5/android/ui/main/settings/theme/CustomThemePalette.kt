@@ -5,7 +5,7 @@
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import org.fcitx.fcitx5.android.data.theme.Theme
-import org.fcitx.fcitx5.android.ui.common.ContrastCheck
+import org.fcitx.fcitx5.android.data.theme.ContrastCheck
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow

@@ -10,7 +10,6 @@ import kotlinx.serialization.json.jsonObject
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import kotlinx.coroutines.runBlocking
-import org.fcitx.fcitx5.android.R
 import java.io.File
 
 /** Stage privately, then publish to the selected tree or Download/Seesea. */
@@ -119,8 +118,7 @@ object AutoExportRunner {
                 record.edit().putString("completeId", id).putString("completeLocation", location)
                     .putString("lastUri", uri?.toString()).putLong("lastLength", size).putString("lastHash", sha).apply()
             }
-            AutoExportPrefs.setLastWriteError(app, if (copied || privateOnly) null else
-                app.getString(R.string.i18n_settings_auto_export_location_write_failed) + " · backups/auto")
+            AutoExportPrefs.setLastWriteError(app, if (copied || privateOnly) null else "private_fallback")
             AutoExportPrefs.setLastRun(app, System.currentTimeMillis())
             prune(dir, retentionDays)
         }

@@ -2,7 +2,7 @@
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
-import org.fcitx.fcitx5.android.ui.common.ContrastCheck
+import org.fcitx.fcitx5.android.data.theme.ContrastCheck
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

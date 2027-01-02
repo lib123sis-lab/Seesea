@@ -44,8 +44,6 @@
     <string name="expanded_candidate_style">Expanded candidate style</string>
     <string name="expanded_candidate_style_grid">Grid</string>
     <string name="expanded_candidate_style_flexbox">Flexbox</string>
-    <string name="no_more_input_methods">No more input methods to switch</string>
-    <string name="add_more_input_methods">Would you like to add more input methods?</string>
     <string name="about">About</string>
     <string name="faq">FAQ</string>
     <string name="current_version">Current version</string>
@@ -92,9 +90,7 @@
     <string name="punctuation_pos_none">None</string>
     <string name="popup_on_key_press">Popup on key press</string>
     <string name="disable_animation">Disable animation</string>
-    <string name="import_from_file">Import from file…</string>
     <string name="duplicate_builtin_theme">Duplicate builtin theme…</string>
-    <string name="exception_theme_filename">The filename extension of %1$s does not indicate a theme</string>
     <string name="exception_libime_dict_filename">The filename extension of %1$s does not indicate a libime dict</string>
     <string name="exception_text_dict_filename">The filename extension of %1$s does not indicate a text dict</string>
     <string name="exception_sougou_dict_filename">The filename extension of %1$s does not indicate a sogou dict</string>
@@ -119,7 +115,6 @@
     <string name="landscape">Landscape</string>
     <string name="keyboard_bottom_padding">Keyboard bottom padding</string>
     <string name="keyboard_side_padding">Keyboard side padding</string>
-    <string name="clipboard_suggestion">Show clipboard suggestions</string>
     <string name="swipe_symbol_behavior">Swipe to input punctuations and digits</string>
     <string name="swipe_down">Swipe down</string>
     <string name="swipe_up">Swipe up</string>
@@ -218,7 +213,6 @@
     <string name="back_to_keyboard">Back to keyboard</string>
     <string name="open_input_method_settings">Open input method settings</string>
     <string name="delete_all">Delete all</string>
-    <string name="share">Share</string>
     <string name="emoji_and_symbols">Emoji &amp; Symbols</string>
     <string name="default_emoji_skin_tone">Default emoji skin tone modifier</string>
     <string name="emoji_skin_tone_none">No modifier</string>
@@ -245,9 +239,6 @@
     <string name="mascot_tap_none">No reaction</string>
     <string name="penguin_animation">Character subtle motion</string>
     <string name="penguin_animation_summary">Occasionally wave or sway at the top; pauses in battery saver, off-screen, or when system animations are off</string>
-    <string name="contacts_suggestion">Contact suggestions</string>
-    <string name="contacts_suggestion_summary">Match names, initials or phone numbers on this device only.</string>
-    <string name="contacts_suggestion_permission_denied">Contacts permission is not granted. Allow it in system settings, then turn this switch on again.</string>
     <!-- Settings search index titles (default: English) -->
 
     <string name="clipboard_sync_transfer_done_toast">Transfer finished: %1$s</string>
@@ -276,16 +267,16 @@
     <string name="settings_components">Components</string>
     <string name="settings_data_clipboard">Clipboard</string>
     <string name="settings_data_clipboard_summary">%1$d entries · stored only on this device</string>
-    <string name="settings_user_data">User data</string>
-    <string name="settings_import_data">Import user data</string>
-    <string name="settings_export_data">Export user data</string>
+    <string name="settings_user_data">Manual backup</string>
+    <string name="settings_import_data">Import backup</string>
+    <string name="settings_export_data">Export backup</string>
     <string name="settings_language_system">Follow system</string>
     <string name="clipboard_retention_title">Keep clipboard history for</string>
     <string name="settings_language_en">English</string>
     <string name="settings_language_zh_cn">Simplified Chinese</string>
     <string name="settings_language_zh_tw">Traditional Chinese</string>
     <string name="i18n_m2_toolbar_link">Nearby devices</string>
-    <string name="i18n_m2_component_link_summary">Send text, images or files over the local network</string>
+    <string name="i18n_m2_component_link_summary">Local sharing</string>
     <string name="i18n_input_clear_editor_title">Delete all text?</string>
     <string name="i18n_input_clear_editor_message">This will delete all text in the current field.</string>
     <string name="i18n_input_clear_editor_cancel">Keep text</string>
@@ -296,14 +287,13 @@
     <string name="candidate_type_spell">Spelling suggestion</string>
     <string name="candidate_spell_confidence">Confidence %1$d%%</string>
     <string name="candidate_type_emoji">Emoji</string>
-    <string name="candidate_type_contact">Contact</string>
     <string name="candidate_type_email">Email</string>
     <string name="candidate_type_format">Format</string>
     <string name="candidate_type_correction">Context correction</string>
     <!-- 三.1/二.1: settings entry for the candidate strip -->
 
     <string name="english_habits_title">English sentence habits</string>
-    <string name="english_habits_summary">Capitalize the first letter of a sentence and add a space after punctuation</string>
+    <string name="english_habits_summary">Auto-capitalize and space after punctuation</string>
     <string name="key_custom_title">Button behaviors</string>
     <string name="key_custom_desc_popup">Long press: %1$s</string>
     <string name="key_custom_desc_double_text">Double tap types: %1$s</string>
@@ -343,29 +333,16 @@
     <string name="theme_landmark_nalanda">Nalanda</string>
     <string name="theme_landmark_louvre">Louvre</string>
     <string name="theme_group_nature">Nature scenery</string>
-    <string name="theme_gradient_dawn_mist">Dawn mist</string>
-    <string name="theme_gradient_aurora">Aurora</string>
-    <string name="theme_gradient_lagoon">Lagoon</string>
     <string name="theme_scenery_sun">Sun</string>
     <string name="theme_scenery_earth">Earth</string>
     <string name="theme_scenery_moon">Moon</string>
     <string name="theme_scenery_everest">Mount Everest</string>
     <string name="theme_scenery_putuo">Anqing</string>
     <string name="theme_landmark_communards">Communards’ Wall</string>
-    <string name="theme_landmark_pantheon">Panthéon</string>
     <string name="theme_landmark_academy">Platonic Academy</string>
     <string name="theme_scenery_jupiter">Jupiter</string>
     <string name="theme_scenery_mars">Mars</string>
     <string name="theme_scenery_saturn">Saturn</string>
-    <string name="theme_gradient_peach">Peach</string>
-    <string name="theme_gradient_saffron">Amber</string>
-    <string name="theme_gradient_grove">Pine</string>
-    <string name="theme_gradient_glacier">Glacier</string>
-    <string name="theme_gradient_rose">Rose</string>
-    <string name="theme_gradient_graphite">Graphite</string>
-    <string name="theme_scenery_sanxia">Three Gorges</string>
-    <string name="theme_scenery_nantaihang">South Taihang</string>
-    <string name="theme_scenery_hutiaoxia">Tiger Leaping Gorge</string>
     <string name="theme_group_follow_system_short">Follow system</string>
     <string name="theme_preview_apply">Apply</string>
     <string name="theme_preview_cancel">Cancel</string>
@@ -373,7 +350,6 @@
     <string name="theme_custom_name">Custom theme %1$d</string>
     <string name="theme_display_name">Theme name</string>
     <string name="theme_name_save_error">Could not save the theme name</string>
-    <string name="theme_customize_backdrop_warning">This theme\'s gradient or photo backdrop is not carried into a personal theme; keycaps and colors are copied.</string>
     <string name="settings_tool_calculator">Calculator</string>
     <string name="settings_tool_kaomoji">Kaomoji</string>
     <string name="voice_toolbar_toggle">Show voice button in the keyboard toolbar</string>
@@ -413,14 +389,11 @@
     <string name="settings_keyboard_layout_title">English</string>
     <string name="settings_keyboard_layout_qwerty">QWERTY</string>
     <string name="settings_keyboard_layout_qwertz">QWERTZ</string>
-    <string name="settings_keyboard_layout_note">Pinyin and English use QWERTY. German uses QWERTZ and includes Ü, Ö and Ä.</string>
     <string name="language_page_app_language">App language</string>
     <string name="language_page_group_general">General</string>
     <string name="language_page_remove_keyboard">Remove keyboard</string>
     <string name="language_page_retry">Failed to load keyboards, tap to retry</string>
-    <string name="language_page_app_language_summary">Interface text: %1$s. Keyboards keep their own language.</string>
     <string name="language_page_add_keyboard">Add keyboard</string>
-    <string name="language_page_add_keyboard_summary">Add a language, double pinyin or a built-in keyboard</string>
     <string name="language_page_switch_failed_title">Cannot switch keyboard</string>
     <string name="language_page_switch_failed">Could not switch to %1$s: %2$s. Kept the previous keyboard.</string>
     <string name="i18n_m2_bar_show_toolbar">Show toolbar</string>

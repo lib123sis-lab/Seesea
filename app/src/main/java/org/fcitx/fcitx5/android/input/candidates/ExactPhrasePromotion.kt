@@ -11,7 +11,7 @@ package org.fcitx.fcitx5.android.input.candidates
  * because it ran a ranker over the full strip on every render.
  */
 internal object ExactPhrasePromotion {
-    /** A slipped A→S in 那 + pronoun. Keep it optional and preserve the native winner. */
+    /** A slipped A→S in 那 + pronoun. The caller checks the correction preference and competing readings. */
     fun neighborParticle(code: String): String? = when (code) {
         "nsni" -> "那你"
         "nswo" -> "那我"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.adaptive
 
+import org.fcitx.fcitx5.android.data.keyboard.FloatingLayoutProfiles
 import android.content.SharedPreferences
 
 /** Keeps a complete profile in one edit; reading old keys never removes or rewrites them. */

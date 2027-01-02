@@ -34,39 +34,34 @@ class HccUnifiedSourceTest {
 
     private fun source(
         learning: CandidateQuerySource = stub(CandidateKind.LEARNING),
-        contact: CandidateQuerySource = stub(CandidateKind.CONTACT),
         clipboard: CandidateQuerySource = stub(CandidateKind.CLIPBOARD),
         emoji: CandidateQuerySource = stub(CandidateKind.EMOJI),
         table: CandidateQuerySource = stub(CandidateKind.NINEKEY_TABLE),
         limit: Int = UnifiedCandidateSource.DEFAULT_LIMIT,
     ): UnifiedCandidateSource =
-        UnifiedCandidateSource.fromSources(learning, contact, clipboard, emoji, table, limit)
+        UnifiedCandidateSource.fromSources(learning, clipboard, emoji, table, limit)
 
     @Test
     fun unifiedSourceFeedsEveryTypedAuxChip() {
         val hits = source(
             learning = stub(CandidateKind.LEARNING, "你们"),
-            contact = stub(CandidateKind.CONTACT, "张三"),
             clipboard = stub(CandidateKind.CLIPBOARD, "你好，我是小明"),
             emoji = stub(CandidateKind.EMOJI, "😊"),
             table = stub(CandidateKind.NINEKEY_TABLE, "表词"),
         ).query("ni", UnifiedCandidateSource.DEFAULT_LIMIT)
 
-        assertEquals(listOf("你们", "张三", "你好，我是小明", "😊", "表词"), hits.map { it.text })
+        assertEquals(listOf("你们", "你好，我是小明", "😊", "表词"), hits.map { it.text })
         val chips = hits.mapNotNull { hit -> UnifiedChipMapping.of(hit.kind)?.let { hit.text to it } }
         assertEquals(
             listOf(
                 "你们" to CandidateChipType.NORMAL,
-                "张三" to CandidateChipType.CONTACT,
                 "你好，我是小明" to CandidateChipType.NORMAL,
                 "😊" to CandidateChipType.EMOJI,
             ),
             chips
         )
-        // Fixed factory order: learning > contact > clipboard > emoji, table last.
+        // Fixed factory order: learning > clipboard > emoji, table last.
         assertTrue(hits.indexOfFirst { it.kind == CandidateKind.LEARNING } <
-            hits.indexOfFirst { it.kind == CandidateKind.CONTACT })
-        assertTrue(hits.indexOfFirst { it.kind == CandidateKind.CONTACT } <
             hits.indexOfFirst { it.kind == CandidateKind.CLIPBOARD })
         assertTrue(hits.indexOfFirst { it.kind == CandidateKind.CLIPBOARD } <
             hits.indexOfFirst { it.kind == CandidateKind.EMOJI })
@@ -77,27 +72,24 @@ class HccUnifiedSourceTest {
         // Every source has more than its budget slice, so the merge (not a source) caps the page.
         val hits = source(
             learning = stub(CandidateKind.LEARNING, "甲", "乙", "丙", "丁"),
-            contact = stub(CandidateKind.CONTACT, "张三", "李四"),
             clipboard = stub(CandidateKind.CLIPBOARD, "剪贴板一", "剪贴板二"),
             emoji = stub(CandidateKind.EMOJI, "😊", "😄"),
             table = stub(CandidateKind.NINEKEY_TABLE, "表词一", "表词二"),
             limit = 5,
         ).query("ni", 5)
         assertEquals(5, hits.size)
-        // Budget slices: 5/12 of every source weight, at least one each.
+        // Budget slices: 5/10 of every source weight, at least one each.
         assertEquals(1, hits.count { it.kind == CandidateKind.LEARNING })
-        assertEquals(1, hits.count { it.kind == CandidateKind.CONTACT })
     }
 
     @Test
     fun oneEmptySourceDoesNotSuppressTheOthers() {
         val hits = source(
             learning = stub(CandidateKind.LEARNING, "你们"),
-            contact = stub(CandidateKind.CONTACT),
             emoji = stub(CandidateKind.EMOJI, "😊"),
         ).query("ni", UnifiedCandidateSource.DEFAULT_LIMIT)
         assertEquals(listOf("你们", "😊"), hits.map { it.text })
-        assertFalse(hits.any { it.kind == CandidateKind.CONTACT })
+        assertFalse(hits.any { it.kind == CandidateKind.CLIPBOARD })
     }
 
     @Test
@@ -107,17 +99,7 @@ class HccUnifiedSourceTest {
         assertNull(UnifiedChipMapping.of(CandidateKind.ENGINE))
         assertEquals(CandidateChipType.NORMAL, UnifiedChipMapping.of(CandidateKind.LEARNING))
         assertEquals(CandidateChipType.NORMAL, UnifiedChipMapping.of(CandidateKind.CLIPBOARD))
-        assertEquals(CandidateChipType.CONTACT, UnifiedChipMapping.of(CandidateKind.CONTACT))
         assertEquals(CandidateChipType.EMOJI, UnifiedChipMapping.of(CandidateKind.EMOJI))
-    }
-
-    @Test
-    fun contactSnapshotSourceFiltersByPrefix() {
-        val hits = ContactsCandidateSource(names = { listOf("张三", "张伟", "李四") })
-            .query("张", UnifiedCandidateSource.DEFAULT_LIMIT)
-        assertEquals(listOf("张三", "张伟"), hits.map { it.text })
-        assertTrue(hits.all { it.kind == CandidateKind.CONTACT })
-        assertEquals(CandidateChipType.CONTACT, UnifiedChipMapping.of(hits.first().kind))
     }
 
     @Test

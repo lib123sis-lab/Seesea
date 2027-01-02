@@ -24,7 +24,6 @@ import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.CelestialBackdrop
-import org.fcitx.fcitx5.android.data.theme.hasGradient
 import org.fcitx.fcitx5.android.data.theme.KeyboardAppearance
 import org.fcitx.fcitx5.android.data.theme.SceneryPhoto
 import org.fcitx.fcitx5.android.data.theme.Theme
@@ -79,12 +78,10 @@ internal object ThemeKeyboardThumbnail {
         (view as? GallerySceneView)?.clearScene()
     }
 
-    internal fun hasGalleryMotion(theme: Theme): Boolean = theme.hasGradient || CelestialBackdrop.isUniverse(theme) ||
+    internal fun hasGalleryMotion(theme: Theme): Boolean = CelestialBackdrop.isUniverse(theme) ||
         (SceneryPhoto.supported(theme) && SceneryPhoto.hasWater(theme.name))
 
-    /** Paused gradients use the static cache and never subscribe to the gallery frame clock. */
     internal fun animatedGalleryAppearance(saved: KeyboardAppearance): KeyboardAppearance? = when {
-        saved.theme.hasGradient -> saved.takeIf { it.style.gradientMotion }
         hasGalleryMotion(saved.theme) -> saved.copy(style = saved.style.copy(celestialMotion = true, waterMotion = true))
         else -> null
     }
@@ -146,8 +143,7 @@ internal object ThemeKeyboardThumbnail {
                 return
             }
             if (asset == null && custom == null) {
-                enqueue(scene = if (key.motion && theme.hasGradient)
-                    key.appearance.backdrop(view.context, allowMotion = true) else null)
+                enqueue()
                 return
             }
             // Some dialog windows have no view-tree owner. Detach and rebind cancel this job.

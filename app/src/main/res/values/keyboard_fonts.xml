@@ -13,6 +13,7 @@
     <string name="font_credit">Seesea uses MiSans and HarmonyOS Sans Fonts.</string>
     <string name="font_reset">Restore default color</string>
     <string name="font_hue">Hue</string>
+    <string name="font_hsv_values">H %1$d°   S %2$d%%   V %3$d%%</string>
     <string name="font_sv">Saturation and brightness</string>
     <string name="keyboard_font_mi">MiSans</string>
     <string name="keyboard_font_harmony">HarmonyOS Sans</string>

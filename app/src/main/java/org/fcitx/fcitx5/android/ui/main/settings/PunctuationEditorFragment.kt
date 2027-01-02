@@ -5,7 +5,6 @@
 package org.fcitx.fcitx5.android.ui.main.settings
 
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
-import androidx.appcompat.app.AlertDialog
 import android.view.View
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.RawConfig

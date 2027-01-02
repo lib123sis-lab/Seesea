@@ -4,7 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.keyboard
 
-import org.fcitx.fcitx5.android.input.picker.PickerData
+import org.fcitx.fcitx5.android.data.picker.PickerData
 
 /**
  * G119: the symbol a long press on the 26-key digit row commits for each digit.

@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.fcitx.fcitx5.android.input.candidates.NineKeyExpandedExtras
 import org.fcitx.fcitx5.android.input.candidates.NineKeyExactReading
-import org.fcitx.fcitx5.android.input.candidates.SyllableCharIndex
+import org.fcitx.fcitx5.android.data.pinyin.SyllableCharIndex
 import org.junit.Test
 import java.io.File
 

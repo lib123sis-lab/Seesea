@@ -5,6 +5,7 @@
 
 package org.fcitx.fcitx5.android.input.voice
 
+import org.fcitx.fcitx5.android.data.keyboard.KeyboardMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,5 +38,19 @@ class VoiceLanguagePolicyTest {
         assertEquals("en", VoiceLanguagePolicy.companionLanguage("cn"))
         assertNull(VoiceLanguagePolicy.companionLanguage("en"))
         assertNull(VoiceLanguagePolicy.companionLanguage("wu"))
+    }
+
+    @Test fun recognitionHintBelongsToTheRequestedKeyboard() {
+        for (language in listOf("cn", "wu", "mixed")) assertEquals("zh", VoiceLanguagePolicy.recognitionHint(language))
+        for (language in listOf("en", "ja", "ko", "yue", "bilingual")) assertEquals("auto", VoiceLanguagePolicy.recognitionHint(language))
+    }
+
+    @Test fun chineseLayoutsIncludeDirectCodeBoards() {
+        val chinese = setOf(KeyboardMode.Pinyin26, KeyboardMode.Pinyin9, KeyboardMode.Handwriting,
+            KeyboardMode.Wubi, KeyboardMode.Stroke, KeyboardMode.Xiaohe, KeyboardMode.Ziranma, KeyboardMode.Microsoft)
+        for (board in KeyboardMode.entries) {
+            val language = VoiceLanguagePolicy.forKeyboard(board.id)
+            assertEquals(board.name, if (board in chinese) "zh" else "auto", VoiceLanguagePolicy.recognitionHint(language))
+        }
     }
 }

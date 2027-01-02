@@ -102,7 +102,6 @@ internal object CandidateStripPolicy {
  * - [SPELL]   single-character spelling suggestion (二.4);
  * - [CORRECTION] G50 homophone correction: text is `→X`, so it draws no extra prefix;
  * - [FORMAT]  date/time/number formatting chip, prefixed with ƒ;
- * - [CONTACT] contact placeholder, prefixed with 👤;
  * - [EMOJI]   emoji suggestion (icon is the chip itself);
  * - [ENGLISH] T9 English suggestion, grouped with English candidates.
  *
@@ -123,17 +122,10 @@ internal enum class CandidateChipType(
      */
     CORRECTION(11, ""),
     FORMAT(7, "ƒ"),
-    CONTACT(8, "👤"),
     EMOJI(4, ""),
     ENGLISH(3, ""),
     /** 邮箱地址：候选文本就是完整地址（`zhang@qq.com`），所以不加前缀。 */
     EMAIL(9, ""),
-    /**
-     * G84 号码补全：候选文本就是纯号码（`13812345678`），不加前缀。单独成组，与 [FORMAT]
-     * 的格式化建议用分隔线区分——两者都是数字串下的「工具 chip」，但一个是改写、一个是
-     * 通讯录补全，混在一组里读起来像同一类。
-     */
-    NUMBER(10, ""),
 }
 
 /**
@@ -155,7 +147,6 @@ internal object CandidateChipTypes {
 internal object UnifiedChipMapping {
     fun of(kind: CandidateKind): CandidateChipType? = when (kind) {
         CandidateKind.LEARNING, CandidateKind.CLIPBOARD -> CandidateChipType.NORMAL
-        CandidateKind.CONTACT -> CandidateChipType.CONTACT
         CandidateKind.EMOJI -> CandidateChipType.EMOJI
         CandidateKind.ENGINE, CandidateKind.NINEKEY_TABLE, CandidateKind.HORIZONTAL_TABLE -> null
     }
@@ -212,7 +203,7 @@ internal object CandidateEmoji {
  *
  * The engine may hand back a preedit that contains already committed text in front of the part
  * still being composed ("你好shijie"). Everything the strip asks for by preedit — auxiliary
- * chips, spelling, contacts, the ranking key and the placeholder — must use only the remaining
+ * chips, spelling, the ranking key and the placeholder — must use only the remaining
  * pinyin, otherwise a long composition keeps quoting the whole segment the user already chose.
  */
 internal object PreeditRemainder {

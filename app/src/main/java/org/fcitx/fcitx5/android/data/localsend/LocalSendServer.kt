@@ -16,7 +16,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
-import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 import timber.log.Timber
 

@@ -21,7 +21,7 @@ package org.fcitx.fcitx5.android.input.candidates
  *    本通道的形状。
  * - 不做小数位 > 2 的换算：`1.234km` 的读法依赖四舍五入口径，直接不出。
  *
- * 纯 Kotlin、无 Android 依赖（与 [NumberQuantities]/[PhoneCompletion] 一致），JVM 单测
+ * 纯 Kotlin、无 Android 依赖（与 [NumberQuantities] 一致），JVM 单测
  * 直接覆盖规则与边界。
  */
 internal object UnitConversionSuggestions {

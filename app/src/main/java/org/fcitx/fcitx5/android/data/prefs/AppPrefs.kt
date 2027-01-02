@@ -13,7 +13,6 @@ import androidx.preference.PreferenceManager
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.InputFeedbacks.InputFeedbackMode
 import org.fcitx.fcitx5.android.data.KeySound
-import org.fcitx.fcitx5.android.data.contacts.ContactsSuggestion
 import org.fcitx.fcitx5.android.utils.DeviceUtil
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.vibrator
@@ -332,14 +331,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             itemPaddingVertical = primary
             itemPaddingHorizontal = secondary
         }
-
-        // 17.4 联系人联想：默认关闭，首次打开时申请 READ_CONTACTS，之后长期有效。
-        val contactsSuggestion = switch(
-            R.string.contacts_suggestion,
-            ContactsSuggestion.PREF_ENABLED,
-            false,
-            R.string.contacts_suggestion_summary
-        )
     }
 
     inner class Clipboard : ManagedPreferenceCategory(R.string.clipboard, sharedPreferences) {
@@ -349,10 +340,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             "clipboard_limit",
             42,
         ) { clipboardListening.getValue() }
-        val clipboardSuggestion = switch(
-            R.string.clipboard_suggestion, "clipboard_suggestion", true,
-            visibleUiOn = { false }
-        )
         val clipboardItemTimeout = int(
             R.string.clipboard_suggestion_timeout,
             "clipboard_item_timeout",

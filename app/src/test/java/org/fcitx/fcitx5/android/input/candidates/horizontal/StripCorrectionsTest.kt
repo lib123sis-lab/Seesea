@@ -68,7 +68,6 @@ class StripCorrectionsTest {
         val protected = listOf(
             PERSONAL_INDEX_BASE to frame(),
             LEARNED_INDEX_BASE to frame(),
-            12 to frame(types = mapOf(12 to CandidateChipType.CONTACT)),
             13 to frame(pins = setOf("你")),
             14 to frame(exact = listOf("你")),
         )
@@ -147,7 +146,6 @@ class StripCorrectionsTest {
         assertEquals(other, rank(GENERATED_SENTENCE_INDEX_BASE, verified = emptyList()).words.first())
         assertEquals(other, rank(GENERATED_SENTENCE_INDEX_BASE, verified = listOf(exact, "我明天去上半")).words.first())
         assertEquals(other, rank(GENERATED_SENTENCE_INDEX_BASE, pins = setOf(other)).words.first())
-        assertEquals(other, rank(reading = "other", types = mapOf(14 to CandidateChipType.CONTACT)).words.first())
         assertEquals(other, rank(ADAPTIVE_INDEX_BASE).words.first())
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
+import org.fcitx.fcitx5.android.input.keycustom.KeyCatalog
 import android.app.Dialog
 import android.text.InputFilter
 import android.text.InputType

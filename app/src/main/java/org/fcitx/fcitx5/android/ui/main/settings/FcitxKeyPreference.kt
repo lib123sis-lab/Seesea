@@ -8,7 +8,6 @@ import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import android.content.Context
 import android.content.res.TypedArray
 import android.util.AttributeSet
-import androidx.appcompat.app.AlertDialog
 import androidx.preference.Preference
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.Key

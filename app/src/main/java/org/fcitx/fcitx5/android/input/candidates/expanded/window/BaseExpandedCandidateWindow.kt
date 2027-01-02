@@ -14,11 +14,7 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RectShape
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.transition.Fade
 import androidx.transition.Transition
 import androidx.lifecycle.lifecycleScope
@@ -28,7 +24,6 @@ import android.util.DisplayMetrics
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.flexbox.FlexboxLayoutManager
 import kotlinx.coroutines.Job
 import timber.log.Timber
 import kotlinx.coroutines.flow.collectLatest
@@ -108,7 +103,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         get() = MotionSpec.reduceMotion(context)
 
     private lateinit var candidateLayout: ExpandedCandidateLayout
-    private lateinit var emptyView: TextView
+    private lateinit var viewport: ExpandedGridViewport
 
     protected val dividerDrawable by lazy {
         ShapeDrawable(RectShape()).apply {
@@ -140,89 +135,16 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
     abstract fun onCreateCandidateLayout(): ExpandedCandidateLayout
 
     final override fun onCreateView(): View {
-        candidateLayout = onCreateCandidateLayout().apply {
-            recyclerView.apply {
-                // disable item cross-fade animation
-                itemAnimator = null
-                addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
-                    if (r - l != oldR - oldL || b - t != oldB - oldT) post {
-                        if (attached) {
-                            pages.updateMeasuredRows(ExpandedPageState.totalItems())
-                        }
-                    }
-                }
-                // Item 160: let D-pad users focus the grid and move between candidates.
-                isFocusable = true
-                descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-                // Item 40: publish the page the user is looking at so the strip can show "n/N".
-                // D: a page is one screen of grid rows, derived from the real column count and
-                // row height instead of the engine's 48-candidate paging window.
-                addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                    override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                        val first = (layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
-                            ?.findFirstVisibleItemPosition()
-                            ?: (layoutManager as? FlexboxLayoutManager)?.findFirstVisibleItemPosition()
-                            ?: 0
-                        // A row can be one cell wide (span 2), so position / columns overestimates
-                        // rows. Ask the installed span lookup for the real row index and divide by
-                        // the rows a screen holds.
-                        val columns = pages.gridColumns.coerceAtLeast(1)
-                        val firstRow = (layoutManager as? GridLayoutManager)?.spanSizeLookup
-                            ?.getSpanGroupIndex(first.coerceAtLeast(0), columns)
-                            ?: if (pages.measuredRowStarts.isEmpty()) first.coerceAtLeast(0) / columns
-                            else pages.measuredRowStarts.binarySearch(first.coerceAtLeast(0)).let { if (it >= 0) it else -it - 2 }
-                        CandidatePageState.setPage(firstRow / pages.rowsPerPage())
-                    }
-                })
-                // Item 167: the empty label must also react to adapter swaps and page loads.
-                addOnChildAttachStateChangeListener(object :
-                    RecyclerView.OnChildAttachStateChangeListener {
-                    override fun onChildViewAttachedToWindow(view: View) {
-                        recyclerView.post { updateEmptyState() }
-                    }
-
-                    override fun onChildViewDetachedFromWindow(view: View) {
-                        recyclerView.post { updateEmptyState() }
-                    }
-                })
-            }
-        }
-        installEmptyState()
+        candidateLayout = onCreateCandidateLayout()
+        viewport = ExpandedGridViewport(candidateLayout, pages, { attached }, ::updateEmptyState)
+        viewport.install(theme)
         return candidateLayout
     }
 
-    /** Item 167: explain the empty grid instead of leaving a blank sheet. */
-    private fun installEmptyState() {
-        emptyView = TextView(context).apply {
-            text = EMPTY_CANDIDATES
-            textSize = 14f
-            gravity = Gravity.CENTER
-            visibility = View.GONE
-            theme.bind(this) { view, palette -> view.setTextColor(palette.candidateTextColor) }
-        }
-        // Center the label over the grid column, not the whole layout: the embedded keyboard
-        // strip occupies the trailing 15% and would push a parent-centered label off-center.
-        val grid = candidateLayout.recyclerView
-        if (grid.id == View.NO_ID) grid.id = View.generateViewId()
-        candidateLayout.addView(
-            emptyView,
-            ConstraintLayout.LayoutParams(
-                ConstraintLayout.LayoutParams.WRAP_CONTENT,
-                ConstraintLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                startToStart = grid.id
-                endToEnd = grid.id
-            }
-        )
-    }
-
     private fun updateEmptyState() {
-        if (!::emptyView.isInitialized) return
-        val count = candidateLayout.recyclerView.adapter?.itemCount ?: 0
-        emptyView.text = if (singleCharOnly) EMPTY_SINGLE_CHAR_CANDIDATES else EMPTY_CANDIDATES
-        emptyView.visibility = if (attached && !segmentEdit.segmentRewriteInFlight && count == 0) View.VISIBLE else View.GONE
+        if (::viewport.isInitialized) {
+            viewport.updateEmptyLabel(singleCharOnly, attached && !segmentEdit.segmentRewriteInFlight)
+        }
     }
 
     private fun scheduleEmptyStateCheck() {
@@ -321,7 +243,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
      * M-32：左列底部「单字」只过滤主网格。组合、分段焦点和左列替代音节都不参与过滤，
      * 所以这里只保存网格种类和最近一次的数据描述，切换开关时按同一批数据重建。
      */
-    private enum class GridKind { Static, Paged }
+    private sealed interface GridSpec
 
     private data class StaticGridSpec(
         val texts: List<String>,
@@ -329,7 +251,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         val onClick: (Int, String) -> Unit,
         val onLongClick: (Int, String, CandidateItemUi) -> Unit,
         val picker: Pair<String, Int>? = null,
-    )
+    ) : GridSpec
 
     private data class PagedGridSpec(
         val offset: Int,
@@ -337,12 +259,10 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         val shownTexts: Set<String>,
         val pinnedTexts: List<String>,
         val pinnedIndices: List<Int>,
-    )
+    ) : GridSpec
 
     private var singleCharOnly = false
-    private var gridKind: GridKind? = null
-    private var staticGridSpec: StaticGridSpec? = null
-    private var pagedGridSpec: PagedGridSpec? = null
+    private var gridSpec: GridSpec? = null
 
     protected open val preferredColumns: Int = CandidateGrid.WORD_UNITS
 
@@ -381,8 +301,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         } else emptyList()
         val texts = if (live) supplemental.map { it.text } else pinnedTexts
         val indices = if (live) supplemental.map { it.index } else pinnedIndices
-        pagedGridSpec = PagedGridSpec(offset, query, shownTexts, texts, indices)
-        gridKind = GridKind.Paged
+        gridSpec = PagedGridSpec(offset, query, shownTexts, texts, indices)
         candidatesSubmitJob?.cancel()
         pages.startPageObservation()
         val letter = horizontalCandidate.expandedLetter()?.takeIf { segmentEdit.currentLayoutKey() == LAYOUT_26_KEY }
@@ -440,8 +359,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
      * 保持点击索引仍指向原始候选身份。
      */
     private fun installStaticGrid(spec: StaticGridSpec) {
-        staticGridSpec = spec
-        gridKind = GridKind.Static
+        gridSpec = spec
         val picker = spec.picker?.takeIf {
             !singleCharOnly || ExpandedSingleCharFilter.isSingleChar(it.first)
         }
@@ -480,10 +398,10 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         if (segmentEdit.segmentRewriteInFlight) return
         singleCharOnly = !singleCharOnly
         candidateLayout.setSingleCharFilterActive(singleCharOnly)
-        Timber.i("expand single-char filter=%b kind=%s", singleCharOnly, gridKind)
-        when (gridKind) {
-            GridKind.Static -> staticGridSpec?.let { installStaticGrid(it) }
-            GridKind.Paged -> pagedGridSpec?.let { spec ->
+        Timber.i("expand single-char filter=%b kind=%s", singleCharOnly, gridSpec?.javaClass?.simpleName)
+        when (val spec = gridSpec) {
+            is StaticGridSpec -> installStaticGrid(spec)
+            is PagedGridSpec -> {
                 candidateLayout.recyclerView.adapter = adapter
                 adapter.refreshWithOffset(spec.offset)
                 restartPaging(
@@ -572,13 +490,12 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                 // frame that produced the visible chips. Reading the live panel preedit here ran
                 // one frame behind the commit (host still showed houxuanshuchu), so the dropdown
                 // opened with the full-run list and only the second open looked right.
-                val snapshotRemainder = horizontalCandidate.snapshot().remainder
-                    .takeIf { it.isNotBlank() }
-                val remainderPreedit = snapshotRemainder
+                val snapshot = horizontalCandidate.snapshot()
+                val remainderPreedit = snapshot.remainder.takeIf { it.isNotBlank() }
                     ?: horizontalCandidate.currentRemainderPreedit().takeIf { it.isNotBlank() }
                 // v5.1 A3: 26-key expanded window renders the composition as syllable chips.
                 segmentEdit.updateSegmentHeader(
-                    horizontalCandidate.snapshot().preedit,
+                    snapshot.preedit,
                     org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().internal.nineKeyKeyboard.getValue(),
                 )
                 // Publish the page size the grid actually draws so the strip's paging matches.
@@ -612,17 +529,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                         previousExact = exact
                         return@collect
                     }
-                    // A2/A5: nine-key runs carry keyboard-local words the engine does not know
-                    // about. Merge them in front of the engine page instead of choosing one list,
-                    // so local and engine candidates are both reachable by continuous scrolling.
-                    // D: the window receives one already-sorted list (the merge that feeds it owns
-                    // ordering). Re-sorting here made the strip and the dropdown disagree, which is
-                    // what duplicated candidates across the two surfaces.
-                    val displayLocal = local
-                    // m02745: the strip snapshot is the single source of truth. The grid
-                    // renders those items first (same order as the bar) and the paged engine
-                    // source continues with the remaining engine rows, deduplicated by text.
-                    val snapshot = horizontalCandidate.snapshot()
+                    // Keep the strip's ranking and native tickets together until the grid is bound.
                     // C: a pinyin composition must not put digit literals (`9,898`) or latin
                     // spill (`hangzhou`, `han`) into the grid. Explicit Latin chips retain their
                     // original index, so they remain distinguishable from engine echoes.
@@ -630,10 +537,8 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                         snapshot.items.map { it.text to it.index },
                         composing = remainderPreedit != null,
                     )
-                    var surfaceTexts = gridPairs.map { it.first }
-                    var surfaceIndices = gridPairs.map { it.second }
                     val currentCode = NineKeyLocalCandidates.code()
-                    val originalTexts = surfaceTexts.toHashSet()
+                    val originalTexts = gridPairs.mapTo(HashSet()) { it.first }
                     val exactOnly = if (nineKeyActive && exact?.code == currentCode)
                         exact?.words.orEmpty().filterNot { it in originalTexts }.toHashSet() else emptySet()
                     val exactSession = service.inputSessionId
@@ -646,53 +551,38 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                             NineKeyLocalCandidates.exactReadingExtra.value === exact && !HiddenCandidates.isHidden(text))
                     val keepAnchor = nineKeyActive && currentCode == previousCode && it == previousOffset &&
                         gridPairs == previousStrip && exact != previousExact
-                    val grid = candidateLayout.recyclerView
-                    val manager = grid.layoutManager as? GridLayoutManager
-                    val oldAdapter = grid.adapter as? StripCandidateListAdapter
-                    val first = if (keepAnchor) manager?.findFirstVisibleItemPosition() ?: -1 else -1
-                    val anchorText = oldAdapter?.cells?.getOrNull(first)?.text
-                    val anchorTop = if (first >= 0) manager?.findViewByPosition(first)?.top?.minus(grid.paddingTop) else null
-                    // v0.5.8：`@` 后缀不是拼音候选。合成 remainder 非空时，
-                    // dropCompositionNoisePairs 会把 qq.com 这类拉丁文本当噪声丢掉，展开窗
-                    // 于是只剩「没有更多候选」。邮箱行直接用本次会话的完整 8 个后缀。
+                    val anchor = if (keepAnchor) viewport.anchor() else null
+                    // Email suffixes bypass composition noise filtering. Nine-key extras use
+                    // keyboard-owned tickets after the existing strip entries.
                     val emailActive = horizontalCandidate.emailChipsShown()
-                    if (emailActive) {
-                        surfaceTexts = horizontalCandidate.emailChipsAll()
-                        surfaceIndices = horizontalCandidate.emailChipIndices().toList()
-                    }
-                    if (emailActive) {
-                        android.util.Log.i(
-                            "EMAILCHIP",
-                            "expand email items=${surfaceTexts.size} strip=${snapshot.items.size}" +
-                                " total=$stripTotal"
-                        )
-                    }
-                    if (nineKeyActive) {
-                        // The strip only publishes one screen of words, so a nine-key dropdown
-                        // used to look empty. Extend it with the remaining words of the current
-                        // bucket (cheap lookups, ≤2-digit runs) instead of a deep lexicon scan.
-                        val extras = nineKeyBucketExtras(surfaceTexts, exact)
-                        if (extras.isNotEmpty()) {
-                            val base = surfaceTexts.size
-                            surfaceTexts = surfaceTexts + extras
-                            surfaceIndices = surfaceIndices +
-                                List(extras.size) { base + it }.map { -1 - it }
+                    val surface = when {
+                        emailActive -> {
+                            val domains = horizontalCandidate.emailChipsAll()
+                            android.util.Log.i(
+                                "EMAILCHIP",
+                                "expand email items=${domains.size} strip=${snapshot.items.size} total=$stripTotal"
+                            )
+                            domains.zip(horizontalCandidate.emailChipIndices().asIterable())
                         }
+                        nineKeyActive -> {
+                            val extras = nineKeyBucketExtras(gridPairs.map { it.first }, exact)
+                            gridPairs + extras.mapIndexed { i, word -> word to (-1 - gridPairs.size - i) }
+                        }
+                        else -> gridPairs
                     }
                     if (snapshot.items.isEmpty() && stripTotal <= 0) {
                         runCatching { windowManager.attachWindow(KeyboardWindow) }
                             .onFailure { Timber.w(it, "attach keyboard for empty candidates failed") }
                         return@collect
                     }
-                    val unseen = ExpandedDedup.dropShownPairs(surfaceTexts.zip(surfaceIndices), shownTexts)
+                    val unseen = ExpandedDedup.dropShownPairs(surface, shownTexts)
                     val remaining = if (nineKeyActive && !emailActive && currentCode != null &&
                         currentCode.length in 2..3 && exact?.code != currentCode && unseen.size > 12) {
                         val table = NineKeyLexicon.current()?.shortHotwords
                         if (table == null) unseen else NineKeyExpandedExtras.interleaveInitials(
                             unseen, NineKeyExpandedExtras.shortInitials(table, currentCode), originalTexts)
                     } else unseen
-                    surfaceTexts = remaining.map { it.first }
-                    surfaceIndices = remaining.map { it.second }
+                    val (surfaceTexts, surfaceIndices) = remaining.unzip()
                     if (nineKeyActive || emailActive) {
                         // Nine-key words stay keyboard-owned: a static list keeps tap targets
                         // stable (paging cancellation previously left the window empty).
@@ -751,17 +641,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                         "expand snapshot items=%d stripTotal=%d nineKey=%b remainderLength=%d",
                         snapshot.items.size, stripTotal, nineKeyActive, snapshot.remainder.length,
                     )
-                    // scrollToPosition only once the adapter has items: calling it on an empty
-                    // adapter leaves a pending scroll position and the next layout pass throws
-                    // IndexOutOfBoundsException: Index 0 out of bounds for length 0.
-                    val itemCount = candidateLayout.recyclerView.adapter?.itemCount ?: 0
-                    if (itemCount > 0) {
-                        val nextAdapter = candidateLayout.recyclerView.adapter as? StripCandidateListAdapter
-                        val anchorIndex = if (anchorText == null) -1 else nextAdapter?.cells?.indexOfFirst { it.text == anchorText } ?: -1
-                        if (keepAnchor && anchorIndex >= 0 && anchorTop != null && manager != null)
-                            manager.scrollToPositionWithOffset(anchorIndex, anchorTop)
-                        else candidateLayout.resetPosition()
-                    }
+                    viewport.restorePosition(anchor)
                     previousCode = if (nineKeyActive) currentCode else null
                     previousOffset = it
                     previousStrip = gridPairs
@@ -806,8 +686,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
             ExpandedDedup.dropCompositionNoisePairs(snapshot.items.map { it.text to it.index }, composing),
             shownTexts,
         )
-        val surfaceTexts = surfacePairs.map { it.first }
-        val surfaceIndices = surfacePairs.map { it.second }
+        val (surfaceTexts, surfaceIndices) = surfacePairs.unzip()
         Timber.i("expand realtime remainderLength=%d items=%d", remainder.orEmpty().length, surfaceTexts.size)
         pages.publishGridTotal(surfaceTexts.size)
         pages.restorePagedSpanLookup()
@@ -837,21 +716,17 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         val displayed = holder.ui.text.text
         holder.itemView.contentDescription = if (position >= 0 && total > 0)
             "$displayed ${position + 1}/$total" else displayed
+        fun stillBound() = attached && !segmentEdit.segmentRewriteInFlight && session == service.inputSessionId &&
+            revision == segmentEdit.compositionRevision && layout == segmentEdit.currentLayoutKey() && !staleReading()
         holder.itemView.setOnClickListener {
-            if (!attached || segmentEdit.segmentRewriteInFlight || session != service.inputSessionId ||
-                revision != segmentEdit.compositionRevision || layout != segmentEdit.currentLayoutKey()
-            ) return@setOnClickListener
-            if (staleReading()) return@setOnClickListener
+            if (!stillBound()) return@setOnClickListener
             if (FocusedOptions.isEdit(index) && (edit == null || edit.label != text || editList !== segmentEdit.focusedEdits ||
                 focus != segmentEdit.tappedSegment || service.currentPreeditCode.lettersOnly() != originalCode ||
                 HiddenCandidates.isHidden(text) || HiddenCandidates.isHidden(edit.phrase))) return@setOnClickListener
             select()
         }
         holder.itemView.setOnLongClickListener {
-            if (!attached || segmentEdit.segmentRewriteInFlight || session != service.inputSessionId ||
-                revision != segmentEdit.compositionRevision || layout != segmentEdit.currentLayoutKey()
-            ) return@setOnLongClickListener true
-            if (staleReading()) return@setOnLongClickListener true
+            if (!stillBound()) return@setOnLongClickListener true
             horizontalCandidate.showCandidateActionMenu(index, text, holder.ui)
             true
         }
@@ -896,14 +771,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
     override fun exitAnimation(nextWindow: InputWindow): Transition? = null
 
     private companion object {
-        /** Item 167: the repo already hardcodes the left column's 简拼/撤销 labels. */
-        const val EMPTY_CANDIDATES = "没有更多候选"
-
-        /** M-32：「单字」筛选后没有单字符候选时的空态。 */
-        const val EMPTY_SINGLE_CHAR_CANDIDATES = "没有单字候选"
-
         const val LAYOUT_26_KEY = "26"
-
     }
 
 }

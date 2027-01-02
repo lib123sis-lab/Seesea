@@ -55,9 +55,6 @@ class CandidateSession {
         /** Personal learning records (R1 reorder, alias hits). */
         LEARNED,
 
-        /** Address book / contact names (三.3: interface only until the provider ships). */
-        CONTACT,
-
         /** Clipboard history snippets (三.3: interface only until the provider ships). */
         CLIPBOARD,
 

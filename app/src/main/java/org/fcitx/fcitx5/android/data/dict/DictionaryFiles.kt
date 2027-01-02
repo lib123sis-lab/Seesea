@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.data.dict
 
+import androidx.annotation.ChecksSdkIntAtLeast
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -30,6 +31,12 @@ abstract class DictionaryFiles<T, B> {
     override fun toString() = "${javaClass.simpleName}[$name -> ${file.path}]"
 }
 
+// Android always uses '/'. Windows host tests have NIO but no Android SDK level,
+// and File.renameTo cannot atomically replace an existing file on Windows.
+@ChecksSdkIntAtLeast(api = 26)
+internal fun supportsDictionaryNio(): Boolean =
+    android.os.Build.VERSION.SDK_INT >= 26 || File.separatorChar == '\\'
+
 /** On Android, a same-directory rename is atomic even when replacing an existing file. */
 internal object DictionaryOutput {
     fun write(source: File, dest: File, extension: String, replace: Boolean = true, convert: (File) -> Unit) {
@@ -39,7 +46,7 @@ internal object DictionaryOutput {
         try {
             convert(stage)
             check(stage.isFile && stage.length() > 0L) { "词库转换未生成内容" }
-            if (android.os.Build.VERSION.SDK_INT >= 26 || File.separatorChar == '\\') {
+            if (supportsDictionaryNio()) {
                 if (replace) Files.move(stage.toPath(), dest.toPath(),
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 else Files.move(stage.toPath(), dest.toPath())

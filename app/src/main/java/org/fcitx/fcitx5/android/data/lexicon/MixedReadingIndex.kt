@@ -122,7 +122,14 @@ internal class MixedReadingIndex(rows: Sequence<String>) {
                 }
             }.orEmpty()
         }
-        if (key.length < 5) return emptyList()
+        if (key.length == 4) {
+            // A partial dictionary may not list the unsplit syllable (e.g. xi'an / xian).
+            if (key[2] in "aeiouv") return emptyList()
+            val only = phrases.singleOrNull { it.full == key } ?: return emptyList()
+            return if (only.curated && only.pairScore >= 4 && abbreviations.all { it == only.word } &&
+                only.parts.size == 2 && only.parts.all { it.length == 2 } &&
+                phrases.none { it !== only && it.matches(key, true) }) listOf(only.word) else emptyList()
+        }
         // The abbreviation table also stores full spellings. An identical alias is
         // harmless only when the exact reading has no competing word or segmentation.
         if (abbreviations.size == 1) {
@@ -150,7 +157,16 @@ internal class MixedReadingIndex(rows: Sequence<String>) {
                 code.indices.any { only.parts[it][0] != code[it] }) return emptyList()
             return if (spelled(only.full).singleOrNull() == only.word) listOf(only.word) else emptyList()
         }
-        if (code.length < 6 || 'v' in code || bucket.any { it.matches(code, true) }) return emptyList()
+        if (code.length < 6 || 'v' in code) return emptyList()
+        // A verified full pair can have a low source score. Require independent
+        // agreement with the packed dictionary and reject competing segmentations.
+        val match = bucket.firstOrNull { it.matches(code, true) }
+        if (match != null) {
+            if (match.full != code || !match.curated || match.parts.size != 2 || match.pairScore <= 0 ||
+                match.parts.any { it.length < 2 } ||
+                bucket.any { it !== match && it.matches(code, true) }) return emptyList()
+            return if (spelled(code).firstOrNull() == match.word) listOf(match.word) else emptyList()
+        }
         // A full pair must have just one syllable boundary. Never pick a segmentation by frequency.
         (1 until code.length).singleOrNull { code.take(it) in syllables && code.drop(it) in syllables }
             ?: return emptyList()

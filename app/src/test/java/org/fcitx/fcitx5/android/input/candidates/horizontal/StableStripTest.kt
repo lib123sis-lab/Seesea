@@ -5,6 +5,67 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StableStripTest {
+    @Test fun exactReadingDisplacesPartialFirstPageAndSurvivesSubsequentRefresh() {
+        for ((code, phrase) in listOf("nihao" to "你好", "woqu" to "我去", "yiqishenghuo" to "一起生活",
+            "nizaihangzhouma" to "你在杭州吗", "xvyuanxing" to "许愿星")) {
+            for (visible in listOf(0, 1, 4)) {
+                val state = StableStrip()
+                val first = phrase.take(1)
+                val partial = arrayOf(first, "好")
+                state.apply(code, partial, partial.copyOf(), intArrayOf(1, 2))
+                state.displayed(code, partial)
+                val ranked = arrayOf(phrase, first, "好")
+                val ids = intArrayOf(-42, 3, 4)
+                state.apply(code, partial, ranked, ids, visible, authoritativeHead = phrase)
+                assertEquals(phrase, ranked.first())
+                assertEquals(-42, ids.first())
+                state.displayed(code, ranked)
+                val refreshed = arrayOf(first, "好", phrase)
+                val current = intArrayOf(6, 7, 8)
+                state.apply(code, refreshed.copyOf(), refreshed, current, visible)
+                assertEquals(phrase, refreshed.first())
+                assertEquals(8, current.first())
+            }
+        }
+    }
+
+    @Test fun localPageBeforeNativeDeliveryProtectsItsDisplayedWordAndUsesFreshTickets() {
+        val state = StableStrip()
+        repeat(1000) { i ->
+            val code = if (i % 2 == 0) "yiqishenghuo" else "woqu"
+            val leader = if (i % 2 == 0) "一起生活" else "我去"
+            val local = arrayOf(leader.take(1), leader)
+            state.apply(code, emptyArray(), local, intArrayOf(-2, -3))
+            state.displayed(code, local.reversedArray())
+            val incoming = arrayOf(leader.take(1), "好", leader)
+            val ids = intArrayOf(5, 7, 50 + i)
+            state.apply(code, incoming.copyOf(), incoming, ids)
+            assertEquals(leader, incoming[0])
+            assertEquals(50 + i, ids[0])
+            state.reset()
+        }
+    }
+
+    @Test fun freshEngineFrameBeforeLayoutCannotReplaceDisplayedPhraseWithOneSyllable() {
+        val state = StableStrip()
+        val random = kotlin.random.Random(426)
+        repeat(1000) { revision ->
+            val phrase = if (revision % 2 == 0) "一起生活" else "我去"
+            val code = if (revision % 2 == 0) "yiqishenghuo" else "woqu"
+            val original = arrayOf(phrase.take(1), phrase, "字")
+            state.apply(code, original, original.copyOf(), intArrayOf(3, 4, 5))
+            state.displayed(code, arrayOf(phrase, "字"))
+            val words = arrayOf(if (revision % 3 == 0) "里" else phrase.dropLast(1), "好", phrase, "字")
+            val ids = IntArray(4) { random.nextInt(100, 10000) }
+            val fresh = words.zip(ids.toTypedArray()).toMap()
+            state.apply(code, words.copyOf(), words, ids)
+            assertEquals(phrase, words.first())
+            assertEquals("好", words[2])
+            for (i in words.indices) assertEquals(fresh.getValue(words[i]), ids[i])
+            state.reset()
+        }
+    }
+
     @Test fun lateScorerPreservesActualDisplayedOrderAndLiveTickets() {
         val state = StableStrip()
         val page = arrayOf("干", "感")

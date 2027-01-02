@@ -6,121 +6,23 @@ import org.fcitx.fcitx5.android.data.correction.CorrectionPolicy
 import android.content.Context
 import org.fcitx.fcitx5.android.data.lexicon.PinyinAbbrevIndex
 import org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon
+import org.fcitx.fcitx5.android.data.lexicon.canonicalPinyin
 
 /** Immutable after publication. Both keyboards query the same readings and keep their own commit paths. */
 internal class CommonReadings private constructor(private val scores: Map<String, Int> = emptyMap()) {
-    private data class Entry(val word: String, val reading: String)
-    // A mixed spelling always starts with the first two letters of the first
-    // syllable or the first two initials. Index those two possibilities only.
-    private val mixed = HashMap<String, MutableList<Entry>>()
+    private val mixed = MixedReadingIndex(scores, KEYS)
 
     internal data class Continuation(val word: String, val lastStart: Int, val reading: String)
-    // Two phrases can share a spoken three-syllable stem, e.g. 常觉亏欠 / 常觉愧疚.
-    // Keep them as alternatives only. A third match or a different stem cancels the pair.
-    private val shared = HashMap<String, List<String>>()
     fun sharedEndings(code: String): List<String> =
-        if (full[code].isNullOrEmpty()) shared[code].orEmpty() else emptyList()
-    // Built with the dictionary, never from user text. A collision has no unique completion.
-    private val continuations = HashMap<String, Continuation?>()
+        if (full[code].isNullOrEmpty()) mixed.sharedEndings(code) else emptyList()
     fun continuation(code: String): Continuation? =
-        if (code.length in 5..39 && full[code].isNullOrEmpty()) continuations[code] else null
-
-    private fun indexCompletion(word: String, reading: String, typed: String) {
-        if (word.length !in 3..10 || typed.length > 40 || word.any { it !in '㐀'..'鿿' }) return
-        val score = scores[word] ?: 0
-        // Short, frequent homophones need more input. Long phrases can be unique
-        // even if the frequency table has no entry for the whole sentence.
-        if (word.length == 4 && score in 1..99) return
-        val syllables = reading.split(' ')
-        fun register(key: String, start: Int, last: Int) {
-            val item = Continuation(word, last, reading)
-            for (size in start until key.length) {
-                val prefix = key.take(size)
-                val previous = continuations[prefix]
-                if (previous == null && prefix !in continuations) continuations[prefix] = item
-                else if (previous != item) {
-                    if (previous != null && size == last && last == previous.lastStart && key == typed &&
-                        word.length == 4 && previous.word.length == 4 && word.take(2) == previous.word.take(2) &&
-                        reading.substringBeforeLast(' ') == previous.reading.substringBeforeLast(' ')) {
-                        shared[prefix] = listOf(previous.word, word)
-                    } else if (prefix in shared && word !in shared.getValue(prefix)) shared.remove(prefix)
-                    continuations[prefix] = null
-                }
-            }
-        }
-        val last = typed.length - syllables.last().length
-        val start = when (word.length) {
-            3 -> maxOf(5, last + 1)
-            4 -> maxOf(7, syllables[0].length + syllables[1].length + 1)
-            else -> maxOf(9, last - syllables[word.length - 2].length + 1)
-        }
-        register(typed, start, last)
-        // Only one mixed path per word. The compressed head must already
-        // include every preceding initial, never infer an omitted syllable.
-        if (word.length in 4..8 && syllables.last().length >= 3) {
-            val mixedHead = syllables.dropLast(1).joinToString("") { it.take(1) }
-            register(mixedHead + syllables.last(), maxOf(5, mixedHead.length + 2), mixedHead.length)
-        }
-    }
-
-    private inline fun mixedWords(code: String, nine: Boolean, onMatch: (String) -> Unit,
-                                  onPartial: (String, String?) -> Unit): List<String> {
-        if (code.length !in 4..40) return emptyList()
-        val bucket = mixed[code.take(2)] ?: return emptyList()
-        val result = ArrayList<String>(4)
-        for ((word, reading) in bucket) {
-            if (word.length >= code.length || reading.length - word.length + 1 <= code.length) continue
-            // Each set bit is a reachable input offset. Consume one initial or
-            // a whole syllable, without enumerating 2^n spelling variants.
-            var offsets = 1L
-            var previousFull = 0L
-            var start = 0
-            while (start < reading.length && offsets != 0L) {
-                val end = reading.indexOf(' ', start).let { if (it < 0) reading.length else it }
-                var next = 0L
-                var fullEnds = 0L
-                while (offsets != 0L) {
-                    val at = offsets.countTrailingZeroBits()
-                    offsets = offsets and (offsets - 1)
-                    if (at >= code.length) continue
-                    for (pos in start until end) {
-                        val c = reading[pos]
-                        val i = at + pos - start
-                        if (i >= code.length || code[i] != (if (nine) KEYS[c - 'a'] else c)) break
-                        // Reuse reachable offsets. Require a mixed head and two or more
-                        // letters of the final syllable without indexing permutations.
-                        if (!nine && end == reading.length && i == code.lastIndex && pos > start &&
-                            pos + 1 < end && code.length >= 7 && word.length in 4..8 &&
-                            at > word.length - 1 && at < start - (word.length - 1) &&
-                            word.all { it in '㐀'..'鿿' }) {
-                            // Keep the penultimate syllable only when the matcher actually
-                            // consumed it in full. An initial cannot rule out a homophone.
-                            val previous = if (previousFull and (1L shl at) != 0L)
-                                reading.substring(0, start - 1).substringAfterLast(' ') else null
-                            onPartial(word, previous)
-                        }
-                        if (!nine && pos + 1 == end && pos > start) fullEnds = fullEnds or (1L shl (i + 1))
-                        // Only letter input has unambiguous two-letter retroflex initials.
-                        val onset = !nine && pos == start + 1 && c == 'h' && reading[start] in "zcs"
-                        if (pos == start || onset || pos + 1 == end) next = next or (1L shl (i + 1))
-                    }
-                }
-                previousFull = fullEnds
-                offsets = next
-                start = end + 1
-            }
-            if ((offsets and (1L shl code.length)) != 0L) {
-                if (!nine) onMatch(reading)
-                if (word !in result) result.add(word)
-            }
-            if (result.size == (if (nine && code.length <= 6) 16 else 4)) break
-        }
-        return result
-    }
+        if (code.length in 5..39 && full[code].isNullOrEmpty()) mixed.continuation(code) else null
 
     private val longReadings = LongReadingIndex()
-    private val full = HashMap<String, MutableList<Entry>>()
+    private val full = HashMap<String, MutableList<CommonReadingEntry>>()
     private val short = HashMap<String, MutableList<String>>()
+    private val alternatives = ReadingAlternatives(full, short, longReadings, scores)
+
     // Full syllable + initial can collide with a full bucket of pure initials.
     // This supplemental index is consulted only after the front row is ranked.
     private val mixedTail = HashMap<String, MutableList<String>>()
@@ -392,15 +294,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
                 head !in matches.abbreviated && matches.abbreviated.any { it.length in 3..5 } &&
                 (head.length == 1 || (head !in verifiedPairs && head !in scores &&
                     !org.fcitx.fcitx5.android.data.ranking.JiebaPos.current.has(head)))) {
-                var leader: String? = null
-                for ((word, reading) in mixed[code.take(2)].orEmpty()) {
-                    if (word.length !in 3..5 || word !in matches.abbreviated ||
-                        reading.first() != code.first() ||
-                        reading.substringAfter(' ').replace(" ", "") != code.drop(1)) continue
-                    if (leader != null && word != leader) return null
-                    leader = word
-                }
-                if (leader != null) return leader
+                mixed.compressedHead(code, matches.abbreviated)?.let { return it }
             }
         }
         if (code.length !in 3..7 || head?.length != 2 || matches.exact.isNotEmpty() ||
@@ -440,7 +334,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
 
     // A six-letter syllable plus one initial collides with arbitrary sentence splices.
     // Index these rare pairs separately so the ordinary abbreviation quota cannot evict them.
-    private val longPairs = HashMap<String, MutableList<Entry>>()
+    private val longPairs = HashMap<String, MutableList<CommonReadingEntry>>()
 
     fun longHeadPairs(code: String, selected: String?, blocked: Set<String>): List<String> {
         val entries = longPairs[code] ?: return emptyList()
@@ -489,36 +383,8 @@ internal class CommonReadings private constructor(private val scores: Map<String
             val heads = longInitials[word] ?: return null
             val key = byInitials[digits(heads)]?.firstOrNull { it.first == word }?.second ?: return null
             full[key]
-        } else mixed[code.take(2)]
-        for (entry in bucket ?: return null) {
-            if (entry.word != word || entry.reading.length - word.length + 1 <= code.length) continue
-            val parts = entry.reading.split(' ')
-            val failed = LongArray(parts.size)
-            val out = StringBuilder()
-            fun visit(i: Int, at: Int): Boolean {
-                if (i == parts.size) return at == code.length
-                if (code.length - at < parts.size - i || (failed[i] and (1L shl at)) != 0L) return false
-                val part = parts[i]
-                val key = digits(part)
-                val saved = out.length
-                if (part.length > 1 && code.startsWith(key, at)) {
-                    if (saved > 0) out.append(' ')
-                    out.append(part)
-                    if (visit(i + 1, at + part.length)) return true
-                    out.setLength(saved)
-                }
-                if (code[at] == key.first()) {
-                    if (saved > 0) out.append(' ')
-                    out.append(part.first())
-                    if (visit(i + 1, at + 1)) return true
-                    out.setLength(saved)
-                }
-                failed[i] = failed[i] or (1L shl at)
-                return false
-            }
-            if (visit(0, 0)) return out.toString()
-        }
-        return null
+        } else mixed.bucket(code)
+        return mixed.spelling(bucket, word, code)
     }
 
     private fun add(word: String, reading: String, priority: Map<String, Int>) {
@@ -545,25 +411,20 @@ internal class CommonReadings private constructor(private val scores: Map<String
             spelling.append(letter)
         }
         if (heads.length != word.length) return
-        val entry = Entry(word, normalized.toString())
+        val entry = CommonReadingEntry(word, normalized.toString())
         val letters = spelling.toString()
-        indexCompletion(word, entry.reading, letters)
+        mixed.indexCompletion(word, entry.reading, letters)
         val initials = heads.toString()
         val fullDigits = digits(letters)
         val initialDigits = digits(initials)
         if (word.length == 2 && entry.reading.indexOf(' ') == 6 && letters.length > 7) {
             val code = fullDigits.take(7)
             val bucket = longPairs.getOrPut(code) { ArrayList() }
-            if (bucket.none { it.word == word }) bucket.add(Entry(word, entry.reading.take(8)))
+            if (bucket.none { it.word == word }) bucket.add(CommonReadingEntry(word, entry.reading.take(8)))
         }
         if (word.length >= 3 && letters.length > word.length + 1) {
-            fun indexPrefixes(fullKey: String, shortKey: String) {
-                val prefix = fullKey.take(2)
-                mixed.getOrPut(prefix) { ArrayList() }.add(entry)
-                if (fullKey[1] != shortKey[1]) mixed.getOrPut(shortKey.take(2)) { ArrayList() }.add(entry)
-            }
-            indexPrefixes(letters, initials)
-            indexPrefixes(fullDigits, initialDigits)
+            mixed.indexPrefixes(entry, letters, initials)
+            mixed.indexPrefixes(entry, fullDigits, initialDigits)
         }
         if (initials != letters) {
             longInitials.putIfAbsent(word, initials)
@@ -574,6 +435,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
             }
         }
         if (word in priority && initials != letters) {
+            mixed.nominate(entry)
             // Keep two-letter codes (often valid syllables) native. For longer
             // consonant-only abbreviations require an exact spelling, not a T9 collision.
             if (initials.length in 3..8 && initials.none { it in "aeiouv" }) {
@@ -593,7 +455,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
         if (word == "哟西" && letters == "yoxi") {
             full.getOrPut("yaoxi") { ArrayList(1) }.add(entry)
             // Nine-key preedit must encode all five pressed keys, not the four of yo xi.
-            full.getOrPut(digits("yaoxi")) { ArrayList(1) }.add(Entry(word, "yao xi"))
+            full.getOrPut(digits("yaoxi")) { ArrayList(1) }.add(CommonReadingEntry(word, "yao xi"))
         }
         for (code in listOf(letters, fullDigits)) {
             if (code !in full) longReadings.add(code)
@@ -644,6 +506,18 @@ internal class CommonReadings private constructor(private val scores: Map<String
         return words.toMutableList().apply { remove(winner); add(0, winner) }
     }
 
+    /** Only complete quantifier phrases already in the shared dictionary.
+     * Both the direct index and the packed spelling table must be unambiguous. */
+    internal fun provisionalQuantity(code: String, table: NineKeyFull?): String? {
+        if (table == null || code.length !in 7..30 || code in short || code in preferred) return null
+        val entry = full[code]?.singleOrNull() ?: return null
+        val word = entry.word
+        if (word.length !in 4..7 || word[0] !in "一两二三四五六七八九十这那每几" ||
+            word[1] !in "个条位只张本份件座辆家间次场杯块封首段棵页台部双支种套把" ||
+            entry.reading.replace(" ", "") != code) return null
+        return word.takeIf { table.spelledWords(code, 2).none { other -> other != word } }
+    }
+
     // While a key batch is pending, only a complete, unambiguous city question
     // can reuse the normal question rule. Never trigger the correction search,
     // word-to-reading index rebuild or asset loading on this preview path.
@@ -661,13 +535,54 @@ internal class CommonReadings private constructor(private val scores: Map<String
             full[body]?.any { it.word != city } == true || hidden(city)) return null
         val place = org.fcitx.fcitx5.android.data.lexicon.SeeseaLexicon.knownPlace(body)
         if (place != null && place != city) return null
-        if (mixedWords(code, false, {}, { _, _ -> }).isNotEmpty()) return null
+        if (mixed.words(code, false, {}, { _, _ -> }).isNotEmpty()) return null
         return subject + city + "吗"
     }
 
-    fun exactWords(code: String): List<String> = full[code]?.map { it.word }?.distinct().orEmpty()
+    // The expanded grid and mixed index already accept xv/jv/qv/yv. Give the
+    // compact index the same exact reading before the optional typo pass runs.
+    // Literal entries win and the typed code remains the selection/learning key.
+    private fun exactEntries(code: String): List<CommonReadingEntry>? {
+        full[code]?.let { return it }
+        if ('v' !in code) return null
+        val folded = canonicalPinyin(code)
+        return if (folded == code) null else full[folded]
+    }
+
+    // The priority buckets are finalized before publication. No fuzzy search on key-down.
+    fun previewInitialEdit(code: String, policy: CorrectionPolicy): String? {
+        if (!policy.spelling || code.length !in 6..14 || code.any { it !in 'a'..'z' } ||
+            code in short || code in preferred || exactEntries(code) != null) return null
+        val unique = alternatives.previewInitialEdit(code, policy) ?: return null
+        // Only a unique initial edit warrants checking the ordinary bounded spelling
+        // alternatives. A swap, omission or mixed reading can veto early selection.
+        if (EnglishNames.mixed(code) != null || mixed.words(code, false, {}, { _, _ -> }).isNotEmpty())
+            return null
+        return unique
+    }
+
+    fun previewCompressed(code: String): String? =
+        if (code.length in 5..14 && code !in full && code !in short) mixed.preview(code) else null
+
+    // Require all three initials, including the verb complement. Mixed spellings
+    // and a T9 collision can share a bucket but cannot claim this early slot.
+    fun negativeComplement(code: String): String? {
+        if (code.length != 3 || code[1] != 'b' || code.any { it !in 'a'..'z' || it in "aeiouv" } ||
+            code in full || code in preferred) return null
+        return short[code]?.singleOrNull { word ->
+            word.length == 3 && word[1] == '不' && word[0] != word[2] &&
+                word[2] in "出见懂到清着上来去动开了" && longInitials[word] == code
+        }
+    }
+
+    fun previewInitials(code: String): List<String> = preferred[code]?.takeIf { pair ->
+        pair.size == 2 && code.length in 4..6 && code[0] in 'a'..'z' &&
+            code !in full && pair.all { it.length == code.length }
+    }.orEmpty()
+
+    fun exactWords(code: String): List<String> = exactEntries(code)?.map { it.word }?.distinct().orEmpty()
     fun readingOf(word: String, code: String): String? =
-        full[code]?.firstOrNull { it.word == word }?.reading
+        exactEntries(code)?.firstOrNull { it.word == word }?.reading
 
     data class Matches(val exact: List<String>, val abbreviated: List<String>, val alternatives: List<String>,
                        val priorityInitials: List<String> = emptyList(), val repeatedKey: String? = null, val contextual: Boolean = false,
@@ -775,7 +690,6 @@ internal class CommonReadings private constructor(private val scores: Map<String
     fun lookup(code: String, correct: Boolean): Matches = lookup(code,CorrectionPolicy(correct,correct))
 
     fun lookup(code: String, policy: CorrectionPolicy): Matches {
-        val correct = policy.active
         if (code.length !in 2..40) return NONE
         val key = "$code:${policy.near}:${policy.spelling}:${policy.mask}"
         synchronized(recent) { recent[key]?.let { return it } }
@@ -800,7 +714,7 @@ internal class CommonReadings private constructor(private val scores: Map<String
         var ambiguous = false
         var penultimate: String? = null
         var matched: String? = null
-        val extra = mixedWords(code, nine, { reading ->
+        val extra = mixed.words(code, nine, { reading ->
             matched = if (matched == null || matched == reading) reading else ""
         }) { word, previous ->
             if (partial == null) {
@@ -813,215 +727,20 @@ internal class CommonReadings private constructor(private val scores: Map<String
         val abbreviated = if (nine && code.length in 4..6 && exact.size < 5)
             SharedCandidateOrder.numericAlternatives(supplemented, initialWords(code), scores,
                 maxOf(priority.size, 2 - exact.size)) else supplemented
-        // A digit represents several letters. Keep two extra weak matches at the tail only.
-        val alternativeLimit = if (nine) 7 else 5
-        val alternatives = linkedSetOf<String>()
-        var correction: String? = null
-        val repeatedKey = if (policy.spelling && !nine && exact.isEmpty() && code.length in 5..24) {
-            val candidates = linkedSetOf<String>()
-            for (i in 1..code.lastIndex) {
-                if (code[i] != code[i - 1]) continue
-                full[code.removeRange(i, i+1)]?.firstOrNull()?.word?.let { candidates.add(it) }
-            }
-            candidates.singleOrNull()?.also { if (it !in abbreviated) alternatives.add(it) }
-        } else null
-        if (code.length in 3..24 && (exact.isEmpty() || (nine && correct && code.length >= 5))) {
-            val alphabet = if (nine) '2'..'9' else 'a'..'z'
-            // An exact or abbreviated hit already has a slot. Never let a second reading
-            // of the same word consume the limited budget for spelling alternatives.
-            fun offer(key: String) {
-                if (key.length <= code.length || !key.startsWith(code)) {
-                    if (policy.blockedPair(code,key)) return
-                }
-                full[key]?.forEach {
-                    if (it.word !in exact && it.word !in abbreviated) alternatives.add(it.word)
-                }
-            }
-            // Long abbreviations can contain one mistaken initial (including a
-            // polyphonic character). Only offer an unambiguous indexed spelling.
-            if (policy.near && exact.isEmpty() && abbreviated.isEmpty() && code.length in 6..16 &&
-                (nine || code.count { it in "aeiouv" } <= 2)) {
-                val near = linkedSetOf<String>()
-                val probe = code.toCharArray()
-                for (i in probe.indices) {
-                    for (letter in alphabet) {
-                        if (letter == code[i]) continue
-                        probe[i] = letter
-                        short[probe.concatToString()]?.filterTo(near) { it.length >= 5 && it.length >= code.length - 2 }
-                    }
-                    probe[i] = code[i]
-                    if (near.size > 1) break
-                }
-                near.singleOrNull()?.let(alternatives::add)
-            }
-            // A unique edit of the whole reading is stronger evidence than prefix completion.
-            // Probe only a bounded set of internal omissions, never the ambiguous digit keypad.
-            if (!nine && policy.spelling && code.length in 5..14 && abbreviated.isEmpty()) {
-                val hits = linkedSetOf<String>()
-                fun probeFull(candidate: String) {
-                    if (policy.blockedPair(code,candidate)) return
-                    full[candidate]?.firstOrNull()?.word?.let { hits.add(it) }
-                }
-                for (i in 0 until code.lastIndex) {
-                    if (code[i] != code[i + 1]) {
-                        probeFull(code.take(i) + code[i+1] + code[i] + code.drop(i+2))
-                    }
-                }
-                if (hits.isEmpty()) {
-                    for (i in 1 until code.length) {
-                        val left = code.take(i)
-                        val right = code.drop(i)
-                        for (letter in "aeiouvngh") probeFull(left + letter + right)
-                        if (hits.size > 1) break
-                    }
-                }
-                // An extra initial before a whole phrase or a stray nasal coda
-                // used to wait behind an already full correction quota. Admit only
-                // unambiguous dictionary readings, keeping explicit fuzzy choices.
-                if (hits.isEmpty() && repeatedKey == null && code.length >= 6) {
-                    if (code[0] !in "aeiouv" && code[1] !in "aeiouv" &&
-                        !(code[0] in "zcs" && code[1] == 'h')) {
-                        full[code.drop(1)]?.singleOrNull()?.word?.takeIf { it.length >= 3 }?.let(hits::add)
-                    }
-                    for (i in 2 until code.lastIndex) {
-                        if (code[i] != 'g' || code[i - 1] != 'n' || code[i + 1] in "aeiouv") continue
-                        val shorter = code.removeRange(i, i + 1)
-                        if (!policy.blockedPair(code, shorter)) {
-                            full[shorter]?.singleOrNull()?.word?.let(hits::add)
-                        }
-                    }
-                }
-                correction = repeatedKey ?: hits.singleOrNull()
-                correction?.let { alternatives.add(it) }
-            }
-            // One remaining letter is completion, independent of the typo preference.
-            if (exact.isEmpty()) for (letter in alphabet) offer(code + letter)
-            if (correct && code.length >= 4) {
-                // Prefer a local transposition to arbitrary substitutions. Probe the whole
-                // code in each tier before truncating, independent of the typo position.
-                val probe = code.toCharArray()
-                if (policy.spelling) for (i in 0 until probe.lastIndex) {
-                    if (code[i] == code[i + 1]) continue
-                    probe[i] = code[i + 1]
-                    probe[i + 1] = code[i]
-                    offer(probe.concatToString())
-                    probe[i] = code[i]
-                    probe[i + 1] = code[i + 1]
-                }
-                // A single swap in a long run has stronger evidence than a decoder
-                // splice. Require a unique dictionary phrase with a frequency signal.
-                if (nine && code.length in 7..16 && exact.isEmpty() && abbreviated.isEmpty() && correction == null) {
-                    correction = alternatives.take(alternativeLimit).singleOrNull { word ->
-                        (scores[word] ?: 0) >= 100 && (0 until code.lastIndex).any { offset ->
-                            if (code[offset] == code[offset + 1]) false else {
-                                val swapped = code.take(offset) + code[offset + 1] + code[offset] + code.drop(offset + 2)
-                                full[swapped]?.any { it.word == word } == true
-                            }
-                        }
-                    }
-                }
-                // Missing digits can spell another valid word. Reserve a bounded set
-                // of distinct insertions before a crowded substitution tier fills up.
-                if (policy.spelling && nine && alternatives.size < alternativeLimit) {
-                    val limit = minOf(alternativeLimit, alternatives.size + 3)
-                    gaps@ for (i in code.indices) {
-                        val prefix = code.take(i)
-                        val suffix = code.drop(i)
-                        for (digit in alphabet) {
-                            if (i > 0 && digit == code[i - 1]) continue
-                            val bucket = full[prefix + digit + suffix] ?: continue
-                            bucket.firstOrNull {
-                                it.word !in exact && it.word !in abbreviated && it.word !in alternatives
-                            }?.let { alternatives.add(it.word) }
-                            if (alternatives.size >= limit) break@gaps
-                        }
-                    }
-                }
-                val neighbors = if (nine) DIGIT_NEIGHBORS else LETTER_NEIGHBORS
-                // Transposition confidence has already been decided. A full tail can
-                // no longer change, so avoid constructing discarded probe strings.
-                if (policy.near) for (i in probe.indices) {
-                    if (alternatives.size >= alternativeLimit) break
-                    for (letter in neighbors[code[i]].orEmpty()) {
-                        probe[i] = letter
-                        offer(probe.concatToString())
-                    }
-                    probe[i] = code[i]
-                }
-                if (policy.spelling) for (i in code.indices) {
-                    if (alternatives.size >= alternativeLimit) break
-                    val prefix = code.take(i)
-                    val suffix = code.substring(i + 1)
-                    if (i == 0 || code[i - 1] != code[i]) offer(prefix + suffix)
-                    val nearby = neighbors[code[i]].orEmpty()
-                    for (letter in alphabet) {
-                        if (policy.near && letter != code[i] && letter !in nearby) {
-                            probe[i] = letter
-                            offer(probe.concatToString())
-                        }
-                        if (i == 0 || letter != code[i - 1]) offer(prefix + letter + code[i] + suffix)
-                    }
-                    probe[i] = code[i]
-                }
-            }
-        }
-        if (policy.near && policy.spelling && code.length > 24 && exact.isEmpty() && abbreviated.isEmpty()) {
-            val key = longReadings.uniqueMatch(code, if (nine) LONG_DIGIT_NEIGHBORS else LETTER_NEIGHBORS)
-            if (key != null) full[key]?.forEach { alternatives.add(it.word) }
-        }
-        val gridOnly = if (nine && policy.near && policy.spelling && code.length in 5..8) {
-            NumericOverflow.collect(code, extra.drop(4), exact + abbreviated,
-                DIGIT_NEIGHBORS) { key, emit -> full[key]?.take(4)?.forEach { emit(it.word) } }
-        } else if (!nine && policy.spelling && exact.isNotEmpty() && code.length in 5..10) {
-            // Preserve the exact reading. A missing onset or nasal coda can also
-            // form another valid query. Reserve only secondary, attested readings.
-            val tail = ArrayList<String>(4)
-            for (at in 1 until code.length) {
-                if (code[at] !in "aeiouv" && code[at - 1] !in "aeiouv") continue
-                val left = code.take(at)
-                val right = code.drop(at)
-                for (letter in "nghbpmfdltzcsjqxrwky") {
-                    if (letter == code[at - 1]) continue
-                    if (policy.blockedPair(code,left + letter + right)) continue
-                    val word = full[left + letter + right]?.firstOrNull()?.word ?: continue
-                    if (word !in exact && word !in abbreviated && word !in tail) tail.add(word)
-                }
-            }
-            tail.sortedByDescending { scores[it] ?: 0 }.take(4)
-        } else extra.drop(4)
+        val extraReadings = alternatives.search(code, nine, policy, exact, abbreviated, extra)
         val unique = if (!ambiguous && exact.isEmpty() && extra.isEmpty() && base.isEmpty() &&
-            code !in continuations) partial else null
-        val hits = Matches(exact, abbreviated, alternatives.take(alternativeLimit), priority, repeatedKey,
-            correction = correction, gridOnly = gridOnly,
+            !mixed.hasPrefix(code)) partial else null
+        val hits = Matches(exact, abbreviated, extraReadings.alternatives, priority, extraReadings.repeatedKey,
+            correction = extraReadings.correction, gridOnly = extraReadings.gridOnly,
             mixedCompletion = unique, mixedPenultimate = if (unique != null) penultimate else null,
             uniqueMixedReading = matched?.takeIf { it.isNotEmpty() && code.length >= 7 &&
                 exact.isEmpty() && base.isEmpty() && extra.size == 1 && extra.first().length in 4..8 &&
-                abbreviated == extra && code !in continuations })
+                abbreviated == extra && !mixed.hasPrefix(code) })
         synchronized(recent) { recent[key] = hits }
         return hits
     }
 
     companion object {
-        private fun neighbors(vararg rows: String): Map<Char, String> = buildMap {
-            for (row in rows) for (i in row.indices) {
-                put(row[i], buildString {
-                    if (i > 0) append(row[i - 1])
-                    if (i < row.lastIndex) append(row[i + 1])
-                })
-            }
-        }
-        private val DIGIT_NEIGHBORS = neighbors("23", "456", "789").mapValues { (digit, horizontal) ->
-            // Preserve horizontal order, then the keys directly above and below.
-            buildString {
-                append(horizontal)
-                if (digit >= '5') append(digit - 3)
-                if (digit <= '6') append(digit + 3)
-            }
-        }
-        // At 25+ digits allow a single wrong key anywhere, only when unique.
-        private val LONG_DIGIT_NEIGHBORS = DIGIT_NEIGHBORS.mapValues { "23456789" }
-        private val LETTER_NEIGHBORS = neighbors("qwertyuiop", "asdfghjkl", "zxcvbnm")
-
         private val questionStarts = listOf(
             "nimenzai" to "你们在", "nizai" to "你在", "ninhaizai" to "您还在",
             "nihaizai" to "你还在", "ninzai" to "您在", "nixianzaizai" to "你现在在",

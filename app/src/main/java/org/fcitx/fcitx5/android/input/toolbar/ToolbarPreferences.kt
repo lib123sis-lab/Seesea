@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.toolbar
 
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import android.app.Dialog
 import android.content.Context
 import android.content.SharedPreferences
-import android.view.ContextThemeWrapper
 import android.widget.LinearLayout
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.DynamicColors
@@ -74,7 +74,7 @@ object ToolbarPreferences {
      * 这些条目只存在于历史版本：Nine-key Pinyin(输入法)、重新载入配置、虚拟键盘、全角标点、
      * 预测启用。它们的实现入口已从更多面板移除，管理列表里也不再列出。
      */
-    val REMOVED: Set<String> = setOf("inputmethod", "reload", "keyboard", "fullpunctuation", "prediction")
+    val REMOVED: Set<String> = setOf(ToolbarLayout.INK_ID, "inputmethod", "reload", "keyboard", "fullpunctuation", "prediction")
 
     internal fun toolLabels(context: Context) = linkedMapOf(
         "penguin" to context.getString(R.string.i18n_m2_toolbar_theme),
@@ -87,8 +87,6 @@ object ToolbarPreferences {
         ToolbarLayout.NIGHT_ID to context.getString(R.string.toolbar_day_night),
         ToolbarLayout.IME_SETTINGS_ID to context.getString(R.string.keymap_action_settings),
         ToolbarLayout.COMPACT_ID to context.getString(R.string.compact_keyboard),
-        ToolbarLayout.INK_ID to (context.getString(R.string.ink_mode_keyboard) + " / " +
-            context.getString(R.string.ink_mode_pad)),
         ToolbarLayout.MANAGER_ID to context.getString(R.string.i18n_m2_toolbar_manager),
         ToolbarLayout.MORE_ID to context.getString(R.string.i18n_m2_toolbar_more),
     )
@@ -97,7 +95,7 @@ object ToolbarPreferences {
     /** 主工具栏顺序：只含已知工具，空表回落到默认四项（解析逻辑在 [ToolbarLayout.mainOrder]）。 */
     fun mainOrder(context: Context): List<String> {
         val grid = order(context, "grid-order")
-        return ToolbarLayout.withInk(ToolbarLayout.mainOrder(order(context, "order"), grid), grid)
+        return ToolbarLayout.mainOrder(order(context, "order"), grid)
     }
 
     /** 更多面板顺序：排除主工具栏已占用的 id，管理器收尾（[ToolbarLayout.gridOrder]）。 */

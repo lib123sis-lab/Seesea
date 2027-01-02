@@ -6,43 +6,45 @@ Seesea는 Fcitx5 for Android를 기반으로 만든 오픈 소스 키보드입�
 
 [공식 사이트](https://lib123sis-lab.github.io/Seesea/index.ko.html) · [2분 만에 만나는 Seesea](https://lib123sis-lab.github.io/Seesea/Seesea-overview.ko.mp4) · [개발자 후원](https://lib123sis-lab.github.io/Seesea/support.ko.html)
 
-**[⚡ 고속 다운로드](https://lib123sis-lab.github.io/Seesea/index.ko.html#download)　·　[최신 정식 버전 0.82(1782)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.82-1782)　·　[0.70에서 데이터 옮기기](https://lib123sis-lab.github.io/Seesea/index.ko.html#migration)**
+**[⚡ 고속 다운로드](https://lib123sis-lab.github.io/Seesea/index.ko.html#download)　·　[최신 정식 버전 0.84(1792)](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.84-1792)　·　[0.70에서 데이터 옮기기](https://lib123sis-lab.github.io/Seesea/index.ko.html#migration)**
 
 > 중국 본토에서 다운로드한다면 공식 사이트를 먼저 이용해 보세요. 병렬 다운로드, 대체 미러, 파일의 각 부분에 대한 체크섬 검증을 지원합니다.
 
-Android APK 2138.18 MB(2,138,180,153바이트) · Windows EXE 79.72 MB(79,717,326바이트)
+Android APK 1135.86 MB(1,135,856,121바이트) · Windows EXE 79.72 MB(79,717,326바이트)
 
 | 다운로드 경로 | Android 6 이상 · ARM64 | Windows 10 / 11 · x64 |
 |---|---|---|
-| GitHub | [APK 다운로드](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-arm64-v8a.apk) | [EXE 다운로드](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
-| 중국 본토용 미러(외부 프록시) | [APK 미러](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-arm64-v8a.apk) | [EXE 미러](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| GitHub | [APK 다운로드](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-arm64-v8a.apk) | [EXE 다운로드](https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
+| 중국 본토용 미러(외부 프록시) | [APK 미러](https://gh-proxy.org/https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-arm64-v8a.apk) | [EXE 미러](https://gh-proxy.org/https://github.com/lib123sis-lab/penguin-clipboard-sync/releases/download/v0.78/Seesea-Windows-x64.exe) |
 | 공식 사이트 | [APK 병렬 다운로드](https://lib123sis-lab.github.io/Seesea/index.ko.html#download) | [EXE 병렬 다운로드](https://lib123sis-lab.github.io/Seesea/index.ko.html#windows) |
 
 Windows 연동 앱으로 PC와 Android 휴대전화나 태블릿 사이에서 파일과 클립보드 내용을 주고받을 수 있습니다. 두 기기를 같은 네트워크에 연결하고 두 기기에서 기기 공유를 켜세요. 주변 기기 목록에서 받을 기기를 선택해 전송한 뒤 받는 기기에서 승인하세요.
 
 세 경로에서 제공하는 APK는 서명이 같은 동일한 파일입니다. 지원 브라우저에서는 병렬로 내려받는 동안 각 부분을 검증합니다. 외부 미러를 이용했다면 [SHA-256 체크섬](https://lib123sis-lab.github.io/Seesea/SHA256SUMS.txt)과 비교하세요.
 
-[릴리스 노트 및 체크섬](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.82-1782) · [연동 가이드](docs/INTEGRATION.md) · [기여 가이드](CONTRIBUTING.md) · [토론](https://github.com/lib123sis-lab/Seesea/discussions)
+[릴리스 노트 및 체크섬](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.84-1792) · [연동 가이드](docs/INTEGRATION.md) · [기여 가이드](CONTRIBUTING.md) · [토론](https://github.com/lib123sis-lab/Seesea/discussions)
 
-## 0.82(1782)의 새로운 기능
+## 0.84(1792)의 새로운 기능
 
-- 사진 속 원문을 그대로 두고, 가능한 한 가까운 곳에 번역문을 표시합니다. 긴 문장은 자동으로 줄을 바꿉니다.
-- 글자가 빽빽하거나 기울어져 있어도 인식된 글자를 가리지 않습니다. 주변에 공간이 부족하면 사진 오른쪽에 원문과 번역문을 함께 표시합니다.
+- 병음 후보를 선택해도 나머지 입력이 유지되며, 후보가 갱신될 때 잘못 선택하는 일이 줄었습니다.
+- SenseVoice로 오프라인 음성 입력을 하고 원문과 다듬은 문장을 비교할 수 있습니다. 번역문도 오프라인에서 읽어 줍니다.
+- 손으로 이어 쓴 한자의 구분과 후보를 조정하고 긴 번역문의 줄바꿈을 개선했습니다.
+- 테마를 만들 때 스킨을 불러오고 네 가지 키캡을 각각 조정할 수 있습니다. 난칸하이 테마와 미리보기도 새로워졌습니다.
 
 ## 설치 및 업데이트
 
 Seesea는 Android 6.0 이상이 설치된 ARM64 기기를 지원합니다. APK에 오프라인 모델이 포함되어 있습니다. 설치한 뒤 Android 키보드 설정에서 Seesea를 사용 설정하고 입력 키보드로 선택하세요.
 
-0.81(1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 또는 0.80(1702, 1712, 1722)을 사용 중이라면 ‘Seesea 정보 → 업데이트 확인’에서 0.82(빌드 1782)로 업데이트하세요. 설치된 APK가 지원 빌드와 일치하면 변경된 부분만 내려받습니다. 일치하지 않거나 검증에 실패하면 전체 APK를 내려받습니다. Wi-Fi 사용을 권장합니다.
+0.82 (1782), 0.81(1742, 1752, 1762, 1772), 0.72, 0.74, 0.76, 0.78 또는 0.80(1702, 1712, 1722)을 사용 중이라면 ‘Seesea 정보 → 업데이트 확인’에서 0.84(빌드 1792)로 업데이트하세요. 설치된 APK가 지원 빌드와 일치하면 변경된 부분만 내려받습니다. 일치하지 않거나 검증에 실패하면 전체 APK를 내려받습니다. Wi-Fi 사용을 권장합니다.
 
 **0.70 정식 버전에서 데이터 이전**　현재 앱은 패키지 이름으로 `seesea.ime`을 사용합니다. 데이터가 복원되었는지 확인할 때까지 기존 앱을 유지하세요.
 
 1. [데이터 이전용 0.71](https://github.com/lib123sis-lab/Seesea/releases/tag/v0.71)을 다운로드해 0.70 위에 덮어 설치합니다.
 2. 다운로드 폴더에 ZIP 백업을 내보냅니다.
-3. 0.71에서 업데이트를 확인해 0.72를 별도 앱으로 설치한 다음 0.72에서 0.82으로 업데이트합니다.
+3. 0.71에서 업데이트를 확인해 0.72를 별도 앱으로 설치한 다음 0.72에서 0.84으로 업데이트합니다.
 4. Seesea를 사용 설정하고 **백업 및 복원**에서 ZIP을 가져옵니다. 데이터가 모두 복원되었는지 확인한 뒤 기존 앱을 삭제합니다.
 
-**개발 빌드에서 데이터 이전**　디버그 빌드는 패키지 이름이 `.debug`로 끝나는 별도 앱입니다. ZIP 백업을 내보내고 0.82을 바로 설치한 다음 백업을 가져오세요. 데이터가 복원되었는지 확인한 뒤 기존 빌드를 삭제하세요.
+**개발 빌드에서 데이터 이전**　디버그 빌드는 패키지 이름이 `.debug`로 끝나는 별도 앱입니다. ZIP 백업을 내보내고 0.84을 바로 설치한 다음 백업을 가져오세요. 데이터가 복원되었는지 확인한 뒤 기존 빌드를 삭제하세요.
 
 ## 코드 살펴보기
 
@@ -56,7 +58,7 @@ Seesea는 Android 6.0 이상이 설치된 ARM64 기기를 지원합니다. APK�
 
 ## 소스 코드 받기
 
-0.82(1782) 릴리스는 [열람용 코드 압축 파일](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-code.zip)과 모델 및 사전이 포함된 [전체 소스 압축 파일](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-source.zip)을 함께 제공합니다. 최신 예제와 기여자를 위한 문서는 main 브랜치에 있습니다.
+0.84(1792) 릴리스는 [열람용 코드 압축 파일](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-code.zip)과 모델 및 사전이 포함된 [전체 소스 압축 파일](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-source.zip)을 함께 제공합니다. 최신 예제와 기여자를 위한 문서는 main 브랜치에 있습니다.
 
 입력 후보 예제를 실행하려면 JDK 17과 Git LFS를 사용하세요.
 
@@ -69,7 +71,7 @@ chmod +x gradlew
 ./gradlew -I examples/candidates/run.gradle :lib:lexicon:runExample
 ```
 
-대용량 파일에 Git LFS 포인터만 남아 있다면 [0.82 소스 스냅샷](https://github.com/lib123sis-lab/Seesea/releases/download/v0.82-1782/Seesea-0.82-source.zip)을 다운로드하세요. 압축을 직접 풀거나 프로젝트 루트에서 `python tools/release/restore_snapshot_assets.py Seesea-0.82-source.zip`을 실행하면 됩니다.
+대용량 파일에 Git LFS 포인터만 남아 있다면 [0.84 소스 스냅샷](https://github.com/lib123sis-lab/Seesea/releases/download/v0.84-1792/Seesea-0.84-source.zip)을 다운로드하세요. 압축을 직접 풀거나 프로젝트 루트에서 `python tools/release/restore_snapshot_assets.py Seesea-0.84-source.zip`을 실행하면 됩니다.
 
 Android 프로젝트에는 SDK 35, Build Tools 35.0.1, Python 3.11 이상이 필요합니다. Windows에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용하세요. PowerShell 7.2 이상에서는 `pwsh -File tools/release/build-local.ps1`로 빌드할 수도 있습니다. 이 스크립트는 Gradle 빌드 캐시에 쓰지 않으며, 빌드가 성공하면 결과를 검증하고 중복된 리소스 사본을 정리합니다. 중간 파일을 유지하려면 `-KeepCopies`를 추가하세요.
 

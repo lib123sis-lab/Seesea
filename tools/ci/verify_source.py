@@ -158,7 +158,7 @@ def verify_seesea(app, versions, require_committed=False, against=None):
         "app/libs/sherpa-onnx-classes-2.0.4.jar", "app/libs/bcprov-jdk18on-1.83.jar",
         "app/src/main/assets/usr/share/fcitx5/pinyin/dictionaries/bundled-all.dict",
         "app/src/main/assets/usr/share/libime/zh_CN.lm", "app/src/main/assets/handwriting/rec.onnx",
-        "app/src/main/assets/voice/model-qwen3-asr.zip",
+        "app/src/main/assets/voice/model-sensevoice.zip",
         "app/src/main/java/org/fcitx/fcitx5/android/input/calculator/CalculatorState.java",
         "app/src/main/java/org/fcitx/fcitx5/android/input/calculator/CalculatorWindow.kt",
     }
@@ -187,14 +187,14 @@ def verify_seesea(app, versions, require_committed=False, against=None):
     print(f"Verified {len(current)} source and extracted assets against the asset lock")
     # Reuse the freshly computed digests for the large models.
     hashes = {"app/src/main/assets/" + key: digest for key, digest in current.items()
-              if not key.startswith("voice/qwen3-asr/")}
+              if not key.startswith("voice/sensevoice/")}
     require(not hashes.keys() - names, f"Locked assets outside source package: {sorted(hashes.keys() - names)}")
     for name in sorted(names - hashes.keys()):
         with (ROOT / name).open("rb") as stream:
             hashes[name] = assets.digest(stream)
     check_lfs_head(lfs, hashes, require_committed)
     if against is not None:
-        readme = None
+        readme = snapshot.archive_readme(version) if expected is None else None
         check_export_manifest(hashes, against, readme)
     if expected is not None:
         assets.compare(hashes, expected)

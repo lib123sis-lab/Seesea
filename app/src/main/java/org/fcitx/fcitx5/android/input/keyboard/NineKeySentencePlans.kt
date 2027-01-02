@@ -7,7 +7,7 @@ import org.fcitx.fcitx5.android.core.DebugBus
 import org.fcitx.fcitx5.android.input.candidates.NineKeyAsyncPlanGuard
 import org.fcitx.fcitx5.android.input.candidates.NineKeyCharacters
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
-import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
+import org.fcitx.fcitx5.android.core.NineKeyPerf
 import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
 import org.fcitx.fcitx5.android.input.ninekey.LatestOnlyExecutor
 import org.fcitx.fcitx5.android.input.ninekey.NineKeyDpWiring

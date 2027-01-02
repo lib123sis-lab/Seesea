@@ -45,11 +45,13 @@ internal class StableStrip {
     private var previousCode = ""
     private var previousPage: Array<String>? = null
     private var prefix = emptyList<String>()
+    private var published = false
 
     fun reset() {
         previousCode = ""
         previousPage = null
         prefix = emptyList()
+        published = false
     }
 
     // Called after learned choices, explicit pins and auxiliary corrections.
@@ -57,6 +59,7 @@ internal class StableStrip {
     fun displayed(code: String, words: Array<String>) {
         if (previousCode != code || previousPage == null) return
         if (words.isEmpty()) return reset()
+        published = true
         val size = minOf(16, words.size)
         if (prefix.size != size || prefix.indices.any { prefix[it] != words[it] })
             prefix = words.take(size)
@@ -64,22 +67,26 @@ internal class StableStrip {
 
     fun apply(code: String, engine: Array<String>, words: Array<String>, indices: IntArray,
               visible: Int = 0, authoritativeHead: String? = null) {
-        if (code.isEmpty() || engine.isEmpty() || words.isEmpty() || indices.size != words.size) {
+        if (code.isEmpty() || words.isEmpty() || indices.size != words.size) {
             reset()
             return
         }
         // The engine may replace its page while resolving the same reading. A measured
         // viewport can survive that change. Never retain a stale commit ticket.
-        // A late, unverified suffix can arrive before RecyclerView measures its first row.
-        // Preserve only the displayed word, and only while it is still selectable.
+        // Before the first layout, a late frame may append a guessed suffix or
+        // fall back to a prefix. Hold just the selectable head, never a stale ID.
         val head = prefix.firstOrNull()
-        val longerGuess = previousCode == code && authoritativeHead == null &&
-            head != null && head.length >= 2 && words[0].length > head.length &&
-            words[0].startsWith(head) && head in words
-        if (previousCode == code && (visible > 0 || longerGuess || previousPage.contentEquals(engine)) &&
+        val first = words[0]
+        val holdHead = visible <= 0 && previousCode == code && authoritativeHead == null &&
+            head != null && head.length >= 2 && first != head &&
+            (first.startsWith(head) || published && isPartialHead(head, first)) && head in words
+        // A complete local reading can be drawn between panel and native page.
+        // Empty engine arrays alone say nothing about whether two local rankings agree.
+        val samePage = engine.isNotEmpty() && previousPage.contentEquals(engine)
+        if (previousCode == code && (visible > 0 || holdHead || samePage) &&
             (authoritativeHead == null || prefix.firstOrNull() == authoritativeHead)) {
             var next = 0
-            val keep = if (visible > 0) visible else if (longerGuess) 1 else 4
+            val keep = if (visible > 0) visible else if (holdHead) 1 else 4
             for (i in 0 until minOf(prefix.size, keep)) {
                 val word = prefix[i]
                 val at = words.indexOf(word)
@@ -97,5 +104,10 @@ internal class StableStrip {
         previousPage = engine.copyOf()
         previousCode = code
         prefix = words.take(16)
+        published = false
     }
+
+    private fun isPartialHead(before: String, after: String): Boolean =
+        after.length in 1 until before.length && before.all { it in '㐀'..'鿿' } &&
+            (before.startsWith(after) || (after.length == 1 && after[0] in '㐀'..'鿿'))
 }

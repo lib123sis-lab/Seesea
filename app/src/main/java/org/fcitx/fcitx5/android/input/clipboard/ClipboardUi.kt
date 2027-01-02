@@ -41,7 +41,6 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.view
 import splitties.views.dsl.core.wrapContent
 import splitties.views.dsl.recyclerview.recyclerView
-import timber.log.Timber
 
 class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
 
@@ -265,6 +264,7 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     /** Tap / long press on the decorative scenery act on the newest clipboard entry. */
     fun onSceneryAction(tap: () -> Unit, longPress: () -> Unit) {
+        org.fcitx.fcitx5.android.data.InputFeedbacks.bindPressHaptic(scenery)
         scenery.onSceneryTap = tap
         scenery.onSceneryLongPress = longPress
     }
@@ -338,6 +338,7 @@ class ClipboardUi(override val ctx: Context, private val theme: Theme) : Ui {
     }
 
     fun setCharacterClickListener(action: () -> Unit) {
+        org.fcitx.fcitx5.android.data.InputFeedbacks.bindPressHaptic(mascot)
         mascot.setOnClickListener { action() }
     }
 

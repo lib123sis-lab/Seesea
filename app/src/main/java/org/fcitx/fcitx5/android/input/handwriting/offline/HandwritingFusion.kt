@@ -13,14 +13,61 @@ import kotlin.math.exp
 internal object HandwritingFusion {
     @JvmStatic fun bestCluster(result: NeuralModel.Fused): String? =
         keyboardWords(result).firstOrNull()?.takeIf {
-            it.codePointCount(0, it.length) == 1 && Character.isIdeographic(it.codePointAt(0))
+            it.codePointCount(0, it.length) == 1 && InkCodePoints.isHan(it.codePointAt(0))
         }
 
     fun <T> supplement(base: List<T>, extra: List<T>, label: (T) -> String): List<T> {
-        if (extra.isEmpty() || base.isEmpty()) return base
+        if (extra.isEmpty()) return base
         val known = base.mapTo(hashSetOf(), label)
         val additions = extra.filter { known.add(label(it)) }.take(3)
         return base.take(4) + additions + base.drop(4)
+    }
+
+    /** Shared final stage. Only matching shape AND stroke evidence can challenge a weak leader. */
+    fun finish(base: List<Fused>, result: NeuralModel.Fused, images: List<Image>): List<Fused> {
+        val directed = if (base.isEmpty() && result.directional != null && result.directional.margin >= .05f)
+            result.directional.words.map { Fused(it, 0f, 0f, 0f, 0f) }
+        else withDirections(base, result.directional, images)
+        val ranked = includeRetry(confirmedOrder(withCommon(directed, result.common), result.corroboratedGlyph), result)
+        if (result.image?.suspectTrace == true) return ranked
+        val extra = result.extensions.ifEmpty { result.additional }
+        if ((extra.isEmpty() && result.independent.isEmpty()) || ranked.any { it.text.codePointCount(0, it.text.length) > 1 }) return ranked
+        val winner = ranked.firstOrNull()
+        val protectLeader = result.corroboratedGlyph != null || winner != null && (
+            winner.text in result.additional ||
+                winner.text == result.directional?.words?.firstOrNull() ||
+                winner.text == result.track.firstOrNull()?.text && winner.text == images.firstOrNull()?.text ||
+                images.any { it.text == winner.text && it.probability >= .65f })
+        val out = linkedMapOf<String, Fused>()
+        fun add(item: Fused) { out.putIfAbsent(item.text, item) }
+        fun offer(text: String) {
+            if (text !in out) add(ranked.firstOrNull { it.text == text } ?: Fused(text, 0f, 0f, 0f, 0f))
+        }
+        val directions = result.directional?.takeIf { winner != null || it.margin >= .05f }?.words.orEmpty()
+        val independent = result.independent.firstOrNull()
+        val strongImage = images.any { it.text == winner?.text && it.probability >= .85f }
+        if (independent != null && !strongImage &&
+            (independent == result.corroboratedGlyph || independent == directions.firstOrNull())) {
+            offer(independent)
+        }
+        if (protectLeader && winner != null) add(winner)
+        result.shapeMatch?.takeIf { winner == null || it in result.independent }?.let(::offer)
+        winner?.let(::add)
+        // Interleave the already computed hypotheses without another inference.
+        independent?.let(::offer)
+        directions.firstOrNull()?.let(::offer)
+        if (winner != null && winner.text in extra.take(3)) {
+            extra.take(2).firstOrNull { it.codePointAt(0) > 0xffff }?.let(::offer)
+        }
+        result.independent.drop(1).forEach(::offer)
+        directions.getOrNull(1)?.let(::offer)
+        ranked.take(3).forEach(::add)
+        result.additional.firstOrNull()?.let(::offer)
+        extra.take(2).forEach(::offer)
+        ranked.take(8).forEach(::add)
+        extra.forEach(::offer)
+        ranked.forEach(::add)
+        return out.values.take(SCROLLABLE_LIMIT)
     }
 
     const val TRACK_WEIGHT = 0.55f
@@ -250,12 +297,7 @@ internal object HandwritingFusion {
         add(match.words.first())
         base.take(3).forEach { add(it.text) }
         match.words.forEach(::add)
-        // Reserve the existing first ten. A scan-only hint may extend the scrollable tail.
-        base.forEach {
-            if (ordered.size == 10) match.rasterHint?.let(::add)
-            ordered.putIfAbsent(it.text, it)
-        }
-        match.rasterHint?.let(::add)
+        base.forEach { ordered.putIfAbsent(it.text, it) }
         // A unique shape outside the direction alphabet cannot be proposed
         // by that model. Keep its existing first-page slot without moving the leader.
         val outside = match.outside ?: return ordered.values.toList()
@@ -337,8 +379,7 @@ internal object HandwritingFusion {
         )
         val ranked = refine(rank(fused), raster?.candidates.orEmpty(), connected, raster?.suspectTrace == true)
         val confirmed = corroborate(ranked, tracks, images, result.additional, raster?.suspectTrace == true)
-        val ordered = withCommon(withDirections(confirmed, result.directional, images), result.common)
-        val recovered = includeRetry(confirmedOrder(ordered, result.corroboratedGlyph), result)
+        val recovered = finish(confirmed, result, images)
         return scrollableWords(recovered, raster?.uncertainCandidates.orEmpty(), raster?.suspectTrace == true)
     }
 
@@ -358,10 +399,7 @@ internal object HandwritingFusion {
                 val p = candidate.ctcProbability ?: continue
                 if (!p.isFinite() || p < 0.01 || text.codePointCount(0, text.length) != 1) continue
                 val cp = text.codePointAt(0)
-                if (cp in 0x3400..0x4dbf || cp in 0x4e00..0x9fff ||
-                    cp in 0x20000..0x2a6df || cp in 0x2a700..0x2ee5f ||
-                    cp in 0x30000..0x323af
-                ) words.add(text)
+                if (InkCodePoints.isHan(cp)) words.add(text)
                 if (words.size == SCROLLABLE_LIMIT) break
             }
         }

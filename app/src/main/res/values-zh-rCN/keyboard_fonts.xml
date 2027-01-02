@@ -13,6 +13,7 @@
     <string name="font_credit">Seesea 使用了 MiSans 和 HarmonyOS Sans 字体。</string>
     <string name="font_reset">恢复默认颜色</string>
     <string name="font_hue">色相</string>
+    <string name="font_hsv_values">色相 %1$d°　饱和度 %2$d%%　明度 %3$d%%</string>
     <string name="font_sv">饱和度与明度</string>
     <string name="font_custom">自定义</string>
     <string-array name="font_color_names">
@@ -24,4 +25,6 @@
         <item>蓝色</item>
         <item>紫色</item>
     </string-array>
+    <string name="keyboard_font_mi">MiSans</string>
+    <string name="keyboard_font_harmony">HarmonyOS Sans</string>
 </resources>

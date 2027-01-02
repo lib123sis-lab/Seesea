@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android
 
-import org.fcitx.fcitx5.android.input.adaptive.FloatingLayoutProfiles
+import org.fcitx.fcitx5.android.data.keyboard.FloatingLayoutProfiles
 import org.junit.Assert.*
 import org.junit.Test
 

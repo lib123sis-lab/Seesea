@@ -16,8 +16,10 @@ object VoiceTextNormalizer {
         '·', '「', '」', '【', '】',
     )
 
+    private val han = Regex("""\p{sc=Han}""")
+
     private fun joins(c: Char): Boolean =
-        Character.UnicodeScript.of(c.code) == Character.UnicodeScript.HAN || c in joinedPunctuation
+        c in '\u4e00'..'\u9fa5' || c in joinedPunctuation || han.matches(c.toString())
 
     fun compactChinese(text: String): String {
         if (text.isEmpty()) return text

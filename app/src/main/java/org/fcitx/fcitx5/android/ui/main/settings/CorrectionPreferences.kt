@@ -27,18 +27,17 @@ internal class CorrectionPreferences(screen: PreferenceScreen, openSounds: () ->
         screen.addPreference(category)
     }
 
-    private fun toggle(id: String, label: Int, hint: Int) =
+    private fun toggle(id: String, label: Int) =
         ctx.settingsSwitch(id, label, prefs.getBoolean(id, true)) { enabled ->
             prefs.edit().putBoolean(id, enabled).apply()
             true
         }.apply {
-            setSummary(hint)
             widgetLayoutResource = R.layout.preference_widget_seesea_switch
             category.addPreference(this)
         }
 
-    private val near = toggle(Policy.NEAR, R.string.typo_near, R.string.typo_near_hint)
-    private val spelling = toggle(Policy.SPELL, R.string.typo_spelling, R.string.typo_spelling_hint)
+    private val near = toggle(Policy.NEAR, R.string.typo_near)
+    private val spelling = toggle(Policy.SPELL, R.string.typo_spelling)
     private val sounds = Preference(ctx).apply {
         key = Policy.MODE
         isPersistent = false

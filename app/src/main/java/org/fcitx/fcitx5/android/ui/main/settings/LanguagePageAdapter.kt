@@ -23,7 +23,7 @@ import com.google.android.material.color.MaterialColors
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.design.DesignTokens
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard
 import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboardOptions
 
 /** One line of the language page; the fragment rebuilds this list after every mutation. */
@@ -48,7 +48,6 @@ sealed class LanguageRow {
     data class Mode(
         val key: String,
         val title: String,
-        val summary: String?,
         val current: Boolean
     ) : LanguageRow()
 
@@ -179,7 +178,6 @@ class LanguagePageAdapter(
         }
         val summary = when (row) {
             is LanguageRow.Action -> row.summary
-            is LanguageRow.Mode -> row.summary
             is LanguageRow.Toggle -> row.summary
             is LanguageRow.Choice -> row.summary
             else -> null
@@ -188,6 +186,7 @@ class LanguagePageAdapter(
         holder.summary.text = summary
 
         holder.icon.visibility = View.GONE
+        holder.card.isSelected = row is LanguageRow.Mode && row.current
 
         val accent = ContextCompat.getColor(ctx, R.color.settings_accent)
         holder.title.setTextColor(
@@ -407,6 +406,7 @@ class LanguagePageAdapter(
         ).apply { topMargin = ctx.dpValue(2) })
         val trailing = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 slot(ctx)

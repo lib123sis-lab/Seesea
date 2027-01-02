@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
+import org.fcitx.fcitx5.android.data.theme.KeycapProfile
 import android.os.Build
 import android.graphics.drawable.GradientDrawable
 import androidx.core.view.doOnLayout
@@ -25,11 +26,16 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 
 internal object ThemeAdjustmentControls {
+    // New video themes play the whole source. A photo remains still on reset.
+    fun defaults(theme: Theme) = KeycapStyle(
+        photoMotion = (theme as? Theme.Custom)?.backgroundImage?.videoLoop == true
+    )
+
     /** Repaint only colour-bearing controls. Keep the slider and current gesture alive. */
     fun tintControls(panel: LinearLayout, accent: Int, surface: Int) {
         val active = android.content.res.ColorStateList.valueOf(accent)
         val muted = android.content.res.ColorStateList.valueOf(
-            org.fcitx.fcitx5.android.ui.common.ContrastCheck.mix(surface, accent, 22))
+            org.fcitx.fcitx5.android.data.theme.ContrastCheck.mix(surface, accent, 22))
         val checked = intArrayOf(android.R.attr.state_checked)
         val unchecked = intArrayOf(-android.R.attr.state_checked)
         for (v in panel.descendants) {
@@ -70,6 +76,8 @@ internal object ThemeAdjustmentControls {
         controls: LinearLayout, baseTheme: Theme, onSurface: Int, onSurfaceVariant: Int, primary: Int,
         binders: MutableList<() -> Unit>, draft: () -> KeycapStyle, setDraft: (KeycapStyle) -> Unit,
         draftColors: () -> List<ThemeTint> = { emptyList() },
+        currentTheme: () -> Theme = { ThemeManager.characterPreview(baseTheme) },
+        resetRange: () -> Unit = {},
         render: () -> Unit
     ) {
         val ctx = controls.context
@@ -82,6 +90,52 @@ internal object ThemeAdjustmentControls {
         }
         val stacked = ctx.resources.configuration.run { screenWidthDp < 355 || fontScale > 1.2f }
         val labelWidth = dp(if (ctx.resources.configuration.fontScale > 1.05f) 88 else 78)
+        val showKeys = ThemeManager.prefs.keyBorder.getValue() || ThemeManager.isCharacter(baseTheme)
+        val available = ThemeAdjustment.available(showKeys, Build.VERSION.SDK_INT)
+        if (ThemeAdjustment.GLASS in available) {
+            val glass = toggle(controls, R.string.glass_enabled, onSurface, draft().glass)
+            glass.id = R.id.keyboard_glass_switch
+            binders.add { glass.isChecked = draft().glass }
+            glass.setOnCheckedChangeListener { _, checked ->
+                if (checked != draft().glass) {
+                    setDraft(draft().copy(glass = checked))
+                    binders.forEach { it() }
+                    render()
+                }
+            }
+        }
+        if (baseTheme is Theme.Custom && baseTheme.backgroundImage != null) {
+            val motion = toggle(controls, R.string.theme_photo_motion, onSurface, draft().photoMotion)
+            motion.setOnCheckedChangeListener { _, checked ->
+                if (checked != draft().photoMotion) {
+                    setDraft(draft().copy(photoMotion = checked))
+                    render()
+                }
+            }
+            binders.add { motion.isChecked = draft().photoMotion }
+        }
+        val swatches = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
+        val header = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
+        val title = text(getString(R.string.theme_main_colors), 15f, onSurface)
+        header.addView(title, LinearLayout.LayoutParams(labelWidth, -2))
+        header.addView(swatches, LinearLayout.LayoutParams(0, dp(48), 1f))
+        controls.addView(header, -1, -2)
+        val caps = KeycapChoices(controls, baseTheme, labelWidth, onSurface, draft) {
+            setDraft(it)
+            binders.forEach { sync -> sync() }
+            render()
+        }
+        fun paintCaps() = caps.paint(currentTheme(), draft())
+        var samplesPending = false
+        fun scheduleSamples() {
+            if (samplesPending) return
+            samplesPending = true
+            controls.postOnAnimation {
+                samplesPending = false
+                paintCaps()
+            }
+        }
+
         fun slider(
             label: Int, minimum: Int, visible: () -> Boolean = { true },
             read: KeycapStyle.() -> Int, maximum: Int = 100, update: KeycapStyle.(Int) -> KeycapStyle
@@ -117,6 +171,7 @@ internal object ThemeAdjustmentControls {
                     ViewCompat.setStateDescription(slider, amount.text)
                     if (fromUser) {
                         setDraft(draft().update(next))
+                        scheduleSamples()
                         render()
                     }
                 }
@@ -126,6 +181,7 @@ internal object ThemeAdjustmentControls {
                 if (value != draft().read()) {
                     setDraft(draft().update(value))
                     bar.value = value.toFloat()
+                    paintCaps()
                     render()
                 }
             }
@@ -142,45 +198,15 @@ internal object ThemeAdjustmentControls {
             val sync = {
                 line.isVisible = visible()
                 bar.isVisible = line.isVisible
-                bar.value = draft().read().toFloat()
+                val current = draft().read()
+                bar.value = current.toFloat()
+                amount.text = display(current)
+                ViewCompat.setStateDescription(bar, amount.text)
             }
             binders.add(sync)
             sync()
         }
 
-        val showKeys = ThemeManager.prefs.keyBorder.getValue() || ThemeManager.isCharacter(baseTheme)
-        val available = ThemeAdjustment.available(showKeys, Build.VERSION.SDK_INT)
-        if (ThemeAdjustment.GLASS in available) {
-            val glass = toggle(controls, R.string.glass_enabled, onSurface, draft().glass)
-            glass.id = R.id.keyboard_glass_switch
-            binders.add { glass.isChecked = draft().glass }
-            glass.setOnCheckedChangeListener { _, checked ->
-                if (checked != draft().glass) {
-                    setDraft(draft().copy(glass = checked))
-                    binders.forEach { it() }
-                    render()
-                }
-            }
-        }
-        if (baseTheme is Theme.Custom && baseTheme.backgroundImage != null) {
-            val motion = toggle(controls, R.string.theme_photo_motion, onSurface, draft().photoMotion)
-            motion.setOnCheckedChangeListener { _, checked ->
-                if (checked != draft().photoMotion) {
-                    setDraft(draft().copy(photoMotion = checked))
-                    render()
-                }
-            }
-            binders.add { motion.isChecked = draft().photoMotion }
-        }
-        val swatches = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
-        val header = LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
-        }
-        val title = text(getString(R.string.theme_main_colors), 15f, onSurface)
-        header.addView(title, LinearLayout.LayoutParams(labelWidth, -2))
-        header.addView(swatches, LinearLayout.LayoutParams(0, dp(48), 1f))
-        controls.addView(header, -1, -2)
         var editing = false
         var sources = ThemeSwatches.surfaces(baseTheme)
         var palette = sources
@@ -210,6 +236,7 @@ internal object ThemeAdjustmentControls {
             palette = palette.mapIndexed { index, entry -> if (index == selectedIndex) next else entry }
             setDraft(draft().copy(primaryColorIndex = selectedIndex, tints = palette))
             paintColors()
+            scheduleSamples()
             render()
         }
         editor.addView(resetColor, LinearLayout.LayoutParams(labelWidth, -2))
@@ -225,7 +252,10 @@ internal object ThemeAdjustmentControls {
         fun syncColors() {
             val style = draft()
             val active = style.tints.getOrNull(style.primaryColorIndex)
-            val choices = draftColors().ifEmpty { sources }
+            val choices = draftColors().ifEmpty {
+                val theme = currentTheme()
+                if (theme === baseTheme) sources else ThemeSwatches.surfaces(theme)
+            }
             // Keep a saved selection even if a previous version used a poster-only palette.
             // Never write a new preference just because the controls were opened.
             palette = when {
@@ -233,6 +263,14 @@ internal object ThemeAdjustmentControls {
                 style.tints.first().color == choices.first().color && style.tints.size > 1 -> style.tints
                 else -> (listOf(choices.first(), active) + choices.drop(1))
                     .distinctBy { it.color }.take(4).map { if (it.color == active.color) active else it }
+            }
+            if (palette.size < 4) {
+                val seed = palette.first()
+                val used = palette.mapTo(mutableSetOf()) { it.adjustedColor() }
+                val candidates = listOf(-40, 45, -75, 75, -100, 100)
+                    .map { ThemeTint(seed.copy(shade = it).adjustedColor()) }
+                    .filter { used.add(it.color) }
+                palette = (palette + candidates).take(4)
             }
             selectedIndex = if (active == null) 0 else palette.indexOf(active).coerceAtLeast(0)
             if (active == null) editing = false
@@ -249,17 +287,17 @@ internal object ThemeAdjustmentControls {
                             setDraft(draft().copy(primaryColorIndex = i, tints = palette))
                             render()
                             paintColors()
+                            paintCaps()
                             updateBoard()
                             if (editing) editor.doOnLayout {
                                 it.requestRectangleOnScreen(android.graphics.Rect(0, -header.height, it.width, it.height))
                             }
                         }
-                    }, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
-                        marginStart = dp(3); marginEnd = dp(3)
-                    })
+                    }, caps.column(dp(38)))
                 }
             }
             paintColors()
+            paintCaps()
             updateBoard()
         }
         resetColor.setOnClickListener {
@@ -281,7 +319,7 @@ internal object ThemeAdjustmentControls {
             }
         }
 
-        fun keycapsVisible() = showKeys || (Build.VERSION.SDK_INT >= 31 && draft().glass)
+        fun keycapsVisible() = showKeys || draft().profile != KeycapProfile.DEFAULT || (Build.VERSION.SDK_INT >= 31 && draft().glass)
         slider(R.string.cap_roundness, 0, ::keycapsVisible, { roundness }) { copy(roundness = it) }
         slider(R.string.cap_opacity, KeycapStyle.MIN_OPACITY, ::keycapsVisible, { opacity }) { copy(opacity = it) }
         slider(R.string.keyboard_brightness, KeycapStyle.MIN_BRIGHTNESS,
@@ -293,7 +331,8 @@ internal object ThemeAdjustmentControls {
                 minimumHeight = dp(48)
                 gravity = Gravity.CENTER
                 setOnClickListener {
-                    setDraft(KeycapStyle())
+                    setDraft(defaults(currentTheme()))
+                    resetRange()
                     binders.forEach { it() }
                     render()
                 }

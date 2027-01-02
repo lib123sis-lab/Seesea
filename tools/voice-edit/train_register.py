@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Train the small contextual edit selector. No recordings, network or user data.
+Each hand-authored example is a boundary context, not a generated sentence pair.
+The utterance review batch is kept out of this experiment.
+"""
+from pathlib import Path
+import math
+import json
+import argparse
+from collections import Counter
+
+# span, replacement, editable left/right contexts, same span with a literal meaning.
+# '_' marks the start. Absence of evidence defaults to COPY.
+EDITS = [
+    ('我这边', '我', '_ 今天， 目前， 另外， 其实， 因为 ，', '已经确认 已经联系 目前还 希望能 打算先 会尽快 需要再 想先 觉得 计划明天 建议先 可以先 还没收到 刚才核对 暂时没有 想问一下',
+     '的天气 ，你那边 下雨 靠窗 在修路 信号不好 有人 冷 是入口 风大 不方便 这排 还有座位 的人'),
+    ('我们这边', '我们', '_ ， 另外， 目前， 因为 所以', '决定先 希望能 正在核对 目前还 计划先 建议先 会尽快 已经提交 需要确认 还没收到 打算 已经完成 可以先',
+     '的天气 ，你们 那条街 天黑 在下雪 的人 比较冷 比你那边 还有位置 靠门'),
+    ('那个，', '', '_ ， 。 嗯， 呃， 然后， 嗯就是，', '我想问 我觉得 我认为 我们先 我们明天 麻烦你 请帮我 这个项目 这次会议 现在还 其实我 我刚才 我希望 我需要 能不能 请问 还是先',
+     '我要这个 我不要 不是这个 你要哪个 就是它 还是这个 特别好 别动 另外一个 红色的 是谁 我想要'),
+    ('就是说，', '', '_ ， 。 嗯， 然后， 呃，', '我觉得 我们应该 我们现在 目前还 我个人 这个项目 这次的 这件事 我想问 这份报告 主要是 希望大家 我打算 大家可以 其实我',
+     '你同意 等于 具体是什么 换言之 意思是 两者 也可以 不是说 我不同意'),
+    ('然后呢，', '', '_ ， 。 另外， 嗯，', '我觉得 我认为 我建议 其实 这个问题 主要是 我个人 我想问 我的意思 我比较担心 目前的 我想了解',
+     '我们再 就去 你呢 后来 他又 我们去了 发生了 接下来 第二天 等他 先去 再把'),
+    ('的话，', '，', '如果可以 如果有时间 如果来得及 如果没问题 如果方便 要是方便 要是可以 如果能通过 如果没有意见 如果你同意 如果您方便 如果需要 如果有空 要是下雨 如果确定 要是没问题', '我们就 我就 你就 那就 麻烦 可以 请先 我们可以 请告诉 希望您 能否 那我们',
+     '我都记得 我听了 我记得 他说 我铭记 很有道理 我听不懂 真的 我也没听'),
+    ('这个事情', '这件事', '_ ， 关于 对于 我觉得 目前 我认为 所以', '我想 需要 还是 目前 已经 可以 可能 我们 暂时 先不要 应该 比较 我建议 得等 还得',
+     '发生的 概念 一词 这四个 字面上 指的是 的意思 这几个 怎么写'),
+    ('进行一下', '', '我们先 我们要 需要 再 先 麻烦你 请大家 大家可以 希望我们 要不要 想请您 请帮我', '核对 确认 调整 修改 讨论 检查 测试 比较 评估 复查 核实 沟通 优化 补充 分析 审核 整理',
+     '， 等等 就知道 再说 就可以 吧 试试 再看 。 今天的 新的'),
+    ('稍微有一点', '有些', '成本 进度 时间 我觉得 我感觉 感觉 预算 价格 位置 内容 这个方案 看起来', '高 慢 贵 赶 快 紧张 紧 急 多 复杂 模糊 不足 偏差 长 困难 少',
+     '儿水 水 细节 证据 希望 点光 余额 余地 意见 把握 声音'),
+    ('我个人感觉', '我认为', '_ ， 。 不过， 其实， 其实 所以', '这个方案 这个项目 这次 这份 目前 我们 应该 需要 可以 暂时 主要 可能 比较合适 还得 这样做',
+     '身体 有点疼 手脚 很痛 不舒服 头晕 很冷 不到 眼睛 很累 状态不好'),
+    ('主要的问题就是说，', '主要问题在于', '， 。 _ 现在 目前 这个方案的 我们的', '数据 时间 预算 样本 成本 人手 还没有 证据 方案 现在 目前 大家 我们 没有 缺少',
+     '你 这段话 哪句 什么意思 说什么 谁说的'),
+    ('我想表达的意思就是，', '我的意思是，', '_ 。 ， 其实，', '我们 这次 我们可以 我希望 我还 现在 如果 目前 麻烦 先别 还是 这个 暂时 我觉得',
+     '这句话 这个词 要怎么 这几个 这里的 说的是'),
+    ('我先说一下，', '', '_ 嗯， 大家好， ，', '我的建议是 我的想法是 我觉得 我认为 我个人 我的意思是 我担心 我们目前 我的看法是',
+     '你再 等会儿 接下来 然后 大家听 你听 你不要 我说完 你等 别打断'),
+    ('到时候再', '届时再', '， 。 _ 我们 我 你们 您 麻烦你 大家', '确认 联系 沟通 核对 通知 讨论 决定 安排 提交 检查 确定 告诉 处理',
+     '说吧 看吧 说 咋办 找我玩 看情况 见吧 来一杯 慢慢聊'),
+]
+def features(left,right):
+    for n in (1,2,3,4):
+        if len(left)>=n:yield 'L'+left[-n:]
+        if len(right)>=n:yield 'R'+right[:n]
+    yield 'X'+left[-1:]+right[:1]
+
+def fit(record):
+    source,target,before,after,literal=record
+    train=[]
+    for left in before.split():
+        for y,s in enumerate((literal,after)):
+            train.extend((tuple(features(left,r)),y) for r in s.split())
+    w=Counter()
+    # Logistic loss with a conservative intercept. Strip unsupported context
+    # coefficients before fixed point inference, then check the quantized model.
+    for _ in range(120):
+        delta=Counter()
+        for xs,y in train:
+            err=y-1/(1+math.exp(2.8-sum(w[x] for x in xs)))
+            for x in xs:delta[x]+=err
+        for x,d in delta.items():w[x]+=2.5*(d/len(train)-.001*w[x])
+    weights={k:round(v*128) for k,v in sorted(w.items()) if abs(v)>=.045}
+    def accept(xs):return sum(weights.get(x,0) for x in xs)>=450
+    matched=sum(accept(xs)==bool(y) for xs,y in train)
+    return source,target,weights,len(train),matched
+
+def evaluate_unseen_contexts():
+    """Leave one right-hand phrase out, including all its left contexts."""
+    report=Counter()
+    for src,dst,left,yes,no in EDITS:
+        y,n=yes.split(),no.split()
+        assert set(y).isdisjoint(n)
+        for label,contexts in enumerate((n,y)):
+            for unseen in contexts:
+                clean=lambda items: ' '.join(item for item in items if item!=unseen)
+                _,_,w,*_=fit((src,dst,left,clean(y),clean(n)))
+                for prefix in left.split():
+                    predicted=sum(w.get(k,0) for k in features(prefix,unseen))>=450
+                    report[("tn","fp","fn","tp")[label*2+int(predicted)]]+=1
+    return dict(report)
+
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--check',action='store_true')
+    p.add_argument('--cross-validate',action='store_true')
+    a=p.parse_args()
+    if a.cross_validate:
+        print(json.dumps(evaluate_unseen_contexts()))
+        return
+    items=[fit(x) for x in EDITS]
+    n=sum(x[3] for x in items)
+    ok=sum(x[4] for x in items)
+    print(json.dumps(dict(examples=n,correct_on_train=ok,actions=len(items),coefficients=sum(len(x[2]) for x in items))))
+    assert ok>=n*.985
+    content='''// SPDX-License-Identifier: LGPL-2.1-or-later
+// Generated by tools/voice-edit/train_register.py. Deterministic local model.
+package org.fcitx.fcitx5.android.input.voice
+
+internal object RegisterWeights {
+    const val threshold = 450
+    val rows = arrayOf(
+'''
+    for src,dst,w,*_ in items:
+        content+='        "'+src+'|'+dst+'|'+' '.join(k+'='+str(v) for k,v in w.items())+'",\n'
+    content+='    )\n}\n'
+    dest=Path(__file__).resolve().parents[2]/'app/src/main/java/org/fcitx/fcitx5/android/input/voice/RegisterWeights.kt'
+    if a.check:
+        if dest.read_text(encoding='utf8')!=content:raise ValueError('Regenerate edit model')
+    else:dest.write_text(content,encoding='utf8',newline='\n')
+if __name__=='__main__':main()

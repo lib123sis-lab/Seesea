@@ -6,6 +6,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InkLineRoutingTest {
+    @Test fun validatesBeforeSpatialRoutingWithoutNormalizingPoints() {
+        val valid = arrayOf(floatArrayOf(0f, 0f), floatArrayOf(3f, 0f))
+        assertTrue(InkLayout.analyze(listOf(valid)).lines.single().strokes.single() === valid)
+        for (stroke in listOf(
+            emptyArray<FloatArray>(),
+            arrayOf(floatArrayOf(0f, 0f), floatArrayOf(Float.NaN, 5f)),
+            arrayOf(floatArrayOf(1f), floatArrayOf(0f, 6f)),
+            arrayOf(floatArrayOf(0f, 0f), floatArrayOf(2.9f, 0f)),
+        )) {
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                InkLayout.analyze(listOf(stroke))
+            }
+        }
+    }
+
     @Test fun wideGlyphRecoveryExcludesSeparatedCharacters() {
         fun line(start: Float) = InkLayout.analyze(listOf(
             arrayOf(floatArrayOf(0f, 0f), floatArrayOf(65f, 100f)),

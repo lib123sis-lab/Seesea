@@ -5,6 +5,45 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QueuedLettersTest {
+    @Test fun overlappingThumbsAndDeletesDrainInPressOrderAcrossBatchBoundaries() {
+        val input = "zigzszeizhezhuwoquyiqishenghuo"
+        for (rate in listOf(6, 10, 15)) {
+            val presses = org.fcitx.fcitx5.android.input.keyboard.TypingPressOrder()
+            val batches = ArrayDeque<QueuedLetters.Batch<Char>>()
+            val expected = StringBuilder()
+            val seen = StringBuilder()
+            fun drainOne() {
+                val batch = batches.removeFirst()
+                if (q.canDispatch(batch)) drain(batch).forEach(seen::append)
+                q.finish(batch)
+            }
+            var time = 0
+            repeat(1800) { pair ->
+                val a = presses.begin()
+                val b = presses.begin()
+                val first = input[2 * pair % input.length]
+                val second = input[(2 * pair + 1) % input.length]
+                expected.append(first).append(second)
+                fun emit(c: Char) { q.offer(1, editor, 0, c)?.let(batches::addLast) }
+                if (pair % 2 == 0) b.finish { emit(second) }
+                a.finish { emit(first) }
+                b.finish { emit(second) }
+                if (pair % 7 == 0) {
+                    assertTrue(q.erase(1, editor, 0) { it == second })
+                    expected.deleteCharAt(expected.lastIndex)
+                }
+                time += 2000 / rate
+                if (time >= 1000) {
+                    if (batches.isNotEmpty()) drainOne()
+                    time -= 1000
+                }
+            }
+            while (batches.isNotEmpty()) drainOne()
+            assertEquals(expected.toString(), seen.toString())
+            assertFalse(q.waiting(1, editor))
+        }
+    }
+
     @Test fun staleRunsAreRetiredBeforeTheyReachTheDispatcher() {
         val letters = QueuedLetters<Char>()
         val editor = Any()

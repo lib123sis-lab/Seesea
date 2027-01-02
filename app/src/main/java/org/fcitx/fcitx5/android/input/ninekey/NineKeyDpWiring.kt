@@ -6,7 +6,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
-import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
+import org.fcitx.fcitx5.android.core.NineKeyPerf
 import kotlin.coroutines.coroutineContext
 
 /**

@@ -12,12 +12,6 @@ import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
 import org.fcitx.fcitx5.android.ui.main.settings.widgets.SeeseaAsyncSwitchPreference
 import org.fcitx.fcitx5.android.ui.main.settings.widgets.SwitchStore
 import org.fcitx.fcitx5.android.ui.main.settings.widgets.SwitchWriteHub
-import android.Manifest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.preference.SwitchPreferenceCompat
-import org.fcitx.fcitx5.android.data.contacts.ContactsCandidateInjector
-import org.fcitx.fcitx5.android.data.contacts.ContactsSuggestion
-import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 
 class SuggestionsFragment : PaddingPreferenceFragment() {
     override val compactPreferenceRows = true
@@ -50,27 +44,6 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
         val context = requireContext()
         val appContext = context.applicationContext
 
-        preferenceScreen.addPreference(SwitchPreferenceCompat(context).apply {
-            key = contacts.key
-            isPersistent = false
-            isIconSpaceReserved = false
-            setTitle(R.string.contacts_suggestion)
-            val allowed = ContactsSuggestion.hasPermission(context)
-            isChecked = allowed && contacts.getValue()
-            setSummary(if (!allowed && ContactsSuggestion.hasAskedPermission(context))
-                R.string.contacts_suggestion_permission_denied else R.string.contacts_suggestion_summary)
-            setOnPreferenceChangeListener { _, value ->
-                if (value == true && !ContactsSuggestion.hasPermission(context)) {
-                    ContactsSuggestion.markPermissionAsked(context)
-                    requestContacts.launch(Manifest.permission.READ_CONTACTS)
-                    false
-                } else {
-                    setContacts(value == true)
-                    true
-                }
-            }
-        })
-
         preferenceScreen.addPreference(
             asyncSwitch(
                 key = InputToolPreferences.EMOJI_RECOMMEND,
@@ -102,40 +75,8 @@ class SuggestionsFragment : PaddingPreferenceFragment() {
         }
     }
 
-    private val contacts get() = AppPrefs.getInstance().candidates.contactsSuggestion
-    private val requestContacts = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        setContacts(granted && ContactsSuggestion.hasPermission(requireContext()))
-    }
-
-    private fun setContacts(enabled: Boolean) {
-        contacts.setValue(enabled)
-        if (enabled) {
-            ContactsSuggestion.clearPermissionAsked(requireContext())
-            ContactsSuggestion.clearCache(requireContext())
-        } else {
-            ContactsCandidateInjector.clear(requireContext())
-        }
-        refreshContacts()
-    }
-
-    private fun refreshContacts() {
-        val ctx = requireContext()
-        val allowed = ContactsSuggestion.hasPermission(ctx)
-        if (!allowed && contacts.getValue()) {
-            contacts.setValue(false)
-            ContactsCandidateInjector.clear(ctx)
-        }
-        findPreference<SwitchPreferenceCompat>(contacts.key)?.apply {
-            val checked = allowed && contacts.getValue()
-            if (isChecked != checked) isChecked = checked
-            setSummary(if (!allowed && ContactsSuggestion.hasAskedPermission(ctx))
-                R.string.contacts_suggestion_permission_denied else R.string.contacts_suggestion_summary)
-        }
-    }
-
     override fun onResume() {
         super.onResume()
-        refreshContacts()
         corrections.refresh()
         // Pull values written by another settings page (or restored from a backup) into every
         // registered row; this is the hub's "all entries refresh" path, not a write.

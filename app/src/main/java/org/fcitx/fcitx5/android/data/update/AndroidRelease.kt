@@ -157,11 +157,29 @@ internal object AndroidRelease {
                 currentCoroutineContext().ensureActive()
             }
         }
-        val api = API + if (bridge) "/tags/v0.72" else "?per_page=10"
-        for (url in listOf(api, "https://gh-proxy.org/$api", "https://gh-proxy.com/$api")) {
+        // Keep preview discovery, but never depend on a long release history. Mirrors
+        // repeat the same oversized response, so retry a single stable object instead.
+        var recent = !bridge
+        for (base in listOf(API, "https://gh-proxy.org/$API", "https://gh-proxy.com/$API")) {
             try {
-                val response = lookup(url)
-                return if (bridge) migration(response) else select(response)
+                if (bridge) return migration(lookup("$base/tags/v0.72"))
+                if (recent) {
+                    val candidate = try {
+                        select(lookup("$base?per_page=3"))
+                    } catch (_: ReleasePayload.Oversized) {
+                        null
+                    } catch (_: IllegalArgumentException) {
+                        null
+                    }
+                    // A recent batch of maintenance releases can be older than the
+                    // installed version. In that case ask GitHub for Latest explicitly.
+                    if (candidate != null && (candidate.newerThan(installed, installedCode) ||
+                        (candidate.version == installed.removeSuffix("-debug") &&
+                            (candidate.code == null || candidate.code == installedCode)))) return candidate
+                    currentCoroutineContext().ensureActive()
+                    recent = false
+                }
+                return parse(lookup("$base/latest")).also { require(!it.preview) }
             } catch (_: IOException) {
                 currentCoroutineContext().ensureActive()
             } catch (_: IllegalArgumentException) {

@@ -13,11 +13,6 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal">
 
-        <org.fcitx.fcitx5.android.data.theme.MascotArtworkView
-            android:id="@+id/dictionary_character"
-            android:layout_width="36dp" android:layout_height="48dp"
-            android:layout_marginEnd="6dp" android:importantForAccessibility="no"
-            android:visibility="gone"/>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/personal_dict_add"
@@ -37,17 +32,6 @@
             android:minHeight="48dp"
             android:text="@string/personal_import_library" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/personal_dict_empty"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="32dp"
-        android:gravity="center"
-        android:text="@string/personal_dictionary_hint"
-        android:textColor="?attr/colorOnSurfaceVariant"
-        android:textSize="14sp"
-        android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/personal_dict_list"

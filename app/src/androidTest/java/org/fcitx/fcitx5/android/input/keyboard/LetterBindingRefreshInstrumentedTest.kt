@@ -7,7 +7,7 @@ import androidx.core.view.allViews
 import androidx.test.platform.app.InstrumentationRegistry
 import org.fcitx.fcitx5.android.data.keycustom.BindingCodec
 import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.keycustom.KeyCustomStore
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef

@@ -13,6 +13,42 @@ public class InkLineReviewTest {
     private final ToDoubleBiFunction<String, String> links =
             (a,b) -> a.equals("错") || b.equals("错") ? 0 : 2;
 
+    @Test public void localRepairRequiresOneUncontestedWordAndEveryAdjacentLink() {
+        List<String> lines = asList("去杭洲", "去杭舟", "去杭州");
+        ToDoubleBiFunction<String, String> pairs = (a,b) -> a.length() + b.length() > 2 || b.equals("洲") ? 0 : 2;
+        assertEquals(asList("去杭州", "去杭洲", "去杭舟"),
+                InkLinePreference.review(lines, null, pairs, "杭州"::equals));
+        assertSame(lines, InkLinePreference.review(lines, null, pairs, s -> s.equals("杭州") || s.equals("杭舟")));
+        assertSame(lines, InkLinePreference.review(lines, null, pairs, s -> s.equals("杭州") || s.equals("杭洲")));
+        assertSame(lines, InkLinePreference.review(lines, null, (a,b) -> a.length() + b.length() == 2 ? 1 : 0, "杭州"::equals));
+        assertSame(lines, InkLinePreference.review(lines, "去杭洲", pairs, "杭州"::equals));
+        List<String> both = asList("杭洲行", "杭州行");
+        assertSame(both, InkLinePreference.review(both, null,
+                (a,b) -> a.length() + b.length() > 2 || b.equals("洲") ? 0 : a.equals("洲") ? 3 : 2, "杭州"::equals));
+    }
+
+    @Test public void checkTailOnlyWhenFrontHasNoReliableReading() {
+        List<String> tail = asList("春错出发", "春错出行", "春错出门", "春错出游", "春天出发");
+        assertEquals("春天出发", InkLinePreference.review(tail, null, links, words::contains).get(0));
+        List<String> lead = asList("春错出发", "秋天出行", "春错出门", "春错出游", "春天出发");
+        assertEquals("秋天出行", InkLinePreference.review(lead, null, links, words::contains).get(0));
+    }
+
+    @Test public void wordTokenNeedsItsOwnNeighbourAndAnUncontestedReading() {
+        List<String> lines = asList("到杭洲了", "到杭州了", "到杭周了");
+        Set<String> dict = new HashSet<>(asList("杭州", "杭周"));
+        ToDoubleBiFunction<String, String> strong = (a,b) -> a.equals("杭州") && b.equals("了") ? 2 : 0;
+        assertEquals(asList("到杭州了", "到杭洲了", "到杭周了"),
+                InkLinePreference.review(lines, null, strong, dict::contains));
+        assertSame(lines, InkLinePreference.review(lines, null, (a,b) -> .001, dict::contains));
+        assertSame(lines, InkLinePreference.review(lines, null, (a,b) -> 2, dict::contains));
+        assertSame(lines, InkLinePreference.review(lines, null, (a,b) -> Double.NaN, dict::contains));
+        assertSame(lines, InkLinePreference.review(lines, lines.get(0), strong, dict::contains));
+        assertSame(lines, InkLinePreference.review(lines, null, strong, w -> false));
+        dict.add(lines.get(0));
+        assertSame(lines, InkLinePreference.review(lines, null, strong, dict::contains));
+    }
+
     @Test public void rescuesOnlyOneWellConnectedReadingIncludingAnAcceptedRasterLine() {
         List<String> lines = asList("春错出发", "春错出行", "春天出发", "春日出游");
         assertEquals(asList("春天出发", "春错出发", "春错出行", "春日出游"),

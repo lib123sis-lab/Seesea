@@ -20,7 +20,7 @@ class ThemeTintTest {
         val theme = Theme.Runtime(original)
         val fallback = LiftTools.shortcutInk(theme)
         assertEquals(fallback, LiftTools.shortcutInk(theme, selected = true))
-        val contrast = org.fcitx.fcitx5.android.ui.common.ContrastCheck
+        val contrast = org.fcitx.fcitx5.android.data.theme.ContrastCheck
         for (color in listOf(blue, gold, -1, -0x1000000, 0xff777777.toInt())) {
             for (gray in 0..255) {
                 val surface = (gray * 0x010101) or -0x1000000
@@ -158,17 +158,14 @@ class ThemeTintTest {
         }
     }
 
-    @Test fun gradientsAndOnlyRealArtworkNeedTheSharedBackdrop() {
+    @Test fun onlyRealArtworkNeedsTheSharedBackdrop() {
         val plain = ThemePreset.MaterialLight
         val runtime = Theme.Runtime(plain)
         assertFalse(runtime.separateDeck)
-        runtime.update(plain.copy(gradientColors = listOf(blue)))
-        assertFalse(runtime.separateDeck)
-        runtime.update(plain.copy(gradientColors = listOf(blue, gold)), gold)
-        assertTrue(runtime.hasGradient)
+        runtime.update(plain.copy(backgroundAsset = "cover.jpg"), gold)
         assertTrue(runtime.separateDeck)
         runtime.update(plain)
-        assertFalse(runtime.hasGradient)
+        assertFalse(runtime.separateDeck)
     }
 
     @Test fun activeAndActionRolesKeepTheirOwnAlphaAndReadableLabels() {
@@ -181,8 +178,8 @@ class ThemeTintTest {
             runtime.update(theme, color)
             assertEquals(0x77, runtime.accentKeyBackgroundColor ushr 24)
             assertEquals(0xbb, runtime.genericActiveBackgroundColor ushr 24)
-            assertTrue(org.fcitx.fcitx5.android.ui.common.ContrastCheck.isReadable(runtime.accentKeyTextColor, color))
-            assertTrue(org.fcitx.fcitx5.android.ui.common.ContrastCheck.isReadable(runtime.genericActiveForegroundColor, color))
+            assertTrue(org.fcitx.fcitx5.android.data.theme.ContrastCheck.isReadable(runtime.accentKeyTextColor, color))
+            assertTrue(org.fcitx.fcitx5.android.data.theme.ContrastCheck.isReadable(runtime.genericActiveForegroundColor, color))
         }
     }
 }

@@ -4,10 +4,10 @@
  */
 package org.fcitx.fcitx5.android.input.candidates
 
+import org.fcitx.fcitx5.android.core.NineKeyPerf
 import org.fcitx.fcitx5.android.data.lexicon.ninekey.G63DictProbe
 import org.fcitx.fcitx5.android.data.lexicon.ninekey.NineKeyAllIndex
 import org.fcitx.fcitx5.android.data.lexicon.ninekey.NineKeyAllKeys
-
 import android.content.Context
 import org.fcitx.fcitx5.android.data.lexicon.ninekey.NineKeyBucketDecoder
 import org.fcitx.fcitx5.android.data.lexicon.ninekey.NineKeyPackFormats

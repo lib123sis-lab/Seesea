@@ -100,6 +100,7 @@ class FontLibraryFragment : Fragment() {
             val row = holder.itemView as TextView
             val color = ThemeManager.prefs.keyboardFontColor.getValue()
             val value = if (color == 0) getString(R.string.font_auto) else getString(R.string.font_custom)
+            row.setTextColor(MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurface))
             row.text = getString(R.string.font_color) + "    " + value
             val swatch = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -139,6 +140,7 @@ class FontLibraryFragment : Fragment() {
                 setPaddingRelative(dp(16), dp(12), dp(16), 0)
                 addView(TextView(context).apply {
                     setText(R.string.font_scale_title)
+                    setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface))
                     textSize = 16f
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(amount)
@@ -151,6 +153,7 @@ class FontLibraryFragment : Fragment() {
                 stepSize = 0f
                 value = size.getValue().coerceIn(85, 115).toFloat()
                 styleControl(amount, discrete = false)
+                amount.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface))
                 setThumbWidth(dp(14))
                 setLabelFormatter { "${it.roundToInt()}%" }
                 fun display(percent: Int) {

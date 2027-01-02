@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
-import org.fcitx.fcitx5.android.input.candidates.MathSymbolSuggestions
+import org.fcitx.fcitx5.android.input.candidates.HiddenCandidates
+import org.fcitx.fcitx5.android.data.pinyin.MathSymbolSuggestions
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.candidates.PinyinSpill
 
@@ -18,6 +19,12 @@ internal class StripEntries(words: Array<String>, ids: IntArray) {
     fun replace(values: Array<String>, tickets: IntArray) {
         words = values
         ids = tickets
+    }
+
+    fun removeHidden() {
+        if (words.none(HiddenCandidates::isHidden)) return
+        val visible = HiddenCandidates.visible(words, ids)
+        replace(visible.texts, visible.nativeIndices)
     }
 
     fun removeSpills(code: String) {

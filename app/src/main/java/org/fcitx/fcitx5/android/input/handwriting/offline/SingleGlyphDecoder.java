@@ -6,7 +6,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-/** CTC distribution restricted to exactly one Unicode code point, not frame-peak scores. */
+/** CTC distribution restricted to one glyph (a base and optional ideographic selector). */
 public final class SingleGlyphDecoder {
     private SingleGlyphDecoder() {}
     // Conservative initial gates, not a claim of calibrated real-writer confidence.
@@ -51,32 +51,39 @@ public final class SingleGlyphDecoder {
             Result empty=new Result(new ArrayList<>(),1,0);
             return chinese?new Result(empty,empty):empty;
         }
-        double[] blankLogs=new double[frames.length];
-        double blankLog=0;
-        for(int t=0;t<frames.length;t++) {
-            blankLogs[t]=Math.log(frames[t][0]);
-            blankLog+=blankLogs[t];
-        }
-        double blank=Math.exp(blankLog), total=0, hanTotal=0;
+        double blank=1, total=0, hanTotal=0;
+        for (float[] row : frames) blank *= row[0];
         ArrayList<Candidate> ranked=new ArrayList<>();
         ArrayList<Candidate> han=chinese?new ArrayList<>():null;
         for(int c=1;c<alphabet.length;c++) {
             String label=alphabet[c];
-            if(label==null || label.codePointCount(0,label.length())!=1)continue;
+            if(label==null || label.isEmpty())continue;
             int cp=label.codePointAt(0);
-            if(chinese ? !RecognitionAlphabet.chinese(cp) : cp<33 || cp>126)continue;
+            boolean ideograph=chinese && InkCodePoints.isHan(cp);
+            int baseLength=Character.charCount(cp);
+            if(label.length()!=baseLength) {
+                if(!ideograph)continue;
+                int selector=label.codePointAt(baseLength);
+                if(baseLength+Character.charCount(selector)!=label.length() ||
+                        !(selector>=0xfe00 && selector<=0xfe0f || selector>=0xe0100 && selector<=0xe01ef))continue;
+            }
+            if (chinese) {
+                if (!ideograph && (cp>=0x3400 && cp<0xff00 || cp>0xffef ||
+                        !RecognitionAlphabet.chinese(cp))) continue;
+            } else if (cp<33 || cp>126) continue;
             // Three states: leading blanks, one contiguous label run, trailing blanks.
             // A label following a trailing blank would decode to two glyphs and is excluded.
-            double before=0, inside=Double.NEGATIVE_INFINITY, after=Double.NEGATIVE_INFINITY;
-            for(int t=0;t<frames.length;t++) {
-                double b=blankLogs[t], ch=Math.log(frames[t][c]);
-                double nextAfter=logAdd(inside,after)+b;
-                double nextInside=logAdd(before,inside)+ch;
-                before+=b; inside=nextInside; after=nextAfter;
+            // Exact CTC forward recurrence in probability space. There is no
+            // subtraction, and a path below double precision cannot affect
+            // the minimum accepted mass (.015) on these short glyph crops.
+            double before=1, inside=0, after=0;
+            for (float[] row : frames) {
+                after = (inside + after) * row[0];
+                inside = (before + inside) * row[c];
+                before *= row[0];
             }
-            double probability=Math.exp(logAdd(inside,after));
+            double probability=inside+after;
             total+=probability;
-            boolean ideograph=chinese && isHan(cp);
             if(ideograph) hanTotal+=probability;
             if(probability>=MIN_CANDIDATE_PROBABILITY) {
                 Candidate score=new Candidate(label,probability);
@@ -102,14 +109,5 @@ public final class SingleGlyphDecoder {
             kept.add(candidate);
         }
         return new Result(kept,blank,total);
-    }
-    private static double logAdd(double a,double b) {
-        if(a==Double.NEGATIVE_INFINITY)return b;
-        if(b==Double.NEGATIVE_INFINITY)return a;
-        double high=Math.max(a,b);
-        return high+Math.log1p(Math.exp(Math.min(a,b)-high));
-    }
-    private static boolean isHan(int cp) {
-        return cp>=0x3400 && cp<=0x9fff || cp>=0x20000 && cp<=0x323af;
     }
 }

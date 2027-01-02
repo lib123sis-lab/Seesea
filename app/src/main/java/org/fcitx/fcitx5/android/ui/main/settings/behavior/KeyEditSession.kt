@@ -9,7 +9,7 @@ import org.fcitx.fcitx5.android.data.keycustom.KeyDefaults
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.keycustom.KeySlot
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 
 internal typealias KeyRules = Map<KeySlot, KeyBinding>
 
@@ -69,7 +69,18 @@ internal class KeyEditSession : ViewModel() {
     }
 
     fun currentChineseLayout(enabled: List<String>) =
-        lastChinese.takeIf { it in enabled } ?: enabled.firstOrNull { it in BarBindings.chinese }
+        lastChinese.takeIf { it in enabled } ?: enabled.firstOrNull { it in BarBindings.typing }
+
+    fun previewPair(source: KeySlot, pair: List<String>): Boolean {
+        val current = BarBindings.surface(layout, previewInkOnKeys)
+        val target = BarBindings.next(pair, current)
+        val onKeys = target == BarBindings.INK_KEYS
+        val display = if (onKeys) lastChinese.takeIf { it in BarBindings.typing && it !in listOf("wubi", "stroke") }
+            ?: "pinyin_26" else target
+        if (!previewMode(source, display, BarBindings.chinese)) return false
+        previewInkOnKeys = onKeys
+        return true
+    }
 
     fun togglePreviewInk(source: KeySlot, enabled: List<String>): Boolean {
         if ("handwriting" !in enabled) return false
@@ -90,7 +101,7 @@ internal class KeyEditSession : ViewModel() {
                 previewCandidatePage = 0
             }
             field = value
-            if (value in BarBindings.chinese) lastChinese = value
+            if (value in BarBindings.typing) lastChinese = value
             if (value !in setOf("numbers", "symbols", "bar")) letters = value
         }
     var symbolsPage = 0
@@ -128,6 +139,7 @@ internal class KeyEditSession : ViewModel() {
 
     fun previewMode(source: KeySlot, target: String, enabled: List<String>): Boolean {
         if (target !in enabled) return false
+        previewInkOnKeys = false
         layout = target
         toolbar = false
         slot = source
@@ -171,7 +183,7 @@ internal class KeyEditSession : ViewModel() {
         } else {
             if (key.layout != layout) return false
             layout = when (key.id) {
-                "world" -> nextMode(enabled) ?: return false
+                "world" -> nextMode(enabled)?.also { previewInkOnKeys = false } ?: return false
                 "numbers" -> "numbers"
                 "symbols" -> "symbols"
                 "abc" -> returnToLetters(enabled)

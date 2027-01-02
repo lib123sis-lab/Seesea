@@ -101,13 +101,17 @@ class HandwritingFusionTest {
         assertEquals(base, f.corroborate(base, track, images, listOf("丁"), true))
     }
 
-    @Test fun scannedHintPreservesFirstTen() {
-        val base = "甲乙丙丁戊己庚辛壬癸子丑".map { HandwritingFusion.Fused(it.toString(), .5f, .4f, .45f, .5f) }
-        val words = base.take(5).map { it.text }
-        val match = InkDirections.Match(words, .01f, null, "寅")
-        val result = HandwritingFusion.withDirections(base, match, emptyList())
-        assertEquals(base.take(10), result.take(10))
-        assertEquals("寅", result[10].text)
+    @Test fun independentAlternativesRetainLeaderAndRecoverAbsentGlyphs() {
+        val result = NeuralModel.Fused(null, emptyList(), false, 0L, 0L, false)
+        result.independent = listOf("星", "皇", "望")
+        result.directional = InkDirections.Match(listOf("兰", "生", "竺", "宣", "筐"), .01f)
+        val first = HandwritingFusion.Fused("室", .9f, .9f, .9f, .9f)
+        val words = HandwritingFusion.finish(listOf(first), result, emptyList()).map { it.text }
+        assertEquals(listOf("室", "星", "兰", "皇", "望"), words.take(5))
+        assertEquals(words.distinct(), words)
+        result.independent = emptyList()
+        result.extensions = listOf("𠮷")
+        assertEquals("𠮷", HandwritingFusion.finish(emptyList(), result, emptyList()).single().text)
     }
 
     @Test fun directionModelPreservesStrongEvidenceAndDoesNotInventAnEmptyResult() {

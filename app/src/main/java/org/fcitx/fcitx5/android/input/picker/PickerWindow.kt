@@ -4,6 +4,7 @@
  */
 package org.fcitx.fcitx5.android.input.picker
 
+import org.fcitx.fcitx5.android.data.picker.PickerData
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardGuard
@@ -42,10 +43,10 @@ class PickerWindow(
     private val followKeyBorder: Boolean = true
 ) : InputWindow.ExtendedInputWindow<PickerWindow>(), EssentialWindow {
 
-    enum class Key : EssentialWindow.Key {
-        Symbol,
-        Emoji,
-        Emoticon
+    enum class Key(val recentStore: String) : EssentialWindow.Key {
+        Symbol("Symbol"),
+        Emoji(PickerData.EMOJI_STORE),
+        Emoticon(PickerData.EMOTICON_STORE)
     }
 
     private val theme by manager.theme()
@@ -225,7 +226,7 @@ class PickerWindow(
         val bordered = followKeyBorder && keyBorder
         pickerPagesAdapter = PickerPagesAdapter(
             theme, keyActionListener, popupActionListener, data,
-            density, key.name, bordered, key
+            density, key.recentStore, bordered, key
         ).apply {
             imageActionListener = { path -> sendSticker(path) }
         }

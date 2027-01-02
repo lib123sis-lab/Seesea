@@ -9,10 +9,7 @@
     <string name="compact_center">居中</string>
     <string name="compact_right">靠右</string>
     <string name="compact_position">单手键盘位置</string>
-    <string name="compact_apps_hint">选择游戏或应用，分别设置悬浮条件</string>
     <string name="compact_apps_selected">已配置 %1$d 个应用</string>
     <string name="compact_auto_window">小窗时自动悬浮</string>
-    <string name="compact_window_hint">适用于跟随默认的应用</string>
     <string name="compact_lock_size">锁定悬浮尺寸</string>
-    <string name="compact_size_hint">不同应用共用尺寸，锁定后仍可拖动位置</string>
 </resources>

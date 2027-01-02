@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
+import org.fcitx.fcitx5.android.input.keycustom.KeyCatalog
 import org.fcitx.fcitx5.android.data.keycustom.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -8,6 +9,43 @@ import org.junit.Test
 class KeyPreviewParityTest {
     private val a = KeyRef("english", "a")
     private val b = a.copy(id = "b")
+
+    @Test fun replayAssignedDirectionsAndTapCountsAcrossDensities() {
+        val vectors = mapOf(
+            KeyGesture.UP to (0 to -1), KeyGesture.DOWN to (0 to 1),
+            KeyGesture.LEFT to (-1 to 0), KeyGesture.RIGHT to (1 to 0),
+            KeyGesture.UP_LEFT to (-1 to -1), KeyGesture.DOWN_LEFT to (-1 to 1),
+            KeyGesture.UP_RIGHT to (1 to -1), KeyGesture.DOWN_RIGHT to (1 to 1)
+        )
+        val keys = listOf(a, KeyRef("pinyin_26","p"), KeyRef("pinyin_9","n9"),
+            KeyRef("bar","dots"), KeyRef("handwriting","back"))
+        repeat(50) { index ->
+            val key = keys[index % keys.size]
+            val scale = 1f + (index % 7) * .5f
+            val slop = (scale * 8).toInt()
+            val offset = ((index * 3) % 9 - 4).toFloat()
+            for ((direction, vector) in vectors) {
+                val dx = (vector.first * 40f + offset) * scale
+                val dy = (vector.second * 40f - offset) * scale
+                val editor = KeyPreviewGesture(380)
+                editor.down(key, 0, scale)
+                editor.move(dx,dy,95,95,slop)
+                val live = KeyPreviewGesture.direction(key,dx,dy,scale,slop,vectors.keys)
+                assertEquals(direction,live)
+                assertEquals(live,editor.up(key,dx,dy,115,scale,slop,vectors.keys))
+            }
+            val taps = KeyPreviewGesture(380)
+            repeat(3) { n ->
+                val time = 100L*n
+                taps.down(key,time,scale)
+                assertEquals(KeyGesture.taps(n+1), taps.up(key,0f,0f,time+40,scale,slop))
+            }
+            val hold = KeyPreviewGesture(380)
+            hold.down(key,0,scale)
+            hold.move(0f,0f,410,410,slop)
+            assertEquals(KeyGesture.HOLD,hold.up(key,0f,0f,440,scale,slop))
+        }
+    }
 
     @Test fun assignedDirectionsRequireTheLiveThresholdAndDoNotFallBackToTaps() {
         fun slide(key: KeyRef, action: KeyGesture, x: Float, y: Float, liveSlop: Int = 8): KeyGesture? {

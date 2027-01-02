@@ -5,6 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VoiceTextNormalizerTest {
+    @Test
+    fun preservesScriptBoundariesOutsideTheCommonHanRange() {
+        assertEquals("㐀中文〇", VoiceTextNormalizer.compactChinese("㐀 中 文 〇"))
+        assertEquals("中文 あ 文", VoiceTextNormalizer.compactChinese("中 文 あ 文"))
+    }
+
 
     @Test
     fun joinedHanTokensLoseTheirSpaces() {

@@ -111,7 +111,6 @@ class BackupRestoreFragment : PaddingPreferenceFragment() {
         })
         userData.addPreference(DataRowPreference(ctx).apply {
             title = getString(R.string.settings_export_data)
-            summary = getString(R.string.backup_portable_export)
             icon = tintedIcon(ctx, R.drawable.ic_baseline_arrow_upward_24)
             order = 2
             isIconSpaceReserved = true
@@ -233,22 +232,18 @@ class BackupRestoreFragment : PaddingPreferenceFragment() {
         val custom = AutoExportPrefs.customDirectory(ctx)
         val granted = custom != null && AutoExportTree.hasWriteGrant(ctx, custom)
         val location = when {
-            custom == null -> RestoredFolder.BACKUP.summary(ctx, getString(
-                R.string.i18n_settings_auto_export_location_default_summary,
+            custom == null -> RestoredFolder.BACKUP.summary(ctx,
                 if (AutoExportDownloads.available(ctx)) AutoExportDownloads.PATH else "backups/auto"
-            ))
+            )
 
             !granted -> getString(R.string.i18n_settings_auto_export_location_permission_failed)
 
-            else -> getString(
-                R.string.i18n_settings_auto_export_location_custom_summary,
-                AutoExportTree.pathSummary(ctx, custom, Int.MAX_VALUE)
-            )
+            else -> AutoExportTree.pathSummary(ctx, custom, Int.MAX_VALUE)
         }
-        autoExportEnabled?.summary = if (AutoExportPrefs.enabled(ctx)) null else location
-        val error = AutoExportPrefs.lastWriteError(ctx)
-        autoExportLocation?.summary =
-            if (error.isNullOrBlank()) location else "$location\n$error"
+        autoExportEnabled?.summary = getString(R.string.backup_portable_export)
+        // Resolve the message in the visible locale, even for a failure recorded before a language change.
+        autoExportLocation?.summary = if (AutoExportPrefs.lastWriteError(ctx).isNullOrBlank()) location
+            else "$location\n" + getString(R.string.i18n_settings_auto_export_location_write_failed)
         autoExportLocationReset?.isVisible = custom != null && AutoExportPrefs.enabled(ctx)
     }
 

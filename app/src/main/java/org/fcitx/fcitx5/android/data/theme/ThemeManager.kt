@@ -8,7 +8,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.drawable.GradientDrawable
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import android.content.res.Configuration
@@ -31,136 +30,6 @@ object ThemeManager {
     fun interface OnThemeChangeListener {
         fun onThemeChange(theme: Theme)
     }
-
-    /**
-     * Light and dark gradient presets (PDF §17, 浅色渐层 / 深色渐层).
-     *
-     * They are plain [Theme.Builtin]s, named under the same rule as the solid presets and paired by
-     * the `·浅色` / `·深色` suffix, so [org.fcitx.fcitx5.android.ui.main.settings.theme.ThemePreviewDialog]
-     * can switch between the two variants. The window gradient lives in [Theme.Builtin.gradientColors];
-     * every renderer (real keyboard window, gallery thumbnail) goes through
-     * [Theme.Builtin.backgroundDrawable], so the thumbnail cannot drift from the applied keyboard.
-     */
-    val GradientThemes = listOf(
-        // Two colours per theme, deliberately far apart in value *and* saturation: the 70% keycaps
-        // let the window gradient read through, and the second stop is dark/saturated enough that
-        // the top→bottom transition survives the 70% white (light) / 70% ink (dark) keycap overlay.
-        gradientTheme(
-            name = "DawnMistLight", isDark = false,
-            top = 0xfff0e2fa, bottom = 0xffc3c9f6, bar = 0xfff0e2fa,
-            keyBackground = 0xb3ffffff, keyText = 0xff2a2340,
-            altKeyBackground = 0x99ffffff, altKeyText = 0xff4a3d6b,
-            accent = 0xcc7a5cf0, onAccent = 0xff150a3a,
-            spaceBar = 0xccffffff, popup = 0xfff2e6fb, shadow = 0x33000000
-        ),
-        gradientTheme(
-            name = "DawnMistDark", isDark = true,
-            top = 0xff3a2a52, bottom = 0xff16203a, bar = 0xff3a2a52,
-            keyBackground = 0xb31e2230, keyText = 0xfff2ecff,
-            altKeyBackground = 0x991e2230, altKeyText = 0xffd3c4ef,
-            accent = 0xcc7a5cf0, onAccent = 0xff0d0626,
-            spaceBar = 0xcc1e2230, popup = 0xff3d2d56, shadow = 0x66000000
-        ),
-        gradientTheme(
-            name = "AuroraLight", isDark = false,
-            top = 0xffd9f7e1, bottom = 0xffa8e3f6, bar = 0xffd9f7e1,
-            keyBackground = 0xb3ffffff, keyText = 0xff0f2b33,
-            altKeyBackground = 0x99ffffff, altKeyText = 0xff27505a,
-            accent = 0xcc1fa88f, onAccent = 0xff02241f,
-            spaceBar = 0xccffffff, popup = 0xffe0faf0, shadow = 0x33000000
-        ),
-        gradientTheme(
-            name = "AuroraDark", isDark = true,
-            top = 0xff14453a, bottom = 0xff0c2233, bar = 0xff14453a,
-            keyBackground = 0xb31e2230, keyText = 0xffe6fff4,
-            altKeyBackground = 0x991e2230, altKeyText = 0xffbfe3d6,
-            accent = 0xcc1fa88f, onAccent = 0xff02241f,
-            spaceBar = 0xcc1e2230, popup = 0xff174a3e, shadow = 0x66000000
-        ),
-        gradientTheme(
-            name = "LagoonLight", isDark = false,
-            top = 0xffcbefe4, bottom = 0xff8fd8f2, bar = 0xffcbefe4,
-            keyBackground = 0xb3ffffff, keyText = 0xff103035,
-            altKeyBackground = 0x99ffffff, altKeyText = 0xff1f4a52,
-            accent = 0xcc1f8fa8, onAccent = 0xff02242b,
-            spaceBar = 0xccffffff, popup = 0xffd8f5ec, shadow = 0x33000000
-        ),
-        gradientTheme(
-            name = "LagoonDark", isDark = true,
-            top = 0xff0f3a36, bottom = 0xff0b2336, bar = 0xff0f3a36,
-            keyBackground = 0xb31e2230, keyText = 0xffe4fff8,
-            altKeyBackground = 0x991e2230, altKeyText = 0xffb9e4dd,
-            accent = 0xcc1f8fa8, onAccent = 0xff02242b,
-            spaceBar = 0xcc1e2230, popup = 0xff123f3b, shadow = 0x66000000
-        )
-    ) + listOf(
-        gradientPair("Peach", 0xfffff1da, 0xffffad9e, 0xff703b3a, 0xff391f32, 0xffa24136, 0xffffb5a4),
-        gradientPair("Saffron", 0xfffff9d6, 0xfff5c066, 0xff584227, 0xff302118, 0xff82520a, 0xfffcca72),
-        gradientPair("Grove", 0xffeef8cc, 0xff93c4a1, 0xff354820, 0xff0b302a, 0xff276341, 0xffa6db93),
-        gradientPair("Glacier", 0xffe2f5ff, 0xff9fb8f7, 0xff21477a, 0xff151b36, 0xff2f529c, 0xffacc9ff),
-        gradientPair("Rose", 0xffffe7f1, 0xffecabd3, 0xff692549, 0xff2b193c, 0xff98315e, 0xffffadd4),
-        gradientPair("Graphite", 0xfff0f3f1, 0xffa4afbd, 0xff444d58, 0xff16191d, 0xff414f5e, 0xffcad6e4),
-    ).flatten()
-
-    private fun gradientPair(
-        id: String, lightTop: Long, lightBottom: Long, darkTop: Long, darkBottom: Long,
-        lightAccent: Long, darkAccent: Long
-    ) = listOf(
-        gradientTheme(
-            id + "Light", false, lightTop, lightBottom, lightTop,
-            0xb3ffffff, darkBottom, 0x99ffffff, darkTop,
-            lightAccent, 0xffffffff, 0xccffffff, lightTop, 0x33000000
-        ),
-        gradientTheme(
-            id + "Dark", true, darkTop, darkBottom, darkTop,
-            0xb3181b24, lightTop, 0x99181b24, lightTop,
-            darkAccent, darkBottom, 0xcc181b24, darkTop, 0x66000000
-        )
-    )
-
-    private fun gradientTheme(
-        name: String,
-        isDark: Boolean,
-        top: Number,
-        bottom: Number,
-        bar: Number,
-        keyBackground: Number,
-        keyText: Number,
-        altKeyBackground: Number,
-        altKeyText: Number,
-        accent: Number,
-        onAccent: Number,
-        spaceBar: Number,
-        popup: Number,
-        shadow: Number,
-        orientation: Int = GradientDrawable.Orientation.TOP_BOTTOM.ordinal
-    ) = Theme.Builtin(
-        name = name,
-        isDark = isDark,
-        backgroundColor = top,
-        barColor = bar,
-        keyboardColor = top,
-        keyBackgroundColor = keyBackground,
-        keyTextColor = keyText,
-        candidateTextColor = keyText,
-        candidateLabelColor = keyText,
-        candidateCommentColor = altKeyText,
-        altKeyBackgroundColor = altKeyBackground,
-        altKeyTextColor = altKeyText,
-        accentKeyBackgroundColor = accent,
-        accentKeyTextColor = onAccent,
-        keyPressHighlightColor = if (isDark) 0x33ffffff else 0x1f000000,
-        keyShadowColor = shadow,
-        popupBackgroundColor = popup,
-        popupTextColor = keyText,
-        spaceBarColor = spaceBar,
-        dividerColor = if (isDark) 0x1fffffff else 0x1f000000,
-        clipboardEntryColor = keyBackground,
-        genericActiveBackgroundColor = accent,
-        genericActiveForegroundColor = onAccent,
-        gradientColors = listOf(top.toInt(), bottom.toInt()),
-        gradientOrientation = orientation
-    )
 
     private fun spaceTheme(name: String, base: Long, accent: Long): Theme.Builtin {
         val extension = if (name == "Aquarius") "png" else "jpg"
@@ -225,7 +94,7 @@ object ThemeManager {
     val UniverseThemes = SolarThemes + ZodiacThemes
 
     /**
-     * Photographic nature presets (PDF §17 自然风景), painted from the shipped 1440×720 WebP files.
+     * Photographic nature presets (PDF §17 自然风景), painted from bundled images.
      *
      * The photo is the gallery cover. Its sampled base colour fills the keyboard and candidate bar.
      *
@@ -233,21 +102,6 @@ object ThemeManager {
      * from `theme_scenery_*` strings, so switching language never rewrites a saved theme.
      */
     val SceneryThemes = listOf(
-        sceneryTheme(
-            name = "Sanxia", asset = "theme/scenery/sanxia.webp",
-            base = 0xff667177, keyBackground = 0x8cffffff, keyText = 0xff1b2029,
-            accent = 0xffff46585a, spaceBar = 0x8cffffff
-        ),
-        sceneryTheme(
-            name = "Nantaihang", asset = "theme/scenery/nantaihang.webp",
-            base = 0xff536d68, keyBackground = 0x8cffffff, keyText = 0xff20262b,
-            accent = 0xffff30564b, spaceBar = 0x8cffffff
-        ),
-        sceneryTheme(
-            name = "Hutiaoxia", asset = "theme/scenery/hutiaoxia.webp",
-            base = 0xff586451, keyBackground = 0x8cffffff, keyText = 0xff161b22,
-            accent = 0xffff414f38, spaceBar = 0x8cffffff
-        ),
         sceneryTheme(
             name = "Everest", asset = "theme/scenery/everest.jpg", isDark = false,
             base = 0xff87552d, keyBackground = 0x99ffffff, keyText = 0xff181b22,
@@ -291,19 +145,12 @@ object ThemeManager {
             accent = 0xff485337, spaceBar = 0xaaffffff
         ),
         sceneryTheme(
-            name = "Pantheon", asset = "theme/landmark/pantheon.jpg", isDark = false,
-            base = 0xff766352, keyBackground = 0x99ffffff, keyText = 0xff181b22,
-            accent = 0xff73492a, spaceBar = 0xaaffffff
-        ),
-        sceneryTheme(
             name = "Academy", asset = "theme/landmark/academy.jpg", isDark = false,
             base = 0xff785849, keyBackground = 0x99ffffff, keyText = 0xff181b22,
             accent = 0xff704331, spaceBar = 0xaaffffff
         ),
-        landscape("Jinhua", "landmark", 0xff576579, 0xff455e79),
         landscape("Hesse", "landmark", 0xff706147, 0xff704033),
         landscape("Berlin", "landmark", 0xff606368, 0xff393d42),
-        landscape("Paris", "landmark", 0xff515151, 0xff343434),
     )
 
     private fun landscape(name: String, folder: String, base: Long, accent: Long) =
@@ -319,7 +166,7 @@ object ThemeManager {
             "Putuo" -> return 0xc4ffdcad.toInt()
             "Seine" -> return 0xbce0d9de.toInt()
             "Thames" -> return 0xbcc4e1ef.toInt()
-            "Berlin", "Paris", "Mercury", "Moon" -> return 0xbcd6d6d6.toInt()
+            "Berlin", "Mercury", "Moon" -> return 0xbcd6d6d6.toInt()
             "Earth" -> return 0xbcd4eafb.toInt()
             "Sun" -> return 0xbcffccae.toInt()
             "Saturn" -> return 0xbceee0ba.toInt()
@@ -375,7 +222,7 @@ object ThemeManager {
         ThemePreset.DeepBlue,
         ThemePreset.Monokai,
         ThemePreset.AMOLEDBlack,
-    ) + GradientThemes + SceneryThemes + LandmarkThemes + UniverseThemes
+    ) + SceneryThemes + LandmarkThemes + UniverseThemes
 
     val DefaultTheme = ThemePreset.PixelDark
 
@@ -395,17 +242,6 @@ object ThemeManager {
     private val LegacyThemeAliases = mapOf(
         "刘看山·浅色" to "南看海·浅色", "刘看山·深色" to "南看海·深色",
         "武斗酷猫·浅色" to "南看海·浅色", "武斗酷猫·深色" to "南看海·深色",
-        // Gradients: older builds stored the Chinese display name (with or without its variant
-        // suffix) as the theme id, so both spellings are accepted.
-        "晨雾" to "DawnMistLight", "晨雾·浅色" to "DawnMistLight", "晨雾·深色" to "DawnMistDark",
-        "极光" to "AuroraLight", "极光·浅色" to "AuroraLight", "极光·深色" to "AuroraDark",
-        "潟湖" to "LagoonLight", "潟湖·浅色" to "LagoonLight", "潟湖·深色" to "LagoonDark",
-        "巫峡" to "Sanxia",
-        "锡崖沟" to "Nantaihang",
-        "虎跳峡" to "Hutiaoxia",
-        // Intermediate builds briefly used the corrected Chinese names as ids.
-        "三峡" to "Sanxia",
-        "南太行" to "Nantaihang",
     )
 
     /** Looks a theme up by id, following [LegacyThemeAliases] for names saved by older builds. */
@@ -430,6 +266,7 @@ object ThemeManager {
         get() = _activeTheme
         private set(value) {
             if (_activeTheme == value) return
+            if (_activeTheme.importedLayout() != value.importedLayout()) styleRevision++
             _activeTheme = value
             fireChange()
         }

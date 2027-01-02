@@ -57,18 +57,25 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
             "https://github.com/notofonts/noto-cjk"
         ),
         Entry(
-            R.string.i18n_license_qwen_asr_title,
-            R.string.i18n_license_qwen_asr_summary,
-            "voice/LICENSE-APACHE-2.0.txt",
-            R.string.i18n_license_qwen_asr_note,
-            "https://huggingface.co/Qwen/Qwen3-ASR-0.6B"
+            R.string.i18n_license_sensevoice_asr_title,
+            R.string.i18n_license_sensevoice_asr_summary,
+            "voice/SenseVoiceSmall-LICENSE.md",
+            R.string.i18n_license_sensevoice_asr_note,
+            "https://huggingface.co/FunAudioLLM/SenseVoiceSmall"
         ),
         Entry(
-            R.string.i18n_license_dictation_title,
-            R.string.i18n_license_dictation_summary,
-            "licenses/APACHE-2.0.txt",
-            R.string.i18n_license_dictation_note,
-            "https://huggingface.co/liangyue36/qwen3-0.6b-dictation-polish-GGUF"
+            R.string.i18n_license_moss_title,
+            R.string.i18n_license_moss_summary,
+            "licenses/MOSS.txt",
+            R.string.i18n_license_moss_note,
+            "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M"
+        ),
+        Entry(
+            R.string.i18n_license_cs2w_title,
+            R.string.i18n_license_cs2w_summary,
+            "licenses/CS2W.txt",
+            R.string.i18n_license_cs2w_note,
+            "https://github.com/guozishan/CS2W"
         ),
         Entry(
             R.string.i18n_license_youmo_title,
@@ -118,6 +125,13 @@ class AppLicensesFragment : PaddingPreferenceFragment() {
             "licenses/APACHE-2.0.txt",
             R.string.i18n_license_handwritten_note,
             "https://huggingface.co/Ismantic/Handwritten"
+        ),
+        Entry(
+            R.string.i18n_license_rare_title,
+            R.string.i18n_license_rare_summary,
+            "handwriting/PLANGOTHIC-LICENSE-OFL.txt",
+            R.string.i18n_license_rare_note,
+            "https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project"
         ),
         Entry(
             R.string.i18n_license_ncnn_title,

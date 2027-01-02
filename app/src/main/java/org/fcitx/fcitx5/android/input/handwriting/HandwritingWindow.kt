@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.handwriting
 
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 
 
@@ -26,18 +27,13 @@ import com.google.android.flexbox.FlexboxLayout
 import com.google.android.flexbox.FlexWrap
 import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy
-import org.fcitx.fcitx5.android.core.runtime.ModelResidency
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.bar.ui.CandidateUi
 import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
 import org.fcitx.fcitx5.android.input.candidates.CandidateLabel
-import org.fcitx.fcitx5.android.input.candidates.NineKeyScript
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingFusion
-import org.fcitx.fcitx5.android.input.handwriting.offline.NeuralModel
-import org.fcitx.fcitx5.android.input.handwriting.offline.ZinniaModel
-import org.fcitx.fcitx5.android.input.handwriting.offline.RecognitionWorker
 import org.fcitx.fcitx5.android.input.handwriting.offline.HandwritingDraft
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.ui.common.materialThemedContext
@@ -72,12 +68,12 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
     private var toolRevision=0L
     private val toolHandler=Handler(Looper.getMainLooper())
     private val toolListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
-        if(key==InputToolPreferences.Tool.HANDWRITING.key && !toolEnabled()) toolHandler.post {
+        if(key==TypingPreferences.Tool.HANDWRITING.key && !toolEnabled()) toolHandler.post {
             if(active) { invalidateResults();OfflineRecognition.releaseNow();modes.returnToMode() }
         }
     }
-    private fun toolEnabled()=InputToolPreferences.enabled(context,InputToolPreferences.Tool.HANDWRITING)
-    private fun toolCurrent()=toolEnabled() && toolRevision==InputToolPreferences.revision(context,InputToolPreferences.Tool.HANDWRITING)
+    private fun toolEnabled()=InputToolPreferences.enabled(context,TypingPreferences.Tool.HANDWRITING)
+    private fun toolCurrent()=toolEnabled() && toolRevision==InputToolPreferences.revision(context,TypingPreferences.Tool.HANDWRITING)
     private var generation = 0L
     /** Handwriting is Chinese-only: the English toggle was removed on purpose. */
     private val chinese = true
@@ -112,7 +108,6 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
             key.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
             key.iconPadding = 0
             key.setOnClickListener {
-                org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(it)
                 when (id) {
                     "voice" -> modes.voice()
                     "script" -> service.postFcitxJob {
@@ -124,7 +119,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         }
         refresh()
         key.setOnLongClickListener {
-            if (org.fcitx.fcitx5.android.data.keycustom.KeyBindings.opensCompactPicker(context, ref))
+            if (org.fcitx.fcitx5.android.input.keycustom.KeyBindings.opensCompactPicker(context, ref))
                 bar.compactKeyboard(hold = true)
             else LiftTools.configure(context, null, ::refresh) { service.showDialog(it) }
             true
@@ -164,7 +159,8 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         gravity = android.view.Gravity.CENTER
         isSingleLine = false
         maxLines = 2
-        setOnClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this); action() }
+        org.fcitx.fcitx5.android.data.InputFeedbacks.bindPressHaptic(this)
+        setOnClickListener { action() }
     }
     private fun control(label: String, description: String, action: () -> Unit) =
         button(label, description, action).also { HandwritingControlStyle.apply(it, theme) }
@@ -269,7 +265,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                     icon = androidx.core.content.ContextCompat.getDrawable(materialContext, R.drawable.ic_baseline_language_24)
                     iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
                     iconPadding = 0
-                    setOnLongClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this); modes.picker(); true }
+                    setOnLongClickListener { org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(this, longPress = true); modes.picker(); true }
                     bar.controls.bind(this, KeyRef("handwriting", "world"))
                 }, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(centerKey(), LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -327,14 +323,21 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                 hideWhenOriginal = true
             }, LinearLayout.LayoutParams(dp(32), dp(40)))
             addView(candidateScroll, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(ToolButton(context, R.drawable.ic_baseline_edit_24, theme).apply {
+                contentDescription = strings.getString(R.string.i18n_m2_toolbar_layout) + " · " +
+                    strings.getString(R.string.ink_mode_pad)
+                setOnClickListener { modes.toggleLayout() }
+                setOnLongClickListener { modes.chooseChinesePair(); true }
+                bar.controls.bind(this, KeyRef("bar", "t-layout"))
+            }, LinearLayout.LayoutParams(dp(48), -1))
             addView(expandButton, LinearLayout.LayoutParams(dp(CandidateUi.EXPAND_DP), -1))
         }.also { message(strings.getString(R.string.i18n_input_hw_empty_hint)) }
     }
 
     private fun draftMessage() {
-        val display = NineKeyScript.output(context, draft.text())
+        val display = handwritingOutput(context, draft.text())
         message(if (display.isEmpty()) strings.getString(R.string.i18n_input_hw_empty_hint)
-            else strings.getString(R.string.i18n_input_hw_draft_prefix, display.takeLast(16)))
+            else strings.getString(R.string.i18n_input_hw_draft_prefix, handwritingTail(display, 16)))
     }
     private fun stage(segment: String) {
         try { draft.stage(segment); pad.clear(); draftMessage() }
@@ -387,7 +390,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
         recognitionSession = session
         candidateScroll.scrollTo(0, 0)
         val weights = fusionWeights()
-        val previous = draft.text().takeLast(1).ifEmpty {
+        val previous = handwritingLastGlyph(draft.text()).ifEmpty {
             choices.context(session, service.directEditGeneration,
                 chinese && PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo))
         }
@@ -441,7 +444,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                     ranked, imageCandidates, chinese && HandwritingFusion.connected(snapshot), suspect,
                 )
                 val confirmed = HandwritingFusion.corroborate(refined, tracks, images, result.additional, suspect)
-                val fused = HandwritingFusion.includeRetry(confirmed, result)
+                val fused = HandwritingFusion.finish(confirmed, result, images)
                 if (fused.isEmpty() && phaseButtons.isEmpty()) {
                     message(if (manual) strings.getString(R.string.i18n_input_hw_not_confirmed_rewrite) else strings.getString(R.string.i18n_input_hw_not_confirmed_continue))
                     recognitionNeeded = true
@@ -453,11 +456,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
                 } else {
                     if (uncertain && phaseButtons.isEmpty())
                         message(strings.getString(R.string.i18n_input_hw_verify_needed))
-                    val extra = result.additional.map { HandwritingFusion.Fused(it, 0f, 0f, 0f, 0f) }
-                    val supplemented = HandwritingFusion.supplement(fused, extra) { it.text }
-                    val extended = HandwritingFusion.withDirections(supplemented, result.directional, images)
-                    val ordered = HandwritingFusion.withCommon(extended, result.common)
-                    renderFinal(HandwritingFusion.confirmedOrder(ordered, result.corroboratedGlyph), uncertain, result.narrowPair)
+                    renderFinal(fused, uncertain, result.narrowPair)
                     if (image != null) {
                         AdaptiveInputPolicy.recordRecognitionCost(image.processingMillis())
                     }
@@ -616,15 +615,14 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
     }
 
     private fun bindCandidate(label: CandidateLabel, word: String, uncertain: Boolean) {
-        val displayed = NineKeyScript.output(context, draft.text() + word)
-        label.text = displayed
+        val displayed = handwritingOutput(context, draft.text() + word)
+        label.text = handwritingDisplay(label, displayed)
         label.contentDescription = strings.getString(
             if (uncertain) R.string.i18n_input_hw_uncertain_candidate else R.string.i18n_input_hw_tap_candidate,
             displayed
         )
         label.setOnClickListener {
             if (recognizedCurrent()) {
-                org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(it)
                 commitCandidate(word)
             }
         }
@@ -634,7 +632,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
     private fun commitCandidate(text: String) {
         try {
             val leader = firstSegment.takeIf { draft.text().isEmpty() }
-            service.commitText(NineKeyScript.output(context, draft.with(text)))
+            service.commitText(handwritingOutput(context, draft.with(text)))
             choices.selected(service.inputSessionId, service.directEditGeneration,
                 chinese && PasswordFieldPolicy.allowsLearning(service.currentInputEditorInfo), leader, text)
             draft.clear()
@@ -688,7 +686,7 @@ class HandwritingWindow : InputWindow.ExtendedInputWindow<HandwritingWindow>(), 
     override fun onAttached() {
         companionArt?.showPhase(null)
         if(!toolEnabled()) { modes.returnToMode();return }
-        toolRevision=InputToolPreferences.revision(context,InputToolPreferences.Tool.HANDWRITING)
+        toolRevision=InputToolPreferences.revision(context,TypingPreferences.Tool.HANDWRITING)
         active = true
         modes.resumeInk()?.let { saved ->
             saved.segments.forEach(draft::stage)

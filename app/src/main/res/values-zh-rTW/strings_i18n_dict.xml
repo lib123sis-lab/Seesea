@@ -24,9 +24,9 @@
     <string name="i18n_dict_pinyin">拼音：%1$s</string>
     <string name="i18n_dict_delete_entry">刪除此詞條</string>
     <string name="i18n_dict_entries_title">詞庫詞條</string>
-    <string name="i18n_dict_personal_copy_note">修改將儲存為個人版本，原下載詞庫停用；更新不會覆寫個人修改</string>
+    <string name="i18n_dict_personal_copy_note">修改另存個人版並停用原詞庫</string>
     <string name="i18n_dict_no_matches">沒有符合的詞條</string>
-    <string name="i18n_dict_page_status">第 %1$d–%2$d 條 · 點擊詞條可刪除</string>
+    <string name="i18n_dict_page_status">第 %1$d–%2$d 筆</string>
     <string name="i18n_dict_word">詞語</string>
     <string name="i18n_dict_pinyin_hint">拼音，例如 ke bu ke yi</string>
     <string name="i18n_dict_save_personal_title">儲存為個人詞庫？</string>
@@ -51,7 +51,7 @@
     <string name="i18n_dict_conversion_omitted">；目前引擎未支援 %1$d 條，未匯入</string>
     <string name="i18n_dict_conversion_examples">。例如：%1$s</string>
     <string name="i18n_dict_conversion_title">細胞詞庫匯入結果</string>
-    <string name="i18n_dict_conversion_suffix">\n\n原始檔案未修改。可進入詞庫查看或編輯已匯入詞條。</string>
+    <string name="i18n_dict_conversion_suffix">\n\n原檔不變</string>
     <string name="i18n_dict_delete_personal_error">無法刪除個人詞庫，原檔案已保留</string>
 
     <!-- Game dictionary packs -->

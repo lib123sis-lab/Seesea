@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.LocaleList
 import android.view.ContextThemeWrapper
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 
 object Locales {
 
@@ -91,18 +92,9 @@ object Locales {
     fun onLocaleChange(configuration: Configuration, context: Context? = null) {
         // Per-app language (set by AppCompat) must win over the system configuration, otherwise
         // engine/addon names stay in the system language while the UI switches.
-        val frameworkLocales = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && context != null)
-            context.getSystemService(LocaleManager::class.java)?.applicationLocales else null
-        val appLocales = AppCompatDelegate.getApplicationLocales()
-        val locales: List<java.util.Locale>? = when {
-            frameworkLocales != null && !frameworkLocales.isEmpty ->
-                (0 until frameworkLocales.size()).mapNotNull { frameworkLocales[it] }
-            !appLocales.isEmpty ->
-                (0 until appLocales.size()).mapNotNull { appLocales[it] }
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N ->
-                (0 until configuration.locales.size()).map { configuration.locales[it] }
-            else -> null
-        }
+        val locales = selectedLocales(context) ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
+            (0 until configuration.locales.size()).map { configuration.locales[it] }
+        else null
         fcitxLocale = if (locales != null) {
             fcitxLocaleChain(locales)
         } else {
@@ -123,18 +115,24 @@ object Locales {
  * service, so its resources keep resolving against the system locale: with a Traditional Chinese
  * system and a Simplified Chinese app the keyboard showed Traditional Chinese strings.
  */
-private fun appLocales(context: Context): List<java.util.Locale>? {
-    val framework = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        context.getSystemService(LocaleManager::class.java)?.applicationLocales else null
-    val compat = AppCompatDelegate.getApplicationLocales()
-    val chosen = when {
-        framework != null && !framework.isEmpty ->
-            (0 until framework.size()).mapNotNull { framework[it] }
-        !compat.isEmpty ->
-            (0 until compat.size()).mapNotNull { compat[it] }
-        else -> return null
-    }
-    return chosen.map { Locales.canonicalAppLocale(it) }.ifEmpty { null }
+private fun selectedLocales(context: Context?): List<java.util.Locale>? {
+    val framework = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && context != null)
+        context.getSystemService(LocaleManager::class.java)?.applicationLocales?.let { LocaleListCompat.wrap(it) }
+    else null
+    val chosen = framework ?: AppCompatDelegate.getApplicationLocales()
+    if (chosen.isEmpty) return null
+    return (0 until chosen.size()).mapNotNull { chosen[it] }
+}
+
+private fun appLocales(context: Context): List<java.util.Locale>? =
+    selectedLocales(context)?.map { Locales.canonicalAppLocale(it) }?.ifEmpty { null }
+
+/** Use an immutable tag. The framework can mutate Configuration in place while views keep old labels. */
+internal fun Context.keyboardLocaleTag(): String {
+    val selected = appLocales(this)?.firstOrNull()
+    @Suppress("DEPRECATION")
+    val effective = selected ?: resources.configuration.locale
+    return Locales.canonicalAppLocale(effective).toLanguageTag()
 }
 
 /**

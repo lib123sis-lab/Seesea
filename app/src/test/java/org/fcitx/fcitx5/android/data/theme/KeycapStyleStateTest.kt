@@ -7,6 +7,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeycapStyleStateTest {
+    @Test fun materialOptionsAreIndependentAcrossPaletteAndGlassChanges() {
+        for (bits in 0..63) {
+            var style = KeycapStyle()
+            for (cap in KeycapProfile.entries.drop(1)) for (i in 0..1) {
+                val choice = bits and (1 shl (2 * (cap.id - 1) + i)) != 0
+                style = style.copy(profile = cap).withOption(i, choice)
+                assertEquals(choice, style.option(i))
+            }
+            assertEquals(bits, style.capOptions)
+            val saved = style.copy(profile = KeycapProfile.DEFAULT, glass = false, opacity = 19,
+                roundness = 52, brightness = 130, tints = listOf(ThemeTint(-1)), primaryColorIndex = 0)
+            assertEquals(saved, KeycapStyle.fromState(saved.toState()))
+            assertEquals(saved, saved.withOption(0, true))
+        }
+    }
+
+    @Test fun capFormsRestoreWithoutChangingTintOrGlass() {
+        for (profile in KeycapProfile.entries) for (glass in listOf(true, false)) {
+            val draft = KeycapStyle(profile = profile, glass = glass,
+                tints = listOf(ThemeTint(-1)), primaryColorIndex = 0)
+            assertEquals(draft, KeycapStyle.fromState(draft.toState()))
+        }
+        assertEquals(KeycapProfile.DEFAULT, KeycapProfile.fromId(99))
+    }
+
     @Test fun transparentCapsAlwaysHaveAnOpaqueContrastBackground() {
         val deck = 0x8052667a.toInt()
         for (brightness in 0..100) {
@@ -62,13 +87,11 @@ class KeycapStyleStateTest {
         assertEquals(KeycapStyle(), KeycapStyle.fromState(intArrayOf()))
     }
 
-    @Test fun olderBlurSlotsKeepFlowingAndDisabledGradientsRoundTripWithoutMovingThePalette() {
+    @Test fun retiredStyleSlotNeverMovesThePalette() {
         val style = KeycapStyle(tints = listOf(ThemeTint(-1)), primaryColorIndex = 0)
-        for (legacyBlur in 0..100) {
+        for (legacyBlur in -2..100) {
             assertEquals(style, KeycapStyle.fromState(style.toState().also { it[10] = legacyBlur }))
         }
-        val still = style.copy(gradientMotion = false)
-        assertEquals(still, KeycapStyle.fromState(still.toState()))
     }
 
     @Test fun independentGlassAndNeutralAnchorsSurviveRotation() {

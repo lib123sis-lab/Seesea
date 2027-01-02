@@ -69,7 +69,29 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     var longPressTriggered = false
         private set
     var longPressEnabled = false
-    private var longPressJob: Job? = null
+    // One cancellable callback per key avoids creating and cancelling a coroutine for
+    // every letter. Keep the editor ownership checks even after a window switch.
+    private val longPressTask = Runnable {
+        longPressPending = false
+        // M-22: the finger may still be down while the editor/host changed.
+        if (!gestureActive || !isAttachedToWindow || !isShown) return@Runnable
+        if (!pressStillCurrent()) return@Runnable
+        if (deferClickForDoubleTap) typingOrder?.beforeNonTap(this@CustomGestureView)
+        if (longPressFeedbackEnabled) {
+            emitKeyHaptic(longPress = true)
+        }
+        holdReached = true
+        cancelRepeatedKey()
+        longPressTriggered = performLongClick()
+        // A held menu must not block ordinary taps until the finger finally lifts.
+        typingPress?.finish()
+        typingPress = null
+    }
+    private var longPressPending = false
+    private fun cancelLongPressTask() {
+        if (longPressPending) removeCallbacks(longPressTask)
+        longPressPending = false
+    }
 
     @Volatile
     var longPressFeedbackEnabled = true
@@ -149,7 +171,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     private fun trackClear(event: MotionEvent) {
         if (clearFired || !leftSwipeHoldEnabled ||
             !slideHold.move(event.rawX, event.rawY, SystemClock.uptimeMillis())) return
-        longPressJob?.cancel(); longPressJob = null
+        cancelLongPressTask()
         repeatJob?.cancel(); repeatJob = null
         leftSwipeHoldJob?.cancel()
         leftSwipeHoldJob = lifecycleScope.launch {
@@ -248,7 +270,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
             val claimed = binding.claim(event.x, event.y)
                 ?: return !up && binding.pendingDiagonal(event.x, event.y)
             if (deferClickForDoubleTap) typingOrder?.beforeNonTap(this)
-            longPressJob?.cancel()
+            cancelLongPressTask()
             repeatJob?.cancel()
             cancelSpaceVoice()
             dispatchGestureEvent(GestureType.Cancel, event.x, event.y)
@@ -274,7 +296,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
 
     internal fun armSpaceVoice(open: () -> Unit) {
         if (pendingSpaceVoice != null || gestureConsumed || longPressTriggered) return
-        longPressJob?.cancel()
+        cancelLongPressTask()
         val request = Runnable {
             pendingSpaceVoice = null
             if (gestureActive && !gestureConsumed && !longPressTriggered && isEnabled &&
@@ -303,8 +325,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         longPressTriggered = false
         if (longPressEnabled) {
             longPressTriggered = false
-            longPressJob?.cancel()
-            longPressJob = null
+            cancelLongPressTask()
         }
         if (repeatEnabled) {
             repeatStarted = false
@@ -332,6 +353,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (acceptRepeatedKey && !doubleTapEnabled && gestureActive && !gestureLocked &&
                     typingPress != null && isEnabled && pressStillCurrent()) {
+                    emitKeyHaptic()
                     val owner = pressConnection
                     val session = pressSession
                     val repeats = repeatedKey ?: typingOrder?.RepeatedKey { x, y ->
@@ -342,7 +364,6 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                     }?.also { repeatedKey = it }
                     val index = event.actionIndex
                     repeats?.down(event.getPointerId(index), event.getX(index), event.getY(index), event.eventTime)
-                    emitKeyHaptic()
                     emitKeySound()
                 }
                 return true
@@ -389,6 +410,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (!isEnabled) return false
+                emitKeyHaptic()
                 cancelRepeatedKey()
                 ownerPointer = event.getPointerId(0)
                 typingPress?.finish()
@@ -412,27 +434,11 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 }
                 drawableHotspotChanged(x, y)
                 isPressed = true
-                emitKeyHaptic()
                 emitKeySound()
                 dispatchGestureEvent(GestureType.Down, x, y)
                 if (longPressEnabled) {
-                    longPressJob?.cancel()
-                    longPressJob = lifecycleScope.launch {
-                        delay(KeyGesturePolicy.LONG_PRESS_MS)
-                        // M-22: the finger may still be down while the editor/host changed.
-                        if (!gestureActive || !isAttachedToWindow || !isShown) return@launch
-                        if (!pressStillCurrent()) return@launch
-                        if (deferClickForDoubleTap) typingOrder?.beforeNonTap(this@CustomGestureView)
-                        if (longPressFeedbackEnabled) {
-                            emitKeyHaptic(longPress = true)
-                        }
-                        holdReached = true
-                        cancelRepeatedKey()
-                        longPressTriggered = performLongClick()
-                        // A held menu must not block ordinary taps until the finger finally lifts.
-                        typingPress?.finish()
-                        typingPress = null
-                    }
+                    cancelLongPressTask()
+                    longPressPending = postDelayed(longPressTask, KeyGesturePolicy.LONG_PRESS_MS)
                 }
                 if (repeatEnabled) {
                     repeatJob?.cancel()
@@ -539,8 +545,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 // M-22: a mid-press editor/host switch ends the old gesture immediately.
                 if (!pressStillCurrent()) {
                     cancelSpaceVoice()
-                    longPressJob?.cancel()
-                    longPressJob = null
+                    cancelLongPressTask()
                     repeatJob?.cancel()
                     repeatJob = null
                     leftSwipeHoldJob?.cancel()
@@ -556,8 +561,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 if (!touchMovedOutside && !pointInView(x, y)) {
                     touchMovedOutside = true
                     if (longPressEnabled) {
-                        longPressJob?.cancel()
-                        longPressJob = null
+                        cancelLongPressTask()
                     }
                     if (repeatEnabled) {
                         repeatJob?.cancel()
@@ -636,8 +640,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                 swipeRepeatTriggered = true
             }
             if (longPressEnabled && !longPressTriggered) {
-                longPressJob?.cancel()
-                longPressJob = null
+                cancelLongPressTask()
             }
             if (repeatEnabled && !repeatStarted) {
                 repeatJob?.cancel()
@@ -663,6 +666,7 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     }
 
     override fun onDetachedFromWindow() {
+        cancelLongPressTask()
         typingOrder?.clear()
         cancelRepeatedKey()
         typingPress = null

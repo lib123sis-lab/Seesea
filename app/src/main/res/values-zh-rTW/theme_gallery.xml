@@ -1,16 +1,22 @@
 <resources>
+    <string name="theme_import_help">面板相容說明</string>
+    <string name="theme_import_formats">Seesea ZIP · 還原匯出的主題和隨附素材。\n\nBDS · 適配可辨識的全鍵、九鍵配置、鍵面、按下效果、候選列與工具順序。\n\nPhoneSkin 和 INI · 讀取可用配色和圖片。Rime、Trime、Fcitx、JSON 和 XML · 讀取可辨識的配色。\n\n部分面板只能保留背景。無法辨識的鍵位使用預設配置。請提供解鎖後的素材，外部指令碼和動畫程式碼不會執行。</string>
+    <string name="theme_import_native">已還原 Seesea 主題及隨附素材。</string>
+    <string name="theme_import_partial">已部分匯入，不相容的部分使用預設設定。</string>
+    <string name="theme_import_picture">僅匯入了背景圖片。</string>
+    <string name="theme_import_locked">面板已加密，請提供解鎖後的素材或未加密的主題包。</string>
     <string name="theme_gallery_classic">經典與動態色彩</string>
-    <string name="theme_gallery_classic_detail">%1$d 款預設 · 淺色與深色動態配色</string>
+    <string name="theme_gallery_classic_detail">%1$d 款 · 動態配色</string>
     <string name="theme_gallery_dynamic">系統動態色彩</string>
     <string name="theme_gallery_places">自然與人文</string>
-    <string name="theme_gallery_places_detail">自然風景 %1$d 款 · 人文景觀 %2$d 款</string>
-    <string name="theme_gallery_gradient">漸層</string>
-    <string name="theme_gallery_gradient_detail">晨霧、極光、潟湖等 · 淺色與深色各 %1$d 款</string>
+    <string name="theme_gallery_places_detail">自然 %1$d 款 · 人文 %2$d 款</string>
     <string name="theme_gallery_custom">自訂主題</string>
-    <string name="theme_gallery_custom_detail">選擇相片或顏色，也可匯入主題</string>
+    <string name="theme_gallery_custom_detail">照片、顏色或匯入</string>
+    <string name="theme_gallery_import">匯入主題</string>
+    <string name="theme_import_unsupported">無法讀取此面板。請選擇含有背景或配色的未加密主題。</string>
     <string name="theme_gallery_light">淺色</string>
     <string name="theme_gallery_dark">深色</string>
-    <string name="theme_gallery_universe_detail">太陽系、十二星座 · 共 %1$d 款</string>
+    <string name="theme_gallery_universe_detail">行星與星座 · %1$d 款</string>
     <string name="theme_group_solar">太陽系</string>
     <string name="theme_group_zodiac">十二星座</string>
     <string name="theme_scenery_mercury">水星</string>
@@ -35,9 +41,7 @@
     <string name="theme_scene_xinyang">信陽</string>
     <string name="theme_scene_seine">塞納河</string>
     <string name="theme_scene_thames">泰晤士河</string>
-    <string name="theme_scene_jinhua">金華</string>
     <string name="theme_scene_hesse">黑塞故居</string>
     <string name="theme_scene_berlin">柏林蒼穹下</string>
-    <string name="theme_scene_paris">巴黎街頭</string>
     <string name="photo_credits">攝影署名與授權</string>
 </resources>

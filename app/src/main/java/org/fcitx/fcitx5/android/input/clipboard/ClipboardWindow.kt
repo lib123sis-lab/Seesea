@@ -613,7 +613,6 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
                 hint(context.getString(R.string.i18n_input_clip_empty))
                 return@launch
             }
-            ui.root.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
             val label = org.fcitx.fcitx5.android.input.inline.InlineSuggestionPolicy.label(entry.text)
                     .ifEmpty { context.getString(R.string.i18n_input_clip_blank) }
             timber.log.Timber.i(

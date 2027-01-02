@@ -6,6 +6,11 @@
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
 import org.fcitx.fcitx5.android.data.theme.barWash
+import org.fcitx.fcitx5.android.data.theme.importedLayout
+import org.fcitx.fcitx5.android.data.theme.SkinBitmaps
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
 import org.fcitx.fcitx5.android.data.theme.KeycapStyle
 import org.fcitx.fcitx5.android.data.theme.SceneryPhoto
 import org.fcitx.fcitx5.android.data.theme.KeyboardBackdropView
@@ -28,7 +33,6 @@ import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
 import org.fcitx.fcitx5.android.input.keyboard.keyboardDensity
 import splitties.dimensions.dp
-import splitties.views.backgroundColor
 import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.centerHorizontally
 import splitties.views.dsl.constraintlayout.centerInParent
@@ -204,7 +208,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme, initialBack
             val photo = (currentTheme as? Theme.Custom)?.backgroundImage
             if (previous != null && (photo == null || previous.brightness == style.brightness) &&
                 previous.photoBlur == style.photoBlur && previous.photoMotion == style.photoMotion &&
-                previous.waterMotion == style.waterMotion && previous.gradientMotion == style.gradientMotion &&
+                previous.waterMotion == style.waterMotion &&
                 previous.celestialMotion == style.celestialMotion) {
                 if (previous.tone == style.tone || bkg.drawable is org.fcitx.fcitx5.android.data.theme.CelestialBackdrop) return
                 val scene = bkg.drawable as? SceneryPhoto
@@ -230,8 +234,15 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme, initialBack
     }
 
     private fun paintBar(theme: Theme) {
-        fakeKawaiiBar.backgroundColor = if (previewGlass) android.graphics.Color.TRANSPARENT else
-            androidx.core.graphics.ColorUtils.compositeColors(theme.barWash(1f), theme.barColor)
+        val art = theme.importedLayout()?.bar?.let(SkinBitmaps::decode)
+        val wash = if (previewGlass) android.graphics.Color.TRANSPARENT else theme.barWash(1f, glass = false)
+        val base = if (previewGlass) android.graphics.Color.TRANSPARENT else theme.barColor
+        fakeKawaiiBar.background = if (art == null) {
+            ColorDrawable(androidx.core.graphics.ColorUtils.compositeColors(wash, base))
+        } else {
+            // Match BarBackdrop's order, including transparent pixels in the imported strip.
+            LayerDrawable(arrayOf(ColorDrawable(base), BitmapDrawable(ctx.resources, art), ColorDrawable(wash)))
+        }
     }
 
     fun setTheme(theme: Theme, background: Drawable? = null) {

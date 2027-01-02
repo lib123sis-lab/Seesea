@@ -6,11 +6,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.fcitx.fcitx5.android.data.theme.IsolatedCandidateTestContext
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
 import org.fcitx.fcitx5.android.data.keycustom.KeyBinding
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.keycustom.KeyGesture
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.keycustom.KeySlot
-import org.fcitx.fcitx5.android.input.toolbar.ToolbarLayout
+import org.fcitx.fcitx5.android.data.keyboard.ToolbarLayout
 import org.fcitx.fcitx5.android.input.toolbar.ToolbarPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

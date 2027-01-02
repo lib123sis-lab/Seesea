@@ -181,8 +181,7 @@ class CalculatorWindow : InputWindow.ExtendedInputWindow<CalculatorWindow>(), In
                 val art = if (ThemeManager.glassActive) null else CalculatorArtworkDrawable.palette(palette.name)
                 view.setBackgroundColor(if (art?.family == 1) art.field else palette.keyboardColor.panelFill())
             }
-            // Platform click dispatch avoids CustomGestureView's forced down/up feedback,
-            // and a canceled touch therefore never produces calculator feedback.
+            // DOWN acknowledges contact. Only a confirmed click plays sound and navigates back.
             val back = ImageButton(context).apply {
                 setImageResource(org.fcitx.fcitx5.android.R.drawable.ic_baseline_arrow_back_24)
                 setPadding(context.dp(10), context.dp(10), context.dp(10), context.dp(10))

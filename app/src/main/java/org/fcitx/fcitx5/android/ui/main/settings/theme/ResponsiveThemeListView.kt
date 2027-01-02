@@ -52,7 +52,7 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
     }
 
     /**
-     * Layout params of one single-span tile. Every theme card (preset, colour, scenery, gradient) uses exactly this size, so a section with only one or two items still lays
+     * Layout params of one single-span tile. Every theme card (preset, colour, scenery) uses exactly this size, so a section with only one or two items still lays
      * its cards out at the same width/height as a full three-item row instead of stretching.
      */
     fun tileLayoutParams(): RecyclerView.LayoutParams =

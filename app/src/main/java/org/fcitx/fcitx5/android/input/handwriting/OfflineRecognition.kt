@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.handwriting
 
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
 import org.fcitx.fcitx5.android.input.InputToolPreferences
 import org.fcitx.fcitx5.android.data.theme.*
 import android.os.Handler
@@ -20,8 +21,8 @@ internal object OfflineRecognition {
     private var worker: RecognitionWorker<NeuralModel>? = null
     private var observedPreferences: android.content.SharedPreferences? = null
     private val modelPreferenceListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { preferences,key ->
-        if(key==InputToolPreferences.Tool.HANDWRITING.key && !preferences.getBoolean(key,true)) handler.post {
-            if(observedPreferences?.getBoolean(InputToolPreferences.Tool.HANDWRITING.key,true)==false) releaseNow()
+        if(key==TypingPreferences.Tool.HANDWRITING.key && !preferences.getBoolean(key,true)) handler.post {
+            if(observedPreferences?.getBoolean(TypingPreferences.Tool.HANDWRITING.key,true)==false) releaseNow()
         }
     }
     private var lease: ModelResidency.Lease? = null
@@ -29,7 +30,7 @@ internal object OfflineRecognition {
     private var idle = false
     private val dropIdle: () -> Unit = { if (idle) releaseNow() }
     fun activate(context: android.content.Context) {
-        if(!InputToolPreferences.enabled(context,InputToolPreferences.Tool.HANDWRITING)) { releaseNow();return }
+        if(!InputToolPreferences.enabled(context,TypingPreferences.Tool.HANDWRITING)) { releaseNow();return }
         lease = ModelResidency.enter(ModelResidency.Kind.HANDWRITING, dropIdle)
         idle = false
         handler.removeCallbacks(release)

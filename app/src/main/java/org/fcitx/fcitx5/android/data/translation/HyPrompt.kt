@@ -5,20 +5,12 @@ internal object HyPrompt {
     const val LIMIT = 500
     const val DOCUMENT_LIMIT = 12000
     // Persisted positions 0..6 are the original language choices. Append only.
-    val languages = listOf("zh", "en", "ja", "fr", "de", "ru", "ko", "pt", "es", "tr", "ar", "th", "it", "vi", "ms", "id", "tl", "hi", "zh-Hant", "pl", "cs", "nl", "km", "my", "fa", "gu", "ur", "te", "mr", "he", "bn", "ta", "uk", "bo", "kk", "mn", "ug", "yue")
-    val names = listOf("简体中文", "英语", "日语", "法语", "德语", "俄语", "韩语", "葡萄牙语", "西班牙语", "土耳其语", "阿拉伯语", "泰语", "意大利语", "越南语", "马来语", "印尼语", "菲律宾语", "印地语", "繁体中文", "波兰语", "捷克语", "荷兰语", "高棉语", "缅甸语", "波斯语", "古吉拉特语", "乌尔都语", "泰卢固语", "马拉地语", "希伯来语", "孟加拉语", "泰米尔语", "乌克兰语", "藏语", "哈萨克语", "蒙古语", "维吾尔语", "粤语")
-    val shortNames = listOf("中", "英", "日", "法", "德", "俄", "韩", "葡", "西", "土", "阿", "泰", "意", "越", "马", "印尼", "菲", "印", "繁", "波", "捷", "荷", "柬", "缅", "波斯", "古", "乌", "泰卢", "马拉", "希", "孟", "泰米", "乌克", "藏", "哈", "蒙", "维", "粤")
-    val defaults = languages.take(7)
-    fun enabled(tags: Set<String>?): List<Int> =
-        languages.indices.filter { tags?.contains(languages[it]) == true }.takeIf { it.size >= 2 }
-            ?: defaults.indices.toList()
-
-    fun ordered(tags: Set<String>?, saved: String?): List<Int> {
-        val enabled = enabled(tags)
-        return (saved.orEmpty().split(',').map { languages.indexOf(it) }.filter { it in enabled } + enabled).distinct()
-    }
-
-    fun editorOrder(saved: String?) = ordered(languages.toSet(), saved)
+    val languages = listOf("zh", "en", "ja", "fr", "de", "ru", "ko", "pt", "es", "tr", "ar", "th", "it", "vi", "ms", "id", "tl", "hi", "zh-Hant", "pl", "cs", "nl", "km", "my", "fa", "gu", "ur", "te", "mr", "he", "bn", "ta", "uk", "bo", "kk", "mn", "ug", "yue", "hu", "da", "sv", "el")
+    val names = listOf("简体中文", "英语", "日语", "法语", "德语", "俄语", "韩语", "葡萄牙语", "西班牙语", "土耳其语", "阿拉伯语", "泰语", "意大利语", "越南语", "马来语", "印尼语", "菲律宾语", "印地语", "繁体中文", "波兰语", "捷克语", "荷兰语", "高棉语", "缅甸语", "波斯语", "古吉拉特语", "乌尔都语", "泰卢固语", "马拉地语", "希伯来语", "孟加拉语", "泰米尔语", "乌克兰语", "藏语", "哈萨克语", "蒙古语", "维吾尔语", "粤语", "匈牙利语", "丹麦语", "瑞典语", "希腊语")
+    val shortNames = listOf("中", "英", "日", "法", "德", "俄", "韩", "葡", "西", "土", "阿", "泰", "意", "越", "马", "印尼", "菲", "印", "繁", "波", "捷", "荷", "柬", "缅", "波斯", "古", "乌", "泰卢", "马拉", "希", "孟", "泰米", "乌克", "藏", "哈", "蒙", "维", "粤", "匈", "丹", "瑞", "希腊")
+    fun editorOrder(saved: String?): List<Int> =
+        (saved.orEmpty().split(',').mapNotNull { tag -> languages.indexOf(tag).takeIf { it >= 0 } } +
+            languages.indices).distinct()
 
     fun direction(active: List<Int>, a: Int, b: Int): Pair<Int, Int> {
         if (a == b && a in active) return a to a
@@ -43,12 +35,6 @@ internal object HyPrompt {
         rewrite && spoken.containsMatchIn(text) -> 3
         informal.containsMatchIn(text) -> 1
         else -> 0
-    }
-
-    fun dictation(from: Int, to: Int, text: String): String {
-        require((from == 0 && to == 1 || from == 1 && to == 0) && text.length in 1..LIMIT)
-        val instruction = if (to == 1) "只译成英文：" else "只译成自然简洁的中文："
-        return "<｜hy_begin▁of▁sentence｜><｜hy_User｜>$instruction\n${literal(text)}<｜hy_Assistant｜>"
     }
 
     fun build(source: Int, target: Int, text: String, terms: List<Pair<String, String>>,

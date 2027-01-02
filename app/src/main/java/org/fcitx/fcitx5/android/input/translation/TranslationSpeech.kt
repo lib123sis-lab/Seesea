@@ -8,6 +8,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
+import org.fcitx.fcitx5.android.core.runtime.ModelResidency
 
 internal object SpeechPlayback {
     enum class Action { WAIT, COMPLETE, FAILED }
@@ -32,8 +33,9 @@ internal class TranslationSpeech(
     private val unavailable: () -> Unit
 ) {
     private val main = Handler(Looper.getMainLooper())
+    private var local: MossPlayback? = null
     private var engine: TextToSpeech? = null
-    private var epoch = 0
+    @Volatile private var epoch = 0
     private var timeout: Runnable? = null
 
     private fun clearTimeout() {
@@ -64,14 +66,51 @@ internal class TranslationSpeech(
         }
     }
 
-    val playing get() = engine != null
+    val playing get() = local != null || engine != null
     var audible = false
         private set
+
+    fun prepare(tag: String) {
+        val id = epoch
+        MossPlayback.prepare(app.applicationContext, tag) {
+            id == epoch && ModelResidency.allows(ModelResidency.Kind.TRANSLATION) &&
+                ModelResidency.mayPrewarm(android.os.SystemClock.elapsedRealtime())
+        }
+    }
 
     fun read(text: String, tag: String) {
         stop()
         if (text.isBlank()) return
         val id = epoch
+        val language = MossLanguages.language(tag)
+        if (language == null) {
+            readSystem(text, tag, id)
+            return
+        }
+        val job = MossPlayback()
+        local = job
+        changed()
+        job.start(app.applicationContext, text, language, started = {
+            main.post {
+                if (epoch == id && local === job && !audible) {
+                    audible = true
+                    changed()
+                }
+            }
+        }, finished = { offset ->
+            main.post {
+                if (epoch != id || local !== job) return@post
+                if (offset == text.length) finish(id, false)
+                else {
+                    local = null
+                    audible = false
+                    readSystem(text.substring(offset), tag, id)
+                }
+            }
+        })
+    }
+
+    private fun readSystem(text: String, tag: String, id: Int) {
         runCatching {
             engine = TextToSpeech(app) { status ->
                 main.post {
@@ -145,11 +184,15 @@ internal class TranslationSpeech(
     fun stop() {
         epoch++
         clearTimeout()
-        val old = engine ?: return
+        val job = local
+        local = null
+        job?.cancel()
+        val old = engine
+        if (job == null && old == null) return
         engine = null
         audible = false
-        runCatching { old.stop() }
-        runCatching { old.shutdown() }
+        runCatching { old?.stop() }
+        runCatching { old?.shutdown() }
         changed()
     }
     fun close() = stop()

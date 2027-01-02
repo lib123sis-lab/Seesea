@@ -38,6 +38,10 @@ internal object PhotoImage {
         }
     }
 
+    fun save(image: Bitmap, png: File) {
+        png.outputStream().buffered().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
     private fun layout(text: String, size: Float, width: Int, color: Int): StaticLayout {
         val ink = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
@@ -45,7 +49,7 @@ internal object PhotoImage {
         }
         val max = minOf(width, kotlin.math.ceil(Layout.getDesiredWidth(text, ink)).toInt().coerceAtLeast(1))
         return StaticLayout.Builder.obtain(text, 0, text.length, ink, max)
-            .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setIncludePad(true).build()
+            .setIncludePad(true).build()
     }
 
     private fun Canvas.write(label: StaticLayout, x: Int, y: Int) {
@@ -57,7 +61,7 @@ internal object PhotoImage {
 
     /** Annotate adjacent space first. Dense pages get a bilingual margin instead
      * of losing source pixels or shrinking the translation into its OCR box. */
-    fun render(image: Bitmap, regions: List<PhotoText.Read>, translations: List<String>, output: File) {
+    fun annotate(image: Bitmap, regions: List<PhotoText.Read>, translations: List<String?>): Bitmap {
         require(regions.isNotEmpty() && regions.size == translations.size)
         val width = image.width
         val height = image.height
@@ -73,7 +77,7 @@ internal object PhotoImage {
         var used = pad
         regions.forEachIndexed { i, read ->
             if (!PhotoText.needsTranslation(read.text)) return@forEachIndexed
-            val text = translations[i].trim()
+            val text = translations[i]?.trim() ?: return@forEachIndexed
             require(text.isNotEmpty())
             val size = (read.line.height * .63f).coerceIn(unit, unit * 1.65f)
             fun tryNearby(font: Float, maxWidth: Int): Boolean {
@@ -95,14 +99,12 @@ internal object PhotoImage {
         val extra = margin.isNotEmpty()
         val outWidth = if (extra) width + column else width
         val outHeight = if (extra) maxOf(height, minOf(used, 6_000_000 / outWidth, 30000)) else height
-        val result = if (extra || !image.isMutable)
-            Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888) else image
-        try {
-            val canvas = Canvas(result)
-            if (result !== image) {
-                canvas.drawColor(Color.rgb(239, 245, 247))
-                canvas.drawBitmap(image, 0f, 0f, null)
-            }
+        // A frame can still be on the render thread when the next one is composed.
+        // Use a new destination and never change or recycle a published bitmap.
+        val result = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+        Canvas(result).let { canvas ->
+            canvas.drawColor(Color.rgb(239, 245, 247))
+            canvas.drawBitmap(image, 0f, 0f, null)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             val radius = pad.toFloat()
             for ((box, label) in nearby) {
@@ -130,9 +132,7 @@ internal object PhotoImage {
                     y = bottom + pad
                 }
             }
-            output.outputStream().buffered().use { check(result.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        } finally {
-            if (result !== image) result.recycle()
         }
+        return result
     }
 }

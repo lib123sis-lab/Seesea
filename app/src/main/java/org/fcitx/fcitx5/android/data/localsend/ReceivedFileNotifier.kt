@@ -85,6 +85,8 @@ internal object ReceivedFileNotifier {
                 builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
             }
             manager.notify(notificationId(sessionId), builder.build())
+        } catch (denied: SecurityException) {
+            Timber.tag(TAG).w(denied, "received-files notification permission revoked")
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "cannot post received-files notification")
         }

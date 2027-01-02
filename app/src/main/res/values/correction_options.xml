@@ -1,8 +1,6 @@
 <resources>
     <string name="typo_near">Nearby keys</string>
-    <string name="typo_near_hint">Correct accidental taps on adjacent keys</string>
     <string name="typo_spelling">Missing, extra or swapped keys</string>
-    <string name="typo_spelling_hint">Includes repeated taps and transposed letters</string>
     <string name="typo_sounds">Fuzzy sounds</string>
     <string name="typo_off">Off</string>
     <string name="typo_auto">Automatic</string>
@@ -10,5 +8,5 @@
     <string name="typo_initials">Initials</string>
     <string name="typo_finals">Finals</string>
     <string name="typo_reset">Reset Pinyin correction</string>
-    <string name="typo_auto_hint">Prefer exact readings and adapt to confirmed choices</string>
+    <string name="typo_auto_hint">Adapts to word choices</string>
 </resources>

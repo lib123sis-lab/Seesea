@@ -7,6 +7,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PinyinSpillTest {
+    @Test fun independentUnconvertedRunsDoNotHideEachOther() {
+        assertTrue(PinyinSpill.matches("app下zai", "appxiazai"))
+        assertTrue(PinyinSpill.matches("你hao世jie吗", "nihaoshijiema"))
+        assertTrue(PinyinSpill.matches("㐀uyuanxing", "xvyuanxing"))
+        assertFalse(PinyinSpill.matches("app用wifi", "appyongwifi"))
+        assertFalse(PinyinSpill.matches("打开app用wifi下载", "dakaiappyongwifixiazai"))
+        assertFalse(PinyinSpill.matches("你hao世jie吗", "qitapinyin"))
+    }
+
     @Test fun preservesClicksAndMixedWords() {
         val page = StripEntries(arrayOf("星uyuanxing","许愿星","小丷vyuanxing","AI助手","许愿xing","微信App","xvyuan星","星巴克"), intArrayOf(0,-21,2,3,4,5,6,7))
         page.removeSpills("xv'yuan xing")

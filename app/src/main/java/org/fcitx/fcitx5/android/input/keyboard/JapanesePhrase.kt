@@ -13,7 +13,15 @@ internal object JapanesePhrase {
     private val negatives = mapOf("いか" to "行か", "のま" to "飲ま", "よま" to "読ま",
         "かか" to "書か", "はなさ" to "話さ", "きか" to "聞か", "かわ" to "買わ")
     private val locations = setOf("学校","大学","会社","駅","図書館","病院","公園","空港","東京","日本")
-    private val destinations = listOf("いき","いく","いか","いって","いった","かえり","かえる","つき","ついたら","むかい")
+    private val destinations = listOf("いき","いく","いか","いこう","いって","いった","かえり","かえる","つき","ついたら","むかい")
+    // Resolve 行こう / 以降, 読もう etc. only with a following intention clause.
+    // Leave standalone dictionary readings and literal kana untouched.
+    private val volition = mapOf(
+        "いこう" to "行こう", "よもう" to "読もう", "たべよう" to "食べよう",
+        "のもう" to "飲もう", "かえろう" to "帰ろう", "かこう" to "書こう",
+        "みよう" to "見よう", "はなそう" to "話そう", "きこう" to "聞こう",
+        "かおう" to "買おう", "つかおう" to "使おう", "はたらこう" to "働こう",
+        "まとう" to "待とう", "おしえよう" to "教えよう")
     private val conditionals = mapOf(
         "できたら" to "できたら", "かいたら" to "書いたら", "きいたら" to "聞いたら",
         "かったら" to "買ったら", "はなしたら" to "話したら", "きたら" to "来たら",
@@ -71,10 +79,21 @@ internal object JapanesePhrase {
                 if (i > 0 && part in pastClauses && part !in clauses) offer(part, 1, requireVerb = true)
                 if (end < kana.length) conditionals[part]?.let { offer(it, 3, verb = true) }
                 if (i > 0) clauses[part]?.let { offer(it, 2) }
+                volition[part]?.let { form ->
+                    if (kana.startsWith("とおも", end) && clauses.keys.any { kana.startsWith(it, end) })
+                        offer(form, 3, verb = true)
+                }
                 dictionaryForms[part]?.let { form ->
                     if (clauses.keys.any { kana.startsWith(it, end) }) offer(form, 3, verb = true)
                 }
-                if (i > 0 && part in particles) offer(part, 2)
+                if (i > 0 && part in particles) {
+                    // Prefer a topic boundary in a clause with an object or
+                    // destination. Keep isolated homophones in dictionary order.
+                    val topic = part == "は" && (end + 2..minOf(end + 12, kana.lastIndex - 1)).any {
+                        kana[it] in "をにへ"
+                    }
+                    offer(part, if (topic) -2 else 2)
+                }
                 if (i > 0 && part in endings) offer(part.replace("おもい", "思い"), 1,
                     requireVerb = verbOnly.any { part.startsWith(it) })
                 if (part == "きのう" && kana.getOrNull(end) in listOf('は','も','の')) offer("昨日", 3)

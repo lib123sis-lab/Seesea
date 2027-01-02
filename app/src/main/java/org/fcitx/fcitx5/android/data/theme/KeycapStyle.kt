@@ -17,7 +17,41 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
     val brightness: Int = 100, val photoBlur: Int = 0, val tone: Int = 0, val celestialMotion: Boolean = false,
     val waterMotion: Boolean = false, val photoMotion: Boolean = false,
     val tints: List<ThemeTint> = emptyList(), val glass: Boolean = true,
-    val primaryColorIndex: Int = -1, val gradientMotion: Boolean = true) {
+    val primaryColorIndex: Int = -1, val profile: KeycapProfile = KeycapProfile.DEFAULT,
+    val capOptions: Int = 0) {
+    // Two independent flags per material. Switching material keeps its previous choices.
+    private fun optionMask(index: Int): Int {
+        require(index in 0..1)
+        return if (profile == KeycapProfile.DEFAULT) 0 else 1 shl (2 * (profile.id - 1) + index)
+    }
+
+    fun option(index: Int) = capOptions and optionMask(index) != 0
+
+    fun withOption(index: Int, second: Boolean): KeycapStyle {
+        val mask = optionMask(index)
+        return copy(capOptions = if (second) capOptions or mask else capOptions and mask.inv())
+    }
+
+    val circle get() = profile == KeycapProfile.ROUND && !option(0)
+    val cornerLegend get() = profile == KeycapProfile.MECHANICAL && !option(1)
+    val gentle get() = profile == KeycapProfile.ROUND && option(1)
+    val pressScale get() = when {
+        gentle -> .965f
+        profile == KeycapProfile.MECHANICAL && option(0) -> .99f
+        profile == KeycapProfile.SOFT && option(0) -> .925f
+        else -> profile.pressedScale
+    }
+
+    fun sample(context: Context, color: Int): Drawable {
+        val density = context.resources.displayMetrics.density
+        val radius = density * when {
+            roundness > 0 -> .24f * roundness
+            profile == KeycapProfile.DEFAULT && glass -> 8f
+            else -> profile.radiusDp
+        }
+        return decorate(context, profile.surface(color, radius, 0, 0, density, this, glass))
+    }
+
     private val hasTints = tints.any { it.shade != 0 || it.rich != 0 }
 
     companion object {
@@ -26,8 +60,6 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
         const val MAX_BRIGHTNESS = 150
         private const val MAX_TINTS = 4
         private const val STATE_HEADER = 12
-        // Slot 10 used to hold a nonnegative blur value. Legacy drafts keep motion on.
-        private const val GRADIENT_STILL = -2
         private const val MAX_BLUR_DP = 3f
         private fun prefs(context: Context) = context.getSharedPreferences("keycap-style", Context.MODE_PRIVATE)
 
@@ -50,6 +82,9 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
             }
             // Previous drafts ended after the last (color, shade, rich) triple.
             val primary = values.getOrNull(STATE_HEADER + palette.size * 3)
+            // Slot 7 was formerly a nonnegative switch. Old material-only drafts
+            // are exactly the low two bits. Slot 10 remains reserved for legacy blur.
+            val cap = -(values.getOrNull(7)?.takeIf { it in -255..-1 } ?: 0)
             return KeycapStyle(
                 (values.getOrNull(0) ?: 0).coerceIn(0, 100),
                 (values.getOrNull(1) ?: 100).coerceIn(MIN_OPACITY, 100),
@@ -62,7 +97,7 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
                 palette,
                 (values.getOrNull(11) ?: 1) == 1,
                 primary?.takeIf { it in palette.indices } ?: -1,
-                values.getOrNull(10) != GRADIENT_STILL,
+                KeycapProfile.fromId(cap and 3), cap ushr 2,
             )
         }
 
@@ -89,7 +124,8 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
                     else -> ThemeManager.prefs.glassEnabled.getValue()
                 },
                 store.getInt("primaryColorIndex:$name", -1).takeIf { it in palette.indices } ?: -1,
-                store.getInt("gradientMotion:$name", 1) != 0,
+                KeycapProfile.fromId(store.getInt("profile:$name", 0)),
+                store.getInt("capOptions:$name", 0).takeIf { it in 0..63 } ?: 0,
             )
         }
     }
@@ -98,10 +134,10 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
 
     fun toState(): IntArray {
         val count = tints.size.coerceAtMost(MAX_TINTS)
-        // Reserve slot 7 (old background selector) so old drafts keep their offsets.
+        // Negative ids in slot 7 cannot collide with the retired 0/1 selector.
         val values = intArrayOf(blur, opacity, roundness, savedBrightness, photoBlur, tone,
-            if (celestialMotion) 1 else 0, 0, if (waterMotion) 1 else 0,
-            if (photoMotion) 1 else 0, if (gradientMotion) 0 else GRADIENT_STILL,
+            if (celestialMotion) 1 else 0, -(profile.id or (capOptions shl 2)), if (waterMotion) 1 else 0,
+            if (photoMotion) 1 else 0, 0,
             if (glass) 1 else 0).copyOf(STATE_HEADER + count * 3 + 1)
         for (index in 0 until count) {
             val offset = STATE_HEADER + index * 3
@@ -126,9 +162,12 @@ internal data class KeycapStyle(val blur: Int = 0, val opacity: Int = 100, val r
         editor.remove("sceneryPhoto:$name")
         if (waterMotion) editor.putInt("waterMotion:$name", 1) else editor.remove("waterMotion:$name")
         if (photoMotion) editor.putInt("photoMotion:$name", 1) else editor.remove("photoMotion:$name")
-        if (gradientMotion) editor.remove("gradientMotion:$name") else editor.putInt("gradientMotion:$name", 0)
         editor.putInt("glass:$name", if (glass) 1 else 0)
         editor.remove("glassBlur:$name")
+        if (profile == KeycapProfile.DEFAULT) editor.remove("profile:$name")
+        else editor.putInt("profile:$name", profile.id)
+        if (capOptions == 0) editor.remove("capOptions:$name")
+        else editor.putInt("capOptions:$name", capOptions)
         val hasPrimary = primaryColorIndex in 0 until minOf(MAX_TINTS, tints.size)
         if (hasPrimary) editor.putInt("primaryColorIndex:$name", primaryColorIndex)
         else editor.remove("primaryColorIndex:$name")

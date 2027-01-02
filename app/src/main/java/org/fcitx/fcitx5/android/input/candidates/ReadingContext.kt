@@ -37,6 +37,14 @@ internal object ReadingContext {
         return longest
     }
 
+    fun fitsComplement(word: String, previous: String?): Boolean {
+        if (previous.isNullOrBlank()) return true
+        val prefix = tail(previous)
+        return prefix.isEmpty() || prefix.last() in "，。！？、,!?；" ||
+            prefix.endsWith("还是") || prefix.endsWith("一直") || prefix.endsWith("怎么也") ||
+            cueLength(word, prefix) > 0
+    }
+
     fun preferred(exact: List<String>, previous: String): String? {
         val tail = tail(previous)
         var longest = 0
@@ -51,8 +59,47 @@ internal object ReadingContext {
         return preferred
     }
 
+    /** Only reorder words already confirmed by both indexes. Full spelling keeps its own order. */
+    fun initialLeader(code: String, first: String, second: String, previous: String?): String {
+        if (code.length !in 4..6 || code.any { it !in 'a'..'z' || it in "aeiouv" }) return first
+        if (!previous.isNullOrBlank()) preferred(listOf(first, second), previous)?.let { return it }
+        return if (code == "bbzl" && first == "绷不住了" && second == "蚌埠住了") second else first
+    }
+
+    fun orderedPair(code: String, words: List<String>, previous: String?, learned: String?): List<String> {
+        if (words.size != 2) return words
+        val first = learned ?: if (code == "nani" && !previous.isNullOrBlank())
+            preferred(words, previous) else initialLeader(code, words[0], words[1], previous)
+        return if (first == words[1]) listOf(first, words[0]) else words
+    }
+
+    // When the native page has not arrived yet, defer a correction if a competing
+    // interpretation has sentence support. The full page resolves the actual alternatives.
+    fun allowEarlyParticle(code: String, previous: String?): Boolean =
+        code != "nsni" || previous.isNullOrBlank() || preferred(particleRivals, previous) == null
+
+    private val particleRivals = listOf("能顺利", "耐受力")
+
+    /** A slipped key before an intact pronoun is stronger than an unsupported fuzzy split.
+     * An attested reading or a fitting context still wins. Never manufacture a commit ticket. */
+    fun preferNeighbor(head: String, alternative: String, previous: String?): Boolean {
+        if (head == alternative || head.isEmpty() || head.any { it !in '㐀'..'鿿' }) return false
+        if (previous.isNullOrBlank()) return true
+        val prefix = tail(previous)
+        return cueLength(head, prefix) <= cueLength(alternative, prefix)
+    }
+
     // Break ties only among attested choices for this input. Never generate a new word.
     private val collocations = mapOf(
+        "绷不住了" to listOf("实在", "真的", "眼泪", "情绪", "终于", "再也", "快要"),
+        "蚌埠住了" to listOf("笑死", "哈哈", "这个梗", "弹幕"),
+        "耐受力" to listOf("提高", "增强", "药物", "身体的", "皮肤的", "心理"),
+        "能顺利" to listOf("希望", "祝你", "争取", "一定", "这样就", "确保"),
+        "打不出" to listOf("这个字", "输入法", "拼音", "键盘", "符号"),
+        "听不懂" to listOf("外语", "方言", "完全"),
+        "找不到" to listOf("文件", "东西", "哪里都"),
+        "纳尼" to listOf("惊呼", "大喊", "脱口而出", "日语里的", "日语的"),
+        "那你" to listOf("好吧，", "好的，", "行，", "对了，"),
         "卧铺" to listOf("火车", "列车", "夜班车", "长途汽车", "硬座换", "改签成"),
         "夜曲" to listOf("肖邦", "钢琴", "周杰伦的"),
         "三文鱼" to listOf("爱吃", "想吃", "来份", "一份", "刺身", "进口", "新鲜的", "点一份", "买点", "生吃"),

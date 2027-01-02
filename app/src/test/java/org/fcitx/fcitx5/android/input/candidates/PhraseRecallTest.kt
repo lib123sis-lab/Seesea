@@ -42,6 +42,12 @@ class PhraseRecallTest {
         val slang = table.lookup("bbzl", false)
         assertEquals("绷不住了" to "蚌埠住了", slang.initialPair("bbzl"))
         assertNull(slang.excluding(setOf("蚌埠住了")).initialPair("bbzl"))
+        val pair = table.previewInitials("bbzl")
+        assertEquals(listOf("绷不住了", "蚌埠住了"), pair)
+        assertEquals("蚌埠住了", ReadingContext.orderedPair("bbzl", pair, null, null).first())
+        assertEquals("绷不住了", ReadingContext.orderedPair("bbzl", pair, "实在", null).first())
+        for (code in listOf("bengbuzhule", "xian", "2295", "nsni", "w", ""))
+            assertTrue(code, table.previewInitials(code).isEmpty())
         val bbzl = slang.abbreviated
         assertTrue(bbzl.toString(), "蚌埠住了" in bbzl && "绷不住了" in bbzl)
         val code = "wyiwei"
@@ -60,6 +66,28 @@ class PhraseRecallTest {
             assertTrue(query, tickets.first() < 0)
         }
         assertNull(table.lookup("hengqiang", CorrectionPolicy(mask = 0)).correction)
+    }
+
+    @Test fun pendingInitialEditFollowsSettledSpellingAndRespectsOtherReadings() {
+        val enabled = CorrectionPolicy()
+        val db = CommonReadings.build(sequenceOf("找不到\tzhao bu dao", "我爱你\two ai ni"))
+        for ((code, word) in mapOf("dzhaobudao" to "找不到", "xwoaini" to "我爱你")) {
+            assertEquals(word, db.previewInitialEdit(code, enabled))
+            assertEquals(db.lookup(code, enabled).correction, db.previewInitialEdit(code, enabled))
+            assertNull(db.previewInitialEdit(code, enabled.copy(spelling = false)))
+        }
+        val reversed = CommonReadings.build(sequenceOf("自动\tzi dong", "明天\tming tian"))
+        for ((code, word) in mapOf("izdong" to "自动", "imngtian" to "明天")) {
+            assertEquals(word, reversed.previewInitialEdit(code, enabled))
+            assertEquals(reversed.lookup(code, enabled).correction, reversed.previewInitialEdit(code, enabled))
+            assertNull(reversed.previewInitialEdit(code, enabled.copy(spelling = false)))
+        }
+        val ambiguous = CommonReadings.build(sequenceOf("自动\tzi dong", "紫东\tzi dong"))
+        assertNull(ambiguous.previewInitialEdit("izdong", enabled))
+        val clash = CommonReadings.build(sequenceOf("找不到\tzhao bu dao", "招不到\tzhao bu dao"))
+        assertNull(clash.previewInitialEdit("dzhaobudao", enabled))
+        for (code in listOf("", "aa", "dwo", "Dwoaini", "zhao", "awoaini", "ww oaini"))
+            assertNull(db.previewInitialEdit(code, enabled))
     }
 
     @Test fun extraInitialDoesNotPromoteAmbiguousOrShortSuffixes() {

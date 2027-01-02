@@ -20,24 +20,19 @@ internal object HyDocument {
         return if (p.size == 2 && p.all { it.length in 1..64 && !it.contains("<|") && !it.contains("<｜") }) p[0] to p[1] else null
     }
 
+    // Android 6 supports Unicode script properties in regexes but lacks Character.UnicodeScript.
+    private val targetScripts = mapOf(
+        "ko" to "Hangul", "th" to "Thai", "he" to "Hebrew", "ta" to "Tamil",
+        "te" to "Telugu", "bo" to "Tibetan", "km" to "Khmer", "my" to "Myanmar",
+        "gu" to "Gujarati", "bn" to "Bengali"
+    ).mapValues { (_, script) -> Regex("""\p{sc=$script}+""") }
+
     // Preserve runs in distinctive target scripts. Shared scripts still require the model.
     fun alreadyTarget(text: String, tag: String, source: String? = null): Boolean {
         if (tag == "en" && source in setOf("zh", "zh-Hant", "yue", "ja", "ko") &&
             text.any(Char::isLetter) && text.all { !it.isLetter() || it in 'a'..'z' || it in 'A'..'Z' }) return true
-        val script = when (tag) {
-            "ko" -> Character.UnicodeScript.HANGUL
-            "th" -> Character.UnicodeScript.THAI
-            "he" -> Character.UnicodeScript.HEBREW
-            "ta" -> Character.UnicodeScript.TAMIL
-            "te" -> Character.UnicodeScript.TELUGU
-            "bo" -> Character.UnicodeScript.TIBETAN
-            "km" -> Character.UnicodeScript.KHMER
-            "my" -> Character.UnicodeScript.MYANMAR
-            "gu" -> Character.UnicodeScript.GUJARATI
-            "bn" -> Character.UnicodeScript.BENGALI
-            else -> return false
-        }
-        return text.any { it.isLetter() } && text.all { !it.isLetter() || Character.UnicodeScript.of(it.code) == script }
+        val script = targetScripts[tag] ?: return false
+        return script.matches(text.filter(Char::isLetter))
     }
 
     /** A hard split in Chinese must not concatenate two English words. Keep

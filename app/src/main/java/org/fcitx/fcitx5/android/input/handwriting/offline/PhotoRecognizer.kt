@@ -84,7 +84,7 @@ internal class PhotoRecognizer(private val assets: AssetManager) {
         val labels = listOf("") + assets.open("handwriting/characters.txt").bufferedReader().use { it.readLines() } + " "
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         return open("handwriting/rec.onnx").use { model ->
-            lines.mapNotNull { line ->
+            lines.map { line ->
                 ctx.ensureActive()
                 val width = (48 * line.width / line.height).roundToInt().coerceIn(16,1536)
                 val strip = Bitmap.createBitmap(width, 48, Bitmap.Config.ARGB_8888)
@@ -105,7 +105,9 @@ internal class PhotoRecognizer(private val assets: AssetManager) {
                 } finally {
                     strip.recycle()
                 }
-                text?.let { PhotoText.Read(line, it) }
+                // Even an unread price or a weak word occupies space in the photograph.
+                // Reserve its box without sending it to translation or guessing its value.
+                PhotoText.Read(line, text.orEmpty())
             }
         }
     }

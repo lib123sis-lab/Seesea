@@ -7,7 +7,7 @@ import android.widget.FrameLayout
 import androidx.test.platform.app.InstrumentationRegistry
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.keycustom.HandleMode
-import org.fcitx.fcitx5.android.data.keycustom.KeyBindings
+import org.fcitx.fcitx5.android.input.keycustom.KeyBindings
 import org.fcitx.fcitx5.android.data.keycustom.KeyRef
 import org.fcitx.fcitx5.android.data.theme.MascotArtworkView
 import org.fcitx.fcitx5.android.data.theme.PenguinTheme
@@ -28,7 +28,7 @@ class ControlModeInstrumentedTest {
             assertEquals(MascotArtworkView.Pose.Typing, character.pose)
             assertTrue(character.animateScene && character.useSharedScene)
             assertTrue(character.lifeScenesEnabled && character.requiresInputSession)
-            for (preset in listOf(PenguinTheme.Light, PenguinTheme.Dark, ThemeManager.GradientThemes.first())) {
+            for (preset in listOf(PenguinTheme.Light, PenguinTheme.Dark, org.fcitx.fcitx5.android.data.theme.ThemePreset.MaterialLight)) {
                 val palette = Theme.Runtime(preset)
                 val words = View(context)
                 val ui = CandidateUi(context, palette, words)

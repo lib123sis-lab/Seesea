@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class EditorLanguagesTest {
-    @Test fun fullCatalogAndSelfRewriteAreIndependentOfQuickLanguages() {
+    @Test fun sharedFullCatalogAndIndependentDirections() {
         val runner = InstrumentationRegistry.getInstrumentation()
         val ctx = object : android.content.ContextWrapper(runner.targetContext) {
             override fun getSharedPreferences(name: String, mode: Int) =
@@ -16,19 +16,20 @@ class EditorLanguagesTest {
         val prefs = options.prefs
         // Keep fixture preferences isolated from the user settings.
         try {
-            options.select(linkedSetOf("ja", "en"))
+            prefs.edit().putString("order", "ja,en").apply()
             val pill = options.pair
-            assertEquals(38, options.editorLanguages.size)
-            assertEquals(HyPrompt.languages.indices.toList(), options.editorLanguages)
-            for (n in options.editorLanguages) {
+            assertEquals(HyPrompt.languages.size, options.languageOrder.size)
+            assertEquals(listOf(2, 1), options.languageOrder.take(2))
+            for (n in options.languageOrder) {
                 options.setEditorDirection(n, n, false)
                 assertEquals(n to n, options.editorPair)
                 assertEquals(pill, options.pair)
             }
             options.setEditorDirection(37, 18, true)
-            options.select(linkedSetOf("zh", "ko"))
+            options.setOrder(HyPrompt.languages.reversed().toCollection(linkedSetOf()))
             val restored = HyOptions(ctx)
             assertEquals(37 to 18, restored.editorPair)
+            assertEquals(HyPrompt.languages.indices.reversed().toList(), restored.languageOrder)
             assertEquals(true, restored.editorAuto)
             assertEquals(false, restored.auto())
         } finally {

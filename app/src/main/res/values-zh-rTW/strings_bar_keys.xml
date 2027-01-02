@@ -1,6 +1,6 @@
 <resources>
     <string name="custom_layout_pair">設定切換組合</string>
-    <string name="custom_pair_title">選擇兩種中文鍵盤，儲存後會啟用所選鍵盤</string>
+    <string name="custom_pair_title">選擇兩種中文鍵盤</string>
     <string name="custom_ink_surface">切換手寫方式</string>
     <string name="custom_pair_disabled">請長按「中文鍵盤切換」重新選擇兩種鍵盤</string>
     <string name="custom_xh">小鶴</string>

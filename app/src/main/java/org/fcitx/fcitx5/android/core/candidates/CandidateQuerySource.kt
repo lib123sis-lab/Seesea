@@ -41,9 +41,6 @@ internal enum class CandidateKind(val defaultPriority: Int) {
     /** Personal learning records ([UserCandidateRanker]). */
     LEARNING(3),
 
-    /** Address book / contact names. */
-    CONTACT(4),
-
     /** Clipboard history. */
     CLIPBOARD(5),
 

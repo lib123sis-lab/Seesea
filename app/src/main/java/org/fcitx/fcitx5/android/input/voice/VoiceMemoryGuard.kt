@@ -4,11 +4,9 @@ package org.fcitx.fcitx5.android.input.voice
 import android.app.ActivityManager
 import android.content.Context
 
-/** Qwen initialization peaked around 2 GiB on arm64. Leave headroom for the active editor. */
+/** Budget includes the native runtime, activation buffers and the active editor. */
 internal object VoiceMemoryGuard {
-    // The packaged ONNX weights alone occupy >900 MiB. Do not start another
-    // cold allocation below that floor plus working space. Unknown is distinct
-    // from a positive OS low-memory signal and does not disable dictation.
+    // Keep the conservative floor until real low-memory device measurements are available.
     fun canLoad(headroomMiB: Long?) = headroomMiB == null || headroomMiB >= 1024L
     fun conserve(headroomMiB: Long?) = headroomMiB == null || headroomMiB < 2048L
 

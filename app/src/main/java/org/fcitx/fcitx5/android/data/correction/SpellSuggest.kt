@@ -7,7 +7,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.inputmethod.InputConnection
 import org.fcitx.fcitx5.android.data.correction.CorrectionConfidence
-import org.fcitx.fcitx5.android.input.candidates.SingleSyllableChars
+import org.fcitx.fcitx5.android.data.pinyin.SyllableDictionary
 import org.fcitx.fcitx5.android.data.lm.BigramScorer
 import org.fcitx.fcitx5.android.data.lm.ConfusionSets
 
@@ -49,7 +49,7 @@ internal object SpellSuggest {
         prefs(context).edit().putBoolean(PREF_AUTOCORRECT, value).apply()
 
     /** The same toneless syllables (including v for ü) and polyphones as the candidate strip. */
-    fun defaultLexicon(): Map<String, List<String>> = SingleSyllableChars.spellingTable()
+    fun defaultLexicon(): Map<String, List<String>> = SyllableDictionary.index().table
 
     /**
      * Last-[WINDOW]-character spelling check. Latin runs use duplicated-vowel/syllable slips;

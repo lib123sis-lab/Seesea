@@ -14,14 +14,7 @@ public final class InkDirections {
     private final int[] labels;
     private final byte[] weights;
 
-    private final InkCentroids raster;
-
     public InkDirections(InputStream input) throws IOException {
-        this(input, null);
-    }
-
-    InkDirections(InputStream input, InkCentroids raster) throws IOException {
-        this.raster = raster;
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(input))) {
             if (in.readInt() != 0x53444931) throw new IOException("Invalid direction header");
             int n = in.readInt();
@@ -46,13 +39,10 @@ public final class InkDirections {
         public final List<String> words;
         public final float margin;
         public final String outside;
-        public final String rasterHint;
         Match(List<String> words, float margin) { this(words, margin, null); }
         Match(List<String> words, float margin, String outside) {
-            this(words,margin,outside,null);
-        }
-        Match(List<String> words, float margin, String outside, String rasterHint) {
-            this.words=words; this.margin=margin; this.outside=outside; this.rasterHint=rasterHint;
+            this.words=words; this.margin=margin; this.outside=outside;
+
         }
     }
 
@@ -136,13 +126,6 @@ public final class InkDirections {
         String outside = only!=null && !only.isEmpty() &&
             java.util.Arrays.binarySearch(labels, only.codePointAt(0))<0 ? only : null;
         float margin=(scores[0]-scores[1])*scale/(float)Math.sqrt(norm);
-        // Preserve the five directional alternatives. A scan-only hypothesis
-        // can help when the pen lifts or stroke order are unconventional.
-        String hint=null;
-        if (raster!=null && margin<.05f) {
-            List<String> hints=raster.rank(strokes,checkpoint);
-            if (!hints.isEmpty()) hint=hints.get(0);
-        }
-        return new Match(words,margin,outside,hint);
+        return new Match(words,margin,outside);
     }
 }

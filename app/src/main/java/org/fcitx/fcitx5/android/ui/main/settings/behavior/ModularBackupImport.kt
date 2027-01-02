@@ -54,8 +54,6 @@ internal class ModularBackupImport(private val fragment: Fragment) {
 
     }
 
-    private enum class RestoreAction { PINS, IMAGES, FILES, TOOLBAR, CUSTOM_KEYS, KEYBOARD, LEARNING, LEARNING_RECORDS, TELEMETRY, DICTIONARY, PACKS, APPEARANCE, CLIPBOARD, APPLICATION }
-
     /** Which archive the user picked; the learning ZIP merged into user data must stay importable. */
     private enum class ArchiveShape { MODULAR, LEGACY_LEARNING, UNKNOWN }
     private val labels = fragment.requireContext().resources
@@ -434,36 +432,36 @@ internal class ModularBackupImport(private val fragment: Fragment) {
                                            canRestoreLearningRecords: Boolean,
                                            canRestoreTelemetry: Boolean,
                                            canRestoreApplication: Boolean): Set<RestoreAction> = suspendCancellableCoroutine { continuation ->
-        val choices = buildList {
+        val actions = buildSet {
             if (rows.any { it.root == BackupRoot.MY_DICTIONARY })
-                add(labels.getString(R.string.backup_personal_dictionary) to RestoreAction.DICTIONARY)
+                add(RestoreAction.DICTIONARY)
             if (rows.any { it.root == BackupRoot.DICT_PACKS })
-                add(labels.getString(R.string.backup_dictionary_packs) to RestoreAction.PACKS)
-            if (hasAppearance) add(labels.getString(R.string.backup_appearance) to RestoreAction.APPEARANCE)
-            if (hasClipboard) add(labels.getString(R.string.backup_clipboard_settings) to RestoreAction.CLIPBOARD)
-            if (canRestoreFiles) add(labels.getString(R.string.i18n_models_backup_choice_files) to RestoreAction.FILES)
-            if (rows.any { it.root == BackupRoot.PINNED_CLIPBOARD }) add(labels.getString(R.string.i18n_models_backup_choice_pins) to RestoreAction.PINS)
-            if (rows.any { it.root == BackupRoot.PINNED_IMAGES }) add(labels.getString(R.string.i18n_models_backup_choice_images) to RestoreAction.IMAGES)
-            if (rows.any { it.root == BackupRoot.LEARNING_STATE }) add(labels.getString(R.string.i18n_models_backup_choice_learning) to RestoreAction.LEARNING)
-            if (canRestoreLearningRecords) add(labels.getString(R.string.i18n_models_backup_choice_learning_records) to RestoreAction.LEARNING_RECORDS)
-            if (canRestoreTelemetry) add(labels.getString(R.string.i18n_models_backup_choice_telemetry) to RestoreAction.TELEMETRY)
-            if (canRestoreKeyboard) add(labels.getString(R.string.i18n_models_backup_choice_keyboard) to RestoreAction.KEYBOARD)
-            if (canRestoreCustom) add(labels.getString(R.string.key_custom_title) to RestoreAction.CUSTOM_KEYS)
-            if (canRestoreToolbar) add(labels.getString(R.string.i18n_models_backup_choice_toolbar) to RestoreAction.TOOLBAR)
-            if (canRestoreApplication) add(labels.getString(R.string.backup_application_settings) to RestoreAction.APPLICATION)
+                add(RestoreAction.PACKS)
+            if (hasAppearance) add(RestoreAction.APPEARANCE)
+            if (hasClipboard) add(RestoreAction.CLIPBOARD)
+            if (canRestoreFiles) add(RestoreAction.FILES)
+            if (rows.any { it.root == BackupRoot.PINNED_CLIPBOARD }) add(RestoreAction.PINS)
+            if (rows.any { it.root == BackupRoot.PINNED_IMAGES }) add(RestoreAction.IMAGES)
+            if (rows.any { it.root == BackupRoot.LEARNING_STATE }) add(RestoreAction.LEARNING)
+            if (canRestoreLearningRecords) add(RestoreAction.LEARNING_RECORDS)
+            if (canRestoreTelemetry) add(RestoreAction.TELEMETRY)
+            if (canRestoreKeyboard) add(RestoreAction.KEYBOARD)
+            if (canRestoreCustom) add(RestoreAction.CUSTOM_KEYS)
+            if (canRestoreToolbar) add(RestoreAction.TOOLBAR)
+            if (canRestoreApplication) add(RestoreAction.APPLICATION)
         }
+        val choices = restoreChoices(actions)
         val checked = BooleanArray(choices.size) { true }
         lateinit var choice: AlertDialog
         val builder = org.fcitx.fcitx5.android.ui.common.glassDialogBuilder(fragment.requireContext())
             .setTitle(labels.getString(R.string.i18n_models_backup_choice_title))
             .setNegativeButton(labels.getString(R.string.i18n_models_cancel), null)
         if (choices.isEmpty()) builder.setMessage(labels.getString(R.string.i18n_models_backup_choice_empty))
-        else builder.setMultiChoiceItems(choices.map { it.first }.toTypedArray(), checked) { _, index, selected ->
+        else builder.setMultiChoiceItems(choices.map { labels.getText(it.label) }.toTypedArray(), checked) { _, index, selected ->
                 checked[index] = selected
             }
             .setPositiveButton(labels.getString(R.string.backup_restore_selected)) { _, _ ->
-                if (continuation.isActive) continuation.resume(choices.indices.filter { checked[it] }
-                    .map { choices[it].second }.toSet())
+                if (continuation.isActive) continuation.resume(selectedActions(actions, choices, checked))
             }
         choice = builder.create()
         choice.setOnDismissListener {

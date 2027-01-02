@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.modes
 
+import org.fcitx.fcitx5.android.data.prefs.TypingPreferences
+import org.fcitx.fcitx5.android.data.keyboard.SeeseaKeyboard
 import org.fcitx.fcitx5.android.input.InputToolPreferences
 import org.fcitx.fcitx5.android.input.NativeInputOwnership
-import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import org.fcitx.fcitx5.android.input.handwriting.InkPad
 import android.os.SystemClock
 import android.util.Log
-import android.view.KeyEvent
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
@@ -29,9 +29,9 @@ import org.fcitx.fcitx5.android.input.candidates.NineKeyLocalCandidates
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.keyboard.NineKeySentenceKeyboard
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
-import org.fcitx.fcitx5.android.input.preedit.PreeditReplayer
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcaster
 import org.fcitx.fcitx5.android.core.InputMethodEntry
+import org.fcitx.fcitx5.android.input.voice.VoiceLanguagePolicy
 import org.fcitx.fcitx5.android.input.voice.VoiceWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.mechdancer.dependency.Dependent
@@ -140,8 +140,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
 
     fun finishInput() {
         drafts.clear()
-        calculatorPreedit = ""
-        calculatorPreeditState = null
+        calculator.clear()
         engineRequest = null
         pausedInk = null
         sessionActive = false
@@ -163,7 +162,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
      */
     private fun handwritingAvailable() =
         modeEnabled(KeyboardMode.Handwriting) &&
-            InputToolPreferences.enabled(service, InputToolPreferences.Tool.HANDWRITING)
+            InputToolPreferences.enabled(service, TypingPreferences.Tool.HANDWRITING)
 
     /** Never implicitly opt into English when a stale binding outlives its preference. */
     private fun modeEnabled(mode: KeyboardMode): Boolean =
@@ -204,7 +203,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
             Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
             return
         }
-        if (keyboard != currentKeyboard()) {
+        if (keyboard != currentKeyboard() || InputToolPreferences.handwritingOnKeyboard(service)) {
             applyKeyboard(keyboard)
         } else if (mode != Mode.HANDWRITING) {
             // A number or symbol surface can cover the active mode. Reveal it without resetting composition.
@@ -217,7 +216,8 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         if (!sessionActive || service.languagePolicy.asciiOnly || service.currentInputConnection == null ||
             HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
         val enabled = selectionStore.snapshot().enabledIds.filter { SeeseaKeyboard.ofId(it) != null }
-        val next = InputModeCycle.shortNext(currentKeyboard().id, enabled) ?: return
+        val next = InputModeCycle.shortNext(currentChineseSurface().takeIf { it == BarBindings.INK_KEYS }
+            ?: currentKeyboard().id, enabled) ?: return
         val keyboard = SeeseaKeyboard.ofId(next) ?: return
         if (keyboard != SeeseaKeyboard.HANDWRITING) {
             applyKeyboardNow(keyboard)
@@ -226,7 +226,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         // Keyboard ink still renders a pinyin layout. Select the pad explicitly so the
         // following globe tap advances past handwriting instead of re-entering it.
         if (handwritingAdded()) {
-            InputToolPreferences.setEnabled(service, InputToolPreferences.Tool.HANDWRITING, true)
+            InputToolPreferences.setEnabled(service, TypingPreferences.Tool.HANDWRITING, true)
             InputToolPreferences.setHandwritingOnKeyboard(service, false)
             applyHandwriting()
         }
@@ -339,7 +339,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
             HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
         // From plain typing or the dedicated pad, enter keyboard ink. From ink, open the pad.
         val onKeys = KeyCommands.nextInkOnKeys(mode == Mode.HANDWRITING, InputToolPreferences.handwritingOnKeyboard(service))
-        InputToolPreferences.setEnabled(service, InputToolPreferences.Tool.HANDWRITING, true)
+        InputToolPreferences.setEnabled(service, TypingPreferences.Tool.HANDWRITING, true)
         InputToolPreferences.setHandwritingOnKeyboard(service, onKeys)
         // The tool can use ink without registering a keyboard or replacing the user's selection.
         select(Mode.HANDWRITING, remember = false, persistSelection = false, inkTool = true)
@@ -361,6 +361,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         direct: KeyboardMode? = null,
         phonetic: KeyboardMode? = null,
         inkTool: Boolean = false,
+        toolbarDirect: Boolean = false,
     ) {
         if (!sessionActive) return
         val asciiOnly = service.languagePolicy.asciiOnly
@@ -368,9 +369,10 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         // must not turn a shared US engine into a persisted English selection.
         if (asciiOnly && !preserveComposition) return
         if (!asciiOnly && requested == Mode.ENGLISH &&
+            !(toolbarDirect && direct?.direct == true && direct.id in BarBindings.typing) &&
             !modeEnabled(direct?.takeIf { it.direct } ?: KeyboardMode.English)) return
         if (requested == Mode.HANDWRITING && !inkTool && !handwritingAdded()) return
-        if(remember && requested==Mode.HANDWRITING && !InputToolPreferences.enabled(service,InputToolPreferences.Tool.HANDWRITING)) {
+        if(remember && requested==Mode.HANDWRITING && !InputToolPreferences.enabled(service,TypingPreferences.Tool.HANDWRITING)) {
             Toast.makeText(service,service.getString(R.string.i18n_m2_mode_handwriting_disabled),Toast.LENGTH_LONG).show()
             return
         }
@@ -378,7 +380,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         // Finger ink is captured on the first stroke. Keep the real typing
         // keyboard in control until then, including taps and long presses.
         val target = if (requested == Mode.HANDWRITING && (onKeyboard || HandwritingWindow.isPassword(service.currentInputEditorInfo) ||
-            !InputToolPreferences.enabled(service,InputToolPreferences.Tool.HANDWRITING)))
+            !InputToolPreferences.enabled(service,TypingPreferences.Tool.HANDWRITING)))
             Mode.PINYIN else requested
         val previous = mode
         val oldId = currentKeyboard().id
@@ -566,7 +568,8 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
         if (windows.currentInputWindow is VoiceWindow) return
         val requestedAt = android.os.SystemClock.elapsedRealtime()
         if (!sessionActive || HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
-        val voiceLanguage=if(mode==Mode.ENGLISH) "en" else "cn"
+        // Wubi and stroke share the direct-key engine with foreign layouts.
+        val voiceLanguage = VoiceLanguagePolicy.forKeyboard(currentKeyboard().id)
         if(!InputToolPreferences.enabled(service,InputToolPreferences.voiceTool(voiceLanguage))) {
             Toast.makeText(service,service.getString(R.string.i18n_m2_mode_voice_disabled),Toast.LENGTH_LONG).show()
             return
@@ -590,7 +593,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
                         android.content.pm.PackageManager.PERMISSION_GRANTED &&
                         org.fcitx.fcitx5.android.input.adaptive.AdaptiveInputPolicy.canPrewarm &&
                         !org.fcitx.fcitx5.android.input.voice.VoiceEngineReport.usesArmTranslation()) {
-                        org.fcitx.fcitx5.android.input.voice.WarmVoiceModel.beginRequest(service)
+                        org.fcitx.fcitx5.android.input.voice.WarmVoiceModel.beginRequest(service, voiceLanguage)
                     }
                     if (board != null) windows.openInkVoice(board, voiceLanguage, requestedAt)
                     else windows.attachWindow(VoiceWindow(voiceLanguage, requestedAt))
@@ -610,73 +613,17 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     fun calculator() {
         if (!sessionActive) return
         revision++
-        val request = editor.begin(EditorSurface.CALCULATOR)
-        val connection = service.currentInputConnection
-        fun current() = sessionActive && editor.isCurrent(request) &&
-            connection != null && connection === service.currentInputConnection
-        service.lifecycleScope.launch {
-            try {
-                fcitx.runOnReady {
-                    if (!current()) return@runOnReady
-                    // v5.1 A2: the calculator must never commit (carry along) an unfinished
-                    // Chinese preedit. Leave the composition untouched on entry so the user can
-                    // still see/restore what they were typing after returning to the keyboard.
-                    if (inputMethodEntryCached.languageCode.startsWith("zh") &&
-                        (clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty())) {
-                        // v5.1 A2: remember the unfinished composition so the calculator can
-                        // restore it after committing its result (never carry it along, never
-                        // silently drop it). M-70: 记录发起时的编辑器身份，返回时不再跨输入框重放。
-                        calculatorPreedit = if (clientPreeditCached.isNotEmpty()) clientPreeditCached.toString()
-                            else inputPanelCached.preedit.toString()
-                        calculatorPreeditState = request.snapshot
-                    } else service.finishComposing()
-                    if (!current()) return@runOnReady
-                    reset()
-                }
-                if (current()) {
-                    windows.attachWindow(CalculatorWindow())
-                    Log.d(javaClass.simpleName, "editor request applied surface=${request.surface} request=${request.requestId}")
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (current()) Toast.makeText(service, service.getString(R.string.i18n_m2_mode_calculator_failed), Toast.LENGTH_LONG).show()
-            }
-        }
+        calculator.enter(service, fcitx, { sessionActive }) { windows.attachWindow(CalculatorWindow()) }
     }
 
     fun returnToMode() {
         if (sessionActive && service.languagePolicy.asciiOnly) windows.attachWindow(KeyboardWindow)
-        else select(mode, false, direct = directMode, inkTool = mode == Mode.HANDWRITING)
+        else select(mode, false, direct = directMode, inkTool = mode == Mode.HANDWRITING,
+            toolbarDirect = directMode?.id?.let { it in BarBindings.typing } == true)
     }
 
-    private var calculatorPreedit: String = ""
-    private var calculatorPreeditState: EditorSnapshot? = null
-
-    /**
-     * v5.1 A2: replay the Chinese preedit that was active when the calculator opened, so the
-     * committed arithmetic result does not swallow the user's unfinished pinyin.
-     * M-70：重放前必须仍是同一个编辑器/同一布局，切换到别的输入框后绝不把旧串带过去。
-     */
-    fun restoreCalculatorPreedit() {
-        val text = calculatorPreedit
-        val state = calculatorPreeditState
-        calculatorPreedit = ""
-        calculatorPreeditState = null
-        if (text.isEmpty()) return
-        if (state == null || !editor.stillSameEditor(state)) {
-            Log.d(javaClass.simpleName, "calculator replay dropped: editor/layout changed")
-            return
-        }
-        service.lifecycleScope.launch {
-            delay(120)
-            val now = android.os.SystemClock.uptimeMillis()
-            org.fcitx.fcitx5.android.input.preedit.PreeditReplayer { code ->
-                service.onKeyDown(code, android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, code, 0))
-                service.onKeyUp(code, android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, code, 0))
-            }.replay(text)
-        }
-    }
+    private val calculator = CalculatorSession(editor)
+    fun restoreCalculatorPreedit() = calculator.restore(service)
 
     private fun layoutPair() = BarBindings.pair(KeyCustomStore.preferences(context).getString(BarBindings.PAIR, null))
 
@@ -687,88 +634,33 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
             SeeseaKeyboard.ofId(doubleMode?.id) ?: SeeseaKeyboard.PINYIN_26
     }
 
+    internal fun currentChineseSurface(): String = BarBindings.surface(
+        currentChineseLayout().id, mode == Mode.PINYIN && InputToolPreferences.handwritingOnKeyboard(service)
+    )
+
     fun toggleLayout() {
-        if (!sessionActive || service.currentInputConnection == null ||
+        if (!sessionActive || service.languagePolicy.asciiOnly || service.currentInputConnection == null ||
             HandwritingWindow.isPassword(service.currentInputEditorInfo)) return
-        val pair = layoutPair()
-        val target = BarBindings.next(pair, currentChineseLayout().id)
-        if (target !in selectionStore.snapshot().enabledIds) {
-            Toast.makeText(service, R.string.custom_pair_disabled, Toast.LENGTH_SHORT).show()
-            return
+        val target = BarBindings.next(layoutPair(), currentChineseSurface())
+        val handwriting = target == BarBindings.INK_KEYS || target == BarBindings.PAD
+        if (handwriting) InputToolPreferences.setEnabled(service, TypingPreferences.Tool.HANDWRITING, true)
+        InputToolPreferences.setHandwritingOnKeyboard(service, target == BarBindings.INK_KEYS)
+        // A toolbar selection owns the editor session, never the globe's enabled list or saved selection.
+        if (handwriting) {
+            select(Mode.HANDWRITING, remember = false, inkTool = true)
+        } else {
+            val layout = requireNotNull(KeyboardMode.of(target))
+            if (layout.direct) select(Mode.ENGLISH, remember = false, direct = layout, toolbarDirect = true)
+            else select(Mode.PINYIN, remember = false, phonetic = layout)
         }
-        applyKeyboard(requireNotNull(SeeseaKeyboard.ofId(target)))
     }
 
     fun chooseChinesePair() {
         if (!sessionActive) return
         val session = service.inputSessionId
-        val ids = BarBindings.chinese
-        val selected = layoutPair().toMutableList()
-        val labels = ids.map { context.localizedResources().getString(requireNotNull(SeeseaKeyboard.ofId(it)).labelRes) }
-        val builder = materialDialogBuilder(context)
-        val palette = org.fcitx.fcitx5.android.ui.common.ImeDialogColors.current()
-        val choices = palette.choiceColors()
-        val panel = android.widget.LinearLayout(builder.context).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-        }
-        val ok = android.content.DialogInterface.BUTTON_POSITIVE
-        lateinit var dialog: androidx.appcompat.app.AlertDialog
-        val rows = labels.mapIndexed { index, label ->
-            android.widget.CheckBox(builder.context).apply {
-                text = label
-                setTextColor(choices)
-                buttonTintList = choices
-                isChecked = ids[index] in selected
-                minHeight = (48 * resources.displayMetrics.density).toInt()
-                panel.addView(this, -1, -2)
-            }
-        }
-        fun render() {
-            rows.forEach { row -> row.isEnabled = row.isChecked || selected.size < 2 }
-            dialog.getButton(ok).isEnabled = BarBindings.validPair(selected)
-        }
-        rows.forEachIndexed { index, row ->
-            row.setOnCheckedChangeListener { _, checked ->
-                if (checked) selected.add(ids[index]) else selected.remove(ids[index])
-                render()
-            }
-        }
-        val list = android.widget.ScrollView(builder.context).apply {
-            val margin = (16 * resources.displayMetrics.density).toInt()
-            setPadding(margin, 0, margin, 0)
-            addView(panel)
-        }
-        dialog = builder.setTitle(R.string.custom_pair_title)
-            .setView(list)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (sessionActive && session == service.inputSessionId && BarBindings.validPair(selected)) {
-                    val enabled = selectionStore.snapshot().enabledIds
-                    if (!enabled.containsAll(selected)) selectionStore.setEnabled((enabled + selected).distinct())
-                    BarBindings.write(context, BarBindings.PAIR, selected.joinToString(","))
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        service.showDialog(dialog)
-        if (dialog.isShowing) {
-            if (!org.fcitx.fcitx5.android.data.theme.ThemeManager.glassActive)
-                dialog.window?.setBackgroundDrawable(palette.background(context))
-            dialog.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)?.setTextColor(palette.ink)
-            val actions = palette.choiceColors(palette.accent)
-            for (id in listOf(ok, android.content.DialogInterface.BUTTON_NEGATIVE)) {
-                dialog.getButton(id).setTextColor(actions)
-            }
-            render()
-        }
+        showChinesePairDialog(context, service, layoutPair()) { sessionActive && session == service.inputSessionId }
     }
 
-    /**
-     * M-21 / P1：长按地球键弹出的「更改键盘」面板。
-     *
-     * 只列语言页真实启用的 Seesea 键盘（`enabled` + `order`），绝不列系统其它 IME；选中后立刻
-     * 生效，并把当前项写回同一份 prefs（`current`），所以下一次进语言页显示的就是刚选的那一项。
-     * 面板不增删键盘（不写 `order`）；齿轮只到 Seesea 的「语言与键盘」。
-     */
     fun picker() {
         if (!sessionActive || service.languagePolicy.asciiOnly) return
         // M-70：面板请求绑定发起时的 session/revision/layout；面板本身是 IME 对话框，
@@ -852,6 +744,11 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     }
 
     private fun applyKeyboardNow(keyboard: SeeseaKeyboard) {
+        if (InputToolPreferences.handwritingOnKeyboard(service)) {
+            InputToolPreferences.setHandwritingOnKeyboard(service, false)
+            closeHandwritingOnKeyboard?.invoke()
+            bar.refreshChineseLabel()
+        }
         when (keyboard) {
             SeeseaKeyboard.XIAOHE, SeeseaKeyboard.ZIRANMA, SeeseaKeyboard.MICROSOFT ->
                 changePhonetic(requireNotNull(KeyboardMode.of(keyboard.id)))
@@ -869,7 +766,7 @@ class InputModeController : UniqueComponent<InputModeController>(), Dependent,
     }
 
     private fun applyHandwriting(): Boolean {
-        if (!InputToolPreferences.enabled(service, InputToolPreferences.Tool.HANDWRITING)) {
+        if (!InputToolPreferences.enabled(service, TypingPreferences.Tool.HANDWRITING)) {
             Toast.makeText(
                 service,
                 service.getString(R.string.i18n_m2_mode_handwriting_disabled),

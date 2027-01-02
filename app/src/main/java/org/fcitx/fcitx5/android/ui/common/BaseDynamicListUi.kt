@@ -6,7 +6,6 @@ package org.fcitx.fcitx5.android.ui.common
 
 import org.fcitx.fcitx5.android.ui.common.materialDialogBuilder
 import android.annotation.SuppressLint
-import androidx.appcompat.app.AlertDialog
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup

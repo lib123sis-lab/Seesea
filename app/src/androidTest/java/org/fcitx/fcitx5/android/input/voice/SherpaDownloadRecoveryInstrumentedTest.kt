@@ -28,7 +28,7 @@ class SherpaDownloadRecoveryInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         for (language in listOf(SherpaVoiceModels.CHINESE, SherpaVoiceModels.CHINESE_HQ, SherpaVoiceModels.ENGLISH)) {
             assertTrue(SherpaVoiceModels.isAvailable(context, language))
-            assertTrue(SherpaVoiceModels.model(language).repository == "Qwen/Qwen3-ASR-0.6B")
+            assertTrue(SherpaVoiceModels.model(language).repository == "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17")
         }
     }
 

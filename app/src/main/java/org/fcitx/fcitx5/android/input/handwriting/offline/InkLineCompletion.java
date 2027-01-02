@@ -31,7 +31,7 @@ final class InkLineCompletion {
     static List<String> isolated(List<String> lines, double[][] costs, Pool[] pools,
                                  ToDoubleBiFunction<String,String> support, Predicate<String> known) {
         if (support == null || pools == null || lines.isEmpty() || pools.length < 4) return lines;
-        int[] head = lines.get(0).codePoints().toArray();
+        int[] head = InkCodePoints.of(lines.get(0));
         int n = head.length;
         if (n != pools.length) return lines;
         int start = -1, last = -1;
@@ -69,13 +69,89 @@ final class InkLineCompletion {
 
     // A clear anchor lets the other glyph use a larger share of the search.
     // These two lower-scoring dictionary matches are manual choices only.
+    // A single ambiguous glyph can be supported by a neighbouring word.
+    // In a longer line, inspect only the glyphs at an unsupported boundary.
+    // Keep rare attested links and require both neighbours to agree.
+    static List<String> neighbour(List<String> lines, List<List<String>> groups, double[][] costs,
+                              Pool[] pools, ToDoubleBiFunction<String,String> link,
+                              Predicate<String> known) {
+        if (groups == null) return lines;
+        int n = groups.size();
+        if (n < 2 || n > InkLineSegments.SHORT_LIMIT || pools == null || link == null || lines.isEmpty()) return lines;
+        String[] head = new String[n];
+        double[] links = new double[n-1];
+        boolean[] words = new boolean[n-1];
+        String first = lines.get(0);
+        for (int i = 0, off = 0; i < n; i++) {
+            head[i] = groups.get(i).get(0);
+            if (!first.startsWith(head[i], off)) return lines;
+            off += head[i].length();
+            if (i == n - 1 && off != first.length()) return lines;
+            if (i == 0) continue;
+            double edge = link.applyAsDouble(head[i-1], head[i]);
+            if (!Double.isFinite(edge) || edge < 0 || (edge > 0 && edge < 1)) return lines;
+            links[i-1] = edge;
+            words[i-1] = known.test(head[i-1] + head[i]);
+        }
+        if (n == 2 ? words[0] : known.test(first)) return lines;
+        String best = null;
+        boolean repaired = false;
+        double high = 0, second = 0;
+        for (int i = 0; i < n; i++) {
+            boolean gap = (i > 0 && links[i-1] == 0) || (i + 1 < n && links[i] == 0);
+            if (n > 3 && !gap) continue;
+            if (costs[i] == null || !(costs[i][1] <= 1.75) ||
+                    (i > 0 && words[i-1]) || (i+1 < n && words[i])) continue;
+            Pool pool = Pool.combined(groups.get(i), costs[i], pools[i], 8);
+            for (int k = 1; k < pool.size() && pool.cost(k) <= 2.6; k++) {
+                String candidate = pool.letter(k);
+                double gain = -pool.cost(k);
+                int count = 0;
+                for (int j = Math.max(0, i-1); j <= Math.min(i,n-2); j++) {
+                    String a = i == j ? candidate : head[j];
+                    String b = i == j ? head[j+1] : candidate;
+                    double edge = link.applyAsDouble(a,b);
+                    if (!Double.isFinite(edge) || edge < 1) {
+                        count = 0;
+                        break;
+                    }
+                    if (known.test(a+b)) count++;
+                    gain += Math.min(edge,3) - links[j];
+                }
+                if (count == 0) continue;
+                gain += 1.5 * count;
+                if (gain > high) {
+                    second = high;
+                    high = gain;
+                    String before = head[i];
+                    head[i] = candidate;
+                    best = String.join("", head);
+                    repaired = gap;
+                    head[i] = before;
+                } else if (gain > second) second = gain;
+            }
+        }
+        if (best == null || high < .5 || high - second < .2) return lines;
+        // Keep new readings outside the first five unless a clear winner
+        // repairs a missing link. Preserve the former line for manual selection.
+        int old = lines.indexOf(best);
+        int at = high >= 1.3 && high - second >= .65 ? 0 : 2;
+        if (old < 0 || old >= 5) at = 5;
+        if (repaired && high >= 1.75 && high - second >= .85) at = 0;
+        if (old >= 0 && old <= at) return lines;
+        List<String> result = new ArrayList<>(lines);
+        if (old >= 0) result.remove(old);
+        result.add(Math.min(at, result.size()), best);
+        return result;
+    }
+
     static List<String> pairs(List<String> lines, double[][] costs, Pool[] pools,
                               ToDoubleBiFunction<String,String> support, Predicate<String> known) {
         if (support == null || pools == null || lines.isEmpty() || pools.length != 2) return lines;
         int pos = costs[0] == null ? 1 : 0;
         if (costs[1-pos] != null || costs[pos] == null || !(costs[pos][1] <= Pool.PAIR_MARGIN)) return lines;
         Pool pool = pools[pos];
-        int[] head = lines.get(0).codePoints().toArray();
+        int[] head = InkCodePoints.of(lines.get(0));
         if (head.length != 2 || pool == null) return lines;
         String best = null, next = null;
         double high = -1, second = -1;
@@ -169,7 +245,7 @@ final class InkLineCompletion {
                                     String[] raw, boolean first,
                                     ToDoubleBiFunction<String, String> support, Predicate<String> known) {
         int n = raw.length, pair = first ? 0 : n - 2, start = first ? 2 : 0;
-        int[] text = String.join("", raw).codePoints().toArray();
+        int[] text = InkCodePoints.of(String.join("", raw));
         if (known.test(new String(text, pair, 2)) || known.test(new String(text, start, n-2))) return null;
         // Resolve the short pair first, using at most five alternative shapes per position.
         int change = -1, value = 0;
@@ -219,7 +295,7 @@ final class InkLineCompletion {
         String selected = null;
         for (int i = 0; i < Math.min(3, alternatives.size()); i++) {
             String item = alternatives.get(i);
-            int[] text = item.codePoints().toArray();
+            int[] text = InkCodePoints.of(item);
             if (text.length != count || !connected(text, support)) continue;
             int pairs = 0;
             for (int j = 1; j < count; j++) if (known.test(new String(text, j-1, 2))) pairs++;

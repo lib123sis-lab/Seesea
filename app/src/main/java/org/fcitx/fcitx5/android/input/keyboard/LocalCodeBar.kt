@@ -82,7 +82,10 @@ internal class LocalCodeBar(
             val assets = context.applicationContext.assets
             loader.execute {
                 val loaded = runCatching {
-                    tables.getOrPut(mode) { CodeTable(assets.open("keyboards/${mode.id}.bin")) }
+                    tables.getOrPut(mode) {
+                        if (mode.id == "stroke") CodeTable.sharedStrokes { assets.open("keyboards/stroke.bin") }
+                        else CodeTable(assets.open("keyboards/${mode.id}.bin"))
+                    }
                 }.getOrNull()
                 host.post {
                     if (!disposed) {

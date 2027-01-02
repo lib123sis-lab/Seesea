@@ -1,4 +1,4 @@
-# 企鹅互联 · Windows 端（LocalSend-only 单屏版，0.70）
+# 企鹅互联 · Windows 端（LocalSend-only 单屏版，0.68）
 
 手机与 Windows 请同时升级。文字使用 Seesea 的 HTTPS `/api/localsend/v2/text` 扩展，
 较早的接收端可能无法处理。仅识别为 iPhone 时，剪贴板文字以 UTF-8 TXT 文件发送。

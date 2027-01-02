@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HyDocumentTest {
+    @Test fun distinctiveTargetScriptsRequireLettersAndRejectMixedScripts() {
+        for ((tag, sample) in mapOf(
+            "ko" to "한글", "th" to "ไทย", "he" to "עברית", "ta" to "தமிழ்",
+            "te" to "తెలుగు", "bo" to "བོད", "km" to "ខ្មែរ", "my" to "မြန်မာ",
+            "gu" to "ગુજરાતી", "bn" to "বাংলা"
+        )) {
+            assertTrue(tag, HyDocument.alreadyTarget("$sample 123!", tag))
+            assertFalse(tag, HyDocument.alreadyTarget("$sample A", tag))
+            assertFalse(tag, HyDocument.alreadyTarget("123!", tag))
+        }
+    }
+
     @Test fun longParagraphsKeepCompleteSentencesAndHardSplitsAreSpacedInEnglish() {
         val raw = "你好。很高兴见到你。".repeat(50) + "\r\n" + "下次见！".repeat(50)
         val parts = HyDocument.parts(raw, 0)
@@ -32,10 +44,10 @@ class HyDocumentTest {
     }
 
     @Test fun originalDefaultsAndAllPairs() {
-        assertEquals(listOf("zh","en","ja","fr","de","ru","ko"), HyPrompt.defaults)
-        assertEquals(38,HyPrompt.languages.distinct().size)
-        assertEquals((0..6).toList(),HyPrompt.enabled(setOf("zh")))
-        for (a in -1..38) for (b in -1..38) {
+        assertEquals(listOf("zh","en","ja","fr","de","ru","ko"), HyPrompt.languages.take(7))
+        assertEquals(42,HyPrompt.languages.distinct().size)
+        assertEquals(HyPrompt.languages.indices.toList(), HyPrompt.editorOrder("zh"))
+        for (a in -1..HyPrompt.languages.size) for (b in -1..HyPrompt.languages.size) {
             val active = listOf(4,8,19)
             val (x,y) = HyPrompt.direction(active,a,b)
             assertTrue((x != y || a == b && a in active) && x in active && y in active)

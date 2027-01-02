@@ -16,7 +16,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.AttributeSet
-import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceManager
@@ -164,7 +163,6 @@ class MascotArtworkView @JvmOverloads constructor(context: Context, attrs: Attri
         nudgeStart = now
         nudgeEnd = now + 140L
         nudgeLoggedAt = now
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         invalidate()
         removeCallbacks(nudgeTick)
         postOnAnimation(nudgeTick)
@@ -411,7 +409,7 @@ class MascotArtworkView @JvmOverloads constructor(context: Context, attrs: Attri
     fun reactToTap() {
         if (!motionAllowed() || directFeedback) return
         val started = System.nanoTime()
-        // Immediate acknowledgement: the 140 ms sink and haptic tick are scheduled in this frame,
+        // Immediate acknowledgement: the 140 ms sink is scheduled in this frame,
         // so the tap never feels dead while the reaction sheet decodes.
         nudgeFeedback()
         val request = ++tapRequest

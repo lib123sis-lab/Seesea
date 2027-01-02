@@ -41,6 +41,11 @@ internal object PendingSpelling {
         return raw.replace(" ", "").takeIf { it.length in 1..48 }
     }
 
+    // An unsent suffix has no native backspace callback. Only an exact, unselected
+    // spelling at the caret can be restored from the panel we already have.
+    fun restoredPanel(remaining: String, raw: String, cursor: Int): Boolean =
+        remaining.isNotEmpty() && remaining == seed(raw, cursor)
+
     // A press can outlive the prefix echo. Only the same full reading at the end
     // of a native composition can take over once the local preview disappears.
     fun selectionCode(typed: String, deleting: Boolean, raw: String?, cursor: Int): String = when {

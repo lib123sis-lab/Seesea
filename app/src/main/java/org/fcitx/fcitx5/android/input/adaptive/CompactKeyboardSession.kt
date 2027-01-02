@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 package org.fcitx.fcitx5.android.input.adaptive
 
-import org.fcitx.fcitx5.android.input.adaptive.CompactKeyboard.Mode
+import org.fcitx.fcitx5.android.data.keyboard.CompactKeyboard.Mode
 
 /** Auto-floating and the user's temporary override belong to a single editor. */
 internal class CompactKeyboardSession {

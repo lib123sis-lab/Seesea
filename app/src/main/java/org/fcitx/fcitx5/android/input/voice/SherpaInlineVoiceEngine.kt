@@ -4,10 +4,10 @@ package org.fcitx.fcitx5.android.input.voice
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import org.json.JSONObject
 
-/** Qwen3-ASR re-decodes a bounded utterance. Only the endpoint commits text. */
-internal class QwenVoiceDecoder(decode: (FloatArray) -> String) : OfflineVoiceDecoder {
+/** SenseVoiceSmall re-decodes a bounded utterance. Only the endpoint commits text. */
+internal class SherpaVoiceDecoder(decode: (FloatArray) -> String) : OfflineVoiceDecoder {
     var skipPreview = false
-    private val audio = QwenAudioWindow(decode)
+    private val audio = SpeechAudioWindow(decode)
     constructor(recognizer: OfflineRecognizer) : this({ samples ->
         val stream = recognizer.createStream()
         try {

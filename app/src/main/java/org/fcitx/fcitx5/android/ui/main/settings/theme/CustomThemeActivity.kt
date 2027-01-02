@@ -142,7 +142,7 @@ class CustomThemeActivity : AppCompatActivity() {
         paintedColor = color
         val surface = styledColor(com.google.android.material.R.attr.colorSurface)
         ThemeAdjustmentControls.tintControls(controls,
-            org.fcitx.fcitx5.android.ui.common.ContrastCheck.readableTint(color, surface), surface)
+            org.fcitx.fcitx5.android.data.theme.ContrastCheck.readableTint(color, surface), surface)
     }
 
     override fun onStart() {
@@ -208,7 +208,8 @@ class CustomThemeActivity : AppCompatActivity() {
                 styledColor(com.google.android.material.R.attr.colorOnSurface),
                 styledColor(com.google.android.material.R.attr.colorOnSurfaceVariant),
                 androidx.core.content.ContextCompat.getColor(context, R.color.settings_accent),
-                controlBinders, { styleDraft }, { styleDraft = it }, { backgroundStates.swatches }, ::renderStyle)
+                controlBinders, { styleDraft }, { styleDraft = it }, { backgroundStates.swatches },
+                currentTheme = { theme }, resetRange = videoControls::resetRange, render = ::renderStyle)
             group(controls)
         }.wrapInScrollView { isFillViewport = true }
     }

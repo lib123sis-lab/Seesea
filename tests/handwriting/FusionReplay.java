@@ -29,11 +29,8 @@ public final class FusionReplay {
         String[] alphabet = labels.toArray(new String[0]);
         ZinniaModel model = new ZinniaModel(Files.newInputStream(assets.resolve("handwriting-zh_CN.model")));
         InkCentroids ink = new InkCentroids(Files.newInputStream(assets.resolve("ink-centroids.bin")));
-        Path rasterFile = args.length == 0 ? null : Path.of(args[0]).resolveSibling("ink-raster.bin");
-        InkCentroids raster = rasterFile != null && Files.isRegularFile(rasterFile)
-            ? new InkCentroids(Files.newInputStream(rasterFile)) : null;
         InkDirections directions = args.length == 0 ? null :
-            new InkDirections(Files.newInputStream(Path.of(args[0])), raster);
+            new InkDirections(Files.newInputStream(Path.of(args[0])));
         HandwritingFusion f = HandwritingFusion.INSTANCE;
         DataInputStream in = new DataInputStream(new BufferedInputStream(System.in));
         for (int count; (count = in.readInt()) > 0; ) {

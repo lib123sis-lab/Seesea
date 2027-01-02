@@ -82,27 +82,22 @@ internal class EditorCommits(
         val keepLocal = !localRemainder.isNullOrEmpty() && localRemainder == NineKeyLocalCandidates.code() &&
             NineKeyLocalCandidates.hasLocalChips() && NineKeyLocalCandidates.preview() != null
         val localPreeditBefore = if (keepLocal) null else NineKeyLocalCandidates.preedit()
-        // 唯一出口记账：本函数是所有文本落屏路径（引擎 CommitStringEvent、候选、符号页
-        // CommitAction、commitDirectText 包装）的汇合点，payload 就是真正进编辑器的文本。
-        // `@` 之后要弹邮箱后缀，提交任何其它字符则立刻收起，所以只需要看最后一字符。
-        org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.noteCommitted(
-            payload,
-            // G85：26 键的 `@` 是立即上屏的，本地部分的字母是逐字上屏的、不在这次 payload 里
-            // （`zhang` 早就落屏了，这次只落 `@`）。把落屏前光标前的文本一并交出去，状态机
-            // 只取末尾那串小写字母，用来给「本地部分补全」chip 找输入。
-            runCatching { ic.getTextBeforeCursor(64, 0)?.toString() }.getOrNull()
-        )
+        // Only a trailing @ without its local part needs a synchronous editor read.
+        val beforeAt = if (payload.endsWith('@') && payload.getOrNull(payload.lastIndex - 1)?.let { it in 'a'..'z' } != true)
+            runCatching { ic.getTextBeforeCursor(64, 0)?.toString() }.getOrNull() else null
+        org.fcitx.fcitx5.android.input.candidates.EmailDomainSuggestions.noteCommitted(payload, beforeAt)
         if (payload.isEmpty()) {
             finishEmptyCommit(ic, committedComposition, localPreeditBefore)
             return false
         }
         val start = composition.commitStart(committedComposition)
-        val hostHasComposition = committedComposition.isNotEmpty() && runCatching {
+        // Only finishing identical text can avoid a write. A normal Han commit must
+        // replace the spelling even when the editor is slow to answer synchronous IPC.
+        val skipHostWrite = plan.finishComposing && committedComposition.isNotEmpty() && runCatching {
             ic.getTextBeforeCursor(committedComposition.length, 0)?.toString() == committedComposition
         }.getOrDefault(false)
         if (pendingCode != null && !ownsPendingWord()) return false
         undo.commitHistory.record(ime, payload, start, ime.currentInputEditorInfo, ime.inputSessionId, ime.directEditGeneration, ic)
-        val skipHostWrite = plan.finishComposing && hostHasComposition
         val committedSpellings = if (plan.finishComposing) {
             listOf(
                 LatinPreeditNormalizer.mergeComposition(committedComposition),

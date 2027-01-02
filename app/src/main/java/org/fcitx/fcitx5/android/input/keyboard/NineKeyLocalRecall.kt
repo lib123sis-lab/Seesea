@@ -18,8 +18,7 @@ import org.fcitx.fcitx5.android.input.candidates.NineKeyCharacters
 import org.fcitx.fcitx5.android.input.candidates.NineKeyFuzzy
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLearnedBoost
 import org.fcitx.fcitx5.android.input.candidates.NineKeyLexicon
-import org.fcitx.fcitx5.android.input.candidates.NineKeyPerf
-import org.fcitx.fcitx5.android.data.prefs.NineKeyPrefs
+import org.fcitx.fcitx5.android.core.NineKeyPerf
 import org.fcitx.fcitx5.android.input.candidates.NineKeyRanking
 import org.fcitx.fcitx5.android.input.candidates.NineKeyResultLimits
 import org.fcitx.fcitx5.android.input.candidates.NineKeyScoring
